@@ -19,14 +19,19 @@ macro_rules! timed {
 // parent is a relation, not a map: 417 FFmpeg nodes have multiple parents.
 macro_rules! closure {
     ($name:ident, $engine:path, {$($body:tt)*}) => {
-        pub fn $name(input: Vec<Edge>) -> Vec<Edge> {
+        pub fn $name(input: &[Edge], sources: std::ops::Range<usize>) -> Vec<Edge> {
             $engine! {
                 struct Closure;
                 relation parent(u32, u32);
+                relation window(usize, usize);
                 relation strict(u32, u32);
                 $($body)*
             }
-            let mut p = Closure { parent: input.into_iter().collect(), ..Default::default() };
+            let mut p = Closure {
+                parent: input.iter().copied().collect(),
+                window: [(sources.start, sources.end)].into_iter().collect(),
+                ..Default::default()
+            };
             timed!(p);
             p.strict.into_iter().collect()
         }
@@ -134,7 +139,7 @@ macro_rules! engine {
         mod $module {
             use super::*;
             closure!(linear, $engine, {
-                strict(n,d) <-- parent(n,d);
+                strict(n,d) <-- window(lo,hi), parent(n,d), if (*lo..*hi).contains(&(*n as usize));
                 strict(n,d) <-- strict(n,p), parent(p,d);
             });
             closure!(seeded, $engine, {
@@ -150,8 +155,8 @@ macro_rules! engine {
                 up_to_two(n,d) <-- two(n,d);
                 up_to_four(n,d) <-- up_to_two(n,d);
                 up_to_four(n,d) <-- two(n,p), up_to_two(p,d);
-                strict(n,d) <-- up_to_four(n,d);
-                strict(n,d) <-- four(n,p), up_to_four(p,d);
+                strict(n,d) <-- window(lo,hi), up_to_four(n,d), if (*lo..*hi).contains(&(*n as usize));
+                strict(n,d) <-- window(lo,hi), four(n,p), if (*lo..*hi).contains(&(*n as usize)), up_to_four(p,d);
                 strict(n,d) <-- strict(n,p), eight(p,d);
             });
             blocks!(walk, $engine, {
@@ -240,9 +245,12 @@ fn main() -> Result<()> {
                     (true, _) => par::linear,
                     (false, _) => seq::linear,
                 };
-                let pairs = run(edges.clone());
-                let count = pairs.len();
-                dominance::verify(&edges, pairs)?;
+                let mut count = 0usize;
+                for sources in dominance::windows(path, &edges)? {
+                    let pairs = run(&edges, sources.clone());
+                    count += pairs.len();
+                    dominance::verify(&edges, pairs, sources)?;
+                }
                 eprintln!("exact\t{}\t{count}", args[1]);
             }
             _ => return Err(usage.into()),

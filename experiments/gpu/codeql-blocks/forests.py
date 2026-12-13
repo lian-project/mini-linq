@@ -30,6 +30,25 @@ def batches(weights, target, workers):
     return partition, names
 
 
+def source_windows(prefix, costs, target):
+    # A single connected component can have more answers than addressable
+    # offsets. Restrict only output sources, never the ancestor lookup domain.
+    cuts = prefix.with_suffix('.cuts')
+    total = int(costs.sum())
+    if total <= target:
+        cuts.unlink(missing_ok=True)
+        return total
+    ends = np.cumsum(costs, dtype=np.int64)
+    start = 0
+    with cuts.open('w') as f:
+        while start < len(ends):
+            base = int(ends[start - 1]) if start else 0
+            stop = max(start + 1, int(ends.searchsorted(base + target, side='right')))
+            print(stop, file=f)
+            start = stop
+    return total
+
+
 def encode(src, dest, name, target, workers):
     raw = np.loadtxt(src / f'{name}.csv', dtype=np.int64, skiprows=1, delimiter=',', ndmin=2)
     ids, index = np.unique(raw.ravel(), return_inverse=True)
@@ -46,13 +65,15 @@ def encode(src, dest, name, target, workers):
     up = np.arange(len(ids), dtype=np.uint32)
     up[rows[:, 0]] = rows[:, 1]
     cost = (degree > 0).astype(np.int64)
-    for _ in range(len(ids).bit_length()):
-        if not np.any(cost[up]):
-            break
+    # Inspect the final jump too: an n-node chain can take all ceil(log2 n)
+    # doublings before the furthest leaf reaches a root.
+    span = 1
+    while np.any(cost[up]):
+        if span >= len(ids):
+            raise ValueError('cyclic parent pointers')
         cost += cost[up]
         up = up[up]
-    else:
-        raise ValueError('cyclic parent pointers')
+        span *= 2
     weights = np.bincount(cc, weights=cost).astype(np.int64)
     partitions, names = batches(weights, target, workers)
     part = partitions[cc]
@@ -68,7 +89,8 @@ def encode(src, dest, name, target, workers):
         prefix = folder / f'{name}-{index:03}'
         local.astype('<u4').tofile(prefix.with_suffix('.u32'))
         ids[nodes].astype('<i8').tofile(prefix.with_suffix('.ids'))
-        print(prefix.relative_to(dest), len(nodes), len(subset), cost[nodes].sum())
+        total = source_windows(prefix, cost[nodes], target)
+        print(prefix.relative_to(dest), len(nodes), len(subset), total)
 
 
 if __name__ == '__main__':

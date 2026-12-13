@@ -73,7 +73,11 @@ impl Plan {
         })
     }
 
-    pub(super) fn run(&mut self, edges: &[Edge]) -> Result<Option<Vec<Edge>>> {
+    pub(super) fn run(
+        &mut self,
+        edges: &[Edge],
+        sources: std::ops::Range<usize>,
+    ) -> Result<Option<Vec<Edge>>> {
         let start = Instant::now();
         let Some((links, aliases)) = links(edges) else {
             return Ok(None);
@@ -117,6 +121,9 @@ impl Plan {
             jumps.last().unwrap().ptr(),
             rows,
             nodes,
+            aliases.ptr(),
+            sources.start,
+            sources.end,
             positions.ptr(),
             meta.ptr(),
         )?;
@@ -195,7 +202,16 @@ mod kernels {
     #[kernel]
     #[launch_bounds(256)]
     #[launch_contract(domain = 1, block = (256, 1, 1))]
-    pub fn lengths(src: *const u64, rows: usize, nodes: usize, pos: *mut u32, meta: *mut u32) {
+    pub fn lengths(
+        src: *const u64,
+        rows: usize,
+        nodes: usize,
+        aliases: *const u32,
+        start: usize,
+        end: usize,
+        pos: *mut u32,
+        meta: *mut u32,
+    ) {
         let mut i = thread::index_1d().get();
         while i < rows {
             unsafe {
@@ -203,7 +219,16 @@ mod kernels {
                 if depth as usize >= nodes {
                     DeviceAtomicU32::from_ptr(meta).fetch_or(1, Relaxed);
                 }
-                *pos.add(i) = depth;
+                let node = if i < nodes {
+                    i
+                } else {
+                    *aliases.add(i - nodes) as usize
+                };
+                *pos.add(i) = if node >= start && node < end {
+                    depth
+                } else {
+                    0
+                };
             }
             i += thread::gridDim_x() as usize * 256;
         }

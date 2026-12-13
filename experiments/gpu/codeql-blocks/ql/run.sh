@@ -6,7 +6,13 @@ cli=$root/shared/codeql/cli-2.25.5/codeql/codeql
 [[ -x $cli ]] || cli=${cli%/codeql}
 work=$(mktemp -d "${TMPDIR:-/tmp}/blocks.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-cp -a "$root/Profile/dbs/cpp/ffmpeg" "$work/db"
+# A large database may be checkpointed as a tar containing db/ on scratch.
+database=${DATABASE:-$root/Profile/dbs/cpp/ffmpeg}
+if [[ -d $database ]]; then
+  cp -a "$database" "$work/db"
+else
+  tar -C "$work" -xf "$database" db
+fi
 cp "$work/db/codeql-database.yml" .
 lib=$root/shared/codeql/ql-src-v2.25.5
 mkdir "$work/ql"
@@ -18,7 +24,11 @@ case $query in
 esac
 cp "$query.ql" "$work/ql/"
 printf 'name: local/blocks\nversion: 0.0.1\ndependencies:\n  codeql/cpp-all: "*"\n' > "$work/ql/qlpack.yml"
-"$cli" database run-queries --threads=48 --ram=120000 --additional-packs="$lib" "$work/db" "$work/ql/$query.ql"
+# Only entity IDs are decoded. Rendering strings and URLs for each node can
+# exceed CodeQL's 2 GiB result-set limit even when the edges themselves fit.
+"$cli" database run-queries --threads=48 --ram="${RAM_MB:-120000}" \
+  --no-to-string --no-default-to-string --no-get-url --no-fake-url \
+  --additional-packs="$lib" "$work/db" "$work/ql/$query.ql"
 result=$(find "$work/db/results" -name "$query.bqrs" -print -quit)
 mkdir "$work/csv"
 export cli result work
@@ -27,4 +37,5 @@ printf '%s\n' "${sets[@]}" | xargs -P 10 -n 1 bash -ec '
 ' _
 wc -l "$work"/csv/*.csv
 tar -C "$work/csv" -cf - . | zstd -T8 -o "$query.tar.zst"
+stat -c '%s bytes' "$query.tar.zst"
 sha256sum "$query.tar.zst"

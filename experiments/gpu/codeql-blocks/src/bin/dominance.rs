@@ -4,7 +4,7 @@
 #![allow(non_snake_case, unused_variables)]
 use datalog_codeql_blocks::{
     Result,
-    dominance::{Edge, load, verify},
+    dominance::{Edge, load, verify, verify_ordered, windows},
 };
 use std::{env, path::Path};
 
@@ -93,18 +93,30 @@ fn main() -> Result<()> {
     for file in &args[1..] {
         let path = Path::new(file);
         let input = load(path)?;
+        let ranges = windows(path, &input)?;
+        let segmented = ranges.len() > 1;
+        if segmented && forest.is_none() {
+            return Err("oversized components require the forest plan".into());
+        }
         for &(name, run) in &plans {
             eprintln!("plan\t{name}\t{}\t{}", path.display(), input.len());
-            let pairs = if let Some(plan) = &mut forest {
-                plan.run(&input)?.unwrap_or_else(|| {
+            let mut len = 0usize;
+            for sources in &ranges {
+                if let Some(plan) = &mut forest {
+                    if let Some(pairs) = plan.run(&input, sources.clone())? {
+                        len += pairs.len();
+                        verify_ordered(&input, pairs, sources.clone())?;
+                        continue;
+                    }
+                    if segmented {
+                        return Err("non-forest component exceeds the batch budget".into());
+                    }
                     eprintln!("fallback\tseeded");
-                    run(input.clone())
-                })
-            } else {
-                run(input.clone())
-            };
-            let len = pairs.len();
-            verify(&input, pairs)?;
+                }
+                let pairs = run(input.clone());
+                len += pairs.len();
+                verify(&input, pairs, sources.clone())?;
+            }
             eprintln!("exact\t{name}\t{len}");
         }
         plans.reverse();
