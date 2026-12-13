@@ -190,8 +190,9 @@ def check_decode_sites():
         registered[key] = entry
 
     scopes = (
-        "experiments/gpu", "io/cq-load", "runtime/cq-storage",
-        "passes/cq-print", "passes/cq-sequence-pull", "features/datalog",
+        "backends/gpu", "applications", "benchmarks/gpu", "experiments/join-lab",
+        "examples/gpu", "conformance/gpu", "io/cq-load", "runtime/cq-storage",
+        "passes/cq-print", "backends/cpu/cq-sequence-pull", "frontends/datalog",
     )
     sources = {ROOT / entry["path"] for entry in entries}
     for scope in scopes:

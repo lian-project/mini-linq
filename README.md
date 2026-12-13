@@ -29,16 +29,25 @@ stopping, retention, and Rust environments. Rust `||` keeps its guard rules.
 
 | Folder | Contents |
 |---|---|
-| `languages/` | Complete programs, parsers, printers, local contracts, and shared `cq-syntax` |
-| `passes/` | Transformations and independent correspondence checks; Rust printers |
+| `foundation/` | Shared syntax and occurrence identities |
+| `compiler/` | `cq-stage` checked pass protocol and `cq-pipeline` named route resolution |
+| `languages/` | Complete IR programs, parsers, printers and local contracts |
+| `passes/` | Checked transformations and correspondence checks |
+| `planning/` | Default and alternate planners, cost model and compiler adapters |
+| `frontends/` | Datalog language family and surface extensions |
+| `extensions/` | Optional rewrites and join filters |
+| `backends/` | CPU, parallel, task, GPU and Metal execution |
+| `distributions/` | `mini-linq` macro entry points and default compiler assembly |
 | `runtime/` | Borrowed access traits, storage, distinct-state implementations, and compiler-neutral `cq-evidence` data |
 | `io/` | Standalone `cq-load` runtime and `cq-io-macros` loader/schema macros |
-| `facade/` | `cq-stage` pass protocol and `mini-linq` macro entry points |
 | `testkit/` | Public corpus, semantic oracles, mutation and refinement helpers |
 | `tests/` | Optional homework acceptance tests for the root course package (`hw4` feature) |
-| `features/` | External consumers of the packaged public API, sharing the root development workspace |
+| `applications/` | DOOP, Polonius, ddisasm, CodeQL, TPC-H and oracle programs, including their engine runners |
+| `benchmarks/` | Workload matrices, CPU/GPU measurements, storage and index benchmarks |
+| `examples/` | Standalone composition, dialect, inspection, stacked IR and GPU examples |
+| `conformance/` | Cross-implementation checks |
 | `tools/` | Dependency, external-consumer, public-API, and regression gates |
-| `experiments/mac/` | Git-managed MCCL/Metal runtime, GPU-built RadixRun provider, and matched CPU/GPU experiments |
+| `experiments/` | Exploratory kernels outside the compiler and maintained applications |
 | `doc/` | Short design notes and the formal specification |
 
 Grammars and extension APIs live in crate `//!` documentation. See
@@ -46,8 +55,8 @@ Grammars and extension APIs live in crate `//!` documentation. See
 `passes/cq-reduce/tests/ya_schedule.rs` supplies the reduction pass's teaching acceptance tests.
 
 IO ownership is independent of compiler ownership: `io/*` cannot depend on
-top-level `languages/`, `passes/`, or `facade/` crates, and those compiler roots
-cannot depend on IO. The sole user-facing exception is `facade/mini-linq`,
+the packaged compiler crates, and those compiler roots
+cannot depend on IO. The sole user-facing exception is `distributions/mini-linq`,
 which reexports the separate library as `mini_linq::cq_load` and uses it in
 integration tests. Compiler macro crates, languages, and passes remain IO-free.
 Normal, dev, build, optional, renamed, and target-specific edges
@@ -62,11 +71,14 @@ The development layout has three Cargo workspaces (consolidated from 28).
 The root workspace shares one lockfile and Cargo target directory across portable
 core, all features (including Datalog SRD engines), formal examples and fixtures,
 the CPU storage benchmark, and the Mac native CPU benchmark. Root `cargo test`
-selects 113 default members; the five counter-enabled packages (`mini-linq`,
+uses the portable default members; the five counter-enabled packages (`mini-linq`,
 `cq-load`, `own-dialect`, `cq-rewrites`, and `cq-sequence-tasks`) have explicit
 `cargo test -p` regression rows to avoid workspace-wide instrumentation unification.
-`experiments/gpu` retains its separate oxide toolchain/workspace; Metal-dependent
-packages share `experiments/mac`. Intentional standalone external-packaging
+`backends/gpu` retains its separate oxide toolchain/workspace; Metal-dependent
+packages share `backends/metal`. Run GPU application and example commands
+from `backends/gpu` so Cargo picks up the oxide configuration. These packages
+explicitly name their workspace even though their source lives with each application.
+Intentional standalone external-packaging
 fixtures remain isolated because their topology is test input.
 GPU execution can also use the disposable RunPod lane in `tools/remote_gpu`:
 build bundles locally, seed the persistent dataset volume from a pinned HF
@@ -118,6 +130,17 @@ let answers: Vec<_> = mini_linq::compile! {
 assert_eq!(answers, vec![1, 2]);
 ```
 
+For a path outside the named phases use `compile! { pipeline [first(args),
+next, printer]; ... }`. The bracketed route runs exactly the listed macro paths
+in order, with no inserted defaults. Each pass still checks its input and output.
+A new target can therefore introduce its own checked language and passes without
+adding phase names to `cq-stage`.
+
+`cq-cost-model` consumes records and evidence without a Datalog compiler.
+`cq-cost` owns compiler export, advice validation and adoption. Applications
+depend on the selected assembly; compiler code must not require a benchmark or
+a particular application.
+
 ## Features
 
 Features share the root workspace for build reuse, not for API privilege. Core
@@ -133,7 +156,7 @@ outside the repository against Cargo-packaged core crates.
 - `inspection`: public CQ parsing and Rust free-variable inspection.
 - `join-filters`: checked join-filter planning and runtime providers.
 - `own-dialect`: a push printer that preserves recorded Structures decisions.
-- `planners`: nine checked CQ-to-RA′ planning choices.
+- `planners`: eleven checked CQ-to-RA′ planning choices.
 - `rewrites`: macro wrappers for core Physical rewrites and Structures type replacement.
 - `sequence-rewrites`: macro wrappers for core checked Sequence rewrite passes.
 - `sequence-tasks`: a parallel task-based Sequence terminal and executable CPU conformance.
@@ -169,7 +192,7 @@ build requires `latexmk` and the TeX packages in `doc/formal/common.tex`.
 cargo fmt --all --check
 cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
-# Final behavioral gate; omit --changed-since for all 137 deterministic targets.
+# Final behavioral gate; omit --changed-since for all deterministic targets.
 bash tools/test_regressions.sh --changed-since BASE_REV
 # Random/generated checks are opt-in, never part of default or quick tiers.
 bash tools/test_regressions.sh --tier fuzz

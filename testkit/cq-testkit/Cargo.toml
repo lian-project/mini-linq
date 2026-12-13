@@ -25,7 +25,7 @@ cq-lang-ra = { path = "../../languages/cq-lang-ra", version = "0.1.0" }
 cq-lang-ix = { path = "../../languages/cq-lang-ix", version = "0.1.0" }
 cq-lang-physical = { path = "../../languages/cq-lang-physical", version = "0.1.0" }
 cq-lang-structures = { path = "../../languages/cq-lang-structures", version = "0.1.0" }
-cq-syntax = { path = "../../languages/cq-syntax", version = "0.1.0" }
+cq-syntax = { path = "../../foundation/cq-syntax", version = "0.1.0" }
 syn.workspace = true
 quote.workspace = true
 csv = { version = "1", optional = true }

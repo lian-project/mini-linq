@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import check_external as gate
+from package_layout import core_paths
 
 
 class FeatureClosureTests(unittest.TestCase):
@@ -133,70 +134,104 @@ class ConsolidatedClosureTests(unittest.TestCase):
 
     def test_directory_group_materializes_inheritance_and_retains_sibling_assets(self):
         self.manifest(".", {"workspace": {
-            "members": ["features/datalog/app", "features/extensions/support", "runtime/cq-storage"],
+            "members": ["frontends/datalog/app", "extensions/rewrites/support", "runtime/cq-storage"],
             "package": {"version": "0.2.0", "edition": "2024", "rust-version": "1.85.1", "license": "MIT"},
             "dependencies": {
-                "support-alias": {"package": "support", "path": "features/extensions/support", "features": ["base"], "default-features": False},
+                "support-alias": {"package": "support", "path": "extensions/rewrites/support", "features": ["base"], "default-features": False},
                 "core-alias": {"package": "cq-storage", "path": "runtime/cq-storage"},
                 "unused": {"path": "benchmarks/not-copied"}},
             "lints": {"rust": {"unsafe_code": "forbid"}}}})
-        self.manifest("features/datalog/app", {
+        self.manifest("frontends/datalog/app", {
             "package": {"name": "app", "workspace": "../../..", "version": {"workspace": True}, "edition": {"workspace": True}, "rust-version": {"workspace": True}, "license": {"workspace": True}},
             "target": {"cfg(unix)": {"build-dependencies": {
                 "support-alias": {"workspace": True, "features": ["extra"], "optional": True}}}},
             "lints": {"workspace": True}})
-        self.manifest("features/extensions/support", {
+        self.manifest("extensions/rewrites/support", {
             "package": {"name": "support", "version": {"workspace": True}},
             "dependencies": {"core-alias": {"workspace": True, "features": ["counters"]}}})
         self.manifest("runtime/cq-storage", {"package": {"name": "cq-storage", "version": "0.1.0"}})
-        golden = self.root / "features/extensions/golden/expected.csv"
+        golden = self.root / "extensions/rewrites/golden/expected.csv"
         golden.parent.mkdir()
         golden.write_text("1,2\n")
-        self.assertEqual(gate.feature_groups(), [self.root / "features/datalog", self.root / "features/extensions"])
-        destination, closure = gate.copy_feature_closure(self.root / "features/datalog", self.output, {"cq-storage": "0.1.0"})
+        self.assertEqual(gate.feature_groups(), [self.root / "extensions/rewrites", self.root / "frontends/datalog"])
+        destination, closure = gate.copy_feature_closure(self.root / "frontends/datalog", self.output, {"cq-storage": "0.1.0"})
         root = gate.tomllib.loads((destination / "Cargo.toml").read_text())
         self.assertEqual(root["workspace"], {"members": ["app"], "resolver": "3"})
         app = gate.tomllib.loads((destination / "app/Cargo.toml").read_text())
         self.assertEqual(app["package"], {"name": "app", "version": "0.2.0", "edition": "2024", "rust-version": "1.85.1", "license": "MIT"})
         self.assertEqual(app["lints"], {"rust": {"unsafe_code": "forbid"}})
         dep = app["target"]["cfg(unix)"]["build-dependencies"]["support-alias"]
-        self.assertEqual(dep, {"package": "support", "path": "../../extensions/support", "features": ["base", "extra"], "default-features": False, "optional": True})
-        sibling = gate.tomllib.loads((closure / "extensions/support/Cargo.toml").read_text())
+        self.assertEqual(dep, {"package": "support", "path": "../../../extensions/rewrites/support", "features": ["base", "extra"], "default-features": False, "optional": True})
+        sibling = gate.tomllib.loads((closure / "extensions/rewrites/support/Cargo.toml").read_text())
         self.assertEqual(sibling["dependencies"]["core-alias"], {"package": "cq-storage", "version": "=0.1.0", "features": ["counters"]})
-        sibling_root = gate.tomllib.loads((closure / "extensions/Cargo.toml").read_text())
+        sibling_root = gate.tomllib.loads((closure / "extensions/rewrites/Cargo.toml").read_text())
         self.assertEqual(sibling_root["workspace"]["members"], ["support"])
         self.assertNotIn("workspace", sibling)
-        self.assertEqual((closure / "extensions/golden/expected.csv").read_text(), "1,2\n")
+        self.assertEqual((closure / "extensions/rewrites/golden/expected.csv").read_text(), "1,2\n")
         for manifest in gate.manifests(closure):
             text = manifest.read_text()
             self.assertNotIn(str(self.root), text)
             self.assertNotIn("runtime/cq-storage", text)
             self.assertNotIn("benchmarks", text)
         self.assertEqual({str(p.relative_to(closure)) for p in gate.manifests(closure)}, {
-            "datalog/Cargo.toml", "datalog/app/Cargo.toml",
-            "extensions/Cargo.toml", "extensions/support/Cargo.toml"})
+            "frontends/datalog/Cargo.toml", "frontends/datalog/app/Cargo.toml",
+            "extensions/rewrites/Cargo.toml", "extensions/rewrites/support/Cargo.toml"})
 
     def test_inherited_nonconsumer_path_is_rejected(self):
-        self.manifest(".", {"workspace": {"dependencies": {"escape": {"path": "benchmarks/escape"}}}})
-        self.manifest("features/app", {"package": {"name": "app", "version": "0.1.0"}, "dev-dependencies": {"escape": {"workspace": True}}})
-        self.manifest("benchmarks/escape", {"package": {"name": "escape", "version": "0.1.0"}})
-        with self.assertRaises(RuntimeError):
-            gate.copy_feature_closure(self.root / "features/app", self.output, {})
+        self.manifest("applications/oracle", {"package": {"name": "app", "version": "0.1.0"}, "dev-dependencies": {"escape": {"workspace": True}}})
+        for path in ("benchmarks/storage", "backends/gpu", "applications/doop/gpu", "compiler/cq-stage"):
+            self.manifest(".", {"workspace": {"dependencies": {"escape": {"path": path}}}})
+            self.manifest(path, {"package": {"name": "escape", "version": "0.1.0"}})
+            with self.subTest(path=path), self.assertRaisesRegex(RuntimeError, "escapes feature siblings"):
+                gate.copy_feature_closure(self.root / "applications/oracle", self.output, {})
 
     def test_inherited_package_files_are_copied_not_linked_to_root(self):
         self.manifest(".", {"workspace": {"package": {"readme": "README.txt", "license-file": "LICENSE"}}})
         (self.root / "README.txt").write_text("consumer readme")
         (self.root / "LICENSE").write_text("consumer license")
-        self.manifest("features/app", {"package": {"name": "app", "version": "0.1.0", "readme": {"workspace": True}, "license-file": {"workspace": True}}})
-        destination, _ = gate.copy_feature_closure(self.root / "features/app", self.output, {})
+        self.manifest("examples/composition", {"package": {"name": "app", "version": "0.1.0", "readme": {"workspace": True}, "license-file": {"workspace": True}}})
+        destination, _ = gate.copy_feature_closure(self.root / "examples/composition", self.output, {})
         package = gate.tomllib.loads((destination / "Cargo.toml").read_text())["package"]
         self.assertEqual((destination / package["readme"]).read_text(), "consumer readme")
         self.assertEqual((destination / package["license-file"]).read_text(), "consumer license")
 
     def test_directory_groups_remain_selectable_without_virtual_manifests(self):
-        for path in ("features/datalog/doop/srd", "features/extensions/support", "features/workloads"):
+        for path in ("frontends/datalog/print", "frontends/extensions/support", "benchmarks/workloads",
+                     "applications/doop/srd", "planning/planners/model", "backends/parallel/print",
+                     "planning/cq-planning", "backends/cpu/cq-sequence-pull", "benchmarks/storage",
+                     "applications/oracle/gpu", "applications/tpch/gpu", "backends/gpu", "backends/metal",
+                     "benchmarks/gpu/runner", "experiments/join-lab"):
             self.manifest(path, {"package": {"name": path.rsplit("/", 1)[-1], "version": "0.1.0"}})
-        self.assertEqual([path.name for path in gate.feature_groups()], ["datalog", "extensions", "workloads"])
+        self.assertEqual([str(path.relative_to(self.root)) for path in gate.feature_groups()], [
+            "applications/doop", "backends/parallel", "benchmarks/workloads",
+            "frontends/datalog", "frontends/extensions", "planning/planners"])
+
+    def test_application_closure_prunes_independent_gpu_packages(self):
+        self.manifest(".", {"workspace": {}})
+        self.manifest("applications/doop/shared", {"package": {"name": "shared", "version": "0.1.0"}})
+        for name in ("gpu", "srd-gpu"):
+            self.manifest(f"applications/doop/{name}", {"package": {"name": name, "version": "0.1.0"}})
+        destination, _ = gate.copy_feature_closure(self.root / "applications/doop", self.output, {})
+        self.assertEqual(gate.tomllib.loads((destination / "Cargo.toml").read_text())["workspace"]["members"], ["shared"])
+        for name in ("gpu", "srd-gpu"):
+            self.assertFalse((destination / name).exists())
+
+    def test_transitive_datalog_test_inputs_travel_without_application_crates(self):
+        self.manifest(".", {"workspace": {}})
+        self.manifest("frontends/datalog/print", {"package": {"name": "printer", "version": "0.1.0"}})
+        self.manifest("backends/parallel", {"package": {"name": "parallel", "version": "0.1.0"},
+                      "dependencies": {"printer": {"path": "../../frontends/datalog/print"}}})
+        inputs = ("applications/doop/shared/src/mini_engine.rs", "applications/ddisasm/src/mini_engine.rs",
+                  "applications/ddisasm-full/src/generated.rs")
+        for name in inputs:
+            path = self.root / name
+            self.manifest(path.parent.parent, {"package": {"name": "app", "version": "0.1.0"}})
+            path.parent.mkdir()
+            path.write_text(name)
+        _, closure = gate.copy_feature_closure(self.root / "backends/parallel", self.output, {})
+        for name in inputs:
+            self.assertEqual((closure / name).read_text(), name)
+        self.assertEqual(gate.manifests(closure / "applications"), [])
 
 
 class PackagedIsolationTests(unittest.TestCase):
@@ -206,19 +241,34 @@ class PackagedIsolationTests(unittest.TestCase):
             "passes/cq-order/Cargo.toml",
             "io/cq-load/Cargo.toml",
             "io/cq-io-macros/Cargo.toml",
-            "features/datalog/languages/dl-source/Cargo.toml",
-            "features/datalog/passes/schedule/Cargo.toml",
-            "features/datalog/facade/macros/Cargo.toml",
+            "foundation/cq-syntax/Cargo.toml",
+            "compiler/cq-stage/Cargo.toml",
+            "compiler/cq-pipeline/Cargo.toml",
+            "planning/cq-planning/Cargo.toml",
+            "distributions/mini-linq/Cargo.toml",
+            "distributions/mini-linq-macros/Cargo.toml",
+            "backends/cpu/cq-sequence-pull/Cargo.toml",
+            "testkit/cq-workload-macros/Cargo.toml",
         ]
-        packages = [{"manifest_path": str(gate.ROOT / path)} for path in paths]
-        self.assertEqual(gate.core_packages(packages), packages[:4])
+        consumers = [
+            "frontends/datalog/languages/dl-source/Cargo.toml",
+            "frontends/datalog/passes/schedule/Cargo.toml",
+            "frontends/datalog/facade/macros/Cargo.toml",
+            "backends/parallel/Cargo.toml",
+            "backends/gpu/Cargo.toml",
+            "planning/planners/Cargo.toml",
+            "planning/planners/model/Cargo.toml",
+            "benchmarks/storage/Cargo.toml",
+        ]
+        packages = [{"manifest_path": str(gate.ROOT / path)} for path in paths + consumers]
+        self.assertEqual(gate.core_packages(packages), packages[:len(paths)])
 
     def test_packaging_workspace_drops_every_uncopied_local_dependency(self):
         packages = [{"manifest_path": str(gate.ROOT / "runtime/cq-storage/Cargo.toml")}]
         dependencies = {
             "storage-alias": {"package": "cq-storage", "path": "runtime/cq-storage"},
-            "consumer": {"path": "features/workloads"},
-            "misleading-core-alias": {"package": "cq-storage", "path": "features/other"},
+            "consumer": {"path": "benchmarks/workloads"},
+            "misleading-core-alias": {"package": "cq-storage", "path": "backends/parallel"},
             "syn": "2",
             "quote": {"version": "1"},
         }
@@ -228,11 +278,7 @@ class PackagedIsolationTests(unittest.TestCase):
         self.assertNotIn("version", dependencies["storage-alias"])
 
     def test_existing_positive_and_negative_fixture_topologies_are_preserved(self):
-        names = {}
-        for folder in ("languages", "passes", "runtime", "io", "facade", "testkit"):
-            for manifest in (gate.ROOT / folder).glob("*/Cargo.toml"):
-                name = gate.tomllib.loads(manifest.read_text())["package"]["name"]
-                names[name] = "0.1.0"
+        names = {path.name: "0.1.0" for path in core_paths(gate.ROOT)}
         for fixture in ("external", "in-tree-only"):
             with self.subTest(fixture=fixture), tempfile.TemporaryDirectory() as tmp:
                 source = gate.ROOT / "tools/fixtures" / fixture
@@ -254,7 +300,7 @@ class PackagedIsolationTests(unittest.TestCase):
             root.mkdir()
             gate.write_manifest(root / "Cargo.toml", {"workspace": {}})
             gate.write_manifest(root / "rust-toolchain.toml", {"toolchain": {"channel": "stable"}})
-            feature = root / "features/app"
+            feature = root / "examples/composition"
             feature.mkdir(parents=True)
             gate.write_manifest(feature / "Cargo.toml", {"package": {"name": "app", "version": "0.1.0"}})
             vendor = Path(tmp) / "vendor"

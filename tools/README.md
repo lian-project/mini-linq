@@ -110,7 +110,7 @@ the timing protocol, so a regression is attributed to one batch.
 The regression inventory includes GPU compiler host-only tests, but performs no
 GPU device execution. The constant-capture test lives with the GPU compiler;
 core has no GPU dev-dependency. When a merge batch can affect
-GPU code (any shared compiler crate, `experiments/gpu`, or the Datalog
+GPU code (any shared compiler crate, `backends/gpu`, or the Datalog
 pipelines), Main also runs `bash tools/gpu_gate.sh` once for the batch: the GPU
 Datalog, Sequence, TPC-H, `cq-gpu-runtime` and `gpu-device-columns` crate suites, a separate untimed
 `gpu-datalog-runtime` suite with `--features gpu-datalog-runtime/radix-counters`,
@@ -257,7 +257,7 @@ metric and call it a cache speedup.
 preparation, certify decoded full-row keys without rewriting the input files:
 
 ```sh
-python3 features/datalog/doop/prepare_manifest.py INPUT_DIR --format raw \
+python3 applications/doop/prepare_manifest.py INPUT_DIR --format raw \
   --manifest /tmp/doop-set-manifest.json
 # For SRDatalog integer CSV inputs, use --format prepared.
 DOOP_SET_MANIFEST=/tmp/doop-set-manifest.json target/release/doop-mini INPUT_DIR
@@ -282,7 +282,7 @@ Full-row uniqueness never certifies a smaller projection. Host-built inputs,
 derived method descriptors and normal Datalog set admission are unchanged;
 no certificate becomes a compiler key or annotation.
 
-Preparation coverage: `python3 -m unittest discover -s features/datalog/doop
+Preparation coverage: `python3 -m unittest discover -s applications/doop
 -p test_prepare_manifest.py`. Loader coverage is in `doop-shared` and
 `srd-doop-shared` (both its default and `default-query` configurations).
 
@@ -291,7 +291,7 @@ validated 11,620 rows in 2.096 ms for the first full sample, then 0.605/0.677 ms
 for two 1,000-tuple samples. H13 validated 150,000 rows in 26.472 ms, then
 4.052/4.020 ms. These phases include typed canonicalization and formatting;
 they are full-versus-sampled phase observations, not old/new query speedups.
-Worker evidence is under `features/workloads/target/bench/runs/sf-1/`.
+Worker evidence is under `benchmarks/workloads/target/bench/runs/sf-1/`.
 
 Fixture-cache admission was measured separately: `kernel_written_coarse` spent
 0.148373 s in 336 dataset parses; `sequence_conformance_kernel_written_coarse`
@@ -393,9 +393,9 @@ still independent of Cargo's build directory. The preexisting workload corpus/e2
   resolves their compatible dependency constraints; workspace membership is not
   an architectural dependency edge. `check_dependencies.py` still rejects every
   core-to-feature dependency, including build, dev, optional and renamed edges.
-- **`experiments/gpu`:** the independent pinned Rust/oxide/CUDA toolchain,
+- **`backends/gpu`:** the independent pinned Rust/oxide/CUDA toolchain,
   dependency setup and GPU build profiles remain unchanged.
-- **`experiments/mac`:** Metal/framework-dependent consumers share one workspace.
+- **`backends/metal`:** Metal/framework-dependent consumers share one workspace.
   They cannot build on the Linux CPU gate host. The portable native index
   benchmark is a root member even though its source remains under `mac/`.
 - **External packaging fixtures:** standalone positive, negative and sibling
@@ -579,7 +579,7 @@ reasons are retained in
 `target/regression-measurements/impact/*-package-closure.log`.
 
 A synthetic changed-path input restricted to
-`features/datalog/passes/fork/src/lib.rs`, resolved with actual Cargo metadata,
+`frontends/datalog/passes/fork/src/lib.rs`, resolved with actual Cargo metadata,
 selected 22 Datalog/DOOP targets and the three repository-wide architecture
 scenarios in 8.892 s (load 26.24 → 28.64). It selected **zero root Rust or CPU
 workload targets**, and no unrelated Ascent engines. No source file was changed
@@ -618,9 +618,9 @@ sweeps (through Physical lowering) are explicit commands rather than rows:
 ```sh
 cargo test -p mini-linq --test stage_differential -- --ignored
 cargo test -p mini-linq --test checker_mutants -- --include-ignored
-cargo test --manifest-path features/datalog/oracle/Cargo.toml --test random_programs random_programs_quick -- --ignored
+cargo test --manifest-path applications/oracle/Cargo.toml --test random_programs random_programs_quick -- --ignored
 cargo test -p cq-testkit --features duckdb -- --ignored
-cargo run --manifest-path experiments/gpu/Cargo.toml -p cq-gpu-fuzz -- SEED CASES
+cargo run --manifest-path backends/gpu/Cargo.toml -p cq-gpu-fuzz -- SEED CASES
 ```
 
 The GPU lane needs CUDA and stays a manual command. The harness takes the GPU
@@ -825,7 +825,7 @@ For example, add these options before two bundle arguments:
 
 ```sh
 --gate-bundles 0 \
---bench 'python3 source/experiments/gpu/compare/pod_bench_2026_11_02.py --results {results} --budget 2400 --pairs 5'
+--bench 'python3 source/benchmarks/gpu/compare/pod_bench_2026_11_02.py --results {results} --budget 2400 --pairs 5'
 ```
 
 The driver must be present in every supplied bundle. Rebuild bundles with the
@@ -896,7 +896,7 @@ flock /tmp/mini_linq-timing-gate.lock true &&
 
 ### Three-engine default DOOP comparison
 
-`experiments/gpu/compare/doop_pod.py` compares the default 40-relation
+`benchmarks/gpu/compare/doop_pod.py` compares the default 40-relation
 program, never the factored variant: compiler-written orders, cost-oracle
 orders (`default-query,advice-cost`), and SRDatalog's default program.
 Build all GPU artifacts locally for sm_89; the rented pod only loads binaries
@@ -916,7 +916,7 @@ the pod.
 Build the two binaries separately (the builder keeps their feature sets and
 hashes), then package SRDatalog and prepared inputs:
 
-Regenerate `experiments/gpu/srd-doop/src/advice_cost.dl` with the ignored
+Regenerate `applications/doop/srd-gpu/src/advice_cost.dl` with the ignored
 `cq-cost --test doop_order` oracle (`DOOP_PREPARED` selects bloat and
 `DOOP_ORACLE_ADVICE` names that absolute output path). Its text is wrapped
 verbatim in `engine!` by the crate build script. Retain the oracle report with
@@ -924,10 +924,10 @@ the campaign artifacts; regenerating advice requires rebuilding the advised
 binary.
 
 ```sh
-python3 experiments/gpu/compare/doop_bundle.py --build written
-python3 experiments/gpu/compare/doop_bundle.py --build advised
-python3 experiments/gpu/compare/doop_package.py --command-timeout 0
-python3 experiments/gpu/compare/doop_bundle.py \
+python3 benchmarks/gpu/compare/doop_bundle.py --build written
+python3 benchmarks/gpu/compare/doop_bundle.py --build advised
+python3 benchmarks/gpu/compare/doop_package.py --command-timeout 0
+python3 benchmarks/gpu/compare/doop_bundle.py \
   --assets target/remote-gpu/doop --output target/remote-gpu/doop-compare.tar.zst
 ```
 
@@ -959,12 +959,12 @@ bash tools/remote_gpu/session.sh \
   --revision ed0b788ddd6d8d49e4d3311336fec8c138beef12 \
   --data-manifest /data/hf-stage/mini-linq-gpu-data/SHA256SUMS \
   --ssh-key "$HOME/.ssh/id_ed25519" --gate-bundles none \
-  --bench 'python3 source/experiments/gpu/compare/doop_pod.py --results {results} --repetitions 3 --timeout 300 --budget 2700 --prepared-archive /workspace/data/doop-prepared/default-six.tar.zst' \
+  --bench 'python3 source/benchmarks/gpu/compare/doop_pod.py --results {results} --repetitions 3 --timeout 300 --budget 2700 --prepared-archive /workspace/data/doop-prepared/default-six.tar.zst' \
   target/remote-gpu/doop-compare.tar.zst
 ```
 
 Use `--gate-bundles none` and
-`--bench 'python3 source/experiments/gpu/compare/doop_pod.py --results {results}'`
+`--bench 'python3 source/benchmarks/gpu/compare/doop_pod.py --results {results}'`
 with the resulting bundle. No provisioning command is part of the builder.
 Local correctness-only checks may explicitly use `--allow-contaminated` when
 another GPU tenant exists; those timings must never be reported as isolated

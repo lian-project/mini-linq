@@ -93,13 +93,13 @@ Legend for **established**:
 | # | Site | Property relied on | Established | If false |
 |---|---|---|---|---|
 | A1 | CPU group fold: identity `T::default()`, update `state += arg` (`passes/cq-physical-realization/src/operators.rs:41-52, 100-101` (HEAD)) | the exact sum of the group's arguments, and every partial sum, fits the declared `T` | Unchecked. The spec says "declared additive commutative monoid" (`backend_ir.tex:1499-1500`) | release (`Cargo.toml:368-392`, no `overflow-checks`) **wraps silently**; debug panics, which is outside the totality premise (`denotation.tex:86-87, 101-104`) |
-| A2 | Tasks keyed partials and host combine: `__cq_state.f += __cq_partial.f` (`features/sequence-tasks/src/keyed.rs:211-216, 226-229, 375-376` (HEAD)) | as A1, for partials and their combine | Unchecked | as A1. The tile grouping depends on the worker count (`features/sequence-tasks/src/combine.rs:76-85, 162-179`), so which partial sums exist does too [INFERENCE: not run] |
-| A3 | Sequence pull `fold sum`: `fold(rows, 0, \|sum, p\| sum + v)` (`passes/cq-sequence-pull/src/lib.rs:960-971` (HEAD)) | as A1 | Unchecked | as A1 |
-| A4 | `aggregate!` extension: `values.i += clone(col)` (`features/extensions/cq-ext-aggregate/src/expansion.rs:329-330` (HEAD)) | as A1. Its own doc says "overflow denotes bottom" (`.../cq-ext-aggregate/src/lib.rs:35`) and "other measures use the column's Rust arithmetic" (`:14-16`) | Unchecked | the doc promises ⊥ but release code wraps |
-| A5 | GPU folds: "Every partial and combine addition uses checked addition … Overflow flagging is incomplete" (`gpu.tex:547-550`); "Every sum combine checks machine overflow; only final occupied cells are checked against the result carrier" (`gpu.tex:761-763`); accumulator `values: Buffer<i64>` (`experiments/gpu/sequence-runtime/src/group.rs:196-203` (HEAD)); `Err("Sequence grouped fold arithmetic failure")` (`:214-225` (HEAD)); `overflowing_add` / `checked_add` (`.../group/keyed.rs:54, 73`) | partial sums fit `i64` and the final sum fits the result carrier | RT-error (sticky flag) | the query fails. The failure can be spurious when the exact sum fits but a partial sum does not (cancellation, `gpu.tex:549-550`) |
+| A2 | Tasks keyed partials and host combine: `__cq_state.f += __cq_partial.f` (`backends/sequence-tasks/src/keyed.rs:211-216, 226-229, 375-376` (HEAD)) | as A1, for partials and their combine | Unchecked | as A1. The tile grouping depends on the worker count (`backends/sequence-tasks/src/combine.rs:76-85, 162-179`), so which partial sums exist does too [INFERENCE: not run] |
+| A3 | Sequence pull `fold sum`: `fold(rows, 0, \|sum, p\| sum + v)` (`backends/cpu/cq-sequence-pull/src/lib.rs:960-971` (HEAD)) | as A1 | Unchecked | as A1 |
+| A4 | `aggregate!` extension: `values.i += clone(col)` (`frontends/extensions/cq-ext-aggregate/src/expansion.rs:329-330` (HEAD)) | as A1. Its own doc says "overflow denotes bottom" (`.../cq-ext-aggregate/src/lib.rs:35`) and "other measures use the column's Rust arithmetic" (`:14-16`) | Unchecked | the doc promises ⊥ but release code wraps |
+| A5 | GPU folds: "Every partial and combine addition uses checked addition … Overflow flagging is incomplete" (`gpu.tex:547-550`); "Every sum combine checks machine overflow; only final occupied cells are checked against the result carrier" (`gpu.tex:761-763`); accumulator `values: Buffer<i64>` (`backends/gpu/sequence-runtime/src/group.rs:196-203` (HEAD)); `Err("Sequence grouped fold arithmetic failure")` (`:214-225` (HEAD)); `overflowing_add` / `checked_add` (`.../group/keyed.rs:54, 73`) | partial sums fit `i64` and the final sum fits the result carrier | RT-error (sticky flag) | the query fails. The failure can be spurious when the exact sum fits but a partial sum does not (cancellation, `gpu.tex:549-550`) |
 | A6 | `count()`: identity `0usize`, `+= 1usize` (`operators.rs:45, 57-58` (HEAD)); `aggregate!` count is `usize` (`expansion.rs:329` (HEAD)) | count ≤ `usize::MAX` | Unchecked. The D8 text argues "2^64 valuations are not enumerable" (backend_ir.tex D8 hunk (uncommitted)), which is a time argument, not a typing argument | wraps or panics. Reachable only with a 32-bit `usize` [INFERENCE] |
 | A7 | Float `sum` (`T = f64`), same emission as A1-A3 | BE-Collective requires `⊕` associative (`backend_ir.tex:565-567`); certify's host requires `v_sum_perm` (`Premises.v:60`) | Unchecked | the result depends on fold order: CPU tile grouping depends on `rayon::current_num_threads()` (`combine.rs:76-77`), and the GPU on block geometry [INFERENCE: not run]. BE-Collective's premise is false for IEEE `+` |
-| A8 | `let` arithmetic in query bodies, e.g. `let revenue_units: i64 = price.scaled() * discount.scaled()` (`features/workloads/src/queries/retail/tpch/retail_h06.rs:58` (HEAD)); the same quantity hand-widened to `i128` in `tpch/tpch_q06.rs:178` (HEAD) and `tpch_q19.rs:116` (HEAD); `let sum: i32 = *x + *y` over `R(x: i32, y: i32)` (`extended/surface_let_chain.rs:15-18` (HEAD)) | the Rust expression does not overflow its declared type | Unchecked. "the compiler does not prove it by analyzing arithmetic, types or expressions" (`denotation.tex:137-139`); certify: "arithmetic is exact in Z. It matches Rust only when Rust does not overflow" (`certify/README.md:140-142`) | release wraps (e.g. `surface_let_chain` at `x = y = i32::MAX`); debug panics |
+| A8 | `let` arithmetic in query bodies, e.g. `let revenue_units: i64 = price.scaled() * discount.scaled()` (`benchmarks/workloads/src/queries/retail/tpch/retail_h06.rs:58` (HEAD)); the same quantity hand-widened to `i128` in `tpch/tpch_q06.rs:178` (HEAD) and `tpch_q19.rs:116` (HEAD); `let sum: i32 = *x + *y` over `R(x: i32, y: i32)` (`extended/surface_let_chain.rs:15-18` (HEAD)) | the Rust expression does not overflow its declared type | Unchecked. "the compiler does not prove it by analyzing arithmetic, types or expressions" (`denotation.tex:137-139`); certify: "arithmetic is exact in Z. It matches Rust only when Rust does not overflow" (`certify/README.md:140-142`) | release wraps (e.g. `surface_let_chain` at `x = y = i32::MAX`); debug panics |
 
 ### 1.2 Value ranges used to choose a representation
 
@@ -109,10 +109,10 @@ Legend for **established**:
 | R2 | Dense membership `DenseMembership<K,B>`: span ≤ B, else hash (`runtime/cq-storage/src/adaptive.rs:389-430`; `AdaptiveKeySet` `:50-143`); budgets 2^24 (`ir_structures.tex:410-414`) and 2^26 for join filters (`doc/formal/passes.tex:1792-1794`) | key span ≤ B | Discovery | never wrong; memory or time |
 | R3 | Scan FOR blocks: per-block span → W0/W8/W16, otherwise Plain (`runtime/cq-storage/src/scan.rs:294-313`); "Families are authored policies, never inferred from types" (`scan.rs:1-5`) | block span ≤ 2^16 | Discovery | never wrong; wider payload |
 | R4 | Sorted-run offsets `u32` or `u64` (`runtime/cq-storage/src/sorted_run.rs:20-38`) | item count < 2^32 for the narrow form | Discovery (Verus-proved: "offset width never overflows", `certify/README.md:1494`) | never wrong |
-| R5 | GPU `KeyDomain`: offset code `value − min` in `u32`, `Err` if the span ≥ `u32::MAX` (`experiments/gpu/device-columns/src/domain.rs:7-28`); bounds merged from member columns on the device (`.../native.rs:110-124`); rank vs offset choice by sparsity (`domain.rs:66-71`) | span of the union of member columns < 2^32 − 1 | Discovery + RT-error | the query fails at domain recording |
+| R5 | GPU `KeyDomain`: offset code `value − min` in `u32`, `Err` if the span ≥ `u32::MAX` (`backends/gpu/device-columns/src/domain.rs:7-28`); bounds merged from member columns on the device (`.../native.rs:110-124`); rank vs offset choice by sparsity (`domain.rs:66-71`) | span of the union of member columns < 2^32 − 1 | Discovery + RT-error | the query fails at domain recording |
 | R6 | GPU dense directories and range providers: "dense u32-addressed domain" (`gpu.tex:649-654`); GPU-DenseDirectory `n ≤ 2^32−1` (`gpu.tex:737-742`); keyed grid fold `D = ∏(1+max k−min k)` picks histogram vs radix (`gpu.tex:750-759`); "Computed values may exceed the u32 domain policy; loaded/domain fields may not" (`group.rs:187-194` (HEAD)); `rows ≤ u32::MAX` (`group.rs:334, 386` (HEAD)) | key spans and row counts within u32 | Discovery + RT-error | the query fails (`Err`), or the slower radix path runs |
 | R7 | GPU publication FOR recipe: "Each packed field uses its minimum as base and its range bit width … Runtime bounds instantiate this recorded recipe … scalar folds record their monoid's fixed bounds" (`gpu.tex:663-670`); a key over packed runs records "one measured reduction with its readback" (`gpu.tex:706-711`); shared memory uses "four-byte certified narrow codes, otherwise eight bytes" (`gpu.tex:329-333`) | measured bounds enclose the values | Discovery (bounds are IR-recorded *sources*, values are measured) | never wrong if enclosing; costs a readback |
-| R8 | Datalog device packing DL-DevicePacking: fields `w_i` bits from declared column widths (`doc/formal/datalog.tex:1442-1460`); `Field::encode` rejects "tuple value exceeds column domain" (`experiments/gpu/datalog-runtime/src/pack.rs:150-234`, check `:216-220`); native realization only over "unsigned 32-bit fields or symbol codes" (`datalog.tex:1641`) | value within the declared width | Type (declared `Column` width) + RT-error | load or encode error |
+| R8 | Datalog device packing DL-DevicePacking: fields `w_i` bits from declared column widths (`doc/formal/datalog.tex:1442-1460`); `Field::encode` rejects "tuple value exceeds column domain" (`backends/gpu/datalog-runtime/src/pack.rs:150-234`, check `:216-220`); native realization only over "unsigned 32-bit fields or symbol codes" (`datalog.tex:1641`) | value within the declared width | Type (declared `Column` width) + RT-error | load or encode error |
 | R9 | `Date`: `i32` epoch days; the loader accepts only `YYYY-MM-DD` with 4-digit years (`io/cq-load/src/scalar.rs:315-349`), i.e. days ∈ [−719 528, 2 932 896], a 22-bit span (§3.7); `OrdinalDecode::WIDTH = W32` (`scalar.rs:302-309`); `Date::from_days(i32)` is public and unchecked (`scalar.rs:281-285`) | none today. A range exists but is unused and is **not a type invariant** (`from_days` bypasses it) | Loader (parse only), not recorded | nothing relies on it yet; it is a lost optimization (Packed and FOR could use 22 bits) |
 | R10 | `Decimal<SCALE>`: `i64` coefficient, `SCALE ≤ 18` (`scalar.rs:71-89`); parse and Arrow rescale reject coefficients outside `i64` (`scalar.rs:93-113, 165-183`) | coefficient ∈ i64. No precision `p` is recorded (unlike SQL `DECIMAL(p,s)`) | Loader | no derived result range is possible: every Decimal sum looks like a full-`i64` sum |
 | R11 | `StringCode(u32)`, sentinel `u32::MAX` never assigned (`io/cq-load/src/intern.rs:7-16, 34-39`); `assert!(next < u32::MAX)` (`intern.rs:250-253`) | distinct values < 2^32 − 1 | Loader (panic, not a typed error) | load panics |
@@ -139,7 +139,7 @@ Legend for **established**:
 | # | Site | Property | Established | If false |
 |---|---|---|---|---|
 | K1 | Input sets LD-RelationSet / LD-ColumnSet (`doc/formal/context.tex:140-165`; `io/cq-load/src/loader.rs:8-26`); proof-carrying `PrefixOrdered` (`io/cq-load/src/lib.rs:90-95`) | full-row uniqueness, prefix order | **Loader** ("parse, don't validate" already, for sets) | wrong multiplicities |
-| K2 | Evidence documents: columns `min`/`max`/`distinct`/`max_degree`/`ranges` (`runtime/cq-evidence/src/lib.rs:252-290`); `Source ∈ {Exact, Hll, Bound, Declared, Calibrated}`, `Claim` (`:298-303`); keys need `Exact` or `Declared` provenance (`:356-361, 773-779`); interval tightening of rows/distinct/degree (`:688-709`); produced by the loader statistics (`io/cq-load/src/stats.rs:487-563, 577-619`) | facts about one dataset hash | Evidence (bound to a dataset hash, `features/planners/cost/src/cost/bounds.rs:36-56`) | slower plan only |
+| K2 | Evidence documents: columns `min`/`max`/`distinct`/`max_degree`/`ranges` (`runtime/cq-evidence/src/lib.rs:252-290`); `Source ∈ {Exact, Hll, Bound, Declared, Calibrated}`, `Claim` (`:298-303`); keys need `Exact` or `Declared` provenance (`:356-361, 773-779`); interval tightening of rows/distinct/degree (`:688-709`); produced by the loader statistics (`io/cq-load/src/stats.rs:487-563, 577-619`) | facts about one dataset hash | Evidence (bound to a dataset hash, `planning/planners/cost/src/cost/bounds.rs:36-56`) | slower plan only |
 | K3 | Planner degree certificates: "Deterministic certificates, not cardinality estimates" (`bounds.rs:1-3`); `M_R(K) ≤ 1` from declared keys, `max_degree`, key sets (`:207-244`); HLL excluded from upper bounds (`:24-33`); min/max used to prove range disjointness (`:288-300`) | bounds valid for the bound dataset | Evidence | wrong *cost*; never a wrong answer |
 | K4 | Default ordering: "Evidence chooses, it does not justify: the produced VO is checked by WF-VO and CK-Le" (`passes/cq-order/src/evidence.rs:30-34`) | — | Evidence for choice only | — |
 | K5 | Keys are excluded from context facts: "assuming one would let a pass replace the query by a different one, so keys are out of scope until a provenance model exists" (`context.tex:198-203`) | — | — | — |
@@ -338,7 +338,7 @@ Consequences:
 | identity (no domain) | ✓ | ✓ | ✓ | ✓ | ✓ | type range | — |
 | `OrderKey` ordinal | ✓ (whole domain) | ✓ | ✓ (exact in ℤ: `c = x + 2^63` for `i64`, identity for unsigned) | ✓ | for `OrdinalDecode` types | `u64`/`u128` | `key.rs:18-123`, `scan.rs:98-127` |
 | `StringDictionary` (sorted) | ✓ (absent → `MAX`) | ✓ | ✗ | ✗ | with the dictionary | `[0, |D|)` ∪ {MAX} | `intern.rs:34-107` |
-| GPU `DictionaryDomain` | ✓ | ✓ | ✗ | ✗ | via the table | `u32` | `experiments/gpu/tpch/src/manifest.rs:53-80` |
+| GPU `DictionaryDomain` | ✓ | ✓ | ✗ | ✗ | via the table | `u32` | `applications/tpch/gpu/src/manifest.rs:53-80` |
 | GPU `KeyDomain` (offset) | ✓ on [min,max] | ✓ | ✓ | only inside [min,max] | ✓ | `[0, bound) ⊂ u32` | `domain.rs:7-64` |
 | GPU `Domain` (rank) | ✓ | ✓ | ✗ | ✗ | via the directory | `u32` | `domain.rs:66-187` |
 | FOR block (Bytes family) | ✓ | ✓ | ✓ (per block) | ✓ (immutable block) | ✓ | W0/W8/W16 | `scan.rs:294-313` |
@@ -510,7 +510,7 @@ accumulator narrowed at the end. Consequences:
 | grouped `D = δ(π_V ⟦B⟧)` | `N(B)` | — |
 
 The planner already computes exactly these degree-based certificates for cost
-(`features/planners/cost/src/cost/bounds.rs:207-244`: `M_R(K) ≤ 1` from
+(`planning/planners/cost/src/cost/bounds.rs:207-244`: `M_R(K) ≤ 1` from
 declared keys, `M_R(K) ≤ M_R(subkey)`, rows-as-degree). The proposal reuses
 them as *typing* derivations, with two changes:
 
@@ -1224,7 +1224,7 @@ guarantee, for one run with evaluation order and partition π:
   `T::MAX, 1, −1` in that order. The set of inputs that produce false
   positives depends on π:
   * CPU: valuation order, the tile grouping by worker count
-    (`features/sequence-tasks/src/combine.rs:76-85`), and the combine order;
+    (`backends/sequence-tasks/src/combine.rs:76-85`), and the combine order;
   * GPU: block and grid geometry (`gpu.tex:547-550`).
 
   It is therefore not a property of the query alone. It is empty whenever
@@ -1275,15 +1275,15 @@ increase. Two checks enforce this:
 
 * the planner input already distinguishes `DatasetIdentity::Unbound` and
   `Bound { dataset_hash, schema_hash, evidence_hash }`
-  (`features/planners/cost/src/export.rs:60-64`);
+  (`planning/planners/cost/src/export.rs:60-64`);
 * `validate_dataset` refuses evidence for another dataset
-  (`features/planners/cost/src/cost/bounds.rs:36-56`);
+  (`planning/planners/cost/src/cost/bounds.rs:36-56`);
 * Parquet key certificates bind verified keys to the whole-file SHA-256
-  (`features/workloads/xtask/src/tpch/data.rs:1-6`; IO-CpuLoadKey,
+  (`benchmarks/workloads/xtask/src/tpch/data.rs:1-6`; IO-CpuLoadKey,
   `io/cq-load/src/loader.rs:19-26`);
 * the TPC-H data already carries a generator identity: the marker
   `TPC-H-derived / DuckDB {version} / CALL dbgen(sf={sf})`
-  (`features/workloads/xtask/src/tpch/data.rs:23-56`, marker at `:31-32`).
+  (`benchmarks/workloads/xtask/src/tpch/data.rs:23-56`, marker at `:31-32`).
 
 **Q3: declared bounds and planner tightening.** `rows ≤ n` (and every other
 refinement) is declared in the schema at `contract` scope. This is the
@@ -1377,7 +1377,7 @@ compared by diffing their headers.
    the guard selects; it does not mask an error.
 
 **Q11: TPC-H.** The data is generated by DuckDB's `dbgen`
-(`features/workloads/xtask/src/tpch/data.rs:23-56`). The facts form three
+(`benchmarks/workloads/xtask/src/tpch/data.rs:23-56`). The facts form three
 layers:
 
 * **Spec layer.** The planner receives the generator's specification as a
@@ -1444,7 +1444,7 @@ change is its own migration step (§9, step 10):
 The search ran `rg '\bf64\b|\bf32\b'` over the whole tree, excluding `target`
 and vendored code, and checked each hit. Main's grep is confirmed: **no
 workload query uses float arithmetic.** The only `f64` under
-`features/workloads/src` is a timing metric (`tpch_runtime.rs:422-424`).
+`benchmarks/workloads/src` is a timing metric (`tpch_runtime.rs:422-424`).
 
 | Where | Use | Correctness-relevant? | Notes |
 |---|---|---|---|
@@ -1454,8 +1454,8 @@ workload query uses float arithmetic.** The only `f64` under
 | **RadixSpline** (`runtime/cq-storage/src/radix_spline.rs:84-112, 114-121, 214, 247-282`), used by `RadixRun` lookups (`radix_run.rs:191-195, 292-296`) | float interpolation of a rank, searched in a window of `search_error` ranks | **yes** | STR-RadixRun has the premise `k ∈ D ⇒ rank_D(k) ∈ window(k)` (`ir_structures.tex:626-630`). If float error exceeded the guard, `binary_search` inside the window would miss an existing key: a lost match, i.e. a wrong answer. Protection: integer differences before conversion (`:62-63`); an exact integer fallback for near-zero determinants in corridor construction (`:84-112`); a stated error bound of 4·ε·rank span plus a rounding guard `⌈n·4ε⌉` (`:118-121, 214`). Status: Kani "not established" (`certify/README.md:1500`). Selected only by the `radix_runs` retype (EXT-RadixRuns, `ir_structures.tex:632-635`) and by Datalog radix index runs (`incremental.tex:301-309`). Tradeoff class: *float model with a stated error bound* (§4.1), which needs a proof (Flocq-style error analysis, or Verus over `f64` with a stated rounding model) before it is "proved". It is not a checked or sacrificed semantics: if the bound holds, the answer is exact |
 | HyperLogLog sketches: `runtime/cq-storage/src/statistics.rs:20-119`; loader statistics `io/cq-load/src/stats.rs:309-322`, emitted as `Source::Hll`/`Claim::Observation` (`stats.rs:610-619`) | distinct-count estimates | no | `safe_upper` and `safe_lower` ignore HLL (`bounds.rs:24-33`), so estimates never become bounds or types |
 | `cq-evidence`: JSON floats are rejected, "not evidence integers" (`runtime/cq-evidence/src/lib.rs:478`); exact rationals instead (`lib.rs:327-333`) | — | supports correctness | evidence is exact by construction |
-| Planner cost: selectivities (`features/planners/cost/src/cost/rank.rs:139-147` and others) | cost model | no | choice only (K4) |
-| Timing and metrics: `features/workloads/src/tpch_runtime.rs:422-424`; `features/datalog/oracle/shared/src/harness.rs:75`; the xtask; GPU experiments (`experiments/gpu/tpch/src/certificate.rs:121, 154`, `loader.rs:87-90`, `sequence/core/src/emit.rs:5677-5680`, `printer-runtime/src/lib.rs:144-147`, `device-columns/src/rank.rs:35-40`, `datalog-runtime/src/packed_run/{leaf,merge}.rs`, `stats.rs:86`) | measurements | no | — |
+| Planner cost: selectivities (`planning/planners/cost/src/cost/rank.rs:139-147` and others) | cost model | no | choice only (K4) |
+| Timing and metrics: `benchmarks/workloads/src/tpch_runtime.rs:422-424`; `applications/oracle/shared/src/harness.rs:75`; the xtask; GPU experiments (`applications/tpch/gpu/src/certificate.rs:121, 154`, `loader.rs:87-90`, `sequence/core/src/emit.rs:5677-5680`, `printer-runtime/src/lib.rs:144-147`, `device-columns/src/rank.rs:35-40`, `datalog-runtime/src/packed_run/{leaf,merge}.rs`, `stats.rs:86`) | measurements | no | — |
 
 Rule adopted: in queries, a float `sum` (or any float fold) has float-reassoc
 semantics: IEEE addition over *some* order and bracketing of the bag, which
@@ -1537,7 +1537,7 @@ named and visible.* Concretely:
 
 | | Static analytics (TPC-H) | Growing relations (Datalog/DOOP, GPU Datalog) |
 |---|---|---|
-| Codec | sorted, dense, frozen `StringDictionary` (`io/cq-load/src/intern.rs:34-107`) | process-global first-sight `IStr`, whose `Ord` "is code order, not string order" (`features/datalog/doop/shared/src/interner.rs:1-7, 18-20`); GPU symbol codecs "fixed for the process" (`doc/formal/datalog.tex:1529-1531`, DL-DeviceSymbols `:1584-1589`) |
+| Codec | sorted, dense, frozen `StringDictionary` (`io/cq-load/src/intern.rs:34-107`) | process-global first-sight `IStr`, whose `Ord` "is code order, not string order" (`applications/doop/shared/src/interner.rs:1-7, 18-20`); GPU symbol codecs "fixed for the process" (`doc/formal/datalog.tex:1529-1531`, DL-DeviceSymbols `:1584-1589`) |
 | Properties (§2.3) | E, O, I; not S: growth is refused (`intern.rs:109-113, 126-159`) | E, S, I; not O: ordered comparisons are rejected by rustc (`doc/STORAGE.md:1929-1931`) |
 | Growth | none (a load error) | per round: DL-InsertNew (`incremental.tex:154-160`); runs merge by IX-RunMerge / GPU-RadixPublish (`incremental.tex:301-326`) |
 

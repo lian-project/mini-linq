@@ -26,17 +26,17 @@ class ImpactTests(unittest.TestCase):
             "a": "crates/a", "b": "crates/b", "dev": "crates/dev",
             "build": "crates/build", "runtime": "runtime/shared",
             "feature": "features/one", "unrelated": "features/two",
-            "inspection": "features/inspection",
+            "inspection": "examples/inspection",
         }.items():
             self.put(f"{directory}/Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\n')
-        for directory in ("features/one", "features/two", "features/inspection"):
+        for directory in ("features/one", "features/two", "examples/inspection"):
             self.put(f"{directory}/Cargo.toml", self.files[f"{directory}/Cargo.toml"] + "\n[workspace]\n")
         self.packages = {
             name: self.package(name, directory) for name, directory in {
                 "a": "crates/a", "b": "crates/b", "dev": "crates/dev",
                 "build": "crates/build", "runtime": "runtime/shared",
                 "feature": "features/one", "unrelated": "features/two",
-                "inspection": "features/inspection",
+                "inspection": "examples/inspection",
             }.items()
         }
         edges = {"a": ["dev", "build", "runtime"], "dev": ["b"], "feature": ["runtime"],
@@ -45,7 +45,7 @@ class ImpactTests(unittest.TestCase):
             "Cargo.toml": self.graph(".", ["a", "b", "dev", "build", "runtime"], edges),
             "features/one/Cargo.toml": self.graph("features/one", ["feature"], edges),
             "features/two/Cargo.toml": self.graph("features/two", ["unrelated"], edges),
-            "features/inspection/Cargo.toml": self.graph("features/inspection", ["inspection"], edges),
+            "examples/inspection/Cargo.toml": self.graph("examples/inspection", ["inspection"], edges),
         }
         self.a = ["a", "test", "laws", "crates/a/tests/laws.rs"]
         self.b = ["b", "lib", "unit", "crates/b/src/lib.rs"]
@@ -53,7 +53,7 @@ class ImpactTests(unittest.TestCase):
         self.unrelated = ["unrelated", "manifest-test", "all", "features/two/Cargo.toml"]
         self.architecture = ["architecture", "scenario", "deps", "tools/check_dependencies.py"]
         self.public_api = ["architecture", "scenario", "api", "tools/test_public_api.py"]
-        self.scenario = ["inspection", "scenario", "inspect", "features/inspection/cq-inspection/check.py"]
+        self.scenario = ["inspection", "scenario", "inspect", "examples/inspection/cq-inspection/check.py"]
         self.rows = [self.a, self.b, self.feature, self.unrelated, self.architecture, self.public_api, self.scenario]
         self.addCleanup(patch.stopall)
         patch("regression_impact.subprocess.run", side_effect=self.run_command).start()
@@ -193,11 +193,11 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(impact.reasons(self.scenario), [])
 
     def test_documented_scenario_uses_workspace_and_discovery_cwd(self):
-        impact = self.impact(["features/inspection/data/expected.txt"])
+        impact = self.impact(["examples/inspection/data/expected.txt"])
         self.assertTrue(impact.reasons(self.scenario))
         self.assertEqual(impact.reasons(self.feature), [])
         commands = [(command, kwargs) for command, kwargs in self.commands if command[0] == "cargo"]
-        self.assertTrue(any(kwargs["cwd"] == self.root / "features/inspection" for _, kwargs in commands))
+        self.assertTrue(any(kwargs["cwd"] == self.root / "examples/inspection" for _, kwargs in commands))
         for command, _ in commands:
             self.assertIn("--locked", command)
             self.assertIn("--offline", command)
@@ -209,7 +209,7 @@ class ImpactTests(unittest.TestCase):
         for workspace, names in {
             ".": ["a", "b", "dev", "build", "runtime"],
             "features/one": ["feature", "runtime"], "features/two": ["unrelated"],
-            "features/inspection": ["inspection", "runtime"],
+            "examples/inspection": ["inspection", "runtime"],
         }.items():
             path = str(Path(workspace) / "Cargo.lock")
             self.historical[path] = "version = 4\n" + "".join(

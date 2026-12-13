@@ -15,7 +15,7 @@ export LIBRARY_PATH=$hpc/math_libs/13.0/targets/x86_64-linux/lib
 export LD_LIBRARY_PATH=$LIBRARY_PATH
 export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8}
 
-cd "$root/experiments/gpu"
+cd "$root/backends/gpu"
 step() {
 	local name=$1
 	shift

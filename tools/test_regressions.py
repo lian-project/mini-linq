@@ -17,12 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # Scenarios invoke Cargo themselves, sometimes from a different working directory.
 # (manifest, cwd) describes each invocation's workspace/config discovery context.
 SCENARIO_CARGO = {
-    "features/diverged-ra/check.py": [("features/diverged-ra/Cargo.toml", "features/diverged-ra")],
-    "features/inspection/cq-inspection/check.py": [("features/inspection/Cargo.toml", "features/inspection")],
-    "features/inspection/free-variables/check.py": [("features/inspection/Cargo.toml", "features/inspection")],
-    "features/stacked-ir/check_expansions.py": [("features/stacked-ir/Cargo.toml", "features/stacked-ir")],
-    "features/workloads/check_growth.py": [("features/workloads/Cargo.toml", ".")],
-    "features/workloads/check_typed.py": [("features/workloads/e2e/Cargo.toml", ".")],
+    "examples/diverged-ra/check.py": [("examples/diverged-ra/Cargo.toml", "examples/diverged-ra")],
+    "examples/inspection/cq-inspection/check.py": [("examples/inspection/Cargo.toml", "examples/inspection")],
+    "examples/inspection/free-variables/check.py": [("examples/inspection/Cargo.toml", "examples/inspection")],
+    "examples/stacked-ir/check_expansions.py": [("examples/stacked-ir/Cargo.toml", "examples/stacked-ir")],
+    "benchmarks/workloads/check_growth.py": [("benchmarks/workloads/Cargo.toml", ".")],
+    "benchmarks/workloads/check_typed.py": [("benchmarks/workloads/e2e/Cargo.toml", ".")],
 }
 NON_CARGO_SCENARIOS = {
     "tools/check_dependencies.py", "tools/test_check_external.py", "tools/test_public_api.py",

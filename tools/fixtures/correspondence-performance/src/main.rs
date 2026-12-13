@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 fn cases() -> Vec<(String, cq::Program)> {
     let queries =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../features/workloads/src/queries");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../benchmarks/workloads/src/queries");
     let mut cases: Vec<(String, cq::Program)> = Vec::new();
     for suite in ["classic", "retail"] {
         for entry in std::fs::read_dir(queries.join(suite)).unwrap() {

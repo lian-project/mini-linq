@@ -9,8 +9,8 @@ are retained. The JSON payloads are signatures, not a source-code grep.
 Each sorted snapshot line pairs an exported path with its normalized signature.
 Numeric rustdoc IDs become stable paths, including derive-generated APIs and
 macro reexports. Blanket implementations are excluded. All runtime features and
-cq-testkit's optional DuckDB/golden helpers are enabled; facades have no Cargo
-features. The pass protocol is documented in facade/cq-stage/src/lib.rs.
+cq-testkit's optional DuckDB/golden helpers are enabled. The pass protocol
+is documented in compiler/cq-stage/src/lib.rs.
 """
 from __future__ import annotations
 import argparse
@@ -19,6 +19,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+
+from package_layout import is_core
 
 ROOT=Path(__file__).resolve().parents[1]
 SNAPSHOTS=ROOT/"tools/public-api"
@@ -119,9 +121,8 @@ def snapshot(data):
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("--update",action="store_true");args=parser.parse_args()
     data=json.loads(subprocess.check_output(["cargo","metadata","--no-deps","--format-version=1","--locked"],cwd=ROOT))
-    core_directories = {ROOT / folder for folder in ("languages", "passes", "runtime", "io", "facade", "testkit")}
     packages=sorted(p["name"] for p in data["packages"]
-                    if Path(p["manifest_path"]).parent.parent in core_directories)
+                    if is_core(Path(p["manifest_path"]).parent.relative_to(ROOT)))
     env=os.environ.copy();env["RUSTC_BOOTSTRAP"]="1"
     logdir=ROOT/"target/public-api-logs";logdir.mkdir(parents=True,exist_ok=True)
     # cargo rustdoc supports a single package; reuse artifacts between packages.

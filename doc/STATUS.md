@@ -102,7 +102,7 @@ membership, and a root-sized share cohort (CHANGELOG).
 
 **DOOP joins, join lab (2026-11-23, on `668187e7` plus this change):** machine
 caps, real-round captures and per-class kernel labs in
-[`experiments/gpu/join-lab`](../experiments/gpu/join-lab/DESIGN.md) drove five
+[`experiments/join-lab`](../experiments/join-lab/DESIGN.md) drove five
 engine changes (CHANGELOG): GPU-RootSelect, the capacity hint, admission
 maintenance (membership cache, zero-copy sort input, no final trim), 12
 authored rule-version orders, and a grouped-union `VPT_Assign` hole.
@@ -319,7 +319,7 @@ and reuse radix controls. xalan allocation calls (gdb): synchronous
 - GPU gate on RunPod RTX 6000 Ada **PASS** (crates, radix-counters, H05 SF10
   8.423 ms, Cassandra 26/26).
 - Paired query time, 5 alternating pairs, every sample exact
-  ([raw](../experiments/gpu/compare/cub-pool-2026-11-13.pod-bench.json)):
+  ([raw](../benchmarks/gpu/compare/cub-pool-2026-11-13.pod-bench.json)):
   doop-gpu xalan fixpoint **0.923 [0.882, 0.951]** (setup 0.946, output 1.016);
   GPU TPC-H SF1 geomean **0.965 [0.928, 0.984]**, SF10 **0.973 [0.957, 0.977]**.
   CIs above 1 are at most 1.010 (h07 SF10); h15 0.765/0.829, d72_inner
@@ -329,14 +329,14 @@ and reuse radix controls. xalan allocation calls (gdb): synchronous
 
 **Batch gates (2026-11-12, compression Phase 1a: GPU TPC-H key domains
 `7abd4f14` vs `e4e08c99`):** keys become u32 codes in shared load-recorded
-Offset/Rank domains (CHANGELOG, STORAGE). Only `experiments/gpu`, `testkit`,
+Offset/Rank domains (CHANGELOG, STORAGE). Only `backends/gpu`, `testkit`,
 `tools` and docs change; no IR grammar (`check_ir_scope` PASS for both IR
 crates). Independent review "merge after fixes"; fixes applied.
 - GPU gate on RunPod RTX 6000 Ada **PASS** (crates, radix-counters, H05 SF10
   8.478 ms ≤ 10.35, Cassandra 26/26).
 - Paired query time, load excluded (5 alternating pairs, every sample exact
   under the independent checker;
-  [raw](../experiments/gpu/compare/comp-tpch-domains-2026-11-12.pod-bench.json)):
+  [raw](../benchmarks/gpu/compare/comp-tpch-domains-2026-11-12.pod-bench.json)):
   SF10 geomean **0.753 [0.741, 0.785]**, SF1 **0.842 [0.793, 0.894]**.
   h13 and h04_not_exists (0.13–0.21×) include a boundary change: their
   host-built inputs are now uploaded at load (`host_input_upload_ms`), not in
@@ -364,7 +364,7 @@ workload/runtime `227310ce`), independent review "merge".
 - `cargo xtask compile-tpch`: all 29 CPU kernels build.
 - `tools/gpu_gate.sh` **PASS** (838 s; H05 SF10 8.392 ms; Cassandra 26/26).
 - Q06 same-route query time vs baseline (9 pairs,
-  [evidence](../experiments/storage-bench/results/p5-salvage-isolation.json)):
+  [evidence](../benchmarks/storage/results/p5-salvage-isolation.json)):
   Bytes serial 1.039 [0.982, 1.097]; Bytes Tasks-24 0.999; row serial 1.002.
   Plain serial is 1.058 at default link order and 0.995 [0.969, 1.013] with
   the same source relinked, so it is code placement.
@@ -375,8 +375,8 @@ Also landed (`0464ff89`): the Q06 `aggregate!` build failure introduced by
 `fadeecc5` is fixed, and the real Q06 dispatch is in the default `catalog` test.
 
 **Per-batch GPU baseline (2026-11-10, P6 C GPU-first `2184de85` vs
-`ef6ca71a`):** [raw results](../experiments/gpu/compare/p6c-2026-11-10.results.json),
-STORAGE §12.7 and the P6 C tile paragraph. Only `experiments/gpu` and docs
+`ef6ca71a`):** [raw results](../benchmarks/gpu/compare/p6c-2026-11-10.results.json),
+STORAGE §12.7 and the P6 C tile paragraph. Only `backends/gpu` and docs
 changed, so no CPU baseline was run. Generated TPC-H code changes only in h06,
 h11 and h15 (FOR-native tiles); all 52 plans are unchanged. Every run was
 fresh-process, paired and validated, with no foreign GPU work in the samples.
@@ -395,8 +395,8 @@ suite process wall 24.3 → 18.3 s.
 `tools/gpu_gate.sh` **PASS** (722 s; H05 SF10 8.347 ms; Cassandra 26/26).
 
 **Per-batch GPU baseline (2026-11-10, compression batch `04776a2f` vs
-`20f1f04e`):** [report](../experiments/gpu/compare/baseline-2026-11-10-compression.md),
-[raw results](../experiments/gpu/compare/baseline-2026-11-10-compression.results.json).
+`20f1f04e`):** [report](../benchmarks/gpu/compare/baseline-2026-11-10-compression.md),
+[raw results](../benchmarks/gpu/compare/baseline-2026-11-10-compression.results.json).
 No root-workspace source changed, so no CPU baseline was run. Generated TPC-H
 code differs only in H05's untimed load calls. Five interleaved pairs plus five
 CPU-exclusive confirmation pairs, all validated:
@@ -407,8 +407,8 @@ CPU-exclusive confirmation pairs, all validated:
 `tools/gpu_gate.sh` **PASS** (630.59 s; H05 SF10 8.285 ms; Cassandra 26/26).
 
 **Per-batch CPU/GPU baseline (2026-11-06, `b23e6bb2` vs `96f32991`):**
-[report](../experiments/gpu/compare/baseline-2026-11-06.md),
-[raw results](../experiments/gpu/compare/baseline-2026-11-06.results.json).
+[report](../benchmarks/gpu/compare/baseline-2026-11-06.md),
+[raw results](../benchmarks/gpu/compare/baseline-2026-11-06.results.json).
 Five interleaved pairs, all 29 TPC-H SF1 kernels: default geomean
 **0.998 [0.989, 1.006]**, par **0.992 [0.977, 1.047]**.
 DOOP xalan mini/mini-par: 26-output query **1.015 [0.949, 1.188]**,
@@ -428,8 +428,8 @@ Evidence: `/data/mini_linq-wt/gpu-batch-1106/target/gpu-batch-1106/gpu-gate.log`
 and `target/gpu-gate-h05-sf10.json` in that worktree.
 
 **Historical paired measurement (2026-11-02/03, `44bf82bc` vs `c1b75718`;
-[summary](../experiments/gpu/compare/bench-2026-11-02.md), raw samples in
-[`bench-2026-11-02.results.json`](../experiments/gpu/compare/bench-2026-11-02.results.json)).**
+[summary](../benchmarks/gpu/compare/bench-2026-11-02.md), raw samples in
+[`bench-2026-11-02.results.json`](../benchmarks/gpu/compare/bench-2026-11-02.results.json)).**
 Five interleaved fresh-process pairs (GPU TPC-H SF10: four). Historical TPC-H
 samples used complete answer comparisons; DOOP timing samples checked all
 relation counts after a separate full-tuple check, not full tuples in every
@@ -470,7 +470,7 @@ stay timed. The local RTX 6000 Ada SF1 comparison versus `c1b75718` is
 **0.948 [0.946, 0.949]** across 26 queries. This is exploratory evidence from
 three exact pairs, not five-pair acceptance and not a corrected SF10 result.
 H03 remains **1.141 [1.140, 1.142]**; its publication-write layout is under
-investigation separately. [Boundary evidence](../experiments/gpu/compare/gpu-tpch-boundary.results.json)
+investigation separately. [Boundary evidence](../benchmarks/gpu/compare/gpu-tpch-boundary.results.json)
 supersedes the confounded SF1 headline, without rewriting those historical samples.
 The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
 `srd-doop-gpu`; its results cannot replace historical SRDatalog fullclock evidence.
@@ -507,8 +507,8 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
   publications and borrowed/attached filters. Ordinary builds retain their
   no-statistic-work path; automatic activation remains P7.3 design work.
 - Development uses three workspaces (formerly 28): root for portable core,
-  features, formal examples and CPU benchmarks; `experiments/gpu` for oxide;
-  `experiments/mac` for Metal dependencies. Standalone packaging fixtures remain
+  features, formal examples and CPU benchmarks; `backends/gpu` for oxide;
+  `backends/metal` for Metal dependencies. Standalone packaging fixtures remain
   intentionally isolated. Root default members exclude five counter-enabled
   packages; explicit regression rows cover them.
 - The RunPod lane in `tools/remote_gpu` builds bundles locally, seeds a persistent
@@ -594,7 +594,7 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
 ## Gap to DuckDB (SF 1, single thread)
 
 `cargo xtask bench --tpch --sf 1 --runs 5 --reduction-comparison` from
-`features/workloads`, release, one warm-up, median of five. MiniLinq excludes
+`benchmarks/workloads`, release, one warm-up, median of five. MiniLinq excludes
 load; DuckDB includes prepare. All configurations exact vs DuckDB at SF 1.
 The raw artifacts for this historical table are not present in this
 checkout, so it is not independently reproducible from checked-in evidence.
@@ -648,8 +648,8 @@ in 487.8 ms (pooled median of ten), versus the prior 120-second worker timeout.
 The explicit written-order H09 baseline is unchanged and its SF1 timeout was
 not rerun. Left-side absorption also removes H21-positive's 356,794 duplicate
 membership checks, with support pruning performed first to preserve H03/D85
-scan filters. [Full evidence](../experiments/gpu/compare/rpt-repair/summary.json)
-and [29-query matrix](../experiments/gpu/compare/rpt-repair/matrix.tsv).
+scan filters. [Full evidence](../benchmarks/gpu/compare/rpt-repair/summary.json)
+and [29-query matrix](../benchmarks/gpu/compare/rpt-repair/matrix.tsv).
 
 Historical measurements below predate these repairs; they do not characterize
 the repaired path. `cargo xtask profile --tpch --sf 1 --config default|transfer`,
@@ -832,7 +832,7 @@ builds, including owned/computed keys. This is radix12/error32 spline lookup,
 not `SortedRun` binary/rank lookup. It composes with retained cursors and
 explicit segmented expansion; Sequential capability is Exact/Range/Membership,
 not Ordered or GPU. Default selection and the existing `le_runs` preset are
-unchanged. See [native execution and measurements](../experiments/mac/README.md#native-backend-radixspline-provider-and-processing-advice).
+unchanged. See [native execution and measurements](../backends/metal/README.md#native-backend-radixspline-provider-and-processing-advice).
 
 The CPU TPC-H harness offers `--index-comparison` for all 29 current kernels.
 Ordinary radix advice can leave host fallbacks unchanged; matched
@@ -867,7 +867,7 @@ and non-filtering lookups help describe the different plans, but do not prove
 the cause of each timing difference. The following historical table measures
 the superseded hidden-cursor implementation, not the current encoding.
 
-Re-measured 2026-10-16 from `features/workloads`, sequentially with
+Re-measured 2026-10-16 from `benchmarks/workloads`, sequentially with
 `cargo xtask profile --tpch --sf 1 --config default` then
 `cargo xtask profile --tpch --sf 1 --config le_runs`, with no concurrent
 checks or benchmark jobs. These are uninstrumented medians of 11 timed runs
@@ -961,7 +961,7 @@ and integral host keys need not be dense or hole-free. Finite input batches
 do not bound total expansion or eliminate host synchronization.
 
 See [the current design](GPU-DESIGN.md) and
-[the workspace evidence](../experiments/gpu/README.md)
+[the workspace evidence](../backends/gpu/README.md)
 for supported constructs, exactness checks, resident/load/transfer boundaries
 and historical tuning results. Counts-only measurements are not full-tuple
 measurements. The triangle GPU baseline excludes host edge sort/dedup and
@@ -1008,7 +1008,7 @@ work is lower on H09 and D72.
 
 1. **D72.** Its decisive choice is data-dependent: `ps_availqty > 0` keeps
    every PartSupp row. The current `advised` recipe in
-   `features/workloads/src/queries/retail/tpch/retail_d72_inner.rs` is
+   `benchmarks/workloads/src/queries/retail/tpch/retail_d72_inner.rs` is
    `plan(no_reduce, order(Nation, Supplier, Lineitem, Orders, Customer, PartSupp, Part))`.
    The historical 141–145 ms result used the former
    `skip(Lineitem with PartSupp), reduce(PartSupp with Lineitem)` recipe,
@@ -1020,7 +1020,7 @@ work is lower on H09 and D72.
    `BlockRead::read_owned` now constructs the named `BlockScan` iterator
    (`runtime/cq-storage/src/positional.rs`), with offset state and a dedicated
    `fold` loop. Sequence `Emitter::canon`
-   (`passes/cq-sequence-pull/src/lib.rs`) realizes the recorded canonical
+   (`backends/cpu/cq-sequence-pull/src/lib.rs`) realizes the recorded canonical
    provider rather than prescribing that historical HashSet. The remaining
    scan/canonicalization gap needs fresh measurements; the old attribution
    does not establish current bottlenecks or the benefit of columnar storage.
@@ -1046,7 +1046,7 @@ work is lower on H09 and D72.
 4. **Pass ownership.** Expose the default plan chain as a library fn so
    planners/fixtures stop restating it. (The checked RA rewrites
    `simplify_reductions`/`simplify_expansions` now live in `cq-ra-rewrites`.)
-5. **Artifacts.** Regenerate `features/workloads/data` (26.7k CSV lines) at test
+5. **Artifacts.** Regenerate `benchmarks/workloads/data` (26.7k CSV lines) at test
    time unless handouts need browsable CSV; stop committing feature
    `Cargo.lock`s (ignored by `check_external.py`); drop or narrow API snapshots
    (filter `kw::*`/auto-trait/tuple-macro rows); shrink
@@ -1059,7 +1059,7 @@ Follow the current steps in `PLANNING-REDESIGN.md`. The earlier proposal to
 abandon reductions by selectivity is distinct from the implemented, recorded
 join-filter abandonment policy described above.
 
-## Datalog (`features/datalog`, `features/datalog-parallel`)
+## Datalog (`frontends/datalog`, `backends/parallel`)
 
 Rule: features build on the public core API (`languages/`, `passes/`,
 `runtime/`, `facade/`, `testkit/`, root manifests); core changes need user
@@ -1094,7 +1094,7 @@ approval.
   admission, per-layout exclusive publication, `self_dedup per_task` through
   the checked push-terminal rewrite (Structures `print_push`, because the
   Sequence back end has no supplied-consumer entry; see `translate` and
-  `Emitter::finish` in `passes/cq-sequence-pull/src/lib.rs`). Historical: DOOP at 15 threads ≈ 0.8 s (cassandra), 2.3 s (xalan)
+  `Emitter::finish` in `backends/cpu/cq-sequence-pull/src/lib.rs`). Historical: DOOP at 15 threads ≈ 0.8 s (cassandra), 2.3 s (xalan)
   (superseded for xalan by the 2026-11-02 paired record above: `mini-par` 2.04 s at 24 threads);
   all six apps exact vs Ascent sequentially and at 15 threads.
 - Schedule: Round records per-hole read sets, wave partitions, per-hole
@@ -1116,7 +1116,7 @@ approval.
   reference for GPU Datalog storage; `seen(runs)` is rejected and there is no
   separate `DL-RunAdmission` rule. The historical cassandra run measured 3.11 s
   (not a CPU default).
-- GPU Datalog (`experiments/gpu/datalog`, `cq-gpu-datalog`): `device_storage`
+- GPU Datalog (`backends/gpu/datalog`, `cq-gpu-datalog`): `device_storage`
   (`CK-DL-DeviceStorage`) + `batch` hole terminal `translate_arena` over
   radix relation inputs (`GPU-Runs`, `GPU-Arena`) + `print_rounds` (`P-DL-Gpu`)
   (`DL-DevicePacking`, `DL-DeviceRuns`). Historical acceptance:
@@ -1153,7 +1153,7 @@ approval.
   not as a five-pair Batik result. End-to-end boundaries differ; the report
   shows phases separately and does not claim an end-to-end speedup.
   The distinct 26-output `doop-gpu` workload is reported without any SRD ratio.
-  See [local SRD report](../experiments/gpu/compare/srd-local-2026-11-03.md)
+  See [local SRD report](../benchmarks/gpu/compare/srd-local-2026-11-03.md)
   for raw evidence, load/lock accounting and the late root-bound membership
   finding in the default planner's array-store delta variants.
 - All-dataset DOOP run (2026-11-10, working tree on `ef6ca71a`, shared
@@ -1204,7 +1204,7 @@ approval.
   return.
 - Core boundary blockers are repaired: Sequence rewrites and shared selection
   helpers are core-owned; target-dependent conformance and workload tests live
-  in `features/sequence-conformance`. `cq-testkit` has no optional compiler or
+  in `conformance/sequence`. `cq-testkit` has no optional compiler or
   feature backedge. Dependency isolation checks the actual closed core.
 - `translate_pull` codegen still triggers `clippy::unused_unit` in workloads
   (GPU-side note).
@@ -1232,7 +1232,7 @@ Approved core integration decisions:
    all 26 query/configuration pairs. The changed branch chooser is used only
    by Filtered/Coarse, not the current Connected/Coarse default, so it cannot
    improve that plan. Raw paired results were reported as
-   `features/workloads/target/bench/tpch-1-{before,with}-d85.{tsv,json}`.
+   `benchmarks/workloads/target/bench/tpch-1-{before,with}-d85.{tsv,json}`.
 
 Historical final integration SF1 comparison: release, one warm-up and median
 of five; reported all 13 queries exact against DuckDB in both default and

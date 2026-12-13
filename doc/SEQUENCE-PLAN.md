@@ -37,7 +37,7 @@ cq-lang-sequence  (language, checks, machine model, grading check)      [1]
    ├── cq-sequence-plan       checked rewrites (`rewrites`) and planning  [3]  (passes/)
    ├── cq-sequence-pull       translation: sequential CPU                 [4]  (passes/)
    ├── cq-sequence-tasks      translation: Rayon                          [5]  (features/)
-   └── cq-gpu-sequence        translation: CUDA (experiments/gpu)         [6]
+   └── cq-gpu-sequence        translation: CUDA (backends/gpu)         [6]
 cq-storage / cq-gpu-runtime: provider and codec traits                    [7]
 facade: pipeline phases `sequence`, `decompose`, `grade`, print defaults   [8]
 conformance: one program, every target, equal supp∘α; H05 fixture         [9]
@@ -45,7 +45,7 @@ conformance: one program, every target, equal supp∘α; H05 fixture         [9]
 
 [1] supplies the language API; [3] reuses [2] and the core selection helpers
 in `cq_structure_selection` (retyping, host retention). The optional
-`features/sequence-rewrites` macros wrap `cq_sequence_plan::rewrites`.
+`extensions/sequence-rewrites` macros wrap `cq_sequence_plan::rewrites`.
 [8] follows [2]+[4], and [9] exercises multiple targets. Core libraries never
 depend on optional feature consumers — enforced by `tools/check_dependencies.py`.
 
@@ -315,7 +315,7 @@ aggregates → `group result input` (BE-Group), final result → `store` with
 whole workload corpus lowers; `check` passes; [4] over this output
 reproduces today's answers (goldens + fuzz).
 
-## [3] `cq_sequence_plan::rewrites` (library) and `features/sequence-rewrites` (proc macros)
+## [3] `cq_sequence_plan::rewrites` (library) and `extensions/sequence-rewrites` (proc macros)
 
 Each is `Sequence -> Sequence`, takes advice tokens, has one law, and is
 checked by `check_rewrite`:
@@ -331,7 +331,7 @@ checked by `check_rewrite`:
 Acceptance per macro: applies, round-trips, `check_rewrite` passes, and a
 rejection case (e.g. `tile` over a `store` at an unknown length).
 
-## [4] `passes/cq-sequence-pull` (default sequential translation)
+## [4] `backends/cpu/cq-sequence-pull` (default sequential translation)
 
 ```rust
 pub fn translate(p: &cq_lang_sequence::Program, a: &Analysis) -> syn::Result<syn::Expr>;
@@ -353,7 +353,7 @@ Acceptance: all workload goldens and `xtask fuzz` equal through
 `sequence → pull` as through today's printer; no function in the crate
 walks the whole program except the fold.
 
-## [5] `features/sequence-tasks` (Rayon translation)
+## [5] `backends/sequence-tasks` (Rayon translation)
 
 Same signature. Machine `tasks { host > pool(separated, dynamic) > task }`.
 `tile n` at `pool` → indexed contiguous tiles dispatched through the shared,
@@ -369,14 +369,14 @@ both pool and task levels rather than reducing each chunk independently.
 Acceptance: conformance with [4] on the corpus; the parallel
 Datalog extension's sharded admission expressible as `tile` + `canon`.
 
-## [6] `experiments/gpu/sequence` (CUDA translation; former printer removed)
+## [6] `backends/gpu/sequence` (CUDA translation; former printer removed)
 
 Same signature. Machine `gpu { host > device(separated, dynamic) > block(collaborative) > lane }` (no warp level).
 Templates: dispatch (one query kernel plus recorded completion steps per `Dispatch`, dynamic tile claiming), `tile`
 at block → block of lanes, `items` → per-lane loop, `flatten` at block → scan
 in shared memory + owner search, `store` at device → buffer sized by Len or
 capacity with overflow flag, output protocols, `canon` → runtime provider.
-Reusable execution primitives live in `experiments/gpu/sequence-runtime`
+Reusable execution primitives live in `backends/gpu/sequence-runtime`
 (`cq-gpu-sequence-runtime`) and reuse `cq-gpu-runtime` pools, streams and
 `DeviceColumns`. Acceptance: the H05 term in the design section translates to
 two query kernels and RCCL build/canonicalization calls; exact at SF1/SF10;
@@ -388,7 +388,7 @@ the grading and recorded analysis. Recorded today: dispatch boundaries
 (`analysis.dispatches`), publication kinds (BE-Publication), output protocol
 (`output …`), distributed tile parts (`Dispatch::parts`), range access
 (`883d60f8`). The 2026-10-28 launch violations are now recorded in
-`Dispatch::gpu` by `experiments/gpu/sequence/ir/src/launch.rs`, with launch
+`Dispatch::gpu` by `backends/gpu/sequence/ir/src/launch.rs`, with launch
 preparation owned by the target's `gpu::realization::Realization.launches`:
 
 | Decision | Recorded fact / consumer | Status |
@@ -498,7 +498,7 @@ intersection) and cover host representation and the three rewrite axes pairwise
 (`tests/support/sequence_matrix.rs`, 26 or 32 rows per planner; printer rows
 are omitted because conformance replaces the printer). Registration,
 comparison and reporting stay in `tests/support/sequence_conformance.rs`. Run
-them from `features/workloads` with
+them from `benchmarks/workloads` with
 `cargo test -p cq-workload-corpus --test 'sequence_conformance*' -- --nocapture`.
 Historical compile cost, before removal of the ordered-dedup axis, was dominated
 by compilation rather than execution: one 224/320-row kernel crate took over
@@ -520,7 +520,7 @@ same encoded `/data/tpch-gpu/sf1` inputs and use the shared answer comparator.
 This is Physical-level conformance: device-only Structures are not presented
 as a host-compatible Sequence program. Missing SF1 data produces an explicit
 skip. Run it with `cargo oxide test --arch sm_89 -- --release -p cq-gpu-sequence`
-from `experiments/gpu`.
+from `backends/gpu`.
 
 ## Cutover
 
@@ -970,7 +970,7 @@ H04-not-exists, H16 and H22 retain `anti eager`.
 All four run exactly at SF1 and SF10 in advised mode, with one warmup and five
 measured runs and additional Sequential conformance at SF1. Full counts,
 phase medians, DuckDB t24 comparisons, timing-boundary caveats and the command
-are in `experiments/gpu/README.md` under "Negation GPU acceptance";
+are in `backends/gpu/README.md` under "Negation GPU acceptance";
 machine-readable evidence is `/data/tpch-gpu/box13b-negation.json`.
 Derived inputs reuse their original CPU setup expressions during loading;
 the suite does not duplicate query predicates or choose plans in translators.
@@ -1236,7 +1236,7 @@ H13/H14/H15/H18/H19/H20 cores. All twelve match their independent DuckDB
 oracles at SF0.1; twelve fixture oracle tests cover duplicates, distinct line
 identities, empty groups and predicate boundaries. The exporter includes their
 typed projections and exact SF1/SF10 answers. Scope and numeric details live in
-`features/workloads/tpch/numeric_contract.txt`; H17's aggregate-dependent outer
+`benchmarks/workloads/tpch/numeric_contract.txt`; H17's aggregate-dependent outer
 sum remains outside the requested nonnested-aggregate inventory.
 
 The GPU suite imports single-program grouped heads from their authored Rust,
@@ -1500,7 +1500,7 @@ DuckDB oracle SQL is unchanged.
 Every H02/H11/H13/H15/H18/H20 stage has a statistics-derived order and checked
 schedule in `tpch/src/advice.rs`; raw DuckDB measurements, stage-by-stage
 cardinalities, segmentation decisions, placement and exact compiler rejections
-are recorded in `experiments/gpu/compare/tpch_statistics.md` (Box 14b).
+are recorded in `benchmarks/gpu/compare/tpch_statistics.md` (Box 14b).
 All eight grouped stages use checked key evidence to remove valuation canon.
 H11 arithmetic, H18's final guard/bind and H20's availability guard run on
 device; resident grouped argument kernels evaluate the scan arithmetic.
@@ -1521,7 +1521,7 @@ as the preceding acceptance table:
 
 All six SF1 same-Physical Sequential comparisons also pass. H02's SF1
 regression is reported rather than hidden. Evidence is
-`experiments/gpu/compare/tpch_staged.results.json`; the rejected extra-segment
+`benchmarks/gpu/compare/tpch_staged.results.json`; the rejected extra-segment
 candidate measurements are retained in `tpch_staged.initial.json`, and exact
 statistics SQL/results in `tpch_staged.statistics.json` alongside it.
 The four release grouped integration suites (14 tests) and workloads catalog

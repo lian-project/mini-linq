@@ -1,0 +1,1 @@
+cq_workload_macros::workload_query	{"proc_macro":{"helpers":[],"kind":"bang"}}

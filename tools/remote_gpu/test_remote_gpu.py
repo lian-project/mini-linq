@@ -23,7 +23,7 @@ import session
 
 _pod_bench_spec = importlib.util.spec_from_file_location(
     'pod_bench', Path(__file__).resolve().parents[2] /
-    'experiments/gpu/compare/pod_bench_2026_11_02.py')
+    'benchmarks/gpu/compare/pod_bench_2026_11_02.py')
 pod_bench = importlib.util.module_from_spec(_pod_bench_spec)
 _pod_bench_spec.loader.exec_module(pod_bench)
 
@@ -81,7 +81,7 @@ class BundleTests(unittest.TestCase):
     def exercise_bundle(self, no_tests):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            workspace = root / 'experiments/gpu'
+            workspace = root / 'backends/gpu'
             target = workspace / 'target'
             target.mkdir(parents=True)
             (root / 'fixture.txt').write_text('runtime source')
@@ -246,7 +246,7 @@ class BenchmarkTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             bundle.worktree = Path(directory)
-            (bundle.worktree / 'experiments/gpu').mkdir(parents=True)
+            (bundle.worktree / 'backends/gpu').mkdir(parents=True)
             with patch.object(pod_bench, 'tenants', return_value=''), \
                  patch.object(pod_bench, 'gpu_state', return_value='offline'), \
                  patch.object(pod_bench.os, 'wait4', side_effect=wait4):
@@ -297,7 +297,7 @@ class BenchmarkTests(unittest.TestCase):
                 'bundle=os.environ["BUNDLE_DIR"], bundles=json.loads(os.environ["BUNDLE_DIRS"]), '
                 'gpu=os.environ["CUDA_VISIBLE_DEVICES"])))\n')
             worktree = bundle / 'worktree'
-            (worktree / 'experiments/gpu').mkdir(parents=True)
+            (worktree / 'backends/gpu').mkdir(parents=True)
             (bundle / 'manifest.json').write_text(json.dumps(dict(
                 commit='test', worktree=str(worktree), binaries={},
                 files={'source/driver.py': hashlib.sha256(script.read_bytes()).hexdigest()})))

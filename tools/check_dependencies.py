@@ -12,7 +12,6 @@ the closed compiler dependency layers. Workspace membership grants no edges.
 from __future__ import annotations
 
 import argparse
-import copy
 from fnmatch import fnmatch
 import json
 import os
@@ -25,6 +24,8 @@ try:
     import tomllib
 except ModuleNotFoundError:
     import tomli as tomllib
+
+from package_layout import CONSUMER_GROUPS, consumer_group, core_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,18 +61,23 @@ def check_feature_ownership(data):
     print(f"PASS: {count} features share root workspace and lock ownership", flush=True)
 
 
-def inventory(folder):
-    return {p.parent.name: p.parent.relative_to(ROOT) for p in (ROOT / folder).glob("*/Cargo.toml")}
+PATHS = {path.name: path for path in core_paths(ROOT)}
 
 
+def inventory(*folders):
+    return {name: path for name, path in PATHS.items() if path.parts[0] in folders}
+
+
+FOUNDATION = inventory("foundation")
 LANGUAGES = inventory("languages")
-FAMILIES = inventory("passes")
+FAMILIES = inventory("passes", "backends")
 RUNTIME = inventory("runtime")
-FACADES = inventory("facade")
+ASSEMBLIES = inventory("compiler", "planning", "distributions")
 IO = inventory("io")
 TESTKIT = inventory("testkit")
-CORE = LANGUAGES | FAMILIES | RUNTIME | FACADES
-PATHS = CORE | IO | TESTKIT
+CORE = FOUNDATION | LANGUAGES | FAMILIES | RUNTIME | ASSEMBLIES
+COMPILER = FOUNDATION | LANGUAGES | FAMILIES | ASSEMBLIES
+DISTRIBUTION = Path("distributions/mini-linq")
 # The crate declares the languages its pass transforms, not an arbitrary allowlist.
 EDGES = {}
 for name, path in FAMILIES.items():
@@ -81,17 +87,22 @@ for name, path in FAMILIES.items():
 
 def feature_files(pattern, excluded):
     # Prune ignored build trees before walking them, preserving the same file set.
-    for directory, children, files in os.walk(ROOT / "features"):
-        children[:] = [name for name in children if name not in excluded]
-        for name in files:
-            if fnmatch(name, pattern):
-                yield Path(directory) / name
+    for group in sorted(CONSUMER_GROUPS):
+        for directory, children, files in os.walk(ROOT / group):
+            relative = Path(directory).relative_to(ROOT)
+            children[:] = [name for name in children
+                           if name not in excluded and consumer_group(relative / name)]
+            for name in files:
+                if fnmatch(name, pattern):
+                    yield Path(directory) / name
 
 
 # Consumer identity comes from package manifests, never workspace membership.
-FEATURE_NAMES = {tomllib.loads(p.read_text())["package"]["name"]
+FEATURE_NAMES = {spec["package"]["name"]
     for p in feature_files("Cargo.toml", {"target", ".git", "vendor"})
-    if "package" in tomllib.loads(p.read_text())}
+    if "package" in (spec := tomllib.loads(p.read_text()))}
+FEATURE_PATH = re.compile(r"(?:features|extensions|workloads|"
+                          + "|".join(re.escape(str(group)) for group in CONSUMER_GROUPS) + r")/")
 
 def toml(value):
     if isinstance(value, bool): return str(value).lower()
@@ -131,9 +142,10 @@ def recomputing_checks(source):
 def check_independent_relations():
     assert list(recomputing_checks('pub fn check() { if true { compile(s); } }')) == [1]
     assert not list(recomputing_checks('pub fn check() { let x = "compile("; /* compile(s) */ }\nfn f() { compile(s); }'))
-    for path in sorted((ROOT / "passes").glob("*/src/**/*.rs")):
-        for line in recomputing_checks(path.read_text()):
-            raise ValueError(f"{path.relative_to(ROOT)}:{line}: check must not call compile")
+    for family in FAMILIES.values():
+        for path in (ROOT / family / "src").rglob("*.rs"):
+            for line in recomputing_checks(path.read_text()):
+                raise ValueError(f"{path.relative_to(ROOT)}:{line}: check must not call compile")
     print("PASS: pass check bodies do not call compile", flush=True)
 
 
@@ -150,7 +162,7 @@ def check_feature_sources():
         for source in (ROOT / path / "src").rglob("*.rs"):
             text = source.read_text()
             violation = forbidden_import(text, FEATURE_NAMES)
-            if violation or re.search(r"(?:features|extensions|workloads)/", text):
+            if violation or FEATURE_PATH.search(text):
                 raise ValueError(f"{source.relative_to(ROOT)}: core names an optional feature")
             if re.search(r"#\[doc\(hidden\)\][\s\S]{0,150}?\bpub\b", text):
                 raise ValueError(f"{source.relative_to(ROOT)}: hidden public API in core")
@@ -172,9 +184,11 @@ def check_feature_sources():
 
 def check_io_boundaries(packages):
     """Cargo metadata includes normal, dev, build and target-specific edges."""
-    compiler_roots = {ROOT / folder for folder in ("languages", "passes", "facade")}
+    compiler_roots = {ROOT / folder for folder in (
+        "foundation", "compiler", "languages", "passes", "planning/cq-planning",
+        "backends/cpu", "distributions")}
     io_root = ROOT / "io"
-    facade = ROOT / "facade/mini-linq"
+    facade = ROOT / DISTRIBUTION
     for package in packages.values():
         owner = Path(package["manifest_path"]).resolve().parent
         compiler = any(owner.is_relative_to(root) for root in compiler_roots)
@@ -194,17 +208,65 @@ def check_io_boundaries(packages):
                 raise ValueError(f"IO depends on compiler: {package['name']} -> {target}")
 
 
+def check_layers(packages):
+    """Check normal and build edges even when renamed, optional or target-specific."""
+    components = {"foundation", "compiler", "languages", "passes", "runtime", "io",
+                  "distributions", "planning", "frontends", "extensions", "backends", "testkit"}
+    consumers = {"applications", "benchmarks", "examples"}
+    paths = {name: Path(p["manifest_path"]).parent for name, p in packages.items()}
+
+    def layer(path):
+        if path is None or not path.is_relative_to(ROOT) or path == ROOT:
+            return None
+        return path.relative_to(ROOT).parts[0]
+
+    def targets(dep):
+        path = paths.get(dep["name"])
+        if path is not None:
+            yield path
+        if dep.get("path") and dep["path"] != str(path):
+            yield Path(dep["path"]).resolve()
+
+    for name, package in packages.items():
+        if layer(paths[name]) not in components:
+            continue
+        for dep in production(package):
+            if any(layer(path) in consumers for path in targets(dep)):
+                raise ValueError(f"production component depends on a consumer: {name} -> {dep['name']}")
+
+    # These reusable APIs must also stay independent through intermediate
+    # libraries. Check their own dev edges, not the tests of dependencies.
+    for owner, forbidden, label in (
+            ("cq-stage", ("languages", "frontends"), "concrete language"),
+            ("cq-cost-model", ("frontends/datalog", "backends/parallel"), "Datalog")):
+        if owner not in packages:
+            continue
+        roots = tuple(ROOT / folder for folder in forbidden)
+        pending = [owner]
+        visited = {owner}
+        while pending:
+            name = pending.pop()
+            package = packages[name]
+            deps = package["dependencies"] if name == owner else production(package)
+            for dep in deps:
+                target = dep["name"]
+                if any(path.is_relative_to(root) for path in targets(dep) for root in roots):
+                    raise ValueError(f"{owner} depends on {label}: {name} -> {target}")
+                if target in packages and target not in visited:
+                    visited.add(target)
+                    pending.append(target)
+
+
 def check(data, announce=True):
     packages = {p["name"]: p for p in data["packages"]}
     check_io_boundaries(packages)
+    check_layers(packages)
     for name, path in PATHS.items():
         package = packages[name]
         internal = {d["name"] for d in production(package) if "path" in d or d["name"] in packages}
-        if name in LANGUAGES:
+        if name in LANGUAGES or name in FOUNDATION:
             base = {"cq-lang-vo": "cq-lang-cq", "cq-lang-ix": "cq-lang-ra", "cq-lang-structures": "cq-lang-physical", "cq-lang-sequence": "cq-lang-structures"}.get(name)
-            allowed = ({"cq-syntax", "cq-stage", base} - {None, name})
-            if name == "cq-syntax":
-                allowed.add("cq-evidence")
+            allowed = {"cq-evidence"} if name in FOUNDATION else {"cq-syntax", "cq-stage", base} - {None}
             if package["features"]:
                 raise ValueError(f"language features are forbidden: {name}")
         elif name in FAMILIES:
@@ -222,7 +284,7 @@ def check(data, announce=True):
                 "cq-order": {"cq-evidence"},
             }.get(name, set())
             allowed = required | {"cq-syntax"} | adapters
-            if internal & (set(LANGUAGES) - {"cq-syntax"}) != required | (adapters & set(LANGUAGES)):
+            if internal & set(LANGUAGES) != required | (adapters & set(LANGUAGES)):
                 raise ValueError(f"pass must depend on its endpoint and adapter languages: {name}: {internal}")
             if package["features"]:
                 raise ValueError(f"pass features are forbidden: {name}")
@@ -231,12 +293,15 @@ def check(data, announce=True):
         elif name in IO:
             allowed = (set(IO) | set(RUNTIME)) - {name}
         elif name in TESTKIT:
-            allowed = set(LANGUAGES) | set(RUNTIME)
+            allowed = set(FOUNDATION) | set(LANGUAGES) | set(RUNTIME)
+        elif name == "cq-stage":
+            allowed = set(FOUNDATION)
         else:
-            allowed = set(CORE) | (set(IO) if path == Path("facade/mini-linq") else set())
+            allowed = set(CORE) | (set(IO) if path == DISTRIBUTION else set())
         for dep in package["dependencies"]:
             target = dep["name"]
-            if target in FEATURE_NAMES or (dep.get("path") and Path(dep["path"]).resolve().is_relative_to(ROOT / "features")):
+            local = Path(dep["path"]).resolve() if dep.get("path") else None
+            if target in FEATURE_NAMES or (local and local.is_relative_to(ROOT) and consumer_group(local.relative_to(ROOT))):
                 raise ValueError(f"core depends on an optional feature: {name} -> {target}")
             if dep["kind"] == "dev" and target in CORE and name in CORE:
                 continue
@@ -247,20 +312,31 @@ def check(data, announce=True):
             permitted = allowed | (set(TESTKIT) if name in CORE and dep["kind"] == "dev" else set())
             if name in RUNTIME and dep["kind"] == "dev":
                 permitted |= set(IO)
-            if target not in permitted or "path" not in dep or Path(dep["path"]).resolve() != expected:
+            if target not in permitted or local is None or local != expected:
                 raise ValueError(f"forbidden {dep['kind'] or 'normal'} dependency: {name} -> {target}")
         for target in package["targets"]:
             if set(target["kind"]) & {"test", "example", "bench"}: continue
             if not Path(target["src_path"]).resolve().is_relative_to(ROOT / path):
                 raise ValueError(f"source escapes its crate: {name}: {target['src_path']}")
-    for name in FACADES:
-        if packages[name]["features"]:
-            raise ValueError(f"facade Cargo features are forbidden: {name}")
-    if announce: print("PASS: folder-derived language, pass, runtime, IO, facade and testkit boundaries", flush=True)
+        if name in ASSEMBLIES and package["features"]:
+            raise ValueError(f"compiler, planning and distribution Cargo features are forbidden: {name}")
+    if announce: print("PASS: packaged core, production components and consumer dependency boundaries", flush=True)
     return packages
 
 
 def negative_dependency_checks(data):
+    # A mutation changes one package only. All unmodified Cargo metadata can
+    # be shared, including the much larger noncore workspace.
+    def mutate(owner, dependency=None):
+        packages = data["packages"].copy()
+        index = next(i for i, package in enumerate(packages) if package["name"] == owner)
+        package = packages[index] = packages[index].copy()
+        if dependency is None:
+            package["features"] = package["features"] | {"hidden": []}
+        else:
+            package["dependencies"] = [*package["dependencies"], dependency]
+        return {"packages": packages}
+
     mutations = [("cq-physical-realization", "cq-storage", None, False),
                  ("cq-physical-realization", "cq-load", "build", False),
                  ("cq-physical-lowering", "cq-lang-ra", None, False),
@@ -270,15 +346,15 @@ def negative_dependency_checks(data):
                  ("cq-physical-realization", "cq-storage", None, True)]
     for owner in ("cq-lang-ra", "cq-lang-physical"):
         mutations += [(owner, language, kind, remote)
-                      for language in LANGUAGES if language not in {"cq-syntax", owner}
+                      for language in LANGUAGES if language != owner
                       for kind in (None, "build") for remote in (False, True)]
     mutations += [(owner, target, kind, remote)
-                  for owner in LANGUAGES | FAMILIES | FACADES
-                  if PATHS[owner] != Path("facade/mini-linq")
+                  for owner in COMPILER
+                  if PATHS[owner] != DISTRIBUTION
                   for target in IO
                   for kind in (None, "dev", "build") for remote in (False, True)]
     mutations += [(owner, target, kind, remote)
-                  for owner in IO for target in LANGUAGES | FAMILIES | FACADES
+                  for owner in IO for target in COMPILER
                   for kind in (None, "dev", "build") for remote in (False, True)]
     if FEATURE_NAMES:
         feature = sorted(FEATURE_NAMES)[0]
@@ -293,28 +369,28 @@ def negative_dependency_checks(data):
                       for owner in CORE for kind in (None, "build") for remote in (False, True)]
         mutations += [(owner, testkit, "dev", True) for owner in CORE]
     for owner, target, kind, remote in mutations:
-        altered = copy.deepcopy(data)
-        package = next(p for p in altered["packages"] if p["name"] == owner)
         dep = {"name": target, "kind": kind, "optional": True, "rename": "innocent_alias", "target": "cfg(unix)"}
         if not remote: dep["path"] = str(ROOT / PATHS[target])
-        package["dependencies"].append(dep)
-        try: check(altered, announce=False)
+        try: check(mutate(owner, dep), announce=False)
         except ValueError: pass
         else: raise ValueError(f"guard accepted forbidden edge: {owner} -> {target}")
     for owner in ("cq-lang-ra", "cq-physical-lowering", "mini-linq", "mini-linq-macros"):
-        altered = copy.deepcopy(data)
-        next(p for p in altered["packages"] if p["name"] == owner)["features"]["hidden"] = []
-        try: check(altered, announce=False)
+        try: check(mutate(owner), announce=False)
         except ValueError: pass
         else: raise ValueError(f"guard accepted language/pass feature: {owner}")
     print(f"PASS: {len(mutations)} forbidden dependency and 4 feature mutations rejected", flush=True)
-    # Core passes can test against the public corpus.
+    # The protocol itself cannot pull in concrete languages via test helpers.
+    language_helpers = {p["name"] for p in data["packages"] if p["name"] in TESTKIT
+                        and any(d["name"] in LANGUAGES for d in production(p))}
     for owner in CORE:
         for testkit in TESTKIT:
-            altered = copy.deepcopy(data)
-            package = next(p for p in altered["packages"] if p["name"] == owner)
-            package["dependencies"].append({"name": testkit, "kind": "dev", "optional": False,
-                                            "path": str(ROOT / TESTKIT[testkit])})
+            dep = {"name": testkit, "kind": "dev", "optional": False,
+                   "path": str(ROOT / TESTKIT[testkit])}
+            altered = mutate(owner, dep)
+            if owner == "cq-stage" and testkit in language_helpers:
+                try: check(altered, announce=False)
+                except ValueError: continue
+                raise ValueError(f"protocol accepted a language through {testkit}")
             check(altered, announce=False)
     if TESTKIT: print("PASS: core testkit dev-dependencies are permitted", flush=True)
 
@@ -377,7 +453,7 @@ def copy_component(destination, name, selected, tested):
 
 def isolate(packages, only=()):
     logdir = ROOT / "target/component-logs"; logdir.mkdir(parents=True, exist_ok=True)
-    for name in CORE | IO | TESTKIT:
+    for name in PATHS:
         if only and name not in only: continue
         selected = closure(packages, name)
         if name not in IO:
@@ -396,7 +472,7 @@ def isolate(packages, only=()):
             with (logdir / f"{name}.log").open("w") as log:
                 result = subprocess.run(command, cwd=destination, env=env, stdout=log, stderr=subprocess.STDOUT)
             if result.returncode: raise ValueError(f"isolation failed: {name}; see {logdir / (name + '.log')}")
-            if name in FAMILIES | LANGUAGES | TESTKIT:
+            if name in FAMILIES | LANGUAGES | FOUNDATION | TESTKIT:
                 if not re.search(r"test result: ok\. [1-9][0-9]* passed", (logdir / f"{name}.log").read_text()):
                     raise ValueError(f"isolation executed no tests: {name}")
             detail = "with only: " + ", ".join(sorted(selected - {name}))
@@ -424,6 +500,14 @@ def main():
     data = metadata()
     check_feature_ownership(data)
     packages = check(data)
+    # Inspect manifests only: the portable gate must not build device crates
+    # or require the backend toolchain, drivers, or a network connection.
+    for backend in ("gpu", "metal"):
+        manifest = ROOT / "backends" / backend / "Cargo.toml"
+        backend_data = json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--manifest-path", str(manifest),
+             "--offline", "--no-deps", "--format-version=1"], cwd=ROOT))
+        check_layers({p["name"]: p for p in backend_data["packages"]})
     negative_dependency_checks(data); check_independent_relations(); check_feature_sources()
     if args.isolate: isolate(packages, args.only)
     if args.frontends: frontends()

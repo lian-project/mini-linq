@@ -170,7 +170,7 @@ Inductive rtt : Type :=
 | TO.
 
 (** [realization { physical { P } structures { S } sequence { Q } }]
-    (facade/cq-stage/src/realization.rs:293-300). *)
+    (compiler/cq-stage/src/realization.rs:293-300). *)
 Record rgrade : Type := RGrade {
   rg_realization : string;
   rg_physical : rphys;
@@ -352,7 +352,7 @@ Fixpoint lower_constraint (c : rconstraint) : res (constraint value payload) :=
     tree).  Within one program the same text names the same runtime
     domain; the compiler identifies a domain by its interned id, which
     [cq_syntax::intern_domains] assigns by this same spelling
-    (languages/cq-syntax/src/lib.rs:250-297). *)
+    (foundation/cq-syntax/src/lib.rs:250-297). *)
 Definition escape (s : string) : string :=
   string_of_list_ascii
     (flat_map (fun c => if Ascii.eqb c "\"%char then ["\"%char; c]

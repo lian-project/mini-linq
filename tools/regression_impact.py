@@ -322,18 +322,18 @@ class Impact:
                 starts = self._target_owners(context, starts, "bin", None)
                 if starts is None or len(starts) != 1:
                     return None
-        elif row[3] == "features/diverged-ra/check.py":
+        elif row[3] == "examples/diverged-ra/check.py":
             # The scenario tests only its three consumer packages, not all root members.
             starts = {identifier for identifier in context["members"]
                       if identifier in packages and packages[identifier][0] in {
                           "diverged-ra", "ra-theta", "theta-passes"}}
-        elif row[3] in {"features/inspection/cq-inspection/check.py",
-                       "features/inspection/free-variables/check.py"}:
+        elif row[3] in {"examples/inspection/cq-inspection/check.py",
+                       "examples/inspection/free-variables/check.py"}:
             target = PurePosixPath(row[3]).parent.name
             candidates = {identifier for identifier in context["members"]
                           if identifier in packages and packages[identifier][0] == row[0]}
             starts = self._target_owners(context, candidates, "example", target)
-        elif row[3] == "features/workloads/check_typed.py":
+        elif row[3] == "benchmarks/workloads/check_typed.py":
             candidates = {identifier for identifier in context["members"]
                           if identifier in packages and packages[identifier][0] == row[0]}
             starts = self._target_owners(context, candidates, "test", "typed")

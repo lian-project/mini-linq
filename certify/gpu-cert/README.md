@@ -1,6 +1,6 @@
 # gpu-cert — per-run result certificates for GPU Sequence executions
 
-The GPU runtime (`experiments/gpu`: the printers `cq-gpu-sequence`, the
+The GPU runtime (`backends/gpu`: the printers `cq-gpu-sequence`, the
 runtime crates, CUDA and the device) is not verified. Until it is, each GPU
 run can be **certified after the fact**: the run writes a certificate, and a
 checker extracted from Rocq decides whether the answer the run printed is
@@ -104,7 +104,7 @@ assumed to be injective.
 
 ### Emission is opt-in and costs production nothing
 
-* **TPC-H** (`experiments/gpu/tpch`): the Cargo feature `certificates` adds,
+* **TPC-H** (`applications/tpch/gpu`): the Cargo feature `certificates` adds,
   in `build.rs`/`build_stages.rs`, one `certificate` function per stage and
   one `certify` function per query, and the driver binary
   `cq-gpu-tpch-certify` (`required-features = ["certificates"]`). `certify`
@@ -114,7 +114,7 @@ assumed to be injective.
   the stage's own setup bindings, answers from the value `execute` returned.
   Without the feature nothing is generated. It is a build choice recorded in
   the build command, not an environment switch of the production binary.
-* **Sequence fixtures** (`experiments/gpu/sequence`): the test-only macro
+* **Sequence fixtures** (`backends/gpu/sequence`): the test-only macro
   `certified_sequence!` expands to `(sequence!'s expression, grade text)`;
   `tests/certificates.rs` runs device fixtures of `group.rs`, `i64.rs` and
   `rows.rs` through it, keeps their assertions, and writes certificates under
@@ -162,7 +162,7 @@ contracts' D1 obligations, which `seq_validate` re-proves.
   to Rocq `Z`, `T`/`F`/`N`/`S` to values, the file layout, the chain
   `unpack`, and the exit codes;
 * the **emission**: that `sN.db`, `sN.params` and `sN.answers` are what the
-  stage read and published. Concretely `experiments/gpu/tpch/src/
+  stage read and published. Concretely `applications/tpch/gpu/src/
   certificate.rs` (value printing, including `Date` → day count, `Decimal` →
   scaled coefficient, `StringCode` → code, `Option` → `N`/`S`), the generated
   `certificate` functions (download of the stage's own inputs by

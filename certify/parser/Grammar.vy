@@ -3,7 +3,7 @@
    (physical_text) boundaries: the stringify! of an RA′ / CQ / IX / Physical
    program, lexed by Lexer.v.  It follows the syn Parse impls of
    languages/cq-lang-ra (Program, Plan, Definition, Operator, Output),
-   languages/cq-syntax (RelationDecl, Captures, algebra.rs, constraint.rs
+   foundation/cq-syntax (RelationDecl, Captures, algebra.rs, constraint.rs
    Term/Constraint/Theta), languages/cq-lang-cq (Program, Query, BodyItem,
    Block; a `where` predicate is a Rust expression whose comparisons may also
    be memberships, as constraint.rs parse_where reads it),
@@ -201,7 +201,7 @@ physical_body:
 
 (* The `grade` observation: the Sequence carrier's complete stack
    `realization { physical { P } structures { S } sequence { Q } }`
-   (facade/cq-stage/src/realization.rs:293-300).  Physical is read as at
+   (compiler/cq-stage/src/realization.rs:293-300).  Physical is read as at
    the `physical` boundary; Structures and Sequence are token trees, read by
    Raw.read_structures / Raw.read_sequence (their keywords are contextual:
    syn reads a constructor spelling at a term boundary as a reference). *)

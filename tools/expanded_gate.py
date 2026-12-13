@@ -276,8 +276,15 @@ def extract_module(text, name):
     return matches[0]
 
 
+def workload_root(tree):
+    # Archived comparison revisions can predate the application split.
+    current = tree / "benchmarks/workloads"
+    return current if current.is_dir() else tree / "features" / "workloads"
+
+
 def catalog(tree):
-    text = (tree / "features/workloads/src/tpch.rs").read_text()
+    workload = workload_root(tree)
+    text = (workload / "src/tpch.rs").read_text()
     pairs = re.findall(r'name:\s*"([^"]+)"\s*,\s*rust_path:\s*"([^"]+)"', text)
     lexemes = [value for kind, _, _, value in tokens(text)
                if kind != "opaque" or not value.startswith(("//", "/*"))]
@@ -286,7 +293,7 @@ def catalog(tree):
                 for i, value in enumerate(lexemes[:-1]))
     if not pairs or cases != len(pairs) or len(dict(pairs)) != len(pairs):
         raise ValueError("unrecognized or duplicate TPC-H catalog entries")
-    return {name: "features/" + path for name, path in pairs}
+    return {name: (workload.parent / path).relative_to(tree).as_posix() for name, path in pairs}
 
 
 def manifest_digest(files):
@@ -345,14 +352,14 @@ def runtime_sources(metadata):
 
 def data_digest(root, target, extra, tree=None):
     files = set()
-    bench = root / "features/workloads/target/bench"
+    bench = root / "benchmarks/workloads/target/bench"
     for directory in (bench / "data").glob("tpch-*"):
         files.update((directory / target).glob("*.manifest"))
         if (directory / target).exists():
             files.add(directory / "dbgen.manifest")
     files.update((bench / "runs").glob(f"sf-*/{target}/*/oracle.json"))
     for group in ("data", "golden", "sql"):
-        directory = root / "features/workloads" / group
+        directory = root / "benchmarks/workloads" / group
         for file in directory.rglob("*"):
             if file.is_file() and (target in file.parts or file.stem == target):
                 files.add(file)
@@ -360,8 +367,9 @@ def data_digest(root, target, extra, tree=None):
     entries = []
     if target in LIBRARY:
         source_tree = tree or root
-        for file in sorted((source_tree / "features/workloads/src").glob("*.rs")):
-            entries.append(("host-support/" + file.relative_to(source_tree).as_posix(),
+        source = workload_root(source_tree)
+        for file in sorted((source / "src").glob("*.rs")):
+            entries.append(("host-support/" + file.relative_to(source).as_posix(),
                             sha(file.read_bytes())))
     for file in sorted(files):
         label = file.relative_to(root).as_posix() if file.is_relative_to(root) else str(file)
@@ -523,16 +531,16 @@ def harness(tree, directory, target, source, deps):
         manifest += ' }\n'
     # Historical baselines predate the native timing checker. Resolve the
     # dependency only when the included worker actually uses it.
-    if "bench_check::" in (tree / "features/workloads/xtask/src/tpch/worker.rs").read_text():
+    workload = workload_root(tree)
+    if "bench_check::" in (workload / "xtask/src/tpch/worker.rs").read_text():
         manifest += f'bench-check = {{ path = {json.dumps(str(tree / "testkit/bench-check"))} }}\n'
     # Mirrors the bench harness manifest (xtask/src/tpch/compile.rs): the
     # included worker reads getrusage through libc on unix.
     manifest += 'serde_json="1"\nrayon="1"\n[target.\'cfg(unix)\'.dependencies]\nlibc="0.2"\n'
     (directory / "Cargo.toml").write_text(manifest)
-    owner = metadata(tree / "features/workloads/Cargo.toml", os.environ.copy())["workspace_root"]
+    owner = metadata(workload / "Cargo.toml", os.environ.copy())["workspace_root"]
     lock = Path(owner) / "Cargo.lock"
     shutil.copyfile(lock, directory / "Cargo.lock")
-    workload = tree / "features/workloads"
     (directory / "src/main.rs").write_text(
         '#![recursion_limit="512"]\n#[allow(unused_imports,unused_macros,dead_code)]\n'
         f'#[path={json.dumps(str(workload / "src/tpch_runtime.rs"))}] mod tpch_runtime;\n'
@@ -575,7 +583,7 @@ def expand_side(root, tree, state, output, label, selected, paths, extra, profil
     env["CARGO_TARGET_DIR"] = str(build)
     toolchain = run([env.get("RUSTC", "rustc"), "-vV"], tree, env).decode()
     rustfmt = "rustfmt"
-    workspace = tree / "features/workloads/Cargo.toml"
+    workspace = workload_root(tree) / "Cargo.toml"
     meta = metadata(workspace, env)
     package = next(p for p in meta["packages"] if p["name"] == "cq-workloads")
     deps = {d["name"]: d for d in package["dependencies"]}

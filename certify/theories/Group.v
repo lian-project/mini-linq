@@ -7,7 +7,7 @@
       ordered group keys; "The valuation retains every named body binder, not
       anonymous witnesses.  All folds consume that same DISTINCT valuation
       set."
-    - languages/cq-syntax/src/algebra.rs:31-32: "Group a set of complete named
+    - foundation/cq-syntax/src/algebra.rs:31-32: "Group a set of complete named
       valuations; aggregate arguments retain multiplicity across distinct
       valuations.  An empty global group has one row."; keys and aggregate
       arguments name input columns or host captures, "a capture is one value

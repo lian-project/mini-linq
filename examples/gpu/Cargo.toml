@@ -1,0 +1,28 @@
+[package]
+name = "cq-gpu-examples"
+version = "0.1.0"
+edition = "2024"
+publish = false
+workspace = "../../backends/gpu"
+
+[features]
+cuda-oracle = []
+cuda-retry-oracle = ["cuda-oracle"]
+
+[dev-dependencies]
+cq-gpu-sequence-test-macros = { path = "../../backends/gpu/sequence/tests/support/macros" }
+cq-gpu-runtime = { path = "../../backends/gpu/printer-runtime" }
+cq-gpu-sequence-runtime = { path = "../../backends/gpu/sequence-runtime" }
+gpu-datalog-runtime = { path = "../../backends/gpu/datalog-runtime" }
+gpu-compress = { path = "../../backends/gpu/compress" }
+gpu-compress-host = { path = "../../backends/gpu/compress-host" }
+cq-storage = { path = "../../runtime/cq-storage" }
+cuda-device.workspace = true
+cuda-core.workspace = true
+cuda-host.workspace = true
+serde_json.workspace = true
+
+[[example]]
+name = "h05"
+path = "src/h05.rs"
+required-features = ["cuda-oracle"]

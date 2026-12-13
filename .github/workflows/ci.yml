@@ -59,9 +59,9 @@ jobs:
           import os
           from pathlib import Path
           import tomllib
+          from tools.package_layout import core_paths
           manifests = [Path("Cargo.toml")]
-          for folder in ("languages", "passes", "runtime", "facade", "testkit"):
-              manifests.extend(sorted(Path(folder).glob("*/Cargo.toml")))
+          manifests.extend(path / "Cargo.toml" for path in core_paths(Path(".")) if path.parts[0] != "io")
           packages = [tomllib.loads(path.read_text())["package"]["name"] for path in manifests]
           with open(os.environ["GITHUB_ENV"], "a") as output:
               output.write("CORE_PACKAGES=" + " ".join("-p " + package for package in packages) + "\n")

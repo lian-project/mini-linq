@@ -16,7 +16,7 @@
    certificate files into the extracted checker's arguments (FORMAT below)
    and prints the checker's verdict.
 
-   FORMAT (written by experiments/gpu/tpch/src/certificate.rs):
+   FORMAT (written by applications/tpch/gpu/src/certificate.rs):
      certificate.txt  lines "stage NAME" and "chain CONSUMER RELATION PRODUCER [I...]"
                       (I: the producer's nullable columns, read by the consumer
                       as a value lane and a trailing presence flag)
@@ -167,7 +167,7 @@ let check_stage dir name =
   (verdict, db, printed)
 
 (* A consumer reads each nullable column [i] of [presence] as a value lane
-   at [i] and a presence flag after the logical columns (experiments/gpu/
+   at [i] and a presence flag after the logical columns (backends/gpu/
    tpch/src/nullable.rs [pack]); restore the producer's [Option] value. *)
 let unpack presence row =
   if presence = [] then row

@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-cq-workload-authored = { path = "../../../features/workloads/authored" }
-cq-planners-plan = { path = "../../../features/planners/plan" }
+cq-workload-authored = { path = "../../../benchmarks/workloads/authored" }
+cq-planners-plan = { path = "../../../planning/planners/plan" }
 cq-lang-ra = { path = "../../../languages/cq-lang-ra" }
 cq-relational-lowering = { path = "../../../passes/cq-relational-lowering" }
 cq-testkit = { path = "../../../testkit/cq-testkit" }

@@ -1,6 +1,6 @@
 (** * Shared relational syntax: terms, `where` predicates, identities, captures
 
-    Mirrors the shared Rust syntax in [languages/cq-syntax]:
+    Mirrors the shared Rust syntax in [foundation/cq-syntax]:
     - [term]        = [cq_syntax::constraint::Term] (constraint.rs:313-317):
                       a query variable, a literal, or a closed Rust operand
                       evaluated once on the host ([@(e)]).

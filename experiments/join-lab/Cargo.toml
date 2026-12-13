@@ -1,0 +1,16 @@
+[package]
+workspace = "../../backends/gpu"
+name = "join-lab"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpu-datalog-runtime = { path = "../../backends/gpu/datalog-runtime" }
+cq-gpu-runtime = { path = "../../backends/gpu/printer-runtime" }
+cuda-device.workspace = true
+cuda-core.workspace = true
+cuda-host.workspace = true
+rccl-cub.workspace = true
+rccl-memory.workspace = true
+serde_json.workspace = true

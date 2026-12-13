@@ -3,7 +3,7 @@
 
 The local directory source contains Cargo-produced .crate archives plus locked
 third-party vendors. No core path dependency is available to feature builds.
-Every features/ group must pass; there are no migration exceptions.
+Every root-owned consumer group must pass; there are no migration exceptions.
 Mandatory positive and in-tree-only negative fixtures exercise the gate itself.
 The packaging workspace retains the root lock so already-locked yanked
 transitive releases remain resolvable during offline Cargo packaging.
@@ -25,6 +25,8 @@ try:
     import tomllib
 except ModuleNotFoundError:
     import tomli as tomllib
+
+from package_layout import CONSUMER_GROUPS, consumer_group, is_core
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,8 +62,30 @@ def write_manifest(path, spec):
     table([],spec);path.write_text("\n".join(lines))
 
 
+def group_for(path):
+    if path.is_relative_to(ROOT):
+        group = consumer_group(path.relative_to(ROOT))
+        if group is not None:
+            return ROOT / group
+    return None
+
+
+def excluded_entries(directory, children):
+    directory = Path(directory)
+    excluded = {"target", ".git", "vendor"}
+    if group_for(directory):
+        excluded.update(name for name in children if not group_for(directory / name))
+    return excluded
+
+
 def manifests(workspace):
-    return sorted(p for p in workspace.rglob("Cargo.toml") if not any(part in {"target", ".git", "vendor"} for part in p.relative_to(workspace).parts))
+    result = []
+    for directory, children, files in os.walk(workspace):
+        excluded = excluded_entries(directory, children)
+        children[:] = [name for name in children if name not in excluded]
+        if "Cargo.toml" in files:
+            result.append(Path(directory) / "Cargo.toml")
+    return sorted(result)
 
 
 def point_core(workspace, names, paths=None):
@@ -158,12 +182,35 @@ def materialize_manifest(manifest):
     return spec
 
 
+# Cross-group test inputs are not Cargo dependencies. Only copy the fixtures,
+# never the application manifests or a source checkout of a packaged crate.
+TEST_INPUTS = {
+    Path("frontends/datalog"): (
+        "applications/doop/shared/src/mini_engine.rs",
+        "applications/ddisasm/src/mini_engine.rs",
+        "applications/ddisasm-full/src/generated.rs",
+    ),
+    Path("extensions/rewrites"): ("distributions/mini-linq/tests/stage_support/*.rs",),
+    Path("planning/planners"): (
+        "applications/doop/srd/src/generated_default.rs",
+        "applications/doop/srd/src/generated_default.schema.json",
+    ),
+}
+
+
+def selectable(feature):
+    return (not feature.is_relative_to(ROOT) or feature.is_relative_to(ROOT / "tools/fixtures")
+            or group_for(feature) is not None)
+
+
 def copy_feature_closure(feature, directory, names):
     """Copy only consumers, materializing inheritance before cutting root ties."""
     feature = feature.resolve()
     directory = directory.resolve()
-    feature_root = (ROOT / "features").resolve()
-    base = feature_root if feature.is_relative_to(feature_root) else feature.parent
+    if not selectable(feature):
+        raise RuntimeError(f"not a root consumer group or standalone fixture: {feature}")
+    grouped = group_for(feature) is not None
+    base = ROOT if grouped else feature.parent
     tree = directory / "features"
     pending = [feature]
     copied = set()
@@ -173,7 +220,7 @@ def copy_feature_closure(feature, directory, names):
             continue
         destination = tree / source_root.relative_to(base)
         shutil.copytree(source_root, destination, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("target", ".git", ".cargo", "Cargo.lock"))
+                        ignore=lambda path, names: excluded_entries(path, names) | {".cargo", "Cargo.lock"})
         copied.add(source_root)
         for manifest in manifests(source_root):
             spec = materialize_manifest(manifest)
@@ -189,20 +236,25 @@ def copy_feature_closure(feature, directory, names):
                 if package in names:
                     continue
                 dependency = (manifest.parent / value["path"]).resolve()
-                if not dependency.is_relative_to(base):
+                if not dependency.is_relative_to(base) or (grouped and not group_for(dependency)):
                     raise RuntimeError(f"local consumer dependency escapes feature siblings: {manifest}: {dependency}")
                 if not (dependency / "Cargo.toml").is_file():
                     raise RuntimeError(f"missing local consumer dependency: {dependency}")
-                owner, _ = workspace_owner(dependency / "Cargo.toml")
-                # Independent sibling workspaces retain their topology. Root-owned
-                # dependencies travel with their feature directory group: packages
-                # may read sibling golden/data files outside their own directory.
-                if owner and owner.is_relative_to(base):
-                    pending.append(owner)
-                elif dependency.is_relative_to(feature_root):
-                    pending.append(feature_root / dependency.relative_to(feature_root).parts[0])
+                if grouped:
+                    # The inherited workspace owner is ROOT, not a copyable
+                    # workspace. Relocate just the group with its sibling assets.
+                    pending.append(group_for(dependency))
                 else:
-                    pending.append(dependency)
+                    owner, _ = workspace_owner(dependency / "Cargo.toml")
+                    pending.append(owner if owner and owner.is_relative_to(base) else dependency)
+    if grouped:
+        for group in {group_for(path) for path in copied}:
+            for pattern in TEST_INPUTS.get(group.relative_to(ROOT), ()):
+                for asset in ROOT.glob(pattern):
+                    output = tree / asset.relative_to(ROOT)
+                    if not output.exists():
+                        output.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(asset, output)
     point_core(tree, names)
     for manifest in manifests(tree):
         source = base / manifest.relative_to(tree)
@@ -233,7 +285,7 @@ def copy_feature_closure(feature, directory, names):
                 continue
             members.append(str(member.parent.relative_to(destination)))
         spec["workspace"] = {"members": members, "resolver": "3"}
-        if source_root.is_relative_to(feature_root):
+        if grouped:
             root_spec = tomllib.loads((ROOT / "Cargo.toml").read_text())
             if "profile" in root_spec:
                 spec["profile"] = copy.deepcopy(root_spec["profile"])
@@ -243,9 +295,8 @@ def copy_feature_closure(feature, directory, names):
 
 def core_packages(packages):
     """Package public compiler, runtime and IO crates, not nested consumers."""
-    roots = {ROOT / folder for folder in ("languages", "passes", "runtime", "io", "facade", "testkit")}
     return [package for package in packages
-            if Path(package["manifest_path"]).parent.parent in roots]
+            if is_core(Path(package["manifest_path"]).parent.relative_to(ROOT))]
 
 
 def packaging_dependencies(dependencies, packages):
@@ -309,11 +360,9 @@ def package_core(directory, log):
 
 
 def feature_groups():
-    """Keep every top-level feature selectable without virtual manifests."""
-    base = ROOT / "features"
-    return sorted({base / manifest.relative_to(base).parts[0]
-                   for manifest in manifests(base)
-                   if "package" in tomllib.loads(manifest.read_text())})
+    """Keep root-owned groups selectable even without virtual manifests."""
+    return [ROOT / group for group in sorted(CONSUMER_GROUPS)
+            if any("package" in tomllib.loads(p.read_text()) for p in manifests(ROOT / group))]
 
 
 def test_feature(feature, directory, names, vendor, log, builddir):
@@ -346,7 +395,8 @@ def main():
     args=parser.parse_args()
     selected=[p.expanduser().resolve() for p in args.feature] if args.feature else feature_groups()
     for feature in selected:
-        if not feature.is_dir() or not any("package" in tomllib.loads(p.read_text()) for p in manifests(feature)):
+        if not selectable(feature) or not feature.is_dir() or not any(
+                "package" in tomllib.loads(p.read_text()) for p in manifests(feature)):
             parser.error(f"feature must contain Cargo consumer packages: {feature}")
     out=args.out.expanduser().resolve() if args.out else ROOT/"target"
     if args.out and any(out.is_relative_to(feature) for feature in [ROOT/"tools/fixtures/external",ROOT/"tools/fixtures/external-siblings/consumer",ROOT/"tools/fixtures/in-tree-only"]+selected):

@@ -27,7 +27,7 @@ def main():
                         help='Build a benchmark-only bundle without test harnesses or doctests')
     args = parser.parse_args()
     root, output = args.worktree.resolve(), args.output.absolute()
-    workspace = root / 'experiments/gpu'
+    workspace = root / 'backends/gpu'
     output.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.update(CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='6', CUDA_HOME=HPC + '/cuda/13.0',

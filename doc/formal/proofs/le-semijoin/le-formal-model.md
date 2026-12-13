@@ -325,7 +325,7 @@ Hash builds are the blocking boundaries. [P §3.2 pseudocode/Figs. 3–4; §3.4;
 The `le_chain`/`le_triangle` CQ source is embedded in their `.vo:1`; separate
 `.cq` files for these two names are not present in the inspected fixture set.
 The following snippets preserve step/result order and names, omitting declarations.
-[`features/planners/tests/fixtures/le_chain.vo:1`, `le_triangle.vo:1`.]
+[`planning/planners/tests/fixtures/le_chain.vo:1`, `le_triangle.vo:1`.]
 
 ```text
 # le_chain.vo:1 — Edge@0(a,b), Edge@1(b,c), Edge@2(d,c)
@@ -351,8 +351,8 @@ are base occurrence relations, not `(Edge@1→Edge@2)` records carrying iterator
 The paper's same-root fix is `e*(Edge@0→(Edge@1→Edge@2))`, which probes/builds
 `Edge@1→Edge@2` independently of the `Edge@0` stream. Merely delaying a cursor
 within the existing chain cannot produce this tree.
-[`features/planners/tests/fixtures/le_chain.{vo,ra}:1`; `le_chain.vo.expected:7-21`;
-`features/planners/plan/src/le.rs:159-179,191-199`; P §3.4 Fig. 5.]
+[`planning/planners/tests/fixtures/le_chain.{vo,ra}:1`; `le_chain.vo.expected:7-21`;
+`planning/planners/plan/src/le.rs:159-179,191-199`; P §3.4 Fig. 5.]
 
 **Triangle: two preliminary checks, not a paper two-phase plan.** Its checks use
 `b` and `a`; after expanding `S`, the final natural join tests `(c,a)` against `T`.
@@ -361,7 +361,7 @@ keyed match reference. For example `R={(1,2)}, S={(2,3)}, T={(4,1)}` passes both
 prechecks but has empty full join. **[INFERENCE]** Thus an apparent textual
 “lookup,lookup,expand,expand” split proves no no-dangling property. Expand3 would
 instead intersect the two stored groups on `c`.
-[`features/planners/tests/fixtures/le_triangle.{vo,ra}:1`; P §§3.5.3, 4.2.]
+[`planning/planners/tests/fixtures/le_triangle.{vo,ra}:1`; P §§3.5.3, 4.2.]
 
 **Qualifications to the diagnosis:** (i) these RA fixtures have two logical
 accesses per target, but do not prove two physical hash searches in every backend;
@@ -370,21 +370,21 @@ fixtures have **no extra Masks reductions** because there are no filters;
 (iii) Plan-Le invokes `simplify_expansions`, not the distinct generic
 `simplify_reductions` producer. H05 does visibly have extra Masks reductions
 `Nation←Region`, `Customer←Nation`, `Orders←Customer`.
-[`features/rewrites/passes/src/structures/retain_lookups.rs:4-10,21-115`;
-`features/planners/tests/fixtures/le_chain.vo.expected:9`, `le_triangle.vo.expected:9`;
-`features/planners/plan/src/lib.rs:123-126,226-228,327-340`;
-`features/planners/tests/fixtures/le_retail_h05.vo:1`.]
+[`extensions/rewrites/passes/src/structures/retain_lookups.rs:4-10,21-115`;
+`planning/planners/tests/fixtures/le_chain.vo.expected:9`, `le_triangle.vo.expected:9`;
+`planning/planners/plan/src/lib.rs:123-126,226-228,327-340`;
+`planning/planners/tests/fixtures/le_retail_h05.vo:1`.]
 
 ### 3.2 Model-to-implementation gap table
 
 | Paper element | Current contract/implementation | Gap or qualification |
 |---|---|---|
-| Tree of heads and lookup edges; nested build expression (§3.3, Fig. 4) | VO is a step sequence with source CQ blocks; `ir_vo.tex:4-18,155-180`. `Scope` has one `bound` set/`steps` list; `features/planners/plan/src/le.rs:21-26`. | No independent inner lookup subtree for an atom chain. Existing source blocks are not arbitrary generated lookup-build blocks. |
+| Tree of heads and lookup edges; nested build expression (§3.3, Fig. 4) | VO is a step sequence with source CQ blocks; `ir_vo.tex:4-18,155-180`. `Scope` has one `bound` set/`steps` list; `planning/planners/plan/src/le.rs:21-26`. | No independent inner lookup subtree for an atom chain. Existing source blocks are not arbitrary generated lookup-build blocks. |
 | Match-producing Lookup / consuming Expand (§3.2) | RL-Check emits `p⋉r`; RL-Join emits `p⋈r`: `doc/formal/passes.tex:815-828`; `passes/cq-relational-lowering/src/lib.rs:573-608`. | Existence-only check loses iterator identity; full read joins again. RA names explicitly promise no reusable iterator: `doc/formal/ir_ra.tex:163-170`. |
-| GYO parent→ear tree / two-phase proof (§3.4) | O-LeEarOrder extracts children; code ignores `parent` via `Absorb { child, .. }`: `doc/formal/passes.tex:1520-1523`; `features/planners/plan/src/le.rs:171-189`. | Ear order is not the lookup tree. Automatic outer/written ownership is fixed: `doc/formal/passes.tex:1552-1569`. Chain refutes prose `1605-1613`. |
+| GYO parent→ear tree / two-phase proof (§3.4) | O-LeEarOrder extracts children; code ignores `parent` via `Absorb { child, .. }`: `doc/formal/passes.tex:1520-1523`; `planning/planners/plan/src/le.rs:171-189`. | Ear order is not the lookup tree. Automatic outer/written ownership is fixed: `doc/formal/passes.tex:1552-1569`. Chain refutes prose `1605-1613`. |
 | Global two-phase property | CK-Le counts each occurrence's lookup/expansion and checks ownership/WF: `doc/formal/passes.tex:1542-1550`; `passes/cq-order/src/le.rs:99-137,165-180`. | Local “lookup before its expansion” does not imply all relevant lookups precede growth; checker certifies neither reference flow nor GYO tree/no dangling tuples. |
-| Boundary / minimized-state search / earlyExpand (§4) | Written-chain keys and recursive demand: `features/planners/plan/src/le.rs:63-108,159-164,191-199,262-275`. | First need exists only within fixed written ownership; no tree-of-sets memo or cost-based earlyExpand in this producer. |
-| Build records retaining child iterators (Fig. 4) | Structures has `share`/`repr witness`: `doc/formal/ir_structures.tex:34-36`; rewrite finds eager Semi and later Probe: `features/rewrites/passes/src/structures/retain_lookups.rs:21-95`. | Optional representation repair, not semantic producer/consumer identity or a new nested lookup tree. |
+| Boundary / minimized-state search / earlyExpand (§4) | Written-chain keys and recursive demand: `planning/planners/plan/src/le.rs:63-108,159-164,191-199,262-275`. | First need exists only within fixed written ownership; no tree-of-sets memo or cost-based earlyExpand in this producer. |
+| Build records retaining child iterators (Fig. 4) | Structures has `share`/`repr witness`: `doc/formal/ir_structures.tex:34-36`; rewrite finds eager Semi and later Probe: `extensions/rewrites/passes/src/structures/retain_lookups.rs:21-95`. | Optional representation repair, not semantic producer/consumer identity or a new nested lookup tree. |
 | Retained lookup validity (§3.2) | Same build/key/provider, earlier build, eager semi, later probe, key-preserving forwarding path: `languages/cq-lang-structures/src/share.rs:150-221`. | Forwarding excludes Probe/Merge: `share.rs:12-22`; an intervening payload join blocks ordinary reuse. It cannot generally carry a nested lookup through a Fig. 4 build by rearranging the plan. |
 | Expand3 (§§3.5.3, 4.2) | Physical `smallest` discovers an adjacent one-new-column probe/check intersection: `doc/formal/ir_physical.tex:159-205`. | Useful adaptive intersection, but not a named pair of L&E iterators or general subplan ternary expansion; no Expand3 operator in current RA/Physical grammar (`ir_ra.tex:6-16`; `ir_physical.tex:6-16`). |
 | Optional Bloom SIP (§4.1) vs exact filtering | Plan-Le adds Masks: `doc/formal/passes.tex:1512-1518`; Structures has separate `join_filter`: `doc/formal/ir_structures.tex:32-33`. | Masks is an additional exact reducer, not the paper's iterator mechanism or SIP build-order policy. |
@@ -420,7 +420,7 @@ q  = pipe { scan R1; lookup i2 into B2; expand i2; expand i3; };
 
 **Current production:** flat VO atom steps feed one prefix; ordinary lowering does **not** construct the required bushy chain. VO's hoisted blocks are tied to source occurrences/arms, not arbitrary generated build subplans. Plan-Le fixes the written outer and emits §3.1's flat shape.
 “RA can express it” is true; “current Plan-Le/VO lowering supplies it” is false.
-[`doc/formal/ir_vo.tex:11-18,155-180`; `passes/cq-relational-lowering/src/lib.rs:577-608`; `doc/formal/passes.tex:1552-1569`; `features/planners/tests/fixtures/le_chain.ra:1`.]
+[`doc/formal/ir_vo.tex:11-18,155-180`; `passes/cq-relational-lowering/src/lib.rs:577-608`; `doc/formal/passes.tex:1552-1569`; `planning/planners/tests/fixtures/le_chain.ra:1`.]
 
 **Owners:** planner → ordinary relational order/association recorded in RA;
 VO → source correspondence, scope/dependencies. A checked shape-construction/

@@ -127,7 +127,7 @@ def main():
                 if args.bench is None:
                     argv[0] = str(bundle / argv[0])
                 argv = [arg.replace('{results}', str(results)) for arg in argv]
-                cwd = command.get('cwd', manifest['worktree'] + '/experiments/gpu')
+                cwd = command.get('cwd', manifest['worktree'] + '/backends/gpu')
                 print('$ ' + shlex.join(argv), file=log, flush=True)
                 code = subprocess.run(['nice', '-n', '10', *argv], cwd=cwd, env=env,
                                       stdout=log, stderr=subprocess.STDOUT).returncode

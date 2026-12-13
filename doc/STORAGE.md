@@ -3,7 +3,7 @@
 Status: design begun 2026-10-28, with implemented slices and historical evidence
 distinguished below. Audit baseline: `7e187597` (2026-11-02). It governs
 `io/cq-load`, `runtime/cq-storage`,
-`experiments/gpu/{compress,device-columns,datalog-runtime,sequence}` and the
+`backends/gpu/{compress,device-columns,datalog-runtime,sequence}` and the
 compiler passes that plan over them. Contract text: `doc/PLANNING-REDESIGN.md`
 contract 8. Numerical observations retain their dated result sources; otherwise
 their source is this document at the audit baseline, not a new measurement.
@@ -96,7 +96,7 @@ Their authored host preprocessing remains before execution. Host-input upload,
 validation and normalization are load-side and reported as
 `host_input_upload_ms`, separate from base `domain_ms`; e4e08c99 instead charged
 the upload/encoding to execute. Their query index builds remain timed.
-The `experiments/gpu/tpch/compression-*.tsv` files record these gaps, generated
+The `applications/tpch/gpu/compression-*.tsv` files record these gaps, generated
 code and Rust placement, and census-vs-branch index bytes. Their timings are
 single-run sanity observations, not paired performance claims.
 
@@ -251,9 +251,9 @@ establish default compiler selection. See `DECODE-AUDIT.md` for disposition.
 | Original baseline | Contract 8 target |
 |---|---|
 | `cq-load::ZoneRows` owns decoded row tuples with per-block min/max (`zone.rs:9-15`) | columnar blocks; summaries over the stored payload |
-| GPU catalog fixed FOR for every column (`experiments/gpu/compress/src/lib.rs`, `Catalog::compress`) without evidence | E1 (§12.6) measured FOR as the right default here too; `compress_with` keeps plain/FastLanes DELTA as explicit options; per-block choice remains open |
+| GPU catalog fixed FOR for every column (`backends/gpu/compress/src/lib.rs`, `Catalog::compress`) without evidence | E1 (§12.6) measured FOR as the right default here too; `compress_with` keeps plain/FastLanes DELTA as explicit options; per-block choice remains open |
 | GPU vector headers compute min/max then drop max (`device-columns/src/kernels.rs:33-79`) | keep per-vector summary; use it to skip |
-| per-row device-column `decode`/`decode_u32` into an `i64` carrier (`experiments/gpu/sequence/core/src/rows.rs`, input reads) | tile-cooperative decode fused with predicates; narrow carriers |
+| per-row device-column `decode`/`decode_u32` into an `i64` carrier (`backends/gpu/sequence/core/src/rows.rs`, input reads) | tile-cooperative decode fused with predicates; narrow carriers |
 | `AdaptiveKeySet` copies keys (`Vec<K>` staging, `Arc<K>` fallback) | read-in-place builds over blocks; inline keys when a copy is required |
 | zones only under `hypergraph_zone` advice (`STATUS.md:350-352`) | summaries are part of every blocked column; pruning is the default scan step |
 | run merges on plain words | index runs: merge-path over plain arrays + directory rebuild (§8); scan columns: tile-streamed re-encoding (§5) |
@@ -281,7 +281,7 @@ establish default compiler selection. See `DECODE-AUDIT.md` for disposition.
 
 Source: merged `origin/codex/all-answers`, extended by P3d provider maintenance:
 `runtime/cq-storage/src/{radix_run,radix_spline}.rs`,
-`experiments/mac/mccl/src/radix.rs`, `doc/MAC-IMPLEMENTATION.md` §§ around
+`backends/metal/mccl/src/radix.rs`, `doc/MAC-IMPLEMENTATION.md` §§ around
 lines 1530–1700 (M3 Max measurements). RadixSpline: Kipf, van Renen, Stoian
 et al. (aiDM 2020), native port of revision `ab96aa59` (radix12/error32).
 
@@ -408,7 +408,7 @@ merge-path boundaries against a stable occurrence oracle.
 ### 8.2 Device RadixRun (GPU)
 
 `gpu_datalog_runtime::radix_run::DeviceRadixRun<W,O,C>`
-(`experiments/gpu/datalog-runtime/src/radix_run.rs`) is the CUDA counterpart of
+(`backends/gpu/datalog-runtime/src/radix_run.rs`) is the CUDA counterpart of
 `RadixRun`, with the same grouped storage laws (GPU-RadixRun,
 GPU-RadixPublish, GPU-RadixItemColumns), plus its typed view `RadixLayout`
 (GPU-RadixLayout, GPU-RadixCursor, GPU-RadixLaneRead). GPU CQ built indices
@@ -575,7 +575,7 @@ Provider choices are recorded upstream, never by type name.
   plain lanes on the build stream. Selection preserves source bounds as
   enclosures; an empty result has no extrema.
 
-`experiments/gpu/datalog-runtime/tests/radix_run.rs` checks these laws on
+`backends/gpu/datalog-runtime/tests/radix_run.rs` checks these laws on
 the device with fixed seeds: `u64` keys against `cq_storage::RadixRun`
 (equal run counts after every publication across ratios 2/4/8, batch sizes
 7/127/2048/all, directory bits 0–16 and tile sizes 1–1000), full-domain
@@ -745,8 +745,8 @@ first and a compression decision second.
 
 | Dictionary | Assignment | Order | Writers |
 |---|---|---|---|
-| DOOP `IStr` (`features/datalog/doop/shared/src/interner.rs:35-51`) | first sight, process-global `Mutex` | `IStr` derives `Ord` **on the code** | every `sym()` call locks; loading is sequential today (no Rayon in `doop/shared`), so codes are deterministic only because nothing interns in parallel |
-| GPU DOOP (`experiments/gpu/doop/src/lib.rs:3-5`) | same process-global dictionary | kernels see codes only | host only |
+| DOOP `IStr` (`applications/doop/shared/src/interner.rs:35-51`) | first sight, process-global `Mutex` | `IStr` derives `Ord` **on the code** | every `sym()` call locks; loading is sequential today (no Rayon in `doop/shared`), so codes are deterministic only because nothing interns in parallel |
+| GPU DOOP (`applications/doop/gpu/src/lib.rs:3-5`) | same process-global dictionary | kernels see codes only | host only |
 | device-columns `Dictionary` (`encoding.rs:4-24`) | first sight, `&mut self` | equality only (documented) | single writer |
 | cq-load `StringDictionary` (`intern.rs:1-4`) | lexicographic rank of the full distinct set | order-preserving, deterministic, independent of row order | built once (static) |
 
@@ -829,7 +829,7 @@ launch facts (Sequence layout/resources), never chosen by printers.
 | Synchronization | stream/event; download after completion | completion before publication is still required; unified memory does not permit concurrent mutation (~807-809) |
 | What compression buys | PCIe transfer + VRAM capacity + bandwidth | bandwidth only, shared by CPU and GPU (matters for hybrid CPU+GPU execution); capacity is shared with the host |
 | Codec constraint | device decoder suffices for device-only data | a structure read by both CPU and GPU needs decoders on both |
-| CPU/GPU placement cost | transfer dominates | no transfer; hybrid placement is cheap; cost model from `experiments/mac` (mac-cost-model) |
+| CPU/GPU placement cost | transfer dominates | no transfer; hybrid placement is cheap; cost model from `backends/metal` (mac-cost-model) |
 
 So codec choice and placement are per-target cost decisions over shared laws.
 Two binaries can disagree on whether to compress a column; they cannot
@@ -844,7 +844,7 @@ oriented `analyze` rule) is not an adequate objective in memory.
 
 ### 12.1 Data-property measurements (TPC-H SF1, dbgen order, 2026-10-28)
 
-Source: `features/workloads/target/bench/data/tpch-1/dbgen.duckdb`. Columns
+Source: `benchmarks/workloads/target/bench/data/tpch-1/dbgen.duckdb`. Columns
 are exported to `target/storage-bench/tpch-sf1/` for the benchmarks.
 
 **Zone-map pruning on literal predicates.** Disqualified/qualified block
@@ -924,7 +924,7 @@ sweeps.
 A codec/role rule enters the planner only with an M/E result that supports it
 on that target. Otherwise the default stays plain.
 
-### 12.4 Results (2026-10-28; `experiments/storage-bench/results/{cpu,gpu}-2026-10-28.{md,json}`)
+### 12.4 Results (2026-10-28; `benchmarks/storage/results/{cpu,gpu}-2026-10-28.{md,json}`)
 
 Machine: Threadripper PRO 5945WX (12c/24t); RTX 6000 Ada. Every sample was
 checked exact; ratios are time/plain with bootstrap 95% CIs. GPU: 268
@@ -1047,10 +1047,10 @@ work; the historical measurements above are not results for this slice.
 
 Slice-A law/fixture anchors are `STR-DeviceBlocks`, `GPU-VectorSummary` and
 `GPU-LateRead` in `runtime/cq-storage/src/scan_format.rs`, and
-`GPU-BlockTransfer` in `experiments/gpu/device-columns/src/scan.rs`.
+`GPU-BlockTransfer` in `backends/gpu/device-columns/src/scan.rs`.
 `runtime/cq-storage/tests/scan_format.rs` covers shared-format round trips,
 enclosure/translation, independent metadata rejection and retained positional
-reads; `experiments/gpu/device-columns/tests/shared_scan.rs` covers uploaded
+reads; `backends/gpu/device-columns/tests/shared_scan.rs` covers uploaded
 bytes, host/device masks and retained publication. Root and locked sm_89
 storage/Sequence tests passed for this slice. Device predicate masks use
 `RT-Translate`; no full-slice tile-predicate or narrow-carrier rule is claimed.
@@ -1117,7 +1117,7 @@ The 81 Sequence-core and 20 device-column tests passed, including empty-source
 capture gating, all widths, extreme intervals, partial transposed tails and
 exact payload-load counters.
 Paired timing (2026-11-10, fresh rotated processes, paired bootstrap 95% CI,
-[evidence](../experiments/gpu/compare/p6c-2026-11-10.results.json)): h06
+[evidence](../benchmarks/gpu/compare/p6c-2026-11-10.results.json)): h06
 resident total 0.771× [0.743, 0.796] at SF1 (0.116 → 0.089 ms) and 0.809×
 [0.808, 0.811] at SF10 (1.015 → 0.821 ms, CPU-exclusive; GPU-only 0.811×).
 Across the 26-query SF1 suite (main `ef6ca71a` vs tiles + slice L, 5 rounds,
@@ -1300,7 +1300,7 @@ defaults, and do not extrapolate the parallel gain to other kernels.
 The legacy scan counters do not instrument the new bounded protocol; their
 zero row-test/block counts are not evidence of zero work or DRAM traffic.
 Raw samples, page faults, controls, exactness/counter gates, source/binary
-identities and command times: `experiments/storage-bench/results/p5-s3-q06.json`.
+identities and command times: `benchmarks/storage/results/p5-s3-q06.json`.
 
 **Salvage branch measurement (2026-11-11; not merge acceptance).** Baseline
 `1270d38b` fixes main's evidence-before-aggregate dispatch bug; candidate
@@ -1321,7 +1321,7 @@ query time. Ratios below are candidate/baseline, **not Bytes/row**.
 All 60 timed answers and 300 warmups were exact. This first checkpoint blocked
 merge while the same-route serial Bytes slowdown was unresolved. The original
 samples and incomplete-at-that-time gate accounting remain unchanged in
-`experiments/storage-bench/results/p5-salvage-q06.json`; the investigation below
+`benchmarks/storage/results/p5-salvage-q06.json`; the investigation below
 supersedes that checkpoint's unresolved status.
 
 **Isolation and final hardening (2026-11-11).** Capability validation moved to
@@ -1380,9 +1380,9 @@ Bytes wins resident Tasks-24 but has greater loading cost. **Keep default/par
 row-backed; promotion remains Main's decision.** Complete source/binary
 identities, item-reversion controls, assembly extraction/diffs, load times and
 bounded correctness/quick/API/GPU host-compile gates:
-`experiments/storage-bench/results/p5-salvage-isolation.json`.
+`benchmarks/storage/results/p5-salvage-isolation.json`.
 
-S1 microbenchmark (`experiments/storage-bench/scan_bench.py`, raw
+S1 microbenchmark (`benchmarks/storage/scan_bench.py`, raw
 `results/p5-s1-scan-vectorized.json`): 4,194,304 and 67,108,864 u64 values,
 8/16-bit spans, 16,384-row blocks, summaries off. Five interleaved pairs,
 each with five warmups and 21 checked samples, hold the timing lock throughout.
@@ -1420,8 +1420,8 @@ constant-folded bounds on the Vec side. No compiler default changes in S1.
 
 ### 12.5 E1 and host-packed transfer (2026-11-06)
 
-Source: `experiments/storage-bench/results/gpu-base-codec-2026-11-06.json.gz`,
-driver `experiments/storage-bench/gpu_base_codec.py`, worktree branch
+Source: `benchmarks/storage/results/gpu-base-codec-2026-11-06.json.gz`,
+driver `benchmarks/storage/gpu_base_codec.py`, worktree branch
 `codex/compression` on `b7223ae9`. One `cq-gpu-tpch` binary (default advice,
 sha256 `ec7892dd…`) runs every variant through `--base-codec`; the generated
 `queries.rs` and `plans.json` are byte-identical to a pristine `b7223ae9`
@@ -1492,7 +1492,7 @@ DELTA.
 
 ### 12.6 E1 on the projection loader: H05 catalog, read control, FastLanes DELTA (2026-11-10)
 
-Source: `experiments/storage-bench/results/gpu-base-codec-2026-11-10.json.gz`
+Source: `benchmarks/storage/results/gpu-base-codec-2026-11-10.json.gz`
 (driver `gpu_base_codec.py`, branch `codex/compression` rebased on `fadeecc5`,
 binary sha256 `93bc3327…`). Main's loader now verifies or deduplicates every
 projected input set outside query timers; the base-column layout is applied
@@ -1652,7 +1652,7 @@ TPC-H tests passed 53 with one existing idle-GPU-only test ignored; the advised
 SF1 suite again passed all 26 full warmup/first-sample comparisons.
 Formal registry checks passed for the unchanged decode-site inventory.
 
-Evidence: `experiments/gpu/compare/p6c-load-2026-11-10.json`. Exact collision
+Evidence: `benchmarks/gpu/compare/p6c-load-2026-11-10.json`. Exact collision
 checks remain potentially quadratic for adversarial hash runs. This cutover
 adds three audited V sites for device set admission and three I sites for
 selected re-encoding; it does not claim code-domain execution at those sites.
@@ -1706,7 +1706,7 @@ placement is arbitrary too. The evidence JSON records the profiles,
 addresses, code hashes, failed runs and measurement limits.
 
 Main's paired 26-query SF1 baseline (main `ef6ca71a` vs slices T+L, five
-rounds, no foreign GPU work; [results](../experiments/gpu/compare/p6c-2026-11-10.results.json))
+rounds, no foreign GPU work; [results](../benchmarks/gpu/compare/p6c-2026-11-10.results.json))
 shows no systematic resident cost: every query whose generated code is
 unchanged lies within [0.997, 1.007] (geomean 0.991 [0.989, 0.993] including
 h06's tiles), and suite process wall falls from 24.3 to 18.3 s. The h06 SF10
@@ -1803,14 +1803,14 @@ loads against pinned staging. Reading packed `--base-cache` columns (about
    building such an index is not this self-dedup operation.
    Dedup against full data remains a separate merge/search operation on
    sorted plain runs (§8). GPU Datalog admission already uses that scheme
-   (`experiments/gpu/datalog-runtime/src/runs.rs`). CPU Datalog admission
+   (`backends/gpu/datalog-runtime/src/runs.rs`). CPU Datalog admission
    (DL-InsertNew) is outside this CQ strategy cutover: it anti-joins each
    candidate with the relation's canonical layout, an ordinary all-column
    key set (`HashSet<K, Fx>` by default; a sharded or sorted-run layout in
    the parallel extension), and inserts it into the round's NEW version of
    that layout; there is no separate `seen` set. Historical h01 SF1 t1: hash DISTINCT
    2542 ms (95% of the query; 36% of cycles in rehash hashing) vs DuckDB 819 ms.
-   M6b (`experiments/storage-bench/results/cpu-h01-decomposition-2026-10-29.md`,
+   M6b (`benchmarks/storage/results/cpu-h01-decomposition-2026-10-29.md`,
    exact vs DuckDB, t1 / t24):
 
    | Self-dedup variant | t1 | t24 |
@@ -2015,10 +2015,10 @@ Datalog C2 is implemented on top of track B's ordinary canonical layouts.
 `DeviceStorage` records provider declarations keyed by Storage provider tokens,
 relation-order input/candidate storage, full and delta layout states, negative
 key sets, initializers and scratch lifetimes
-(`features/datalog/languages/dl-storage/src/lib.rs`, `DeviceStorage`,
+(`frontends/datalog/languages/dl-storage/src/lib.rs`, `DeviceStorage`,
 `DeviceRelation`, `DeviceState`, `DeviceScratch`). Device refinement supplies
-these facts in `experiments/gpu/datalog/src/storage.rs`; translation consumes
-them in `experiments/gpu/datalog/src/print.rs`.
+these facts in `backends/gpu/datalog/src/storage.rs`; translation consumes
+them in `backends/gpu/datalog/src/print.rs`.
 
 Admission and publication are separate: the canonical
 `DeviceRadixRun<W, u64, ()>::fresh` sorts/uniques candidates and subtracts

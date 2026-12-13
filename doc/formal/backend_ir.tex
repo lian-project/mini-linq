@@ -206,7 +206,7 @@ with equal erasure. A path is thus the composite of the one-step maps that
 L-Sequence emits, one per Physical definition, and needs no fused construct:
 one-step maps joined by unstored references already evaluate as one per-row
 pipeline (pull inlines the reference's iterator, \code{Emitter::reference} in
-passes/cq-sequence-pull/src/lib.rs), and every translation must realize a
+backends/cpu/cq-sequence-pull/src/lib.rs), and every translation must realize a
 multi-step term as that same pipeline. Only \code{store}
 materializes.
 
@@ -1639,9 +1639,9 @@ Recorded 2026-12-03 (proposal \code{doc/formal/proposals/value-types.md}
   fold, Tasks partials and combine, pull \code{fold sum} and
   \code{aggregate!} add with \code{+=} in $T$
   (\code{passes/cq-physical-realization/src/operators.rs},
-  \code{features/sequence-tasks/src/keyed.rs},
-  \code{passes/cq-sequence-pull/src/lib.rs},
-  \code{features/extensions/cq-ext-aggregate/src/expansion.rs}), which wraps
+  \code{backends/sequence-tasks/src/keyed.rs},
+  \code{backends/cpu/cq-sequence-pull/src/lib.rs},
+  \code{frontends/extensions/cq-ext-aggregate/src/expansion.rs}), which wraps
   in release builds and panics in debug builds; \code{aggregate!}'s
   documentation says that overflow denotes bottom. The GPU checks every
   partial and combine with a sticky flag (\S GPU-GroupGridFold), i.e. the
@@ -1709,7 +1709,7 @@ columns directly and evaluate only the group arguments when the preserved
 input permits it.
 
 \subsection{The H05 reference as a term}
-The hand-written kernels (\code{experiments/gpu/h05-reference}) are
+The hand-written kernels (\code{benchmarks/gpu/h05-reference}) are
 \[
  \mathsf{canon}\big(\mathsf{flatten}(\mathsf{map}\,g\,(\mathsf{tile}_{256}\,C))\big),\quad
  C=\mathsf{store}\big(\mathsf{flatten}(\mathsf{lookup}_{\rm Customer}[\mathit{nation}]\,
@@ -1815,7 +1815,7 @@ $r=\mathsf{probe}\,[K]\,l,b$, $\rho_r(x)=\{x\bowtie y\mid y\in\sem b,\
 y|_K=x|_K\}$, but its membership compact tests only whether the bucket is
 nonempty and streams $x$ itself: the membership lookup enumerates no payload
 and the compact evaluates the probe as a test (\code{Emitter::lookup},
-\code{Emitter::compact}, passes/cq-sequence-pull/src/lib.rs:552-556,
+\code{Emitter::compact}, backends/cpu/cq-sequence-pull/src/lib.rs:552-556,
 710-736). Let $h_l$, $h_b$, $h_r$ be the headings, so that $K=h_l\cap h_b$
 (PH-H-Keys), and let $D=h_b\setminus K$ be the provider's non-key columns.
 Because $(x\bowtie y)|_{h_l}=x$,

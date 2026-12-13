@@ -1,10 +1,10 @@
 # Planning redesign: one planner, denoted decisions, mechanical lowering
 
 Status: in progress. Driving case: SRDatalog DOOP `HeapAllocHelper`
-(`features/datalog/doop/srd/src/generated_default.rs`), an acyclic four-atom
+(`applications/doop/srd/src/generated_default.rs`), an acyclic four-atom
 rule with a captured-constant guard that compiled to a written-order cross
 product with no reductions (xalan: 2.0e9 pairs expanded, 3.27e6 kept).
-Regression target: `facade/mini-linq/tests/doop_heapalloc.rs` and its
+Regression target: `distributions/mini-linq/tests/doop_heapalloc.rs` and its
 per-route siblings listed below.
 
 Audit baseline: `7e187597` (2026-11-02). Dated plans, profiles and Progress
@@ -1797,7 +1797,7 @@ materializes.
 ### GPU TPC-H authored stage frontend (DR-StageSource)
 
 The 26 GPU programs are authored in
-`experiments/gpu/tpch/queries/<query>.stages`. CPU workload files are independent
+`applications/tpch/gpu/queries/<query>.stages`. CPU workload files are independent
 reference programs, not importer input. One checked, printable `stages::Program`
 owns input producers, domain identities, captures, stage dependencies and
 terminal composition. The frontend grammar is:
@@ -1960,8 +1960,8 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     removed before lookup). Building filters during the hash build, bitmap
     vs Bloom choice and small-to-large filter order stay in P7; revisit
     after P3.2 whether to pull them earlier (decided 2026-10-29).
-    **Results (2026-10-30;** `experiments/gpu/compare/h05_step_advice.results.json`,
-    `experiments/gpu/compare/p32-doop-advice.json`, `experiments/gpu/README.md`):
+    **Results (2026-10-30;** `benchmarks/gpu/compare/h05_step_advice.results.json`,
+    `benchmarks/gpu/compare/p32-doop-advice.json`, `backends/gpu/README.md`):
     - H05: the CQ order of plan R alone does not explain R. Preserved step R
       is 124 ms at GPU SF10 (automatic 68.7, authored R recipe 8.6) and 10x
       slower on CPU SF1 (retained memory 5 MB → 133 MB). R's win is its
@@ -2027,7 +2027,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
 - **P3b Profile the engine gaps** (`doc/STORAGE.md` §12.4): GPU h06
   reduce/dedup at 16–74× a hand kernel; CPU h01 at ~140× a String-grouping
   microbenchmark. Profiles (perf, nsys/ncu) decide whether these come before
-  the storage slices. **Profiled 2026-10-31** (`experiments/gpu/compare/p3b-profile/`,
+  the storage slices. **Profiled 2026-10-31** (`benchmarks/gpu/compare/p3b-profile/`,
   M0 binaries): GPU h06's scalar reduce ran on one 256-thread CTA (51% of
   kernel time, 0.9% of peak bandwidth), fixed by P3e's recorded grid fold;
   CPU h01 spends 61% in comparison sorting of wide DISTINCT valuations (keys
@@ -2052,8 +2052,8 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   (decided 2026-10-30; replaces CQ `seen`/sort canon and Datalog `seen`/`all`).
   - **Historical problem at the decision date.** CQ canon (`__cq_seen` hash set, then whole-stream sort) and
     Datalog admission (CPU `seen` beside `all`,
-    `features/datalog/print/src/lib.rs:703-718`; GPU `DeviceRuns::admit` fused
-    with maintenance, `experiments/gpu/datalog-runtime/src/runs.rs:163-177`)
+    `frontends/datalog/print/src/lib.rs:703-718`; GPU `DeviceRuns::admit` fused
+    with maintenance, `backends/gpu/datalog-runtime/src/runs.rs:163-177`)
     each kept duplicate state outside the index machinery. The result: shadow
     copies, contention, lost laziness, and index work (selection, maintenance,
     providers, lazy merge) redone ad hoc in each printer.
@@ -2190,9 +2190,9 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
 
     | Track | Scope | Directories | Model |
     |---|---|---|---|
-    | A CQ admit | As built: canon is the one-batch build of O's canonical index, an ordinary index named by a canonical reference (`rows`/`[cols]`/`host`) chosen in Structures index selection and typed by a `Distinct` provider; `__cq_seen` and `CanonStrategy` removed. Row-granularity admission and first-answer streaming are not implemented (see below) | `languages/cq-lang-{structures,sequence}`, `passes/cq-{physical-lowering,structure-selection,sequence-lowering,sequence-plan,physical-realization}`, `features/rewrites`, facade tests | Claude |
-    | B Datalog CPU admit | Storage index selection over all reads incl. the anti-join, completed permutations, recorded canonical (SRDatalog policy); Round `admit` = fresh on canonical (δ within round + ▷R) then publish to every layout; remove `seen`/`all`/`ShardedSeen`/`RunSeen` seeds | `features/datalog/*`, `features/datalog-parallel/*` | Claude |
-    | C GPU conformance | Printers print recorded providers (CUDA audit list); then GPU Datalog admission split into fresh/publish over Round records from B | `experiments/gpu/{sequence/core,sequence-runtime,datalog,datalog-runtime}` | GPT (task default) |
+    | A CQ admit | As built: canon is the one-batch build of O's canonical index, an ordinary index named by a canonical reference (`rows`/`[cols]`/`host`) chosen in Structures index selection and typed by a `Distinct` provider; `__cq_seen` and `CanonStrategy` removed. Row-granularity admission and first-answer streaming are not implemented (see below) | `languages/cq-lang-{structures,sequence}`, `passes/cq-{physical-lowering,structure-selection,sequence-lowering,sequence-plan,physical-realization}`, `extensions/rewrites`, facade tests | Claude |
+    | B Datalog CPU admit | Storage index selection over all reads incl. the anti-join, completed permutations, recorded canonical (SRDatalog policy); Round `admit` = fresh on canonical (δ within round + ▷R) then publish to every layout; remove `seen`/`all`/`ShardedSeen`/`RunSeen` seeds | `frontends/datalog/*`, `backends/parallel/*` | Claude |
+    | C GPU conformance | Printers print recorded providers (CUDA audit list); then GPU Datalog admission split into fresh/publish over Round records from B | `backends/gpu/{sequence/core,sequence-runtime,datalog,datalog-runtime}` | GPT (task default) |
     | D Index providers | Unified `OrderKey`; narrow grouped offsets, merge-path and lazy ratio-bounded `RadixRun::merge` (IX-RunMerge, a multiset union). The admission/publication maintenance traits and their set/map/run/trie impls were deleted by track A's cutover | `runtime/cq-storage` providers, runs, key codecs | GPT (task default) |
 
     **Track A as built (canonical reference).** By user decision the
@@ -2288,7 +2288,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   end-to-end speedup; no CPU-exclusive/linker-layout-confirmed small-effect
   claim is made. The unused policy, runtime cache and tests were removed;
   neither triangle plan changed. Raw samples:
-  [`p4gpu-cached-smallest.results.json`](../experiments/gpu/compare/p4gpu-cached-smallest.results.json).
+  [`p4gpu-cached-smallest.results.json`](../benchmarks/gpu/compare/p4gpu-cached-smallest.results.json).
   Remaining: a faster smallest
   read (e.g. dense or cached candidate directories, measured) before any
   default use, Retain/Expand (retained L&E witnesses need the GPU target's
@@ -2334,7 +2334,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   Nsight shows unchanged sort/unique-mark counts and added unit-offset work;
   Cassandra's module load/unload calls fall 158→6, not its GPU sort cost.
   Raw evidence, profile scope and per-command gate times:
-  `experiments/gpu/compare/p4-gpu-d.results.json`.
+  `benchmarks/gpu/compare/p4-gpu-d.results.json`.
   **Slice E implementation:** `DeviceState.active_bits` records complete
   declared codec widths (the conservative full-word alternative remains legal).
   Explicit `new_set` consumes the bit window; native scalar sets sort keys
@@ -2380,7 +2380,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   the baseline diagnostic is not a paired H05 performance comparison.
   Source/binary/data identities, Nsight attribution, counters, sampled VRAM,
   page faults and per-command gate times:
-  `experiments/gpu/compare/p4-gpu-e.results.json`.
+  `benchmarks/gpu/compare/p4-gpu-e.results.json`.
   **H05 regression follow-up:** first-parent bisection isolates the native
   placement change in `b2bb698c`: declared column-backed index sources move
   from host descriptor builds to unpartitioned device publications. That
@@ -2396,7 +2396,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   cases are exact. GPU Sequence/core/TPC-H, root, quick, formal and API gates
   pass. `tools/gpu_gate.sh` now enforces that ceiling explicitly. Bisection,
   recorded plans/realizations, profiling caveats and gate evidence:
-  `experiments/gpu/compare/h05-regression.results.json`.
+  `benchmarks/gpu/compare/h05-regression.results.json`.
   **Current state (2026-11-03, through `dbe4c2cb`):** slices D/E and the H05
   descriptor-placement repair are merged. Directory/provider defaults remain
   conservative; this is not completion of every GPU storage optimization.
@@ -2460,7 +2460,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   this pre-consolidation worktree; merge-time default-member validation remains
   Main's consolidated-workspace gate. Complete samples, controls, source/binary
   identities, faults, counter caveats and per-command gate times:
-  `experiments/storage-bench/results/p5-s3-q06.json`.
+  `benchmarks/storage/results/p5-s3-q06.json`.
   **Current state (2026-11-03):** retain Q06's authored parallel Bytes route
   (`blocks-bytes-par`) and serial/parallel Plain/Bytes opt-ins. The existing
   `par` configuration still uses the row host; promoting Bytes into that route
@@ -2518,7 +2518,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   and 0.113× (SF10). Grouped-base admission (h01/h15 keys), joins/probes and
   intermediate publication remain later slices.
 - **P6b GPU Datalog parallelism — historical initial profile** (2026-10-31,
-  `experiments/gpu/compare/p3b-profile/01-doop-report.md`): fixpoint xalan 1.76 s /
+  `benchmarks/gpu/compare/p3b-profile/01-doop-report.md`): fixpoint xalan 1.76 s /
   batik 4.97 s vs SRDatalog ~1.0–1.5 s / 1.8–3.0 s; one stream, zero kernel
   overlap, GPU idle 40% / 22%; joins 0.70 / 3.40 s (batik `VPT_LoadArray` alone
   1.52 s, skew), host/launch gaps 0.70 / 1.08 s, sort/unique ~0.3 s.
@@ -2568,7 +2568,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   not the initial profile above. The retained SRD fullclock reference is
   xalan 1.01–1.02 s and batik 1.82–2.10 s (the same dated
   `p3b-profile/01-doop-report.md`, backed by
-  `experiments/gpu/compare/srd_query_xalan_batik.results.json`).
+  `benchmarks/gpu/compare/srd_query_xalan_batik.results.json`).
   The historical SRD clock/configuration boundary is different; this is not
   a fresh paired speedup experiment.
   The ~5.4 µs host setup per hole (occupancy query, module lookup) is the next
@@ -3080,11 +3080,11 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
 1. **Checker owners — checker reruns producer for plan decisions.**
    Staging compares recorded additions with `decisions(source, ...)`
    (`passes/cq-staging/src/lib.rs:177-181`); CK-Transfer recompiles reductions
-   and transfers them (`features/planners/plan/src/lib.rs:425-435`);
+   and transfers them (`planning/planners/plan/src/lib.rs:425-435`);
    CK-EvidenceLe calls `dominating`, which calls the ranked read planner
    (`passes/cq-order/src/evidence.rs:285,199,130-167`); GPU Datalog
    `check_device` compares with `realize(restore(...))`
-   (`experiments/gpu/datalog/src/storage.rs:347`). Replace producer replay
+   (`backends/gpu/datalog/src/storage.rs:347`). Replace producer replay
    with checks of recorded facts in the owning tracks. The formal text
    describes today's replay rather than claiming independence.
 2. **Runtime/provider owners — autoref tiers (resolved after this review).**
@@ -3103,21 +3103,21 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
    tree chose run geometry inside the runtime. `DeviceState` now records
    offset/construction/read and directory facts as well as merge tile, block
    and permutation threads, consumed by explicit `RadixRunParams`
-   (`experiments/gpu/datalog/src/storage.rs`, `datalog-runtime/src/radix_run.rs`).
+   (`backends/gpu/datalog/src/storage.rs`, `datalog-runtime/src/radix_run.rs`).
    The earlier geometry-only change was `14d76950` (2026-11-02).
    The original lane-attribution concern is not
    independently closed by that geometry change.
 5. **Datalog fork/round owners — plan-argument correspondence.** Authored
    order forwarding is implemented, but fork synthesizes `no_reduce`,
    `order`, `smallest` and `known` argument tokens
-   (`features/datalog/passes/fork/src/lib.rs:643-671,779-795`). The pipeline
+   (`frontends/datalog/passes/fork/src/lib.rs:643-671,779-795`). The pipeline
    and planning ordinal are stored in each hole (`:797-805`); the missing
    item is independently checked structured correspondence for those
    arguments, not absence of the emitted token stream. Fork's top-level
    checker delegates to the Round contract (`:95-108`).
 6. **Test owners — wording/implementation pinning.** Provider tests compare
    token-string type spellings
-   (`features/rewrites/tests/sorted_indexes.rs:21-36`), so representation
+   (`extensions/rewrites/tests/sorted_indexes.rs:21-36`), so representation
    refactors can churn tests without changing semantics. Audit such
    assertions separately from intentional public API, expanded-Rust and
    Round fixture goldens; retain semantic assertions where spelling is not
@@ -3173,8 +3173,8 @@ The older progress entries following the ledger retain their original context.
 | 2026-11-03 | `514ef6af` | P7.2 merged advice-only: recorded Ordinary/Statistics(BuildDemand), statistic builds and borrowed/attached filters. P7.3 automatic activation remains design. |
 | 2026-11-03 | `dbe4c2cb` | Final GPU TPC-H downloads reported separately as `download_ms`; corrected SF1 0.948 [0.946, 0.949] versus `c1b75718`, exploratory three-pair evidence. H03 1.141 publication-write layout remains under investigation; no corrected SF10 claim. |
 
-Evidence for benchmark rows: [paired report](../experiments/gpu/compare/bench-2026-11-02.md),
-[boundary samples](../experiments/gpu/compare/gpu-tpch-boundary.results.json),
+Evidence for benchmark rows: [paired report](../benchmarks/gpu/compare/bench-2026-11-02.md),
+[boundary samples](../benchmarks/gpu/compare/gpu-tpch-boundary.results.json),
 and the P5/P8 step entries above. Current work is P4-GPU's remaining layout
 work, P5's retained authored Q06 parallel Bytes route and subsequent integration,
 P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged results.
@@ -3190,7 +3190,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
 - P2 Mac/Metal and MCCL: retained the calibration/cost-model experiments,
   indexing measurements, Metal providers, source-bound compiled H09 example,
   and upstream MCCL collections. These remain in their isolated
-  `experiments/mac` workspaces rather than Linux workspace membership.
+  `backends/metal` workspaces rather than Linux workspace membership.
   Historical Mac measurements are retained as historical evidence, not claimed
   as measurements of the merged tree. Storage §11 remains authoritative:
   shared provider laws do not imply identical CUDA/Metal placement or costs.
@@ -3276,9 +3276,9 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
 - Hoisted CPU sharded-router closures retain the recorded key tuple's declared
   type tokens and ownership. This supplies inference before the provider-choice
   match without interpreting types; inline routers retain contextual inference.
-- Phase 1 done: fixtures on the core (`facade/mini-linq/tests/doop_heapalloc.rs`),
-  Datalog (`features/datalog/tests/counters.rs`) and GPU
-  (`experiments/gpu/datalog/facade/tests/heapalloc.rs`) routes.
+- Phase 1 done: fixtures on the core (`distributions/mini-linq/tests/doop_heapalloc.rs`),
+  Datalog (`frontends/datalog/tests/counters.rs`) and GPU
+  (`backends/gpu/datalog/facade/tests/heapalloc.rs`) routes.
 - Historical phase 2 used field-path parameters under superseded contract 3.
   Contract 7 instead stores arbitrary query-closed Rust expressions; default
   order remains `Prefix(Connected)/Coarse`.
@@ -3309,13 +3309,13 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   BE-Resource and the GPU emitter now use backward liveness that removes a
   map's written columns, and both carry a lookup key that stays live after
   its flatten as a parent instead of re-reading it from the provider row
-  (`cq-lang-sequence/src/resources.rs`, `experiments/gpu/sequence/core/src/emit.rs`).
+  (`cq-lang-sequence/src/resources.rs`, `backends/gpu/sequence/core/src/emit.rs`).
 - GPU boundary rules added with the fixture (target representation only):
   a scalar `!=` selection against a row variable is row work and a device
   publication, never a host descriptor alias (`placement.rs`); a run-derived
   computed provider is built from its materialized rows and measures its own
   key bounds, because `DeviceLayout` supplies only primitive type ranges
-  (`experiments/gpu/sequence/core/src/rows.rs`, `sequence-runtime`);
+  (`backends/gpu/sequence/core/src/rows.rs`, `sequence-runtime`);
   catalog matching accepts wildcard native tokens and preserves concrete
   native keyed layouts (`cq-sequence-plan/src/catalog.rs`).
 - P3.3-lite removes automatic Sequence replanning rather than demoting its
@@ -3346,7 +3346,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   once before any loop. Open issue (2) is resolved: the Datalog counters suite
   passes 9/9, including
   `empty_negative_keys_test_existence_without_building_indexes`. Regressions
-  119/119; the 11 `features/datalog-parallel` targets needed their
+  119/119; the 11 `backends/parallel` targets needed their
   `Cargo.lock` updated for the new `cq-datalog-test-passes` → `cq-lang-cq`
   edge. CPU TPC-H SF1 `default,par`: 58/58 configurations exact against
   DuckDB. CPU DOOP xalan `--check`: `mini` and `mini-keyed` match Ascent on
@@ -3490,7 +3490,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   1 read / 0 scans on a code-keyed `HashMap`, plus a host-parameter test.
   Gates against main `a1e3423b`: root 1214, every `features/*` workspace
   (datalog 292, datalog-parallel 105, own-dialect 239, rewrites 197,
-  workloads 2308, …) and `experiments/gpu` sequence 90 tests pass;
+  workloads 2308, …) and `backends/gpu` sequence 90 tests pass;
   regressions 119/119; CPU TPC-H SF1 `default,par` 58/58 exact against
   DuckDB; DOOP xalan `--check` mini and mini-keyed 26/26. Expanded gate: 28
   targets identical modulo runtime and 18 targets differ (the 17 S0
@@ -3580,7 +3580,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
 - Fresh paired timing, `44bf82bc` vs `c1b75718` (the last full timing
   anchor; later entries time subsets vs `c395fe83`/`17a14b93`/`20101707`),
   2026-11-02/03. Summary
-  [`bench-2026-11-02.md`](../experiments/gpu/compare/bench-2026-11-02.md), raw
+  [`bench-2026-11-02.md`](../benchmarks/gpu/compare/bench-2026-11-02.md), raw
   samples and CIs in `bench-2026-11-02.results.json`. Five interleaved
   fresh-process pairs (GPU TPC-H SF10: four); TPC-H answers fully checked every
   sample, DOOP relation counts checked after separate full-tuple validation;
@@ -3631,7 +3631,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   native-instruction-identical. Profiling localizes growth to the publication
   write pass, not full-width membership. Compact checked publication layouts
   are a separate change. Evidence:
-  `experiments/gpu/compare/gpu-tpch-boundary.results.json`; timing: 480.244 s
+  `benchmarks/gpu/compare/gpu-tpch-boundary.results.json`; timing: 480.244 s
   rotating + 214.277 s exclusive, lock/launcher 0.082 + 96.389 s. Historical
   biased ratios above are retained as evidence, not corrected by subtraction.
 - GPU compact flat publications (2026-11-03): each flat publication records its
@@ -3648,4 +3648,4 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   (load 11.6–29.8). One full 26-query SF1 pair (GPU lock only, loaded host)
   is exploratory: geomean 0.985, H03 0.707; others within the ±7% spread also
   seen on queries whose generated code is unchanged. Evidence:
-  `experiments/gpu/compare/gpu-tpch-compact-publication.results.json`.
+  `benchmarks/gpu/compare/gpu-tpch-compact-publication.results.json`.

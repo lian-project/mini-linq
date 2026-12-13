@@ -69,18 +69,18 @@ consumes.
 
 * Default order: `plan, ix, lower, select, represent, stage, sequence, grade,
   print`. Sequence lowering is followed by `decompose = [plan_sequential]`,
-  `grade = sequential` and `print = translate_pull` (`facade/mini-linq/src/lib.rs:19-26`;
-  `facade/mini-linq-macros/src/lib.rs:56-58`). On the default CPU path, the
+  `grade = sequential` and `print = translate_pull` (`distributions/mini-linq/src/lib.rs:19-26`;
+  `distributions/mini-linq-macros/src/lib.rs:56-58`). On the default CPU path, the
   printer consumes Sequence, not Structures.
 * Structures-terminal printers exist only where a pipeline declares
-  `print_input = structures` (`facade/cq-stage/src/lib.rs:738-747,803-809`).
+  `print_input = structures` (`compiler/cq-stage/src/lib.rs:738-747,803-809`).
   Users found: the own-dialect push printer and Datalog
-  (`features/own-dialect/printer/src/lib.rs`, `features/datalog/facade/cq-datalog/src/lib.rs`).
+  (`backends/own-push/src/lib.rs`, `frontends/datalog/facade/cq-datalog/src/lib.rs`).
 * Observable boundaries: `physical, structures, represent, stage, sequence,
-  decompose, grade, final_rust` (`facade/cq-stage/src/lib.rs:851-878`).
-* What an observer receives is `program_tokens()` only (`facade/cq-stage/src/lib.rs:624-626`):
+  decompose, grade, final_rust` (`compiler/cq-stage/src/lib.rs:851-878`).
+* What an observer receives is `program_tokens()` only (`compiler/cq-stage/src/lib.rs:624-626`):
   * At Structures, the payload is the Structures tokens without Physical
-    (`facade/cq-stage/src/realization.rs:206`).
+    (`compiler/cq-stage/src/realization.rs:206`).
   * At Sequence, it is the Sequence tokens without Physical or Structures
     (`realization.rs:320`).
   * The checked envelope `realization { physical {..} structures {..} sequence {..} }`
@@ -105,7 +105,7 @@ supplied Physical program (`lib.rs:723-734,757-765`). Analysis records:
 
 | Entry (`Structure::`) | Records | Consumed by | Effect on answers if wrong |
 |---|---|---|---|
-| `Built` (`r = @t as T [K]..`) | provider over a result, levels, support, items, `membership`, `filtered` payload and constants | pull lookups (`passes/cq-sequence-pull/src/lib.rs:783-810`) | Wrong rows if the filtered constants or payload are wrong. Constants are rederived by `filtered::reconstructible_constants` (`filtered.rs:140`), checked by STR-E-Filtered (`filtered.rs:150`; `ir_structures.tex:170-191`) |
+| `Built` (`r = @t as T [K]..`) | provider over a result, levels, support, items, `membership`, `filtered` payload and constants | pull lookups (`backends/cpu/cq-sequence-pull/src/lib.rs:783-810`) | Wrong rows if the filtered constants or payload are wrong. Constants are rederived by `filtered::reconstructible_constants` (`filtered.rs:140`), checked by STR-E-Filtered (`filtered.rs:150`; `ir_structures.tex:170-191`) |
 | `Host` (`r host ρ = ..`) | lazily built fallback provider per reader | lookup/scan adapters | provider law only (premise) |
 | `Native` | declared native host read | `contract.rs:231-255` (BE-NativeBind) | wrong reads if the key is not a declared leading prefix; checked by STR-NativeHost (`native.rs:90`; `ir_structures.tex:544-571`) |
 | `Rows`, `Dedup` (`canon = rows\|[K]\|host`), `HeadDedup` | canonical reference / answer identity index | pull `canon` (`sequence-pull/src/lib.rs:961-1038`); answer head dedup (`passes/cq-physical-realization/src/lib.rs:619-627`) | Duplicate answers. PL-Distinct and BE-CanonOrdered are premises |
@@ -204,7 +204,7 @@ program also carries `roots`, `output`, `graded`, `evidence` and
 
 The checker's meaning is the `Meaning` enum (`contract.rs:16-22`), assigned by
 `Checked::term` (`contract.rs:609-1392`). The pull interpretation is the fold
-in `passes/cq-sequence-pull/src/lib.rs:1368-1530`. Producers:
+in `backends/cpu/cq-sequence-pull/src/lib.rs:1368-1530`. Producers:
 
 * `L-Sequence` default lowering: `passes/cq-sequence-lowering/src/lib.rs:32-130`,
   checked by `lib.rs:134-247`. It is a 1:1 mirror of the Physical definitions.
@@ -262,7 +262,7 @@ mutual CQ containment, which is sound for sets.
 * **BE-PhysicalPreserved and final-support equality.** `backend_ir.tex:918-925`.
 * **Conformance testing.** The harness compares multisets unless the output
   has a global canonical boundary, in which case it compares sets
-  (`features/sequence-conformance/src/lib.rs:58-145`;
+  (`conformance/sequence/src/lib.rs:58-145`;
   `testkit/cq-testkit/src/conformance.rs:11-36`). So the *tested* meaning is
   bag-level whenever no canon boundary exists.
 
@@ -311,7 +311,7 @@ mutual CQ containment, which is sound for sets.
     keeps the output correct. An external `decompose` pass that retargets the
     output is rejected with `BE-Choose: rewrite changes final support` (§6.2,
     E6). For a *complete Sequence program as input*
-    (`facade/mini-linq/src/lib.rs:34-41`) nothing does. Executed: E2 in §6.2
+    (`distributions/mini-linq/src/lib.rs:34-41`) nothing does. Executed: E2 in §6.2
     returns `[5, 5, 6, 7]` where the query answer is `[5, 6]`.
 * **Q5. Rewrite equality is support-only, so the answer `canon` is
   unprotected.**
@@ -337,7 +337,7 @@ mutual CQ containment, which is sound for sets.
     erased relation. `Meaning::Fold` has no Physical counterpart.
   * The tex states BE-Partition on bags (`backend_ir.tex:159-161,219-221`).
   * No compiler pass produces `fold` (grep over `passes/`, `features/`,
-    `facade/`: constructors only in tests and `experiments/gpu`).
+    `facade/`: constructors only in tests and `backends/gpu`).
 * **Q7. Sum overflow differs per target.**
   * Pull folds with Rust `+` starting at `0` (`pull:938-946`). The workspace
     sets no `overflow-checks` (grep over every `Cargo.toml`), so release
@@ -495,9 +495,9 @@ target-free: it reads only `Term`, `(P,S)` and the head.
 |---|---|---|---|---|
 | `Term` constructors, contract `term`/`provider`, `lookup_semantics`, L-Sequence | core `cq-lang-sequence`, `cq-sequence-lowering` | none | core | yes |
 | Grading (BE-Scope … BE-Abort), `Machine`/`LevelNode`, dispatch derivation | `grading.rs`, `lib.rs:296-328,461-477` | parameterized by the machine | core (machine is data) | no |
-| `Machine.gpu`, `Dispatch.gpu`, `gpu.rs`, `gpu/{bindings,publication,realization}.rs`, GPU-* rules (`backend_ir.tex:1377-2093,2161-2175`) | core crate | GPU | GPU CQ (`experiments/gpu/sequence`) | no |
+| `Machine.gpu`, `Dispatch.gpu`, `gpu.rs`, `gpu/{bindings,publication,realization}.rs`, GPU-* rules (`backend_ir.tex:1377-2093,2161-2175`) | core crate | GPU | GPU CQ (`backends/gpu/sequence`) | no |
 | `HeadCursor`, `request_factor_roots`, `request_frontier`, `factor_roots`, arena `reserve_previous` | `gpu.rs:705-751`, `lib.rs:449-450,571-574` | GPU | GPU Datalog | no (`reserve_previous` ≡ count, GPU-ReservePrevious) |
-| `task_execution` (BE-TaskProducer, BE-CarrierPublication), worker guards | `task_execution.rs`, `lib.rs:276-277` | Tasks | `features/sequence-tasks` | no (Choose arms are erasure-equal) |
+| `task_execution` (BE-TaskProducer, BE-CarrierPublication), worker guards | `task_execution.rs`, `lib.rs:276-277` | Tasks | `backends/sequence-tasks` | no (Choose arms are erasure-equal) |
 | `representation.blocks`, BE-Blocks; Structures `encoded`/`blocks` | `blocks.rs`; `cq-lang-structures/src/encoded.rs`, `blocks.rs` | CPU blocked scans | core today (`backend_ir.tex:1301-1376`); question D9 | no, but codec premises yes |
 | Structures native ABI (`range`, `radix_relation`, `columns`, `radix`), `RadixAdvice`, `DeviceRadixRun` laws | `cq-lang-structures/src/provider.rs:170-190`; `ir_structures.tex:677-734` | GPU | GPU CQ | no (premises only) |
 | Fold `Sum` overflow behavior | pull `+` vs GPU checked add | both | per target | must be fixed by D8 |
@@ -532,7 +532,7 @@ target-free: it reads only `Term`, `(P,S)` and the head.
   output must still be the returned result.
 * **D4. Observation.** Should the facade emit the `realization { physical
   structures sequence }` envelope at Structures and Sequence boundaries
-  (`facade/cq-stage/src/lib.rs:624-626`)? The facade is outside the
+  (`compiler/cq-stage/src/lib.rs:624-626`)? The facade is outside the
   certify/xtask ownership. The alternative is to reconstruct bases from the
   `physical` and `stage` payloads, which is valid only when `select` records
   no facts and no retention ran.
@@ -561,7 +561,7 @@ target-free: it reads only `Term`, `(P,S)` and the head.
 ## 6. Evidence log (probes)
 
 Scratch crate `/tmp/seqprobe` (outside the repository). It has path
-dependencies on `languages/cq-lang-sequence` and `passes/cq-sequence-pull`,
+dependencies on `languages/cq-lang-sequence` and `backends/cpu/cq-sequence-pull`,
 and uses the worktree's `Cargo.lock` and `rust-toolchain.toml` (1.97.1). Run:
 
 `CARGO_TARGET_DIR=/data/tmp-targets/sequence-meaning CARGO_BUILD_JOBS=4 taskset -c 1,3,…,23 cargo run --offline -q`
@@ -592,10 +592,10 @@ Observed output:
 Two scratch crates sit outside the repository:
 
 * `/tmp/seqrun` is a binary crate with path dependencies on
-  `facade/mini-linq` and `runtime/cq-storage`, plus the worktree's
+  `distributions/mini-linq` and `runtime/cq-storage`, plus the worktree's
   `Cargo.lock` and `rust-toolchain.toml`.
 * `/tmp/droppass` is a proc-macro crate with path dependencies on
-  `facade/cq-stage` and `languages/cq-lang-{physical,structures,sequence}`.
+  `compiler/cq-stage` and `languages/cq-lang-{physical,structures,sequence}`.
   It defines three ordinary external Sequence passes through
   `cq_stage::Sequence::rewrite`:
   * `drop_canon` removes every `canon`;
@@ -603,7 +603,7 @@ Two scratch crates sit outside the repository:
   * `retarget_output` makes the final store read the first definition.
 
   The facade checks every rewrite pass with `Language::check_rewrite`
-  (`facade/cq-stage/src/lib.rs:493-498`, `realization.rs:310-317`), so the
+  (`compiler/cq-stage/src/lib.rs:493-498`, `realization.rs:310-317`), so the
   passes are not trusted.
 
 Every run used:
@@ -659,7 +659,7 @@ the answers shown.
   user-reachable miscompiles: the trusted part is the facade check, and it
   accepts them.
 * **E1, E2 and E4:** authored complete-IR input, a documented `compile!`
-  entry (`facade/mini-linq/src/lib.rs:34-41`).
+  entry (`distributions/mini-linq/src/lib.rs:34-41`).
 * **E6:** the output retarget is *not* reachable through a rewrite; the
   rewrite check rejects it.
 * **Built-in passes:** none of the built-in advice entry points in
@@ -678,7 +678,7 @@ the answers shown.
 * `358012d9` (2026-10-22): default pipeline cut over to Sequence → sequential
   → `translate_pull`.
 * `9cbddcac`: conformance harness with a "supp∘α comparator". It is now
-  set-or-multiset (`features/sequence-conformance/src/lib.rs:88-145`).
+  set-or-multiset (`conformance/sequence/src/lib.rs:88-145`).
 * `e49455f8` (2026-11-07): Structures dropped its embedded Physical (cause of
   S1).
 * `/data/design-notes/round10/{BOARD,NEXT,PLAN,SYNTHESIS}.md` concern GPU

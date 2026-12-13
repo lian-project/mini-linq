@@ -1,0 +1,78 @@
+[package]
+workspace = "../../../backends/gpu"
+name = "cq-gpu-tpch"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+# Per-run result certificates (certify/gpu-cert/README.md): a separate driver
+# binary and one certificate writer per stage. Without it the generated
+# production code is unchanged.
+certificates = []
+
+[[bin]]
+name = "cq-gpu-tpch-certify"
+path = "src/bin/cq-gpu-tpch-certify.rs"
+required-features = ["certificates"]
+
+[dependencies]
+cq-lang-gpu = { path = "../../../backends/gpu/sequence/ir" }
+bench-check = { path = "../../../testkit/bench-check" }
+cq-load = { path = "../../../io/cq-load", default-features = false }
+cq-gpu-runtime = { path = "../../../backends/gpu/printer-runtime" }
+cq-gpu-sequence-runtime = { path = "../../../backends/gpu/sequence-runtime" }
+gpu-datalog-runtime = { path = "../../../backends/gpu/datalog-runtime" }
+gpu-device-columns = { path = "../../../backends/gpu/device-columns" }
+gpu-compress = { path = "../../../backends/gpu/compress" }
+gpu-compress-host = { path = "../../../backends/gpu/compress-host" }
+cq-storage = { path = "../../../runtime/cq-storage" }
+cq-testkit = { path = "../../../testkit/cq-testkit", default-features = false }
+cuda-core.workspace = true
+cuda-device.workspace = true
+cuda-host.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+csv = "1"
+sha2 = "0.10"
+
+[build-dependencies]
+cq-lang-gpu = { path = "../../../backends/gpu/sequence/ir" }
+cq-workload-authored = { path = "../../../benchmarks/workloads/authored" }
+sha2 = "0.10"
+cq-stage = { path = "../../../compiler/cq-stage" }
+cq-syntax = { path = "../../../foundation/cq-syntax" }
+cq-planning = { version = "0.1.0", path = "../../../planning/cq-planning" }
+cq-lang-cq = { path = "../../../languages/cq-lang-cq" }
+cq-print = { path = "../../../passes/cq-print" }
+gpu-compress-host = { path = "../../../backends/gpu/compress-host" }
+cq-lang-vo = { path = "../../../languages/cq-lang-vo" }
+cq-lang-physical = { path = "../../../languages/cq-lang-physical" }
+cq-lang-structures = { path = "../../../languages/cq-lang-structures" }
+cq-lang-sequence = { path = "../../../languages/cq-lang-sequence" }
+cq-relational-lowering = { path = "../../../passes/cq-relational-lowering" }
+cq-index-policy = { path = "../../../passes/cq-index-policy" }
+cq-physical-lowering = { path = "../../../passes/cq-physical-lowering" }
+cq-structure-selection = { path = "../../../passes/cq-structure-selection" }
+cq-sequence-lowering = { path = "../../../passes/cq-sequence-lowering" }
+cq-sequence-plan = { path = "../../../passes/cq-sequence-plan" }
+cq-sequence-pull = { path = "../../../backends/cpu/cq-sequence-pull" }
+cq-gpu-sequence = { path = "../../../backends/gpu/sequence" }
+cq-rewrite-passes = { path = "../../../extensions/rewrites/passes" }
+cq-load = { path = "../../../io/cq-load", default-features = false }
+cq-storage = { path = "../../../runtime/cq-storage" }
+proc-macro2 = "1"
+prettyplease = "0.2"
+quote = "1"
+syn = { version = "2", features = ["full", "visit-mut", "extra-traits"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full", "visit-mut", "extra-traits"] }
+cq-lang-cq = { path = "../../../languages/cq-lang-cq" }
+cq-print = { path = "../../../passes/cq-print" }
+cq-load = { path = "../../../io/cq-load", default-features = false }
+cq-lang-sequence = { path = "../../../languages/cq-lang-sequence" }
+cq-sequence-plan = { path = "../../../passes/cq-sequence-plan" }

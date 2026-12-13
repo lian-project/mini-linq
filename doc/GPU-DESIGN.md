@@ -1,6 +1,6 @@
 # GPU execution: current design and evidence
 
-The `cq_gpu_sequence::translate` terminal in `experiments/gpu` consumes checked,
+The `cq_gpu_sequence::translate` terminal in `backends/gpu` consumes checked,
 explicitly graded Sequence and emits CUDA-backed Rust. The
 `cq_gpu_sequence::machine_grade` adapter validates placements against the GPU
 machine; neither adapter chooses a plan. Sequence records tiles, stores,
@@ -8,7 +8,7 @@ canonicalization, output protocols, and machine grades before translation.
 
 The former Structures GPU printer and its maintained-index Datalog workspace
 have been removed. Maintained frozen/leveled indexes have no Sequence term.
-See the [Sequence workspace](../experiments/gpu/README.md) for the active
+See the [Sequence workspace](../backends/gpu/README.md) for the active
 backend's supported contracts and commands.
 
 The removed maintained-index backend is not today's GPU Datalog runtime.
@@ -70,8 +70,8 @@ hand-written result, not the generated printer's current performance.
 
 Canonical evidence, rather than duplicate specification and tuning narratives:
 
-- [Historical H05 samples](../experiments/gpu/compare/gpu_h05.results.json).
-- [Historical triangle samples](../experiments/gpu/compare/gpu_triangles.results.json):
+- [Historical H05 samples](../benchmarks/gpu/compare/gpu_h05.results.json).
+- [Historical triangle samples](../benchmarks/gpu/compare/gpu_triangles.results.json):
   directed set triangles, excluding host edge sort/dedup and upload from GPU
   timing. These archived samples are not evidence for the current translator.
 
@@ -79,7 +79,7 @@ Latest recorded DOOP evidence is the 2026-10-31
 [P6b checkpoint](PLANNING-REDESIGN.md): `srd-doop-gpu` with four lanes
 measured xalan **0.905 s**, batik **1.580 s**. The retained SRD fullclock
 reference is **1.01–1.02 s / 1.82–2.10 s** in the dated
-[profile report](../experiments/gpu/compare/p3b-profile/01-doop-report.md).
+[profile report](../benchmarks/gpu/compare/p3b-profile/01-doop-report.md).
 Those historical references have different clock/configuration boundaries;
 they are not a fresh paired comparison or a claim about current-tree timing.
 

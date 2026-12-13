@@ -18,7 +18,7 @@ class FeatureOwnership(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.manifest = self.root / "features/extensions/support/Cargo.toml"
+        self.manifest = self.root / "frontends/extensions/support/Cargo.toml"
         self.manifest.parent.mkdir(parents=True)
         self.manifest.write_text('[package]\nname = "support"\nversion = "0.1.0"\n')
         self.data = {"workspace_root": str(self.root), "workspace_members": ["support-id"],
@@ -59,7 +59,10 @@ class FeatureOwnership(unittest.TestCase):
             self.check()
 
     def test_independent_external_fixture_and_build_artifacts_are_ignored(self):
-        for relative in ("tools/fixtures/external", "features/target/generated"):
+        for relative in ("tools/fixtures/external", "frontends/extensions/target/generated",
+                         "backends/gpu", "backends/metal", "applications/doop/gpu",
+                         "applications/doop/srd-gpu", "applications/oracle/gpu",
+                         "applications/tpch/gpu", "benchmarks/gpu/bench", "experiments/join-lab"):
             fixture = self.root / relative
             fixture.mkdir(parents=True)
             (fixture / "Cargo.toml").write_text('[workspace]\n')
@@ -69,18 +72,17 @@ class FeatureOwnership(unittest.TestCase):
 
 class ClosedCoreDependencies(unittest.TestCase):
     def check(self, dependency):
-        core_path = check_dependencies.ROOT / "facade/mini-linq"
-        feature_path = check_dependencies.ROOT / "features/example"
+        core_path = check_dependencies.ROOT / "distributions/mini-linq"
+        feature_path = check_dependencies.ROOT / "examples/composition"
         packages = [
             {"name": "mini-linq", "manifest_path": str(core_path / "Cargo.toml"),
              "dependencies": [dependency], "features": {}, "targets": []},
             {"name": "consumer", "manifest_path": str(feature_path / "Cargo.toml"),
              "dependencies": [], "features": {}, "targets": []},
-            {"name": "benchmark", "manifest_path": str(check_dependencies.ROOT / "experiments/cpu/Cargo.toml"),
+            {"name": "benchmark", "manifest_path": str(check_dependencies.ROOT / "benchmarks/storage/Cargo.toml"),
              "dependencies": [], "features": {}, "targets": []},
         ]
-        with patch.object(check_dependencies, "PATHS", {"mini-linq": Path("facade/mini-linq")}), \
-                patch.object(check_dependencies, "FACADES", {"mini-linq": Path("facade/mini-linq")}), \
+        with patch.object(check_dependencies, "PATHS", {"mini-linq": Path("distributions/mini-linq")}), \
                 patch.object(check_dependencies, "FEATURE_NAMES", {"consumer"}):
             check_dependencies.check({"packages": packages}, announce=False)
 
@@ -92,20 +94,64 @@ class ClosedCoreDependencies(unittest.TestCase):
                         dependency = {"name": "consumer", "kind": kind, "optional": optional,
                                       "rename": renamed, "target": "cfg(unix)"}
                         if local:
-                            dependency["path"] = str(check_dependencies.ROOT / "features/example")
+                            dependency["path"] = str(check_dependencies.ROOT / "examples/composition")
                         with self.subTest(kind=kind, optional=optional, renamed=renamed, local=local), \
                                 self.assertRaises(ValueError):
                             self.check(dependency)
 
     def test_feature_path_rejects_unknown_or_aliased_package_name(self):
         with self.assertRaises(ValueError):
-            self.check({"name": "unknown", "kind": "dev", "path": str(check_dependencies.ROOT / "features/example")})
+            self.check({"name": "unknown", "kind": "dev", "path": str(check_dependencies.ROOT / "examples/composition")})
 
     def test_workspace_membership_does_not_allow_facade_consumer_edges(self):
         with self.assertRaises(ValueError):
             self.check({"name": "benchmark", "kind": None,
-                        "path": str(check_dependencies.ROOT / "experiments/cpu")})
+                        "path": str(check_dependencies.ROOT / "benchmarks/storage")})
 
+
+
+class ComponentLayers(unittest.TestCase):
+    def package(self, path, *dependencies):
+        return {"manifest_path": str(check_dependencies.ROOT / path / "Cargo.toml"),
+                "dependencies": dependencies}
+
+    def test_production_components_cannot_import_consumers(self):
+        for component in ("frontends/datalog", "planning/planners", "extensions/rewrites", "backends/parallel"):
+            for target in ("applications/doop", "benchmarks/storage", "benchmarks/workloads", "examples/composition"):
+                for kind in (None, "build", "dev"):
+                    for local in (False, True):
+                        dep = {"name": "consumer", "kind": kind, "rename": "helper",
+                               "target": "cfg(unix)", "optional": True}
+                        packages = {"component": self.package(component, dep)}
+                        if local:
+                            dep["path"] = str(check_dependencies.ROOT / target)
+                        else:
+                            packages["consumer"] = self.package(target)
+                        with self.subTest(component=component, target=target, kind=kind, local=local):
+                            if kind == "dev":
+                                check_dependencies.check_layers(packages)
+                            else:
+                                with self.assertRaisesRegex(ValueError, "production component"):
+                                    check_dependencies.check_layers(packages)
+
+    def test_protocol_and_cost_model_cannot_import_dialects_through_adapters(self):
+        for owner, directory, dialect in (
+                ("cq-stage", "compiler/cq-stage", "languages/cq-lang-cq"),
+                ("cq-cost-model", "planning/planners/model", "frontends/datalog/languages/dl-source")):
+            edge = {"name": "dialect", "kind": "build", "rename": "neutral", "optional": True}
+            packages = {
+                owner: self.package(directory, {"name": "adapter", "kind": None}),
+                "adapter": self.package("planning/planners/adapter", edge),
+                "dialect": self.package(dialect),
+            }
+            with self.subTest(owner=owner):
+                with self.assertRaisesRegex(ValueError, owner):
+                    check_dependencies.check_layers(packages)
+                edge["kind"] = "dev"
+                check_dependencies.check_layers(packages)
+                packages[owner] = self.package(directory, edge)
+                with self.assertRaisesRegex(ValueError, owner):
+                    check_dependencies.check_layers(packages)
 
 
 class IoDependencies(unittest.TestCase):
@@ -125,8 +171,10 @@ class IoDependencies(unittest.TestCase):
         }
 
     def test_both_directions_reject_every_cargo_edge_form(self):
-        for compiler in ("languages/new-language", "passes/new-pass", "facade/new-facade",
-                         "facade/mini-linq-macros", "languages/nested/new-language"):
+        for compiler in ("languages/new-language", "passes/new-pass", "compiler/cq-stage",
+                         "foundation/cq-syntax", "compiler/cq-pipeline", "planning/cq-planning",
+                         "backends/cpu/cq-sequence-pull", "distributions/mini-linq-macros",
+                         "languages/nested/new-language"):
             for loader in ("io/cq-load", "io/cq-io-macros", "io/future/nested-loader"):
                 for owner, target in ((compiler, loader), (loader, compiler)):
                     for kind in (None, "dev", "build"):
@@ -144,12 +192,12 @@ class IoDependencies(unittest.TestCase):
     def test_mini_linq_exception_is_one_way_and_exact(self):
         for kind in (None, "dev", "build"):
             check_dependencies.check_io_boundaries(
-                self.packages("facade/mini-linq", "io/cq-load", kind))
-            for facade in ("facade/mini-linq", "facade/mini-linq/nested", "facade/mini-linq-other"):
+                self.packages("distributions/mini-linq", "io/cq-load", kind))
+            for facade in ("distributions/mini-linq", "distributions/mini-linq/nested", "distributions/mini-linq-other"):
                 with self.subTest(facade=facade, kind=kind), \
                         self.assertRaisesRegex(ValueError, "IO depends on compiler"):
                     check_dependencies.check_io_boundaries(self.packages("io/cq-load", facade, kind))
-            for facade in ("facade/mini-linq/nested", "facade/mini-linq-other"):
+            for facade in ("distributions/mini-linq/nested", "distributions/mini-linq-other"):
                 with self.subTest(facade=facade, kind=kind), \
                         self.assertRaisesRegex(ValueError, "compiler depends on IO"):
                     check_dependencies.check_io_boundaries(self.packages(facade, "io/cq-load", kind))
@@ -165,28 +213,28 @@ class IoDependencies(unittest.TestCase):
     def test_neutral_runtime_and_feature_local_compiler_folders_are_permitted(self):
         for owner, target in (
             ("io/cq-load", "runtime/cq-evidence"),
-            ("languages/cq-syntax", "runtime/cq-evidence"),
+            ("foundation/cq-syntax", "runtime/cq-evidence"),
             ("io/cq-load", "runtime/cq-storage"),
             ("io/cq-load", "io/cq-io-macros"),
-            ("features/datalog/languages/source", "io/cq-load"),
-            ("features/datalog/passes/print", "io/cq-load"),
-            ("features/datalog/facade/query", "io/cq-load"),
+            ("frontends/datalog/languages/source", "io/cq-load"),
+            ("frontends/datalog/passes/print", "io/cq-load"),
+            ("frontends/datalog/facade/query", "io/cq-load"),
+            ("planning/planners/cost", "io/cq-load"),
         ):
             with self.subTest(owner=owner, target=target):
                 check_dependencies.check_io_boundaries(self.packages(owner, target))
 
     def test_main_checker_enforces_boundary_before_dev_allowances(self):
-        packages = self.packages("facade/mini-linq-macros", "io/cq-load", "dev")
+        packages = self.packages("distributions/mini-linq-macros", "io/cq-load", "dev")
         with patch.object(check_dependencies, "PATHS", {}), \
                 self.assertRaisesRegex(ValueError, "compiler depends on IO"):
             check_dependencies.check({"packages": list(packages.values())}, announce=False)
 
     def test_main_checker_accepts_user_facade_io_dependency(self):
         for kind in (None, "dev", "build"):
-            packages = self.packages("facade/mini-linq", "io/cq-load", kind)
+            packages = self.packages("distributions/mini-linq", "io/cq-load", kind)
             with self.subTest(kind=kind), \
-                    patch.object(check_dependencies, "PATHS", {"owner": Path("facade/mini-linq")}), \
-                    patch.object(check_dependencies, "FACADES", {"owner": Path("facade/mini-linq")}), \
+                    patch.object(check_dependencies, "PATHS", {"owner": Path("distributions/mini-linq")}), \
                     patch.object(check_dependencies, "IO", {"target": Path("io/cq-load")}):
                 check_dependencies.check({"packages": list(packages.values())}, announce=False)
 
@@ -199,7 +247,6 @@ class IoDependencies(unittest.TestCase):
                 (io_paths if target.startswith("io/") else runtimes)["target"] = Path(target)
                 with self.subTest(target=target, kind=kind), \
                         patch.object(check_dependencies, "PATHS", {"owner": Path("io/cq-load")}), \
-                        patch.object(check_dependencies, "FACADES", {}), \
                         patch.object(check_dependencies, "IO", io_paths), \
                         patch.object(check_dependencies, "RUNTIME", runtimes):
                     check_dependencies.check({"packages": list(packages.values())}, announce=False)
@@ -209,7 +256,6 @@ class IoDependencies(unittest.TestCase):
             packages = self.packages("runtime/cq-storage", "io/cq-load", kind)
             with self.subTest(kind=kind), \
                     patch.object(check_dependencies, "PATHS", {"owner": Path("runtime/cq-storage")}), \
-                    patch.object(check_dependencies, "FACADES", {}), \
                     patch.object(check_dependencies, "RUNTIME", {"owner": Path("runtime/cq-storage")}), \
                     patch.object(check_dependencies, "IO", {"target": Path("io/cq-load")}):
                 if kind == "dev":
@@ -274,7 +320,7 @@ class SequenceDependencies(unittest.TestCase):
                 dependency = copy.deepcopy(package["dependencies"][0])
                 dependency.update(
                     name="cq-workloads", kind=kind, optional=True,
-                    path=str(check_dependencies.ROOT / "features/workloads"),
+                    path=str(check_dependencies.ROOT / "benchmarks/workloads"),
                 )
                 package["dependencies"].append(dependency)
                 with self.subTest(package=name, kind=kind), patch.object(

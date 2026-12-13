@@ -168,22 +168,22 @@ fn kernel() {
         with tempfile.TemporaryDirectory() as tmp:
             root, baseline = Path(tmp) / "working", Path(tmp) / "baseline"
             for tree in (root, baseline):
-                source = tree / "features/workloads/src/extended.rs"
+                source = tree / "benchmarks/workloads/src/extended.rs"
                 source.parent.mkdir(parents=True)
                 source.write_text("fn inputs() {}")
             current, _ = gate.data_digest(root, "correlated_parameter", [], root)
             before, _ = gate.data_digest(root, "correlated_parameter", [], baseline)
             self.assertEqual(current, before)
-            (baseline / "features/workloads/src/extended.rs").write_text("fn inputs() { changed(); }")
+            (baseline / "benchmarks/workloads/src/extended.rs").write_text("fn inputs() { changed(); }")
             self.assertNotEqual(current, gate.data_digest(root, "correlated_parameter", [], baseline)[0])
 
     def test_catalog_never_silently_drops_an_unrecognized_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = root / "features/workloads/src/tpch.rs"
+            source = root / "benchmarks/workloads/src/tpch.rs"
             source.parent.mkdir(parents=True)
             source.write_text('struct Case {} const CASES: &[Case] = &[Case { name: "a", rust_path: "workloads/a.rs" }];')
-            self.assertEqual(gate.catalog(root), {"a": "features/workloads/a.rs"})
+            self.assertEqual(gate.catalog(root), {"a": "benchmarks/workloads/a.rs"})
             source.write_text('const CASES: &[Case] = &[Case { name: "a", rust_path: "workloads/a.rs" }, Case { name: "b", /* reviewed */ rust_path: "workloads/b.rs" }];')
             with self.assertRaises(ValueError):
                 gate.catalog(root)
@@ -191,9 +191,9 @@ fn kernel() {
     def test_unrelated_standalone_edits_do_not_invalidate_selected_worker(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            paths = {"retail_h07": "features/workloads/src/queries/retail/tpch/retail_h07.rs",
-                     "retail_h13": "features/workloads/src/queries/retail/tpch/retail_h13.rs"}
-            helper = "features/workloads/src/tpch_runtime.rs"
+            paths = {"retail_h07": "benchmarks/workloads/src/queries/retail/tpch/retail_h07.rs",
+                     "retail_h13": "benchmarks/workloads/src/queries/retail/tpch/retail_h13.rs"}
+            helper = "benchmarks/workloads/src/tpch_runtime.rs"
             for name in [*paths.values(), helper]:
                 file = root / name
                 file.parent.mkdir(parents=True, exist_ok=True)

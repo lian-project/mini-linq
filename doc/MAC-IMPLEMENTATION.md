@@ -33,12 +33,12 @@ Datalog's generated layout updates, or a Metal-resident execution backend.
 
 ## Integrated state and compiler-change inventory
 
-The GPU experiment is at [experiments/mac/gpu-index](../experiments/mac/gpu-index/README.md),
+The GPU experiment is at [backends/metal/gpu-index](../benchmarks/metal/gpu-index/README.md),
 alongside the main tree's optimized native `RadixRun`. Its runtime and canonical
-native implementation are consolidated in `experiments/mac/cq-mac` and
-`experiments/mac/mccl`, in the shared `experiments/mac` Metal workspace, separate
+native implementation are consolidated in `backends/metal/cq-mac` and
+`backends/metal/mccl`, in the shared `backends/metal` Metal workspace, separate
 from the portable root workspace. The native CPU benchmark at
-`experiments/mac/index-bench/native` instead belongs to the root workspace and
+`benchmarks/metal/index-bench/native` instead belongs to the root workspace and
 uses its `cpu-bench` profile (release, thin LTO, one codegen unit). The native
 cached numeric-key sort, lazy exact dense-membership bitmap, H09 workload order,
 and profiling changes remain intact. The earlier sibling snapshots are historical
@@ -51,8 +51,8 @@ provider-contract refactor replaces the earlier RadixRun name-specific checks:
 | Layer | Existing change |
 |---|---|
 | `languages/cq-lang-structures/src/{lib,share,stage,join_filter,repr}.rs` | Check declared `supports [retain, expand, keys]` on the selected layout, with no provider-name admission or blacklist. |
-| `passes/cq-sequence-pull/src/lib.rs` and Sequence catalogs | Target-owned registrations name implementations and their read/support contracts; selection and replay preserve live obligations. |
-| `features/rewrites/passes/src/structures.rs` and lookup advice | Provider selection records support; generic retention/expansion/filter advice consumes it. Bare retyping clears stale promises; explicit retyping can replace them. |
+| `backends/cpu/cq-sequence-pull/src/lib.rs` and Sequence catalogs | Target-owned registrations name implementations and their read/support contracts; selection and replay preserve live obligations. |
+| `extensions/rewrites/passes/src/structures.rs` and lookup advice | Provider selection records support; generic retention/expansion/filter advice consumes it. Bare retyping clears stale promises; explicit retyping can replace them. |
 | `runtime/cq-storage/src/{radix_run,radix_spline,sorted_run,sequence}.rs` | Native provider, grouping, membership cache and range adapter. This is runtime work. |
 | `doc/formal/{ir_structures,backend}.tex`, `rules.tsv` | Existing provider/range obligations and rule inventory. |
 
@@ -134,7 +134,7 @@ provider-contract refactor and the subsequent GPU runtime are consolidated here.
   states lawful build/merge/read, generic runs, exclusive cuts, publication,
   set admission and maintained device-run laws. Use those obligations; do not
   invent Differential Dataflow timestamps, subtraction or retraction semantics.
-- [`features/datalog/print`](../features/datalog/print/src/lib.rs) has
+- [`frontends/datalog/print`](../frontends/datalog/print/src/lib.rs) has
   `render_with_publication` for alternative checked publication realizations.
   Current initialization/layout emission and `full_insert`/`delta_rebuild`
   still use collection-style insertion; a new provider is not a type-only
@@ -297,15 +297,15 @@ After importing the experiment into the current join-optimized tree:
 
 - `cargo test -p cq-storage -p cq-lang-structures -p cq-sequence-pull --all-features`:
   149 tests passed.
-- `cargo run --manifest-path features/rewrites/Cargo.toml --example radix_runs`:
+- `cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_runs`:
   hash, immediate RadixRun, retained, staged32 and retained+staged32 each produced
   150 identical exact answers.
-- `cargo run --release --locked --manifest-path experiments/mac/gpu-index/Cargo.toml -- --check-only`:
+- `cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.toml -- --check-only`:
   actual Metal stable sort/merge, grouping, directory and exact-range checks passed.
 - The integrated `--updates-only --sizes 65539 --runs 1` smoke also exercised
   irregular-size updates and both offline maintenance histories, with batched
   and separately completed submissions. Output:
-  `experiments/mac/gpu-index/target/integration-smoke.json`. This validates the
+  `benchmarks/metal/gpu-index/target/integration-smoke.json`. This validates the
   imported experiment, not the proposed online snapshot/LSM owner.
 
 ### Provider-contract refactor verification
@@ -336,8 +336,8 @@ the verification counts above describe their original source states, not this me
 
 ## Implemented hybrid runtime
 
-[`experiments/mac/cq-mac`](../experiments/mac/cq-mac/src/lib.rs) belongs to the
-`experiments/mac` Metal workspace, not the portable root workspace. It adds no
+[`backends/metal/cq-mac`](../backends/metal/cq-mac/src/lib.rs) belongs to the
+`backends/metal` Metal workspace, not the portable root workspace. It adds no
 compiler pass, provider name exception, Datalog emission change or implicit
 `Build` implementation.
 
@@ -389,7 +389,7 @@ Total source rows are capped at `1 << 30`, with device limits also enforced.
 This does not make arbitrary Rust objects GPU-readable, silently narrow wide
 keys, or replace the broader native `RadixRun` domain.
 
-Canonical shaders live in `experiments/mac/mccl/native/index` within this tree.
+Canonical shaders live in `backends/metal/mccl/native/index` within this tree.
 The offline experiment consumes those sources but retains its explicit raw-Metal
 measurement harness. Production CQ code contains no Metal allocator, queue,
 shader copy or CPU radix implementation; MCCL owns these construction primitives.
@@ -401,11 +401,11 @@ and evaluated before publication. CPU probes read completed storage directly.
 From the repository root, build the local MCCL native bundle first:
 
 ```sh
-cmake -S experiments/mac/mccl -B experiments/mac/mccl/build/native -DCMAKE_BUILD_TYPE=Release
-cmake --build experiments/mac/mccl/build/native --parallel 8
-cargo test --locked --manifest-path experiments/mac/cq-mac/Cargo.toml
-cargo run --release --locked --manifest-path experiments/mac/cq-mac/Cargo.toml --example hybrid -- 65539
-cargo run --release --locked --manifest-path experiments/mac/gpu-index/Cargo.toml -- --check-only
+cmake -S backends/metal/mccl -B backends/metal/mccl/build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build backends/metal/mccl/build/native --parallel 8
+cargo test --locked --manifest-path backends/metal/cq-mac/Cargo.toml
+cargo run --release --locked --manifest-path backends/metal/cq-mac/Cargo.toml --example hybrid -- 65539
+cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.toml -- --check-only
 ```
 
 Before the MCCL cutover, on the Apple M3 Max (40 GPU cores), six runtime tests
@@ -436,7 +436,7 @@ no warning suppression or CPU fallback was added.
 
 ## Query-first manual expansion experiment
 
-[`experiments/mac/query-expansion`](../experiments/mac/query-expansion/src/lib.rs)
+[`benchmarks/metal/query-expansion`](../benchmarks/metal/query-expansion/src/lib.rs)
 includes the existing authored H03 and H09 query source files, retaining their
 default positional-host pipeline, column types and predicates. Its lightweight
 shell omits benchmark loaders and alternative configurations. `cargo expand`
@@ -445,8 +445,8 @@ before implementing the handwritten Mac paths. These are the positive retail
 join cores, not full canonical TPC-H Q3/Q9 aggregates.
 
 ```sh
-cargo expand --manifest-path experiments/mac/query-expansion/Cargo.toml --lib
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml -- 65539
+cargo expand --manifest-path benchmarks/metal/query-expansion/Cargo.toml --lib
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml -- 65539
 ```
 
 ### Observed execution boundaries
@@ -457,8 +457,8 @@ cargo run --release --locked --manifest-path experiments/mac/query-expansion/Car
 | H09 | Scan Part and apply `contains("green")`; lazily build Lineitem by part key; probe PartSupp by its composite key, then Orders, Supplier and Nation; canon. | GPU-build only Lineitem as `(part_key, original Lineitem rowID)`, and only after a green Part exists. CPU gathers `(order_key, supplier_key)` and probes the unchanged composite/remaining typed hash indexes. |
 
 The manual implementations are
-[`manual_h03.rs`](../experiments/mac/query-expansion/src/manual_h03.rs) and
-[`manual_h09.rs`](../experiments/mac/query-expansion/src/manual_h09.rs).
+[`manual_h03.rs`](../benchmarks/metal/query-expansion/src/manual_h03.rs) and
+[`manual_h09.rs`](../benchmarks/metal/query-expansion/src/manual_h09.rs).
 They execute complete queries with real Metal builds and CPU reads from the
 completed shared allocations; they do not call the compiled query internally.
 The driver independently executes the compiled originals and compares complete
@@ -533,10 +533,10 @@ guarantee for every possible allocation failure.
 
 ```sh
 cargo run --release --locked \
-  --manifest-path experiments/mac/query-expansion/Cargo.toml \
+  --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin construction -- \
   --sizes 16387,65539,262147,1048579,4194307 --runs 9 \
-  --out experiments/mac/query-expansion/results/construction-m3max-20261025.json
+  --out benchmarks/metal/query-expansion/results/construction-m3max-20261025.json
 ```
 
 Two warmups per mode precede nine paired samples at each size. Pair order
@@ -558,7 +558,7 @@ M3 Max medians, milliseconds:
 | 1,048,579 | 22.096 | 2.727 | 99.448 | 79.809 |
 | 4,194,307 | 88.267 | 9.032 | 493.206 | 412.039 |
 
-[Raw samples and quartiles](../experiments/mac/query-expansion/results/construction-m3max-20261025.json)
+[Raw samples and quartiles](../benchmarks/metal/query-expansion/results/construction-m3max-20261025.json)
 include separate packing and remaining-query times. The remaining work is
 similar across modes; unlike the earlier compiled-versus-manual comparison,
 the principal time difference here is localized to index construction.
@@ -638,7 +638,7 @@ syntax nor an unverified compiler path.
 Existing compiler boundary checks were exercised without changing compiler code:
 `cargo test -p cq-sequence-plan --test laws` passed 30 tests, including catalog
 read-level scope, authored-decision precedence and exact trace replay;
-`cargo test --manifest-path features/rewrites/Cargo.toml --test provider_support`
+`cargo test --manifest-path extensions/rewrites/Cargo.toml --test provider_support`
 passed 13 tests. These validate the current contracts, not the proposed
 construction record or a fallible Mac terminal.
 
@@ -646,7 +646,7 @@ construction record or a fallible Mac terminal.
 
 The earlier end-to-end construction timings are not GPU bandwidth measurements.
 The matching bandwidth reference is the M3 Max `gpu-index` experiment, not the
-M5 Pro primitive-calibration coefficients in `experiments/mac/README.md`.
+M5 Pro primitive-calibration coefficients in `backends/metal/README.md`.
 The reference preallocates and pre-touches buffers outside its timing window.
 
 ### Matched M3 Max reference rerun
@@ -659,7 +659,7 @@ The existing five-sample sort/copy sweep reproduced the historical throughput:
 | 16,777,216 | 0.764 | 351.45 | 5.404 | 285.66 |
 | 67,108,864 | 3.023 | 355.18 | 22.281 | 277.13 |
 
-[Full reference rerun](../experiments/mac/gpu-index/m3max-bandwidth-recheck-20261025.json).
+[Full reference rerun](../benchmarks/metal/gpu-index/m3max-bandwidth-recheck-20261025.json).
 These are modeled logical buffer bytes per GPU timestamp duration, **not DRAM
 controller counters**. Cache-resident copy can exceed DRAM bandwidth. Four
 radix passes plus histogram/scan traffic move about 96.5 MB of modeled traffic
@@ -673,7 +673,7 @@ about 6.175 GB in that model; its kernel time is consistent with the previous
 build and records raw phases. It compares comparison-sort CPU, CPU radix,
 profiled fresh GPU, explicitly pre-touched GPU, and unprofiled fresh GPU.
 The initial mixed-constructor sweep is preserved in
-[`bandwidth-m3max-20261025.json`](../experiments/mac/query-expansion/results/bandwidth-m3max-20261025.json).
+[`bandwidth-m3max-20261025.json`](../benchmarks/metal/query-expansion/results/bandwidth-m3max-20261025.json).
 It used the initial unbuffered CPU radix candidate, not the final tuned code.
 
 A separate GPU-only sweep removes interleaved CPU sorts. Nine-sample medians for
@@ -684,7 +684,7 @@ A separate GPU-only sweep removes interleaved CPU sorts. Nine-sample medians for
 | No pretouch | 77.581 | 33.637 | 0 | 42.922 | 24.734 |
 | Pretouched scratch/metadata | 92.585 | 34.013 | 24.370 | 33.980 | 23.201 |
 
-[GPU-only raw phases](../experiments/mac/query-expansion/results/bandwidth-gpu-burst-m3max-20261025.json).
+[GPU-only raw phases](../benchmarks/metal/query-expansion/results/bandwidth-gpu-burst-m3max-20261025.json).
 GPU execution is **inside** commit/wait; do not add it again. Marginal phase
 medians need not sum to the total median. Allocation API calls themselves were
 small; first population of new shared mappings and submission/residency work
@@ -705,7 +705,7 @@ The driver recorded 14 successful 128 MiB memory-wiring events, totaling
 direct evidence of residency work beyond shader execution, not just a theory
 based on the wall/GPU difference.
 
-[Target-only trace summary](../experiments/mac/query-expansion/results/trace-summary-m3max-20261025.json);
+[Target-only trace summary](../benchmarks/metal/query-expansion/results/trace-summary-m3max-20261025.json);
 the full trace and exported XML remain under the experiment's ignored `target/`.
 The default template captured no DRAM bandwidth counter set. Device performance
 states were not converted to clock frequencies or used to assert throttling.
@@ -747,9 +747,9 @@ Nine-sample standalone construction medians (fresh shared buffers, milliseconds)
 | 67,108,864 | full-width uniform | 1185.618 | 449.076 |
 | 67,108,864 | dense periodic | 1439.549 | 566.375 |
 
-[Buffered CPU raw samples](../experiments/mac/query-expansion/results/bandwidth-cpu-buffered-m3max-20261025.json).
+[Buffered CPU raw samples](../benchmarks/metal/query-expansion/results/bandwidth-cpu-buffered-m3max-20261025.json).
 The intermediate unbuffered/active-byte-histogram measurements remain in
-[`bandwidth-cpu-tuned-m3max-20261025.json`](../experiments/mac/query-expansion/results/bandwidth-cpu-tuned-m3max-20261025.json);
+[`bandwidth-cpu-tuned-m3max-20261025.json`](../benchmarks/metal/query-expansion/results/bandwidth-cpu-tuned-m3max-20261025.json);
 they are historical tuning evidence, not the final implementation.
 
 The same-query H09 sweep accepts `--cpu comparison|radix`. With `--cpu radix`,
@@ -763,7 +763,7 @@ nine paired samples produced:
 | 1,048,579 | 6.421 | 2.805 | 85.197 | 81.475 |
 | 4,194,307 | 32.539 | 8.166 | 439.805 | 414.116 |
 
-[Final H09 raw samples](../experiments/mac/query-expansion/results/construction-cpu-buffered-m3max-20261025.json).
+[Final H09 raw samples](../benchmarks/metal/query-expansion/results/construction-cpu-buffered-m3max-20261025.json).
 All samples matched complete authored answers and identical source-order,
 gather and witness counts. Seven runtime tests passed, including zero/odd/even
 active radix-byte counts, noncontiguous varying bytes, duplicate payload order,
@@ -773,11 +773,11 @@ No compiler code changed and no crossover threshold was installed in advice.
 Reproduce the final candidates and phase diagnostics from the repository root:
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin construction -- --cpu radix --runs 9
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin bandwidth -- --modes cpu_comparison,cpu_radix --runs 9
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin bandwidth -- \
   --modes gpu_fresh_profiled,gpu_pretouched_profiled,gpu_fresh_unprofiled --runs 9
 ```
@@ -872,8 +872,8 @@ Nine-sample build medians for 1,048,576 uniform rows, milliseconds:
 | Private scratch, separate cached upload | 2.773 | 2.922 |
 | Private scratch, separate write-combined upload | 3.001 | 3.188 |
 
-[Full size/distribution sweep](../experiments/mac/query-expansion/results/memory-roles-m3max-20261025.json)
-and [reversed-order sweep](../experiments/mac/query-expansion/results/memory-roles-reversed-m3max-20261025.json).
+[Full size/distribution sweep](../benchmarks/metal/query-expansion/results/memory-roles-m3max-20261025.json)
+and [reversed-order sweep](../benchmarks/metal/query-expansion/results/memory-roles-reversed-m3max-20261025.json).
 Both cover uniform and dense keys; the first spans 64K through 67M rows.
 Write-combined input population was slower than its cached counterpart in
 these measurements, matching Apple's warning that the mode has pitfalls.
@@ -885,9 +885,9 @@ or residency costs.
 
 Seven runtime tests passed with all five memory policies in profiled and
 unprofiled construction. Complete H09 answers and witness order also passed
-with [private scratch](../experiments/mac/query-expansion/results/construction-private-memory-m3max-20261025.json),
-[cached staging](../experiments/mac/query-expansion/results/construction-cached-upload-smoke-20261025.json)
-and [write-combined staging](../experiments/mac/query-expansion/results/construction-writecombined-smoke-20261025.json).
+with [private scratch](../benchmarks/metal/query-expansion/results/construction-private-memory-m3max-20261025.json),
+[cached staging](../benchmarks/metal/query-expansion/results/construction-cached-upload-smoke-20261025.json)
+and [write-combined staging](../benchmarks/metal/query-expansion/results/construction-writecombined-smoke-20261025.json).
 The H09 comparison driver accepts `--gpu shared|shared-pretouched|private|cached-upload|write-combined-upload`.
 
 Conclusion: allocation **role**, CPU cache policy, residency, data initialization
@@ -936,10 +936,10 @@ Nine-sample medians for Metal shared-buffer `memcpy`:
 Anonymous-memory controls showed the same one-fault-per-page pattern and similar
 timings. Major-fault deltas were zero. This is first-use VM work, not evidence
 of disk paging or an intrinsically slow shared Metal cache mode.
-[Raw first-touch samples](../experiments/mac/gpu-index/m3max-first-touch-20261025.json).
+[Raw first-touch samples](../benchmarks/metal/gpu-index/m3max-first-touch-20261025.json).
 A separate System Trace recorded 106,698 target-process **Zero Fill** events
 across the 128 MiB controls, including source allocation/startup; see the
-[target-only trace summary](../experiments/mac/gpu-index/m3max-first-touch-trace-summary-20261025.json).
+[target-only trace summary](../benchmarks/metal/gpu-index/m3max-first-touch-trace-summary-20261025.json).
 Instrumented event durations are not substituted for uninstrumented medians.
 
 ### Matched resource-lifetime ablation
@@ -969,19 +969,19 @@ large costs. With fresh resources, explicitly requesting residency moved
 round total remained 81.278 ms. It moved the work, not removed it. Keeping
 already reused resources explicitly resident gave no substantial additional
 gain. Deferring autorelease drainage likewise did not explain the discrepancy.
-[Full raw matrix](../experiments/mac/gpu-index/m3max-lifetime-20261025.json).
+[Full raw matrix](../benchmarks/metal/gpu-index/m3max-lifetime-20261025.json).
 
 ### Small-workload history was a separate confound
 
 The same 1M-row reused-buffer kernel measured about 1.25 ms when run first,
 but about 0.348 ms after the larger workload ran first in the same process.
 Neither data nor the per-submission allocation/read/write policy changed.
-[Uninstrumented ordering run](../experiments/mac/gpu-index/m3max-small-after-large-20261025.json).
+[Uninstrumented ordering run](../benchmarks/metal/gpu-index/m3max-small-after-large-20261025.json).
 An instrumented 1M → 16M → 1M run confirmed device performance-state transitions:
 the initial 1M commands overlapped states 1/2, while the final identical 1M
 commands overlapped state 3 and were faster. These numeric states are not
 converted to clock frequencies; no fixed clock or DRAM counter was used.
-[Instrumented timings](../experiments/mac/gpu-index/m3max-ordering-instrumented-20261025.json).
+[Instrumented timings](../benchmarks/metal/gpu-index/m3max-ordering-instrumented-20261025.json).
 
 Thus a hot resident-buffer bandwidth coefficient is not a complete predictor
 of isolated small query-build latency. Memory first use, residency preparation
@@ -1008,13 +1008,13 @@ Nine alternating fresh/reuse pairs, same constructor fixture and read layout:
 | 16,777,216 | 25.863 | 11.605 |
 | 67,108,864 | 83.730 | 40.348 |
 
-[Constructor samples, including cold first calls](../experiments/mac/query-expansion/results/workspace-construction-m3max-20261025.json).
+[Constructor samples, including cold first calls](../benchmarks/metal/query-expansion/results/workspace-construction-m3max-20261025.json).
 The fixture has repeated full-width keys and is not the lifecycle diagnostic's
 SplitMix distribution. Only within-fixture comparisons isolate reuse.
 The unchanged H09 execution body also passed with the workspace: every query
 repacked/rebuilt its index, matched compiled answers and preserved witness/order
 counts. Constructor medians improved; CPU joins still dominate full-query time.
-[H09 samples](../experiments/mac/query-expansion/results/workspace-h09-m3max-20261025.json).
+[H09 samples](../benchmarks/metal/query-expansion/results/workspace-h09-m3max-20261025.json).
 Whole-query median differences also contain residual CPU/cache/hash variance;
 do not attribute them all to the measured constructor delta.
 
@@ -1026,13 +1026,13 @@ query-answer cache, asynchronous scheduler or automatic placement threshold.
 Creating a new workspace inside every query would forfeit the reuse benefit.
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/gpu-index/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.toml \
   --bin first_touch -- --bytes 8388608,134217728,536870912 --runs 9
-cargo run --release --locked --manifest-path experiments/mac/gpu-index/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.toml \
   --bin lifetime -- --sizes 1048576,16777216,67108864 --runs 9
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin workspace -- --mode constructor --sizes 1048576,16777216,67108864 --runs 9
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin workspace -- --mode h09 --runs 9
 ```
 
@@ -1042,7 +1042,7 @@ context's platform requirements and synchronous completion protocol.
 
 ## MCCL provider cutover
 
-`experiments/mac/cq-mac` depends on the local `experiments/mac/mccl` package.
+`backends/metal/cq-mac` depends on the local `backends/metal/mccl` package.
 Both share the Metal workspace outside the portable root workspace. Core `MacContext` construction/merge,
 `MacRun`, CQ read traits, chronological bags and pinned snapshot contracts remain.
 MCCL provides stable u32/u32 GPU radix sort, partitioned merge, exact radix-12
@@ -1073,14 +1073,14 @@ Migration details:
 Current diagnostic commands, from the fork root:
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml -- 1048579
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml -- 1048579
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin construction -- --cpu radix --sizes 65539,1048579 --runs 9
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin index_lifecycle -- --sizes 65536,1048576 --runs 5
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin pool -- --mode constructor --sizes 1048576,16777216,67108864 --runs 5
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin pool -- --mode h09 --sizes 65539,1048579 --runs 5
 ```
 
@@ -1123,10 +1123,10 @@ checks; only explicit CPU-radix versus GPU construction changes:
 | 65,539 | 0.280 | 0.964 | 3.024 | 3.853 |
 | 1,048,579 | 5.526 | 2.067 | 85.973 | 82.148 |
 
-[Raw construction/query samples](../experiments/mac/query-expansion/results/mccl-construction-radix-m3max-20261025.json).
+[Raw construction/query samples](../benchmarks/metal/query-expansion/results/mccl-construction-radix-m3max-20261025.json).
 At 1M the constructor benefit is much larger than the whole-query benefit;
 CPU joins still dominate. This does not justify an automatic placement threshold.
-The separate [index lifecycle sweep](../experiments/mac/query-expansion/results/mccl-index-lifecycle-m3max-20261025.json)
+The separate [index lifecycle sweep](../benchmarks/metal/query-expansion/results/mccl-index-lifecycle-m3max-20261025.json)
 also records uniform, dense, 97-key and all-equal inputs with three samples per
 constructor. CPU radix remains faster for all-equal keys, including at 1M.
 
@@ -1138,10 +1138,10 @@ Same MCCL GPU constructor, clearing inactive cache versus retaining it:
 | 16,777,216 | 24.502 | 16.744 |
 | 67,108,864 | 88.636 | 61.875 |
 
-[Raw pool construction samples](../experiments/mac/query-expansion/results/mccl-pool-construction-m3max-20261025.json).
+[Raw pool construction samples](../benchmarks/metal/query-expansion/results/mccl-pool-construction-m3max-20261025.json).
 Cache clearing itself is outside these timings and is recorded separately.
 The bounded cache was 2,147,549,200 bytes; its previous limit was restored.
-The [H09 pool sweep](../experiments/mac/query-expansion/results/mccl-pool-h09-m3max-20261025.json)
+The [H09 pool sweep](../benchmarks/metal/query-expansion/results/mccl-pool-h09-m3max-20261025.json)
 used a 33,620,080-byte cache and also restored its previous limit.
 These are CPU-wall completion times, not GPU timestamps or DRAM counters.
 
@@ -1183,9 +1183,9 @@ All **240 configurations / 720 mode configurations** completed: **3,600 measured
 aggregate builds, constructing 24,660 individual indexes**, excluding first
 observations and warmups. Reports indicate successful cache-limit restoration:
 
-- [Balanced sizes/distributions/relations (lossless gzip archive)](../experiments/mac/query-expansion/results/index-matrix-balanced-m3max-20261026.json.gz)
-- [Individually named relation projections](../experiments/mac/query-expansion/results/index-matrix-relations-m3max-20261026.json.gz)
-- [Skewed relation sizes and cache boundaries](../experiments/mac/query-expansion/results/index-matrix-skewed-m3max-20261026.json.gz)
+- [Balanced sizes/distributions/relations (lossless gzip archive)](../benchmarks/metal/query-expansion/results/index-matrix-balanced-m3max-20261026.json.gz)
+- [Individually named relation projections](../benchmarks/metal/query-expansion/results/index-matrix-relations-m3max-20261026.json.gz)
+- [Skewed relation sizes and cache boundaries](../benchmarks/metal/query-expansion/results/index-matrix-skewed-m3max-20261026.json.gz)
 
 Same **1,048,576 total uniform rows**, all outputs simultaneously live:
 
@@ -1223,7 +1223,7 @@ MCCL still pays per-call cached allocation and graph work. Raw and MCCL use the
 same canonical shader source, compiled at runtime/offline respectively.
 
 All 16 size/input configurations completed, with 640 measured samples plus
-first calls and warmups. [Raw controls](../experiments/mac/gpu-index/index-compare-m3max-20261026.json.gz).
+first calls and warmups. [Raw controls](../benchmarks/metal/gpu-index/index-compare-m3max-20261026.json.gz).
 The `workspace` distribution is the **exact historical fixture**:
 `((source_row_id * 40503) & 65535) * 65537`.
 
@@ -1261,7 +1261,7 @@ intervals, scheduling and wall phases are not generally additive.
 
 The initial continuously reused 67M probe measured 21.129 ms summed GPU time
 inside 21.889 ms evaluation wall time; native sort encoding was 0.033 ms and
-directory encoding 0.008 ms. [Timestamp samples](../experiments/mac/mccl/benchmarks/index-timing-m3max-20261026.csv).
+directory encoding 0.008 ms. [Timestamp samples](../backends/metal/mccl/benchmarks/index-timing-m3max-20261026.csv).
 The matched C-ABI comparator separately measured host-source population at
 9.668 ms, cached input allocation at 0.0035 ms, and graph construction in
 microseconds. The native probe generates directly into storage, so its
@@ -1273,27 +1273,27 @@ From the fork root, build the two diagnostic binaries normally. Run GPU work
 sequentially, without Shader Validation for timing:
 
 ```sh
-cargo build --release --manifest-path experiments/mac/query-expansion/Cargo.toml --bin index_lifecycle
-cargo build --release --manifest-path experiments/mac/gpu-index/Cargo.toml --bin index_compare
-experiments/mac/query-expansion/target/release/index_lifecycle \
+cargo build --release --manifest-path benchmarks/metal/query-expansion/Cargo.toml --bin index_lifecycle
+cargo build --release --manifest-path benchmarks/metal/gpu-index/Cargo.toml --bin index_compare
+benchmarks/metal/query-expansion/target/release/index_lifecycle \
   --sizes 65536,262144,1048576,4194304,16777216,67108864 \
   --relations 1,4,16 --layout balanced \
   --distributions uniform,dense,97_keys,all_equal,ascending,descending,clustered,skew90,mixed_relations \
   --cache pooled --runs 5 --warmups 2 --out /tmp/index-matrix-balanced.json
-experiments/mac/query-expansion/target/release/index_lifecycle \
+benchmarks/metal/query-expansion/target/release/index_lifecycle \
   --sizes 65536,262144,1048576,4194304,16777216,67108864 --relations 1 \
   --distributions orders_primary,orders_customer,lineitem_order,lineitem_part,partsupp_part \
   --cache pooled --runs 5 --warmups 2 --out /tmp/index-matrix-relations.json
-experiments/mac/query-expansion/target/release/index_lifecycle \
+benchmarks/metal/query-expansion/target/release/index_lifecycle \
   --sizes 1048576,16777216,67108864 --relations 4,16 --layout skewed \
   --distributions uniform,dense,skew90,mixed_relations --cache pooled,cleared \
   --runs 5 --warmups 2 --out /tmp/index-matrix-skewed.json
-experiments/mac/gpu-index/target/release/index_compare \
+benchmarks/metal/gpu-index/target/release/index_compare \
   --sizes 65536,1048576,16777216,67108864 --runs 5 --warmups 2 \
   --distributions uniform,workspace,dense,all_equal --out /tmp/index-compare.json
-cmake -S experiments/mac/mccl -B experiments/mac/mccl/build/native -DCMAKE_BUILD_TYPE=Release
-cmake --build experiments/mac/mccl/build/native --target mccl_index_timing --parallel 8
-experiments/mac/mccl/build/native/mccl_index_timing --sizes 67108864 --runs 5 \
+cmake -S backends/metal/mccl -B backends/metal/mccl/build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build backends/metal/mccl/build/native --target mccl_index_timing --parallel 8
+backends/metal/mccl/build/native/mccl_index_timing --sizes 67108864 --runs 5 \
   --cache pooled --out /tmp/index-timing.csv
 ```
 
@@ -1353,15 +1353,15 @@ CPU work and allocator/cache usage, so it establishes workload-history
 sensitivity without uniquely attributing it to GPU clocks.
 
 Raw evidence:
-- [Active A](../experiments/mac/mccl/benchmarks/index-steady-active-a-m3max-20261026.csv),
-  [idle](../experiments/mac/mccl/benchmarks/index-steady-idle-m3max-20261026.csv),
-  [active B](../experiments/mac/mccl/benchmarks/index-steady-active-b-m3max-20261026.csv),
-  [cache-cleared](../experiments/mac/mccl/benchmarks/index-steady-cleared-m3max-20261026.csv).
-- [Paired size/scheduling probe](../experiments/mac/mccl/benchmarks/index-scheduling-m3max-20261026.csv)
-  and [paired idle probe](../experiments/mac/mccl/benchmarks/index-scheduling-idle-m3max-20261026.csv);
+- [Active A](../backends/metal/mccl/benchmarks/index-steady-active-a-m3max-20261026.csv),
+  [idle](../backends/metal/mccl/benchmarks/index-steady-idle-m3max-20261026.csv),
+  [active B](../backends/metal/mccl/benchmarks/index-steady-active-b-m3max-20261026.csv),
+  [cache-cleared](../backends/metal/mccl/benchmarks/index-steady-cleared-m3max-20261026.csv).
+- [Paired size/scheduling probe](../backends/metal/mccl/benchmarks/index-scheduling-m3max-20261026.csv)
+  and [paired idle probe](../backends/metal/mccl/benchmarks/index-scheduling-idle-m3max-20261026.csv);
   retained boundaries here are not the continuously warmed control.
-- [GPU-only matrix history](../experiments/mac/query-expansion/results/index-history-gpu-only-m3max-20261026.json)
-  and [CPU/GPU-interleaved history](../experiments/mac/query-expansion/results/index-history-interleaved-m3max-20261026.json).
+- [GPU-only matrix history](../benchmarks/metal/query-expansion/results/index-history-gpu-only-m3max-20261026.json)
+  and [CPU/GPU-interleaved history](../benchmarks/metal/query-expansion/results/index-history-interleaved-m3max-20261026.json).
 
 For the native A/B/A control, run the final reproduction command with
 `--cache pooled`, then `--cache pooled --idle-ms 250`, then `--cache pooled`,
@@ -1465,14 +1465,14 @@ are not disguised as GPU construction. New schemas prevent mixing old boundaries
 
 Post-cutover raw evidence (historical files remain unchanged):
 
-- [Source boundary smoke](../experiments/mac/query-expansion/results/shared-source-smoke-20261026.json.gz).
-- [36 size/input/relation configurations through 64M rows](../experiments/mac/query-expansion/results/shared-source-matrix-m3max-20261026.json.gz).
-- [16 two-column reuse/cache configurations](../experiments/mac/query-expansion/results/shared-source-multicolumn-m3max-20261026.json.gz).
-- [H09 CPU/GPU constructor comparison](../experiments/mac/query-expansion/results/shared-source-h09-m3max-20261026.json),
-  [H09 pool cases](../experiments/mac/query-expansion/results/shared-source-pool-h09-m3max-20261026.json),
-  [constructor pool cases](../experiments/mac/query-expansion/results/shared-source-pool-construction-m3max-20261026.json).
-- [Matched shared-source raw/MCCL controls](../experiments/mac/gpu-index/shared-source-compare-m3max-20261026.json).
-- [Native shared-source GPU timing](../experiments/mac/mccl/benchmarks/shared-source-index-timing-m3max-20261026.csv).
+- [Source boundary smoke](../benchmarks/metal/query-expansion/results/shared-source-smoke-20261026.json.gz).
+- [36 size/input/relation configurations through 64M rows](../benchmarks/metal/query-expansion/results/shared-source-matrix-m3max-20261026.json.gz).
+- [16 two-column reuse/cache configurations](../benchmarks/metal/query-expansion/results/shared-source-multicolumn-m3max-20261026.json.gz).
+- [H09 CPU/GPU constructor comparison](../benchmarks/metal/query-expansion/results/shared-source-h09-m3max-20261026.json),
+  [H09 pool cases](../benchmarks/metal/query-expansion/results/shared-source-pool-h09-m3max-20261026.json),
+  [constructor pool cases](../benchmarks/metal/query-expansion/results/shared-source-pool-construction-m3max-20261026.json).
+- [Matched shared-source raw/MCCL controls](../benchmarks/metal/gpu-index/shared-source-compare-m3max-20261026.json).
+- [Native shared-source GPU timing](../backends/metal/mccl/benchmarks/shared-source-index-timing-m3max-20261026.csv).
 
 For the two-column uniform case, one 1,048,576-row shared relation occupied
 8,388,608 logical bytes. Ingestion (including deterministic key generation)
@@ -1491,7 +1491,7 @@ still exist; removing a host copy does not remove those costs.
 Current repeated multi-index command, from the fork root:
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin index_lifecycle -- --sizes 1048576,16777216 --relations 1,4 \
   --source-columns 2 --distributions uniform,mixed_relations --cache pooled,cleared \
   --runs 3 --warmups 1 --out /tmp/shared-source-multicolumn.json
@@ -1515,12 +1515,12 @@ relation. The two Mac constructors publish the same representation and use the
 same CPU read implementation. This is not a GPU-read benchmark.
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin prepared -- --keys 16384,262144 --probes 65536 --runs 7 \
-  --out experiments/mac/query-expansion/results/prepared-readers-m3max-20261027.json
+  --out benchmarks/metal/query-expansion/results/prepared-readers-m3max-20261027.json
 ```
 
-[Raw samples](../experiments/mac/query-expansion/results/prepared-readers-m3max-20261027.json)
+[Raw samples](../benchmarks/metal/query-expansion/results/prepared-readers-m3max-20261027.json)
 contain 288 provider/workload/mode records and 2,016 measured samples. Hardware:
 Apple M3 Max, 128 GiB, AC power; `pmset` reported no recorded thermal or
 performance warning before measurement. There are two warmups and seven samples
@@ -1708,18 +1708,18 @@ remaining gap is attributed solely to allocation, branch prediction or caches.
 
 Raw current artifacts:
 
-- [Completed construction/merge](../experiments/mac/query-expansion/results/radixrun-build-coalesced-m3max-20261027.json).
-- [Prepared CPU reads](../experiments/mac/query-expansion/results/radixrun-prepared-coalesced-m3max-20261027.json).
+- [Completed construction/merge](../benchmarks/metal/query-expansion/results/radixrun-build-coalesced-m3max-20261027.json).
+- [Prepared CPU reads](../benchmarks/metal/query-expansion/results/radixrun-prepared-coalesced-m3max-20261027.json).
 
 The corresponding `radixrun-build-m3max-20261027.json` and
 `radixrun-prepared-m3max-20261027.json` files retain the initial chunk-endpoint
 version's measurements. Do not mix them with the final coalesced model.
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin radix_build -- --sizes 65536,1048576,16777216 --runs 5 \
   --out /tmp/radixrun-build.json
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin prepared -- --keys 16384,262144 --probes 65536 --runs 7 \
   --out /tmp/radixrun-prepared.json
 ```
@@ -1733,17 +1733,17 @@ capacities, model size and broader key-domain support remain explicit tradeoffs.
 
 All active Mac implementation sources are now Git-managed in this checkout:
 
-- `experiments/mac/mccl`: native MLX/Metal implementation and Rust ownership API.
-- `experiments/mac/cq-mac`: CQ adapters, grouped RadixRun and maintained snapshots.
-- `experiments/mac/gpu-index`: canonical-kernel diagnostics.
-- `experiments/mac/query-expansion`: authored-query and matched build/read drivers.
+- `backends/metal/mccl`: native MLX/Metal implementation and Rust ownership API.
+- `backends/metal/cq-mac`: CQ adapters, grouped RadixRun and maintained snapshots.
+- `benchmarks/metal/gpu-index`: canonical-kernel diagnostics.
+- `benchmarks/metal/query-expansion`: authored-query and matched build/read drivers.
 - `runtime/cq-storage`: portable native storage and the shared RadixRun reader.
 
 At this historical checkpoint the Mac crates had standalone Cargo workspaces
 outside the portable core; metadata for all four had no external path package.
-They now share the `experiments/mac` Metal workspace.
+They now share the `backends/metal` Metal workspace.
 The rebuilt `libmccl_native.dylib` resolves MCCL/MLX libraries inside
-`experiments/mac/mccl/build/native`, not a sibling project. Historical source
+`backends/metal/mccl/build/native`, not a sibling project. Historical source
 paths embedded in archived measurement records are provenance and remain intact.
 The oversized balanced matrix is preserved losslessly as
 `index-matrix-balanced-m3max-20261026.json.gz`.
@@ -1776,7 +1776,7 @@ on this Apple-silicon host.
 
 ## Explicit compiled H09 integration (2026-10-27)
 
-`experiments/mac/query-expansion::compiled_h09` now executes the actual authored
+`backends/metal/query-expansion::compiled_h09` now executes the actual authored
 H09 CQ through the ordinary compiler with an explicitly prepared Lineitem host.
 CPU and GPU construction return the same source-bound provider type and enter
 one concrete compiled query function. The relation declaration remains
@@ -1874,7 +1874,7 @@ answers are checked against the existing ordinary compiled H09 outside timing.
 M3 Max, AC power, deterministic synthetic fixtures (not dbgen), two warmups and
 seven measured samples per provider/boundary. The six records contain 84 measured
 samples, plus separate first observations. No thermal/performance warning was
-recorded. Raw data: [compiled H09 samples](../experiments/mac/query-expansion/results/compiled-h09-m3max-20261027.json).
+recorded. Raw data: [compiled H09 samples](../benchmarks/metal/query-expansion/results/compiled-h09-m3max-20261027.json).
 
 Reused source: completed build plus compiled query, milliseconds:
 
@@ -1907,7 +1907,7 @@ cache and workload history and ordinary randomized residual hash indexes remain
 part of the experiment.
 
 ```sh
-cargo run --release --locked --manifest-path experiments/mac/query-expansion/Cargo.toml \
+cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin compiled_h09 -- --sizes 65539,1048579,4194307 --runs 7 \
   --out /tmp/compiled-h09.json
 ```

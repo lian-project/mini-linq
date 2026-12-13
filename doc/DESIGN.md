@@ -159,7 +159,7 @@ in `cq_structure_selection`. Feature macros call these core-owned implementation
 Runtime crates have no compiler dependencies. Language, pass, and facade crates
 have no Cargo features. `cq-testkit` depends only on languages and runtime;
 CPU target planning/translation conformance and workload-dependent tests live
-in `features/sequence-conformance`, not in an optional core backedge.
+in `conformance/sequence`, not in an optional core backedge.
 The isolation gate tests declared dependency closures, including dev dependencies.
 
 ## Extending
@@ -233,7 +233,7 @@ The root Cargo workspace groups portable core, all feature consumers, formal
 examples and fixtures, and CPU benchmarks for shared compilation and lock
 resolution. Membership is not a dependency permission: core-to-feature edges
 remain forbidden and are checked independently. GPU/oxide and Metal packages
-retain separate workspaces at `experiments/gpu` and `experiments/mac`;
+retain separate workspaces at `backends/gpu` and `backends/metal`;
 external-packaging fixtures intentionally retain standalone topology.
 
 Features are external consumers, with versioned public core dependencies and
