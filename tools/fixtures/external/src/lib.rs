@@ -2,10 +2,12 @@
 fn packaged_facade_accepts_an_external_rewrite() {
     #[derive(PartialEq, Eq, PartialOrd, Ord)]
     struct Key(i32);
-    let rows = [(Key(1),), (Key(1),), (Key(2),)];
+    // Inputs are sets. Projection, not duplicate input rows, requires the
+    // sort-backed answer boundary inspected by the external rewrite.
+    let rows = [(Key(1), 0_i32), (Key(1), 1), (Key(2), 2)];
     let answer: Vec<_> = mini_linq::compile! {
         pipeline { structures = [external_pass_fixture::accept_sort(a + (b * c))]; }
-        struct Q; relation rows(x: Key); answer(x) :- rows(x);
+        struct Q; relation rows(x: Key, i: i32); answer(x) :- rows(x, i);
     }
     .collect();
     assert_eq!(answer.len(), 2);
