@@ -4,6 +4,49 @@ use cq_lang_datalog_strata as strata;
 use quote::{ToTokens, quote};
 
 #[test]
+fn shared_filters_preserve_projection_and_key_identity() {
+    let p: source::Program = syn::parse_quote! {
+        struct Filters;
+        relation Seed(x:i32,y:i32,z:i32) = (seed);
+        relation Tag(k:i32,c:i32,w:i32) = (tags);
+        relation R(x:i32,y:i32,z:i32);
+        output R;
+        R(x,y,z) :- Seed(x,y,z);
+        R(x,y,z) :- R(x,_,_), R(_,y,z), Tag(y,7,_);
+        R(a,c,b) :- R(a,_,_), Tag(b,7,_), R(_,b,c);
+        R(x,z,y) :- R(x,_,_), R(_,y,z), Tag(z,7,_);
+        R(z,x,y) :- R(x,_,_), R(_,y,z), Tag(y,8,_);
+    };
+    let out = cq_datalog_stratify::shared_filters::compile(&p).unwrap();
+    let analysis = strata::contract::check(&out).unwrap();
+    assert_eq!(out.source.rules.len(), 6);
+    let helper = &out.source.rules[5].head.relation;
+    let expected: source::Query = syn::parse_quote!(#helper(y,z) :- R(_,y,z), Tag(y,7,_););
+    assert_eq!(out.source.rules[5], expected);
+    assert_eq!(analysis.changing_positions[5], [0]);
+    assert_eq!(out.source.rules[2], syn::parse_quote!(R(a,c,b) :- R(a,_,_), #helper(b,c);));
+    assert_eq!(&out.source.rules[3..5], &p.rules[3..5]);
+    assert_eq!(out, syn::parse2(out.to_token_stream()).unwrap());
+}
+
+#[test]
+fn shared_filters_do_not_drop_guard_payload_or_choose_ambiguous_inputs() {
+    let p: source::Program = syn::parse_quote! {
+        struct Filters;
+        relation Seed(x:i32,y:i32) = (seed);
+        relation Tag(k:i32,c:i32,w:i32) = (tags);
+        relation R(x:i32,y:i32);
+        output R;
+        R(x,y) :- Seed(x,y);
+        R(x,w) :- R(x,_), R(y,_), Tag(y,7,w);
+        R(w,x) :- R(x,_), R(y,_), Tag(y,7,w);
+        R(x,z) :- R(x,y), R(y,z), Tag(y,7,_);
+        R(z,x) :- R(x,y), R(y,z), Tag(y,7,_);
+    };
+    assert_eq!(cq_datalog_stratify::shared_filters::compile(&p).unwrap().source, p);
+}
+
+#[test]
 fn exact_sccs_dependency_order_and_source_preservation() {
     let source: source::Program = syn::parse_quote! {
         struct P;

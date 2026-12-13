@@ -35,6 +35,12 @@
 //! each view as filtered layouts maintained in its base's publication.
 //! Omitted phases use the base defaults, including `surface_if_let`.
 //! `surface = [];` explicitly disables surface expansion.
+//! `stratify = ::cq_datalog::passes::stratify(shared_filters);` optionally
+//! shares a recursive input filtered by a fixed relation with a constant
+//! across rules. This can avoid repeated probes when few rows match, at the
+//! cost of maintaining another set and potentially more rounds. It precedes
+//! specialization and plan advice: clause positions refer to the factored
+//! rules. Programs with round observers retain the original rules.
 //! Select the embedded CQ compiler with `cq = pipeline { plan = pass; ... };`
 //! inside that configuration. Its resolved queue is recorded on each hole.
 //! Embedded holes default to `sequence`, `sequential`, and `translate_pull`

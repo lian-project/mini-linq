@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+shared-filters = []
+
 [dependencies]
 datalog-ddisasm-full = { path = "../../../features/datalog/ddisasm-full", default-features = false }
 cq-datalog = { path = "../../../features/datalog/facade/cq-datalog" }

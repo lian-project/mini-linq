@@ -10,6 +10,7 @@ use syn::parse::ParseStream;
 
 mod kw {
     syn::custom_keyword!(hoist_invariants);
+    syn::custom_keyword!(shared_filters);
     syn::custom_keyword!(factor_roots);
     syn::custom_keyword!(fan_back);
     syn::custom_keyword!(driver);
@@ -134,8 +135,11 @@ pub fn surface_if_let(source: &TokenStream, arguments: TokenStream) -> syn::Resu
 
 /// Source → checked ordered components.
 pub fn stratify(source: &source::Program, arguments: TokenStream) -> syn::Result<strata::Program> {
-    no_arguments(arguments)?;
-    cq_datalog_stratify::compile(source)
+    if arguments.is_empty() {
+        return cq_datalog_stratify::compile(source);
+    }
+    syn::parse2::<kw::shared_filters>(arguments)?;
+    cq_datalog_stratify::shared_filters::compile(source)
 }
 
 /// Strata → Strata: DL-Specialize filtered atoms into checked views.

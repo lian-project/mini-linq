@@ -6,6 +6,35 @@ use cq_load::StringDictionary;
 use cq_storage::domain::exact;
 
 #[test]
+fn shared_filter_wakes_for_late_keys_and_preserves_both_consumers() {
+    // The first matching key arrives after two rounds. A permanent empty
+    // decision would miss both branches, including the later match at 4.
+    for (kind, expected) in [(7, vec![0, 1, 2, 3, 4, 5]), (8, vec![0, 1, 2])] {
+        let tags = [(2, kind, 10), (2, kind, 11), (4, kind, 12)];
+        let result = cq_datalog::datalog! {
+            pipeline {
+                stratify = ::cq_datalog::passes::stratify(shared_filters);
+                incremental = ::cq_datalog::passes::incremental(driver(delta_first););
+            }
+            struct Branches;
+            relation Seed(x:i32) = ([(0,)]);
+            relation Edge(x:i32,y:i32) = ([(0,1),(1,2)]);
+            relation Tag(x:i32,k:i32,w:i32) = (tags);
+            relation Link(t:i32,x:i32) = ([(0,2),(3,4)]);
+            relation Reach(x:i32);
+            relation Ready(x:i32,y:i32);
+            output Reach;
+            Reach(x) :- Seed(x);
+            Reach(y) :- Reach(x), Edge(x,y);
+            Ready(x, *x + 1) :- Reach(x);
+            Reach(y) :- Reach(t), Link(t,x), Ready(x,y), Tag(x,7,_);
+            Reach(*v + 1) :- Reach(t), Link(t,u), Tag(u,7,_), Ready(u,v), if *u == 2;
+        }.map(|(x,)| x).collect::<BTreeSet<_>>();
+        assert_eq!(result, expected.into_iter().collect());
+    }
+}
+
+#[test]
 fn opt_in_frozen_filter_preserves_exact_recursive_answers() {
     let seed = [(0_i32, 1_i32)];
     let edges = [(1_i32, 2_i32), (1, 2), (2, 3), (3, 4), (4, 5)];

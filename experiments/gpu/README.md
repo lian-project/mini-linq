@@ -979,6 +979,11 @@ cargo oxide build --arch sm_89 --materialize-cubin -- --release -p ddisasm-full-
 "$CARGO_TARGET_DIR/release/ddisasm-full-gpu" FACTS_DIR MEM_FACTS [--out DIR]
 ```
 
+For an A/B build, append `--features shared-filters` after `-p ddisasm-full-gpu`.
+This opts into `stratify(shared_filters)`: repeated constant-filtered
+recursive inputs become private sets. Empty sets suppress consumer launches;
+nonempty ones cost extra maintenance. The default build keeps the original rules.
+
 On cvc5, the GPU completes one seed plus 1,058 steps. All 37 decoded
 outputs, including the nonminimal `value_reg` Steps, match the insert-only
 CPU port as complete tuple sets. The independent Soufflé oracle keeps one
