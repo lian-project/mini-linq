@@ -8,6 +8,8 @@ use datalog_codeql_blocks::{
 };
 use std::{env, path::Path};
 
+mod forest;
+
 macro_rules! closure {
     ($name:ident, {$($decl:tt)*}, {$($rules:tt)*}) => {
         mod $name {
@@ -73,23 +75,34 @@ closure!(seeded, {
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let mut plans: Vec<(&str, fn(Vec<Edge>) -> Vec<Edge>)> =
-        match args.first().and_then(|s| s.to_str()) {
-            Some("linear") => vec![("linear", linear::run)],
-            Some("seeded") => vec![("seeded", seeded::run)],
-            Some("both") => vec![("linear", linear::run), ("seeded", seeded::run)],
-            _ => return Err("usage: dominance linear|seeded|both FILE.u32 ...".into()),
-        };
+    let plan = args.first().and_then(|s| s.to_str());
+    let mut plans: Vec<(&str, fn(Vec<Edge>) -> Vec<Edge>)> = match plan {
+        Some("linear") => vec![("linear", linear::run)],
+        Some("seeded") => vec![("seeded", seeded::run)],
+        Some("both") => vec![("linear", linear::run), ("seeded", seeded::run)],
+        Some("forest") => vec![("forest", seeded::run)],
+        _ => return Err("usage: dominance linear|seeded|both|forest FILE.u32 ...".into()),
+    };
     if args.len() < 2 {
         return Err("expected at least one component file".into());
     }
-    let _pool = gpu_datalog_runtime::thread_pool()?;
+    let pool = gpu_datalog_runtime::thread_pool()?;
+    let mut forest = (plan == Some("forest"))
+        .then(|| forest::Plan::new(pool))
+        .transpose()?;
     for file in &args[1..] {
         let path = Path::new(file);
         let input = load(path)?;
         for &(name, run) in &plans {
             eprintln!("plan\t{name}\t{}\t{}", path.display(), input.len());
-            let pairs = run(input.clone());
+            let pairs = if let Some(plan) = &mut forest {
+                plan.run(&input)?.unwrap_or_else(|| {
+                    eprintln!("fallback\tseeded");
+                    run(input.clone())
+                })
+            } else {
+                run(input.clone())
+            };
             let len = pairs.len();
             verify(&input, pairs)?;
             eprintln!("exact\t{name}\t{len}");

@@ -45,6 +45,33 @@ impl OutputStaging {
         }
     }
 
+    /// Download a contiguous, fully initialized result in device order.
+    /// Unlike sorted runs, independent output ranges need no host merge.
+    pub fn download_mapped<W: Word, T: Copy + Send>(
+        &mut self,
+        source: &Buffer<W>,
+        decode: impl Fn(W) -> T + Sync,
+    ) -> Result<Vec<T>> {
+        if !Arc::ptr_eq(&self.pool, source.pool()) {
+            return Err("output buffer belongs to another pool".into());
+        }
+        let rows = source.len();
+        if rows * size_of::<W>() < STAGED_BYTES {
+            return Ok(source.to_host()?.into_iter().map(decode).collect());
+        }
+        let mut result = allocate::<T>(rows);
+        let slots = Slots(result.as_mut_ptr());
+        self.stream(source, rows, &|first, _, keys| {
+            for (i, &key) in keys.iter().enumerate() {
+                // SAFETY: stream partitions the allocation into disjoint pieces.
+                unsafe { slots.at(first + i).write(decode(key)) };
+            }
+        })?;
+        // All pieces completed and all workers joined before stream returned.
+        unsafe { result.set_len(rows) };
+        Ok(result)
+    }
+
     /// Calls `sink` for consecutive disjoint non-empty pieces of the first
     /// `rows` keys of `source`, concurrently on this staging's threads. Each
     /// piece is only valid during its call.

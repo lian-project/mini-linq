@@ -1,14 +1,36 @@
 #!/usr/bin/env python3
 """Encode DominanceEdges.ql CSV without splitting any weakly connected component."""
+import argparse
+import heapq
 from pathlib import Path
-import sys
 
 import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 
-def encode(src, dest, name, target):
+def batches(weights, target, workers):
+    # Each process owns complete components. Balance estimated answer rows,
+    # not input edges: one long chain can outweigh thousands of shallow trees.
+    order = range(len(weights)) if workers == 1 else np.argsort(-weights, kind='stable')
+    queue = [(0, rank) for rank in range(workers)]
+    sizes = [0] * workers
+    indices = [0] * workers
+    partition = np.empty(len(weights), dtype=np.int64)
+    names = {}
+    for i in order:
+        total, rank = queue[0]
+        size = int(weights[i])
+        if sizes[rank] and sizes[rank] + size > target:
+            indices[rank] += 1
+            sizes[rank] = 0
+        sizes[rank] += size
+        partition[i] = names.setdefault((rank, indices[rank]), len(names))
+        heapq.heapreplace(queue, (total + size, rank))
+    return partition, names
+
+
+def encode(src, dest, name, target, workers):
     raw = np.loadtxt(src / f'{name}.csv', dtype=np.int64, skiprows=1, delimiter=',', ndmin=2)
     ids, index = np.unique(raw.ravel(), return_inverse=True)
     if len(ids) >= 2**32:
@@ -32,29 +54,35 @@ def encode(src, dest, name, target):
     else:
         raise ValueError('cyclic parent pointers')
     weights = np.bincount(cc, weights=cost).astype(np.int64)
-    partitions = np.zeros(count, dtype=np.uint32)
-    batch = load = 0
-    for i, size in enumerate(weights):
-        if load and load + size > target:
-            batch += 1
-            load = 0
-        partitions[i] = batch
-        load += size
+    partitions, names = batches(weights, target, workers)
     part = partitions[cc]
     if not np.array_equal(part[rows[:, 0]], part[rows[:, 1]]):
         raise ValueError('a component was cut')
     print(name, 'edges', len(rows), 'multi-parent', (degree > 1).sum(), 'max depth estimate', cost.max())
-    for b in range(batch + 1):
-        subset = rows[part[rows[:, 0]] == b]
+    edge_batch = part[rows[:, 0]]
+    for (rank, index), b in names.items():
+        subset = rows[edge_batch == b]
         nodes, local = np.unique(subset.ravel(), return_inverse=True)
-        prefix = dest / f'{name}-{b:03}'
+        folder = dest if workers == 1 else dest / f'rank-{rank:03}'
+        folder.mkdir(exist_ok=True)
+        prefix = folder / f'{name}-{index:03}'
         local.astype('<u4').tofile(prefix.with_suffix('.u32'))
         ids[nodes].astype('<i8').tofile(prefix.with_suffix('.ids'))
-        print(prefix.name, len(nodes), len(subset), cost[nodes].sum())
+        print(prefix.relative_to(dest), len(nodes), len(subset), cost[nodes].sum())
 
 
 if __name__ == '__main__':
-    src, dest = map(Path, sys.argv[1:3])
-    dest.mkdir(exist_ok=True, parents=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('src', type=Path)
+    parser.add_argument('dest', type=Path)
+    parser.add_argument('target', nargs='?', type=int, default=400_000_000)
+    parser.add_argument('--workers', type=int, default=1,
+                        help='one rank directory per GPU; run dominance on each rank independently')
+    args = parser.parse_args()
+    if min(args.workers, args.target) < 1:
+        parser.error('workers and target must be positive')
+    args.dest.mkdir(exist_ok=True, parents=True)
+    if args.workers > 1 and any(args.dest.glob('rank-*')):
+        parser.error('use a fresh destination to avoid mixing old rank files')
     for relation in ['parent', 'postParent']:
-        encode(src, dest, relation, int(sys.argv[3]) if len(sys.argv) > 3 else 400_000_000)
+        encode(args.src, args.dest, relation, args.target, args.workers)
