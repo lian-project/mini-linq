@@ -10,6 +10,7 @@ pub mod enumerate;
 pub mod estimate;
 pub mod inferred;
 pub(crate) mod rank;
+pub mod shared_filters;
 pub mod skew;
 pub mod variables;
 

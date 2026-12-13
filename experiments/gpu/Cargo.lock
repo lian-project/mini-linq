@@ -197,6 +197,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "cq-cost"
+version = "0.1.0"
+dependencies = [
+ "cq-datalog-configuration",
+ "cq-datalog-incremental",
+ "cq-evidence",
+ "cq-lang-cq",
+ "cq-lang-datalog-round",
+ "cq-lang-vo",
+ "cq-planning",
+ "cq-stage",
+ "cq-syntax",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "serde_json",
+ "sha2",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "cq-datalog"
 version = "0.0.0"
 dependencies = [
@@ -242,6 +266,7 @@ dependencies = [
  "cq-stage",
  "proc-macro2",
  "quote",
+ "sha2",
  "syn 2.0.119",
 ]
 
@@ -1367,6 +1392,7 @@ dependencies = [
 name = "ddisasm-full-gpu"
 version = "0.1.0"
 dependencies = [
+ "cq-cost",
  "cq-datalog",
  "cq-datalog-canonical",
  "cq-gpu-datalog",
@@ -1381,6 +1407,8 @@ dependencies = [
  "datalog-ddisasm-full",
  "gpu-datalog-runtime",
  "mini-linq",
+ "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]

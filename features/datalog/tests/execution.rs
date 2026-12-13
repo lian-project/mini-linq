@@ -13,7 +13,7 @@ fn shared_filter_wakes_for_late_keys_and_preserves_both_consumers() {
         let tags = [(2, kind, 10), (2, kind, 11), (4, kind, 12)];
         let result = cq_datalog::datalog! {
             pipeline {
-                stratify = ::cq_datalog::passes::stratify(shared_filters);
+                stratify = ::cq_datalog::passes::stratify(shared_filters(force));
                 incremental = ::cq_datalog::passes::incremental(driver(delta_first););
             }
             struct Branches;

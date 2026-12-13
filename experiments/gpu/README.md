@@ -979,10 +979,26 @@ cargo oxide build --arch sm_89 --materialize-cubin -- --release -p ddisasm-full-
 "$CARGO_TARGET_DIR/release/ddisasm-full-gpu" FACTS_DIR MEM_FACTS [--out DIR]
 ```
 
-For an A/B build, append `--features shared-filters` after `-p ddisasm-full-gpu`.
-This opts into `stratify(shared_filters)`: repeated constant-filtered
-recursive inputs become private sets. Empty sets suppress consumer launches;
-nonempty ones cost extra maintenance. The default build keeps the original rules.
+For a paired measurement, compare the default build with `--features
+shared-filters-force` (ablation only). Repeated constant-filtered recursive
+inputs become private sets. Empty sets suppress consumer launches; maintaining
+them can also add rounds. Use the complete `gpu_evaluation_ns` interval,
+including setup, maintenance and all rounds. Count `gpu_datalog_round` records
+in a separate `GPU_DATALOG_TRACE_ROUNDS=1` run. Compare the decoded answer
+sets, not counts, and hash a canonical serialization of the sorted sets.
+
+`--features shared-filters` selects offline measured advice, never force
+(even if both features are present). Set `CQ_FILTER_COMPILER_HASH` to the
+compiler/toolchain and target machine identity and `CQ_FILTER_TRAINING` to
+a comma-separated **training only** manifest of distinct dataset digests.
+Use `sha256:` plus 64 lowercase hex digits for every digest. Build once without
+`CQ_FILTER_PROFILE` to print the scope and keep the original. Then set
+`CQ_FILTER_PROFILE` to an absolute JSON path containing that `scope` object
+and `pairs`, a list of `{dataset_hash, incumbent, shared}` records. Each arm
+has `evaluation_ns`, `rounds` and `output_hash`. Only matching scope and
+outputs, complete coverage of at least two training inputs and a strict
+whole-evaluation win in every pair select the rewrite. Do not use held-out
+measurements to select the policy. Missing evidence keeps the original.
 
 On cvc5, the GPU completes one seed plus 1,058 steps. All 37 decoded
 outputs, including the nonminimal `value_reg` Steps, match the insert-only

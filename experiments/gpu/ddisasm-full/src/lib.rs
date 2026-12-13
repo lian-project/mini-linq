@@ -33,7 +33,9 @@ pub mod engine {
     }
 
     #[cfg(feature = "shared-filters")]
-    build_engine!(stratify = ::cq_datalog::passes::stratify(shared_filters););
-    #[cfg(not(feature = "shared-filters"))]
+    include!(concat!(env!("OUT_DIR"), "/plan.rs"));
+    #[cfg(all(feature = "shared-filters-force", not(feature = "shared-filters")))]
+    build_engine!(stratify = ::cq_datalog::passes::stratify(shared_filters(force)););
+    #[cfg(not(any(feature = "shared-filters", feature = "shared-filters-force")))]
     build_engine!();
 }

@@ -28,7 +28,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resident = DeviceDictionary::upload(pool, &words)?;
     let start = Instant::now();
     let results = ddisasm_full_gpu::engine::evaluate(coded, consts, resident.handle());
-    println!("gpu_evaluation_seconds\t{:.3}", start.elapsed().as_secs_f64());
+    let elapsed = start.elapsed();
+    println!("gpu_evaluation_seconds\t{:.3}", elapsed.as_secs_f64());
+    println!("gpu_evaluation_ns\t{}", elapsed.as_nanos());
     resident.download(&words)?;
     words.check()?;
     println!("dynamic_words\t{:?}", words.dynamic_words());

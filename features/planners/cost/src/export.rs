@@ -36,7 +36,7 @@ fn text(value: &(impl ToTokens + ?Sized)) -> String { value.to_token_stream().to
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes.as_ref()))
 }
-fn check_hash(value: &str) -> Result<()> {
+pub(crate) fn check_hash(value: &str) -> Result<()> {
     require(value.len() == 71 && value.starts_with("sha256:")
         && value.as_bytes()[7..].iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)),
         "expected sha256:<64 lowercase hex digits>")

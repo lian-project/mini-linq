@@ -11,6 +11,7 @@ use syn::parse::ParseStream;
 mod kw {
     syn::custom_keyword!(hoist_invariants);
     syn::custom_keyword!(shared_filters);
+    syn::custom_keyword!(force);
     syn::custom_keyword!(factor_roots);
     syn::custom_keyword!(fan_back);
     syn::custom_keyword!(driver);
@@ -133,13 +134,76 @@ pub fn surface_if_let(source: &TokenStream, arguments: TokenStream) -> syn::Resu
     cq_datalog_surface_if_let::compile(source)
 }
 
+/// The offline planner and macro replay bind both sides of the translation
+/// to the same canonical Source, not file whitespace or volatile spans.
+pub fn shared_filter_hash(program: &source::Program) -> String {
+    use quote::ToTokens;
+    use sha2::{Digest, Sha256};
+    // rustc's and proc_macro2's stream printers can insert different spaces.
+    // Frame leaves and group boundaries instead of hashing either rendering.
+    fn tokens(hash: &mut Sha256, stream: TokenStream) {
+        use proc_macro2::{Delimiter, TokenTree};
+        for token in stream {
+            match token {
+                TokenTree::Group(group) => {
+                    hash.update([match group.delimiter() {
+                        Delimiter::Parenthesis => 1,
+                        Delimiter::Brace => 2,
+                        Delimiter::Bracket => 3,
+                        Delimiter::None => 4,
+                    }]);
+                    tokens(hash, group.stream());
+                    hash.update([0]);
+                }
+                TokenTree::Punct(p) => hash.update([5, p.as_char() as u8, p.spacing() as u8]),
+                leaf => {
+                    let text = leaf.to_string();
+                    hash.update([if matches!(leaf, TokenTree::Ident(_)) { 6 } else { 7 }]);
+                    hash.update((text.len() as u64).to_le_bytes());
+                    hash.update(text.as_bytes());
+                }
+            }
+        }
+    }
+    let mut hash = Sha256::new();
+    tokens(&mut hash, program.to_token_stream());
+    format!("sha256:{:x}", hash.finalize())
+}
+
 /// Source → checked ordered components.
 pub fn stratify(source: &source::Program, arguments: TokenStream) -> syn::Result<strata::Program> {
     if arguments.is_empty() {
         return cq_datalog_stratify::compile(source);
     }
-    syn::parse2::<kw::shared_filters>(arguments)?;
-    cq_datalog_stratify::shared_filters::compile(source)
+    use syn::parse::Parser;
+    let parse = |input: ParseStream<'_>| {
+        input.parse::<kw::shared_filters>()?;
+        let body;
+        syn::parenthesized!(body in input);
+        let hashes = if body.peek(kw::force) {
+            body.parse::<kw::force>()?;
+            None
+        } else {
+            let before = body.parse::<syn::LitStr>()?;
+            body.parse::<Token![,]>()?;
+            Some((before, body.parse::<syn::LitStr>()?))
+        };
+        if !body.is_empty() { return Err(body.error("unexpected shared-filter argument")); }
+        Ok(hashes)
+    };
+    let hashes = parse.parse2(arguments)?;
+    if let Some((before, _)) = &hashes {
+        if before.value() != shared_filter_hash(source) {
+            return Err(syn::Error::new_spanned(before, "shared-filter source mismatch"));
+        }
+    }
+    let result = cq_datalog_stratify::shared_filters::compile(source)?;
+    if let Some((_, after)) = hashes {
+        if after.value() != shared_filter_hash(&result.source) {
+            return Err(syn::Error::new_spanned(after, "shared-filter target mismatch"));
+        }
+    }
+    Ok(result)
 }
 
 /// Strata → Strata: DL-Specialize filtered atoms into checked views.

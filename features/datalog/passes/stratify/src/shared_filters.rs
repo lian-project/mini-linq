@@ -6,7 +6,7 @@
 //! fixed point. H may arrive a round later, so stratify and derive the entire
 //! semi-naive cover *after* factoring. No host/device validity flags are needed.
 use crate::{compile as stratify, source, strata};
-use cq_datalog_support::{Fresh, columns, equalities, filters};
+use cq_datalog_support::{Fresh, columns, ensure, equalities, filters};
 use cq_syntax::{Atom, rust, symbol_name};
 use source::{BodyItem, Program, views};
 use std::collections::BTreeSet;
@@ -130,8 +130,171 @@ fn project(input: &Atom, name: &syn::Ident, columns: &[usize]) -> Atom {
     atom
 }
 
-/// Keep the normal stratifier's source-preservation check intact. Only this
-/// opt-in translation introduces private IDBs, before any views or advice.
+/// Independently verify a Source → Source translation, without rerunning
+/// candidate selection. Unfold each private call with its *own* arguments.
+/// The only ordering freedom is where the removed positive predicate stood
+/// in the original positive prefix. Even unreferenced metadata must survive.
+pub fn check(source: &Program, target: &Program) -> syn::Result<()> {
+    let analysis = source::contract::check(source)?;
+    if source == target {
+        return Ok(());
+    }
+    source::contract::check(target)?;
+    let nr = source.rules.len();
+    let nd = source.declarations.len();
+    ensure(
+        !source.specialized()
+            && source.invariants.is_empty()
+            && source.observer.is_none()
+            && target.rules.len() > nr
+            && target.declarations.len() > nd
+            && target.rules.len() - nr == target.declarations.len() - nd,
+        target,
+        "expected one private declaration per shared filter",
+    )?;
+    let mut erased = target.clone();
+    let mut restored = BTreeSet::new();
+    for (decl, helper) in target.declarations[nd..].iter().zip(&target.rules[nr..]) {
+        let mut body = helper.body.iter();
+        let (
+            Some(BodyItem::Positive { atom: base }),
+            Some(BodyItem::Positive { atom: filter }),
+            None,
+        ) = (body.next(), body.next(), body.next())
+        else {
+            return Err(syn::Error::new_spanned(
+                helper,
+                "expected a two-atom semijoin",
+            ));
+        };
+        let original = |atom: &Atom| {
+            analysis
+                .positions
+                .get(&symbol_name(&atom.relation))
+                .map(|&i| &source.declarations[i])
+                .ok_or_else(|| syn::Error::new_spanned(atom, "nested shared filter"))
+        };
+        let input = original(base)?;
+        let projection = columns(base);
+        let mut schema = input.clone();
+        schema.name = decl.name.clone();
+        schema.hosts.clear();
+        schema.columns = projection
+            .iter()
+            .map(|&i| input.columns[i].clone())
+            .collect();
+        let locals = views::rule_variables(helper);
+        let names: Vec<_> = base.variables().map(symbol_name).collect();
+        let expected = project(base, &decl.name, &projection);
+        ensure(
+            input.value.is_none()
+                && original(filter)?.value.is_some()
+                && !analysis.positions.contains_key(&symbol_name(&decl.name))
+                && decl == &schema
+                && !names.is_empty()
+                && equalities(base).is_empty()
+                && filters(base).is_empty()
+                && filter.variables().all(|v| names.contains(&symbol_name(v)))
+                && filters(filter)
+                    .iter()
+                    .all(|(_, e)| views::closed(e, &locals))
+                && helper == &syn::parse_quote!(#expected :- #base, #filter;),
+            helper,
+            "invalid private semijoin definition or projection",
+        )?;
+        let mut uses = 0;
+        for (i, query) in target.rules[..nr].iter().enumerate() {
+            let Some((pos, call)) =
+                query
+                    .body
+                    .iter()
+                    .enumerate()
+                    .find_map(|(j, item)| match item {
+                        BodyItem::Positive { atom } if atom.relation == decl.name => {
+                            Some((j, atom))
+                        }
+                        _ => None,
+                    })
+            else {
+                continue;
+            };
+            let old = &source.rules[i];
+            let locals = views::rule_variables(old);
+            ensure(
+                restored.insert(i)
+                    && call.variables().count() == names.len()
+                    && filters(filter)
+                        .iter()
+                        .all(|(_, e)| views::closed(e, &locals)),
+                query,
+                "ambiguous or capturing shared-filter call",
+            )?;
+            let inline = |atom: &Atom| {
+                let mut result = atom.clone();
+                result.args = atom
+                    .args
+                    .iter()
+                    .map(|arg| {
+                        let Some(var) = rust::variable(arg) else {
+                            return arg.clone();
+                        };
+                        // Every body variable is a projected base column, checked above.
+                        let name = symbol_name(var);
+                        let column = names.iter().position(|v| *v == name).unwrap();
+                        call.args[column].clone()
+                    })
+                    .collect();
+                BodyItem::Positive { atom: result }
+            };
+            let predicate = inline(filter);
+            let mut expanded = query.clone();
+            expanded.body[pos] = inline(base);
+            let prefix = old
+                .body
+                .iter()
+                .take_while(|i| matches!(i, BodyItem::Positive { .. }))
+                .count();
+            ensure(
+                pos + 1 < prefix
+                    && old.body.iter().take(prefix).enumerate().any(|(j, item)| {
+                        *item == predicate
+                            && old
+                                .body
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(k, term)| (j != k).then_some(term))
+                                .eq(expanded.body.iter())
+                    }),
+                query,
+                "unfolding shared filter did not restore original body",
+            )?;
+            erased.rules[i].body = old.body.clone();
+            uses += 1;
+        }
+        ensure(
+            uses >= 2,
+            helper,
+            "expected at least two shared-filter consumers",
+        )?;
+        erased.models.remove(&symbol_name(&decl.name));
+    }
+    ensure(
+        target.labels[nr..].iter().all(Option::is_none),
+        target,
+        "labelled private helper",
+    )?;
+    erased.labels.truncate(nr);
+    erased.rules.truncate(nr);
+    erased.declarations.truncate(nd);
+    ensure(
+        &erased == source,
+        target,
+        "shared filter changed unrelated source",
+    )
+}
+
+/// Produce the checked all-groups alternative. Profitability is an offline
+/// planner decision, never a condition of this translation or its checker.
 pub fn compile(source: &Program) -> syn::Result<strata::Program> {
     if source.specialized() || !source.invariants.is_empty() || source.observer.is_some() {
         return stratify(source);
@@ -192,5 +355,6 @@ pub fn compile(source: &Program) -> syn::Result<strata::Program> {
                 .collect();
         }
     }
+    check(source, &target)?;
     stratify(&target)
 }

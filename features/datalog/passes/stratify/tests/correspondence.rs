@@ -27,6 +27,27 @@ fn shared_filters_preserve_projection_and_key_identity() {
     assert_eq!(out.source.rules[2], syn::parse_quote!(R(a,c,b) :- R(a,_,_), #helper(b,c);));
     assert_eq!(&out.source.rules[3..5], &p.rules[3..5]);
     assert_eq!(out, syn::parse2(out.to_token_stream()).unwrap());
+    use cq_datalog_stratify::shared_filters::check as correspondence;
+    correspondence(&p, &out.source).unwrap();
+    // These alternatives are independently well-formed, but unfold to a
+    // different source (including a renamed occurrence with reversed keys).
+    for (index, replacement) in [
+        (5, syn::parse_quote!(#helper(y,z) :- R(_,y,z), Tag(y,8,_);)),
+        (5, syn::parse_quote!(#helper(y,z) :- R(_,y,z), Tag(z,7,_);)),
+        (5, syn::parse_quote!(#helper(z,y) :- R(_,y,z), Tag(y,7,_);)),
+        (2, syn::parse_quote!(R(a,c,b) :- R(a,_,_), #helper(c,b);)),
+        (2, syn::parse_quote!(R(a,b,c) :- R(a,_,_), #helper(b,c);)),
+        (4, syn::parse_quote!(R(z,x,y) :- R(x,_,_), R(_,y,z), Tag(y,7,_);)),
+    ] {
+        let mut changed = out.source.clone();
+        changed.rules[index] = replacement;
+        source::contract::check(&changed).unwrap();
+        assert!(correspondence(&p, &changed).is_err());
+    }
+    let mut exposed = out.source.clone();
+    exposed.outputs.push(helper.clone());
+    source::contract::check(&exposed).unwrap();
+    assert!(correspondence(&p, &exposed).is_err());
 }
 
 #[test]

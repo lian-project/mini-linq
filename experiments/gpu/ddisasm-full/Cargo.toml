@@ -5,7 +5,13 @@ edition = "2024"
 publish = false
 
 [features]
-shared-filters = []
+shared-filters = ["dep:cq-cost", "dep:syn", "dep:serde_json"]
+shared-filters-force = []
+
+[build-dependencies]
+cq-cost = { path = "../../../features/planners/cost", optional = true }
+serde_json = { workspace = true, optional = true }
+syn = { version = "2", optional = true }
 
 [dependencies]
 datalog-ddisasm-full = { path = "../../../features/datalog/ddisasm-full", default-features = false }
