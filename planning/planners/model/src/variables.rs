@@ -819,7 +819,7 @@ impl<'a> Planner<'a> {
             if let Some(weight) = weight {
                 placed.extend(orders.iter().map(|order| Placed { planned: order.clone(), work: weight * order.estimate, factored: false }));
                 // A factored order's product is written divisibly: weighed on a target that divides work.
-                if machine.is_some() {
+                if machine.is_some() && target != "cpu-par" {
                     placed.extend(orders.iter().filter_map(|order| {
                         let factored = order.factored.as_ref()?;
                         let planned = Planned { estimate: factored.estimate, cascade: factored.cascade.clone(), ..order.clone() };
@@ -836,7 +836,17 @@ impl<'a> Planner<'a> {
             let cuts: Option<Vec<skew::Cuts>> = machine.and_then(|machine| placed.iter().map(|order| {
                 let cascade = order.planned.cascade.as_ref()?;
                 let root = skew::Root { frames: cascade.frames, per_unit: (cascade.frames / machine.workers).max(1.0), multiplicity: cascade.multiplicity };
-                Some(skew::cut(&cascade.levels, root, machine))
+                // Rayon divides only the physical root scan. It cannot
+                // materialize or repartition a GPU expansion frontier.
+                Some(if target == "cpu-par" {
+                    skew::Cuts {
+                        at: Vec::new(),
+                        makespan: skew::cascade(&cascade.levels, root.per_unit, root.multiplicity),
+                        overhead: 0.0,
+                    }
+                } else {
+                    skew::cut(&cascade.levels, root, machine)
+                })
             }).collect());
             let (order, work, added, weighed, cut, factor) = match charged {
                 Some(charged) if !placed.is_empty() => {

@@ -202,11 +202,15 @@ version = "0.1.0"
 dependencies = [
  "cq-cost-model",
  "cq-datalog-configuration",
+ "cq-datalog-fork",
  "cq-datalog-incremental",
+ "cq-datalog-partition",
  "cq-evidence",
  "cq-lang-cq",
  "cq-lang-datalog-round",
+ "cq-lang-gpu",
  "cq-lang-vo",
+ "cq-pipeline",
  "cq-planning",
  "cq-stage",
  "cq-syntax",
@@ -332,6 +336,7 @@ dependencies = [
  "cq-stage",
  "proc-macro2",
  "quote",
+ "serde_json",
  "syn 2.0.119",
 ]
 
@@ -988,6 +993,7 @@ version = "0.1.0"
 dependencies = [
  "cq-stage",
  "proc-macro2",
+ "quote",
  "syn 2.0.119",
 ]
 

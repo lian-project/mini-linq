@@ -20,6 +20,8 @@
 //! `τ`, maps to at most `n` values of mass `n · φ(m / n)`, each at most `φ(τ)`
 //! (Jensen): a compressed sequence stays a valid upper bound.
 
+pub mod keyed;
+
 /// A nonincreasing degree sequence: `heavy` exactly, largest first, then
 /// `light.count` values, each at most `light.max`, summing to at most
 /// `light.mass`. `light.max` never exceeds the last heavy value.

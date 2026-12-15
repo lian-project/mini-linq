@@ -12,6 +12,7 @@ pub mod estimate;
 pub mod inferred;
 pub(crate) mod rank;
 pub mod record;
+pub mod separation;
 pub mod skew;
 pub mod variables;
 
@@ -472,6 +473,35 @@ pub struct Proposals<'a> {
 }
 
 impl Proposals<'_> {
+    /// Physical decisions are witnesses for a particular valuation, not
+    /// independent hints. A production rejection can replace that valuation.
+    pub fn realization(&self, hole: &HoleAdvice) -> Option<&variables::Decided> {
+        let choice = &self.planned.get(hole.hole)?.as_ref()?.decided;
+        let selected = &hole.candidates.get(hole.selected)?.plan;
+        enumerate::same(&choice.order.candidate, selected).then_some(choice)
+    }
+
+    /// Price execution only. Index creation is paid once by Storage, not
+    /// once per scan, and cannot be divided over that scan's workers.
+    pub fn evaluation_work(&self, hole: &HoleAdvice) -> record::Result<Option<f64>> {
+        let plan = &hole.candidates[hole.selected].plan;
+        if !plan.unbounded.is_empty() { return Ok(None); }
+        let none = BTreeSet::new();
+        let Ok(mut estimator) = rank::Estimator::new(
+            &self.source.model, &self.source.dataset.input.holes[hole.hole],
+            self.source.prepared[hole.hole].reads(), &plan.demands, &none,
+        )? else { return Ok(None) };
+        if estimator.relative() { return Ok(None); }
+        let work = estimator.total(&plan.steps)?;
+        estimator.take_failure()?;
+        Ok(work)
+    }
+
+    /// Same CE environment as the search, including carried degree facts.
+    pub fn statistics(&self) -> &cq_evidence::DatasetEvidence {
+        self.source.profile.map_or(self.source.dataset.evidence, |(_, facts)| &facts.evidence)
+    }
+
     /// Rank each hole, certify the valuations weighed and account for shared
     /// indexes. Authored directives and their validation belong to the adapter.
     pub fn propose(&self) -> record::Result<AdviceReport> {
@@ -494,7 +524,13 @@ impl Proposals<'_> {
 /// not provision for an atom order; an index it does not provision under
 /// step advice, which rules out valuations with partial reads; a rejection.
 #[derive(Clone, Default)]
-pub struct Excluded { pub indexes: BTreeSet<IndexDemand>, pub partial: Option<IndexDemand>, pub rejected: Option<String> }
+pub struct Excluded {
+    pub indexes: BTreeSet<IndexDemand>,
+    pub partial: Option<IndexDemand>,
+    pub rejected: Option<String>,
+    /// Restrict the domain before accounting for this hole's shared indexes.
+    pub keep_order: bool,
+}
 
 /// The indexes the planned holes demand, per stratum.
 type IndexUnion = BTreeMap<usize, BTreeSet<IndexDemand>>;
@@ -703,6 +739,10 @@ fn plan_hole(
             decision = Decision::Retained;
             reason = format!("{reason}; no estimate: the compiler's schedule stands");
         }
+    }
+    if excluded.keep_order {
+        (selected, decision) = (0, Decision::Retained);
+        reason = format!("explicitly pinned recorded order; unconstrained comparison: {reason}");
     }
     if let (Some(rejection), Decision::Changed) = (&excluded.rejected, decision) {
         (selected, decision) = (0, Decision::Retained);

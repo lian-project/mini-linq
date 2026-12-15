@@ -128,6 +128,47 @@ pub struct Configuration {
     pub print_input: Option<PrintInput>,
     pub surface: Vec<Invocation>,
 }
+ /// Print the named program, not a resolved queue: the owning roles must
+ /// survive replay even if an extension renames or inserts invocations.
+ impl quote::ToTokens for Configuration {
+     fn to_tokens(&self, out: &mut proc_macro2::TokenStream) {
+         use quote::quote;
+         let mut body = proc_macro2::TokenStream::new();
+         macro_rules! phase {
+             ($field:ident) => {
+                 if let Some(value) = &self.$field {
+                     body.extend(quote!($field = #value;));
+                 }
+             };
+             ([$field:ident]) => {
+                 if !self.$field.is_empty() {
+                     let values = &self.$field;
+                     body.extend(quote!($field = [#(#values),*];));
+                 }
+             };
+         }
+         phase!([surface]);
+         phase!(plan);
+         phase!(ix);
+         phase!(lower);
+         phase!([physical]);
+         phase!(select);
+         phase!([structures]);
+         phase!(represent);
+         phase!(stage);
+         phase!(sequence);
+         phase!([decompose]);
+         phase!(grade);
+         if let Some(language) = self.print_input {
+             body.extend(match language {
+                 PrintInput::Structures => quote!(print_input = structures;),
+                 PrintInput::Sequence => quote!(print_input = sequence;),
+             });
+         }
+         phase!(print);
+         out.extend(quote!(pipeline { #body }));
+     }
+ }
 impl Parse for Configuration {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         input.parse::<kw::pipeline>()?;

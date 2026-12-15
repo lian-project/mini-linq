@@ -39,6 +39,7 @@
 //! through [`pass_with_output_consumer`]. It never authorizes removing dedup.
 
 pub mod planning;
+ pub mod route;
 
 mod realization;
 pub use realization::{Annotation, Refinement, Sequence, Structures, Valuation};
