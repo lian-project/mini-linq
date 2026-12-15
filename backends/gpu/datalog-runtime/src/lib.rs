@@ -69,16 +69,13 @@ thread_local! {
 /// The calling thread's device-0 pool, created on first use and reused by
 /// every later program on this thread. The runtime's thread-local scratch and
 /// module caches retain their pool; one pool per program would keep each
-/// finished program's peak reservation alive in those caches. Creating it also
-/// loads the sweep closure's kernels when the executable links a swept program
-/// (`sweep::preload`), a one-time cost.
+/// finished program's peak reservation alive in those caches.
 pub fn thread_pool() -> Result<std::sync::Arc<Pool>> {
     THREAD_POOL.with(|slot| {
         if let Some(pool) = slot.borrow().as_ref() {
             return Ok(pool.clone());
         }
         let pool = Pool::new(0, 0, 0)?;
-        sweep::preload(&pool)?;
         *slot.borrow_mut() = Some(pool.clone());
         Ok(pool)
     })

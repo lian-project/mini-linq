@@ -619,6 +619,22 @@ registers ptxas picks and halve the resident blocks. Before this, only the
 first expansion was shared (GPU-RootShare), so a small first expansion with a
 large later one ran on one block while the rest of the GPU waited.
 
+For guarded linear propagation `R(k,x) :- R(k,y), E(y,x), !Stop(k,x)`
+over input edges, `print_rounds` can switch from sparse rounds to a per-key
+closure without a program annotation. The cost planner records this as
+`adaptive` on the step variant and replays `recursion(adaptive, 1, 3)` for
+the selected variant indices. A factor, split or frontier schedule keeps
+its own rounds. Graph ranges with no crossing edges can reuse bitmap bits
+for keys local to different ranges. Unsupported packing, shallow propagation
+and over-budget matrices fall back to rounds.
+
+For controlled comparisons, `recursion(rounds)` (`sweep: false` in planner
+tuning) keeps rounds; `recursion(sweep)` (`sweep: true`) requests immediate
+whole-graph closure where legal. In a binary with closure candidates,
+`GPU_DATALOG_SWEEP=0` forces rounds, `1` forces immediate whole-graph sweep,
+and `partition` requests immediate partitioned sweep. Leave it unset to
+measure the compiled policy. Keep the expansion sharing settings identical.
+
 `print_rounds(frontier("rule@delta", ...))` selects bounded, two-launch
 expansion for those generated rule versions (`GPU-FrontierResume`), instead
 of asking idle blocks to poll for work. The first launch saves unfinished
