@@ -75,10 +75,19 @@ pub(crate) use admission_scope;
 
 thread_local! {
     static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
+    static PREPARATION: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 fn enabled() -> bool {
     std::env::var_os("GPU_DATALOG_PHASES").is_some()
+}
+
+/// Include application ingestion, host strata and context setup in the time
+/// to the first GPU-ready database. Later closure iterations are not cold loads.
+pub fn preparation_since(start: Instant) {
+    if enabled() {
+        PREPARATION.with(|slot| slot.set(Some(start)));
+    }
 }
 
 /// Start timing at the beginning of a program evaluation.
@@ -107,6 +116,11 @@ pub fn mark(pool: &Pool, name: &str) -> Result<()> {
             eprintln!("phase\t{name}\t{:.6}", (now - previous).as_secs_f64());
         }
     });
+    if name == "setup" {
+        if let Some(start) = PREPARATION.with(Cell::take) {
+            eprintln!("gpu_ready_seconds\t{:.6}", (now - start).as_secs_f64());
+        }
+    }
     if name == "fixpoint" {
         let memory = pool.memory_stats();
         eprintln!("fixpoint_pool\tcurrent_bytes={}\tpeak_bytes={}", memory.current_bytes, memory.peak_bytes);

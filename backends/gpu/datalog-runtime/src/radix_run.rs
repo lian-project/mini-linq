@@ -4928,11 +4928,14 @@ mod set_representation_tests {
 
     #[test]
     fn only_canonical_sorted_edb_is_adoptable() {
-        let mut sorted = vec![0u64, 0, 1, 1, 9];
-        assert!(runs::prepare_edb(&mut sorted));
-        assert_eq!(sorted, [0, 1, 9]);
-        let mut unsorted = vec![0u64, 0, 9, 1];
-        assert!(!runs::prepare_edb(&mut unsorted));
+        assert_eq!(runs::prepare_edb::<u64>(&mut []), (0, true));
+        assert_eq!(runs::prepare_edb(&mut [1u128, 2, 3]), (3, true));
+        assert_eq!(runs::prepare_edb(&mut [7u64; 3]), (1, true));
+        let mut sorted = [0u64, 1, 1, 2, 2, 9, 9];
+        assert_eq!(runs::prepare_edb(&mut sorted), (4, true));
+        assert_eq!(&sorted[..4], &[0, 1, 2, 9]);
+        let mut unsorted = [0u64, 0, 9, 1];
+        assert_eq!(runs::prepare_edb(&mut unsorted), (4, false));
         assert_eq!(unsorted, [0, 0, 9, 1]);
     }
 

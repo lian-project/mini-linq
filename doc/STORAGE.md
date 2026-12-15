@@ -745,7 +745,7 @@ first and a compression decision second.
 
 | Dictionary | Assignment | Order | Writers |
 |---|---|---|---|
-| DOOP `IStr` (`applications/doop/shared/src/interner.rs:35-51`) | first sight, process-global `Mutex` | `IStr` derives `Ord` **on the code** | every `sym()` call locks; loading is sequential today (no Rayon in `doop/shared`), so codes are deterministic only because nothing interns in parallel |
+| DOOP `IStr` (`applications/doop/shared/src/interner.rs`) | first sight, process-global | `IStr` derives `Ord` **on the code** | raw loaders publish in file, row and field order regardless of parser width; unrelated concurrent `sym()` calls still race for order |
 | GPU DOOP (`applications/doop/gpu/src/lib.rs:3-5`) | same process-global dictionary | kernels see codes only | host only |
 | device-columns `Dictionary` (`encoding.rs:4-24`) | first sight, `&mut self` | equality only (documented) | single writer |
 | cq-load `StringDictionary` (`intern.rs:1-4`) | lexicographic rank of the full distinct set | order-preserving, deterministic, independent of row order | built once (static) |
@@ -772,10 +772,10 @@ must keep valid:
    (§1). `IStr`'s `Ord` is code order, so its order is assignment order: a
    representation order, which is legal under contract 7 but is not string
    order.
-6. Determinism: first-sight codes under parallel interning depend on
-   scheduling. Set answers do not change (only Eq/hash are used), but
-   layouts, partition balance, merge shapes, checksums of ordered output and
-   timings vary between runs.
+6. Determinism: racing first-sight insertions change layouts and partition
+   balance. In full DOOP, `ord()` can even change the selected representative.
+   Parallel input chunks therefore use provisional IDs and translate them
+   to source-order IDs before exposing any rows.
 7. Summaries on code columns: min/max over codes is valid for code-equality
    probes and join filters under any stable assignment.
 
@@ -783,7 +783,8 @@ must keep valid:
 
 | Policy | Parallel build | Stable | Dense | Ordered | Deterministic | Joins on codes |
 |---|---|---|---|---|---|---|
-| A. first sight under a global lock (today) | serializes on the lock | yes | yes | no | only if single-threaded | yes |
+| A. first sight under a global lock (`sym`) | serializes on the lock | yes | yes | no | only if single-threaded | yes |
+| DOOP raw input | parallel lookup, ordered publication per window | yes | yes | no | yes, for the same initial dictionary and input order | yes |
 | B. **assign at publication points**: workers intern into local provisional tables; at load end / round end the new strings are sorted and appended; that round's delta is remapped in one pass fused with its dedup/sort | no lock in hot loops; one barrier per round (already exists) | yes | yes | ordered within each epoch, not globally | yes | yes |
 | C. global order-preserving (cq-load today) | parallel sort + dedup | only for static domains (a new value between two codes forces global re-coding) | yes | yes | yes | yes |
 | D. per-block local dictionaries (Data Blocks §3.3) | fully independent per block | per block | per block | yes | yes | needs translation per block |

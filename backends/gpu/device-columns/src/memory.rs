@@ -7,6 +7,7 @@ use rccl_memory::{
 use std::{
     alloc::Layout,
     marker::PhantomData,
+    mem::MaybeUninit,
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
@@ -360,15 +361,9 @@ struct UploadChunk {
     tracked: bool,
 }
 impl UploadStaging {
-    fn upload<T: DeviceCopy>(
-        &mut self,
-        pool: &Pool,
-        destination: cuda_core::sys::CUdeviceptr,
-        values: &[T],
-    ) -> Result<()> {
-        let bytes = std::mem::size_of_val(values);
+    fn available(&mut self, pool: &Pool, bytes: usize) -> Result<usize> {
         pool.context().bind_to_thread()?;
-        for chunk in &mut self.chunks {
+        for (index, chunk) in self.chunks.iter_mut().enumerate() {
             if !chunk.tracked || bytes > chunk.host.len() {
                 continue;
             }
@@ -378,7 +373,7 @@ impl UploadStaging {
                 }
                 chunk.used = 0;
             }
-            return chunk.upload(pool.stream(), destination, values);
+            return Ok(index);
         }
         // Keep the same 64-KiB minimum as descriptor staging. Growth happens
         // only when no existing chunk has enough unused or completed storage.
@@ -388,26 +383,43 @@ impl UploadStaging {
             used: 0,
             tracked: true,
         });
-        self.chunks
-            .last_mut()
-            .unwrap()
-            .upload(pool.stream(), destination, values)
+        Ok(self.chunks.len() - 1)
     }
-}
-impl UploadChunk {
+
     fn upload<T: DeviceCopy>(
         &mut self,
-        stream: &CudaStream,
+        pool: &Pool,
         destination: cuda_core::sys::CUdeviceptr,
         values: &[T],
     ) -> Result<()> {
         let bytes = std::mem::size_of_val(values);
-        // Byte copies need no T alignment in the staging arena. No slice into
-        // the arena is exposed, including padding copied from DeviceCopy types.
-        let source = unsafe { self.host.as_mut_ptr().add(self.used) };
+        let index = self.available(pool, bytes)?;
+        let chunk = &mut self.chunks[index];
+        // Byte copies need no T alignment, even for types with padding.
         unsafe {
+            let source = chunk.host.as_mut_ptr().add(chunk.used);
             std::ptr::copy_nonoverlapping(values.as_ptr().cast::<u8>(), source, bytes);
         }
+        chunk.submit(pool.stream(), destination, bytes)
+    }
+}
+
+// Keep the whole chunk out of circulation while calling user iterators and
+// codecs. Even on unwind its prefix may still be the source of earlier DMAs.
+struct UploadLease<'a> {
+    pool: &'a Pool,
+    chunk: Option<UploadChunk>,
+}
+impl Drop for UploadLease<'_> {
+    fn drop(&mut self) {
+        let mut uploads = self.pool.uploads.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        uploads.chunks.push(self.chunk.take().unwrap());
+    }
+}
+
+impl UploadChunk {
+    fn submit(&mut self, stream: &CudaStream, destination: cuda_core::sys::CUdeviceptr, bytes: usize) -> Result<()> {
+        let source = unsafe { self.host.as_ptr().add(self.used) };
         // Reserve before submission, even on failure. Never overwrite or free
         // an uncertain DMA source based on an event from an earlier upload.
         self.used += bytes;
@@ -566,6 +578,69 @@ impl<T: DeviceCopy> Buffer<T> {
         // every element before any subsequent operation on the pool's stream.
         unsafe { buffer.write_async(values)? };
         Ok(buffer)
+    }
+    /// Pack an exact-size iterator directly into reusable pinned memory.
+    /// `prepare` may compact the initialized slice, returning its prefix length
+    /// and metadata. Neither callback runs under the staging lock. As with
+    /// `from_host_async`, subsequent reads must be ordered on the pool stream.
+    pub fn from_iter_async<R>(
+        pool: Arc<Pool>,
+        mut values: impl Iterator<Item = T>,
+        prepare: impl FnOnce(&mut [T]) -> (usize, R),
+    ) -> Result<(Self, R)> {
+        let mut spill = Vec::new();
+        let (count, upper) = values.size_hint();
+        let layout = Layout::array::<T>(count).ok().filter(|l| upper == Some(count) && l.size() != 0);
+        if let Some(layout) = layout {
+            let mut lease = {
+                let mut uploads = pool.uploads.lock().map_err(|_| "host upload staging lock poisoned")?;
+                // The previous upload may have ended at any byte offset.
+                let index = uploads.available(&pool, layout.size() + layout.align() - 1)?;
+                UploadLease { pool: &pool, chunk: Some(uploads.chunks.swap_remove(index)) }
+            };
+            let chunk = lease.chunk.as_mut().unwrap();
+            let start = chunk.host.as_mut_ptr().wrapping_add(chunk.used);
+            let padding = start.align_offset(layout.align());
+            assert!(padding < layout.align());
+            chunk.used += padding;
+            // SAFETY: the lease covers this aligned, disjoint range, including
+            // padding. Stale bytes need not be valid values of T.
+            let slots = unsafe {
+                std::slice::from_raw_parts_mut(start.add(padding).cast::<MaybeUninit<T>>(), count)
+            };
+            let mut written = 0;
+            for slot in slots.iter_mut() {
+                let Some(value) = values.next() else { break };
+                slot.write(value);
+                written += 1;
+            }
+            // SAFETY: only the prefix just written is exposed to safe code.
+            let initialized = unsafe { std::slice::from_raw_parts_mut(slots.as_mut_ptr().cast::<T>(), written) };
+            // Do not poll a short (possibly non-fused) iterator after None.
+            let extra = if written == count { values.next() } else { None };
+            if let Some(extra) = extra {
+                spill.reserve(written + 1);
+                spill.extend_from_slice(initialized);
+                spill.push(extra);
+            } else {
+                drop(values);
+                let (len, metadata) = prepare(initialized);
+                if len > written { return Err("upload exceeds initialized prefix".into()); }
+                pool.context().bind_to_thread()?;
+                // SAFETY: only the prepared prefix is allocated and submitted.
+                let buffer = unsafe { Self::uninitialized(pool.clone(), len)? };
+                if len != 0 {
+                    chunk.submit(pool.stream(), buffer.cu_deviceptr(), buffer.bytes())?;
+                }
+                return Ok((buffer, metadata));
+            }
+        }
+        // Unknown or underestimated size. Do not trust further size hints for
+        // allocation, and never restart a stateful iterator or pack rows twice.
+        for value in values { spill.push(value); }
+        let (len, metadata) = prepare(&mut spill);
+        let prefix = spill.get(..len).ok_or("upload exceeds initialized prefix")?;
+        Ok((Self::from_host_async(pool, prefix)?, metadata))
     }
     /// Enqueue a prefix overwrite, retaining no borrow of the host slice.
     ///
@@ -803,6 +878,60 @@ unsafe impl<T: DeviceCopy> ContiguousDeviceRange<T> for Buffer<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iter_upload_respects_actual_extent_not_size_hint() -> Result<()> {
+        struct Rows {
+            hint: (usize, Option<usize>),
+            rows: std::array::IntoIter<Option<u64>, 5>,
+        }
+        impl Iterator for Rows {
+            type Item = u64;
+            fn next(&mut self) -> Option<u64> { self.rows.next().flatten() }
+            fn size_hint(&self) -> (usize, Option<usize>) { self.hint }
+        }
+        let pool = Pool::new(0, 0, 0)?;
+        for hint in [(0, None), (0, Some(0)), (1, Some(1)), (3, Some(3)), (5, Some(5)),
+                     (usize::MAX, Some(usize::MAX))] {
+            let rows = Rows {
+                hint,
+                rows: [Some(7), Some(3), Some(11), None, Some(13)].into_iter(),
+            };
+            let (buffer, count) = Buffer::from_iter_async(pool.clone(), rows, |values| {
+                values.reverse();
+                (2, values.len())
+            })?;
+            assert_eq!(count, 3);
+            assert_eq!(buffer.to_host()?, [11, 3]);
+        }
+        let invalid = |values: &mut [u64]| (values.len() + 1, ());
+        assert!(Buffer::from_iter_async(pool.clone(), [7].into_iter(), invalid).is_err());
+        assert!(Buffer::from_iter_async(pool, std::iter::empty(), invalid).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn iter_upload_aligns_after_bytes_and_allows_nested_uploads() -> Result<()> {
+        let pool = Pool::new(0, 0, 0)?;
+        let bytes = Buffer::from_host_async(pool.clone(), &[9u8; 3])?;
+        let mut nested = None;
+        let rows = (0..256).map(|i| {
+            if i == 128 {
+                nested = Some(Buffer::from_host_async(pool.clone(), &[42u64; 512]).unwrap());
+            }
+            u128::MAX - i as u128
+        });
+        let (outer, ()) = Buffer::from_iter_async(pool.clone(), rows, |values| {
+            values.reverse();
+            (values.len(), ())
+        })?;
+        let later = Buffer::from_host_async(pool, &[1u8; 8192])?;
+        assert_eq!(bytes.to_host()?, [9; 3]);
+        assert_eq!(nested.unwrap().to_host()?, [42; 512]);
+        assert_eq!(outer.to_host()?, (0..256).rev().map(|i| u128::MAX - i as u128).collect::<Vec<_>>());
+        assert_eq!(later.to_host()?, [1; 8192]);
+        Ok(())
+    }
 
     #[test]
     fn shared_subrange_respects_the_published_extent() -> Result<()> {

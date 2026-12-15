@@ -9,6 +9,8 @@
 //! [`RadixLayout`] is its typed relational view over one immutable publication.
 pub mod arena;
 pub mod capture;
+mod input;
+pub use input::ResidentInput;
 pub mod interval;
 pub mod layout;
 pub mod pack;
@@ -78,6 +80,25 @@ pub fn thread_pool() -> Result<std::sync::Arc<Pool>> {
         let pool = Pool::new(0, 0, 0)?;
         *slot.borrow_mut() = Some(pool.clone());
         Ok(pool)
+    })
+}
+
+/// Overlap independent host input loading with the first CUDA context and
+/// allocator setup. Keep the pool on the caller: evaluation uses its TLS.
+/// The worker finishes before any host facts are consumed or errors returned.
+pub fn load_during_init<T: Send, E: std::fmt::Display>(
+    load: impl FnOnce() -> std::result::Result<T, E> + Send,
+) -> Result<T> {
+    std::thread::scope(|scope| {
+        // Generated host stages run here too and need the same stack as
+        // the rule engine in debug builds. Only touched pages are committed.
+        let inputs = std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(scope, || {
+            load().map_err(|e| e.to_string())
+        })?;
+        let pool = thread_pool();
+        let data = inputs.join().unwrap_or_else(|e| std::panic::resume_unwind(e))?;
+        pool?;
+        Ok(data)
     })
 }
 

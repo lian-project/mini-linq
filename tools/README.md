@@ -253,6 +253,23 @@ by this timing-check cutover. Loader benchmarks must continue measuring real
 fresh loads; never hide `Dataset::clone` or remove loading from an upload-inclusive
 metric and call it a cache speedup.
 
+**DOOP binary input snapshots.** For repeated runs, convert raw TSV once.
+Use a new destination outside the source tree. Micro DOOP and generated
+full DOOP take the snapshot directory in place of the raw facts directory.
+
+```sh
+cargo build --release -p doop-shared --bin doop-prepare
+target/release/doop-prepare RAW_DIR MICRO_SNAPSHOT
+# Full DOOP: use facts-schema.json from the same translate.py output.
+target/release/doop-prepare --full GENERATED_DIR/facts-schema.json RAW_DIR FULL_SNAPSHOT
+```
+
+Snapshots are standalone inputs, not an automatic cache. Rebuild in a new
+directory after changing facts or the program's ordered input schema.
+Keep the `doop-prepared` marker with all relation files. Do not mix them
+with raw TSV or feed them to Soufflé, SRDatalog or `prepare_manifest.py`.
+Report conversion separately from fresh-process load and GPU-ready time.
+
 **DOOP verified input manifests.** After raw DOOP or external SRDatalog
 preparation, certify decoded full-row keys without rewriting the input files:
 
@@ -281,6 +298,29 @@ malformed, uncertified or stale manifests retain full-row deduplication.
 Full-row uniqueness never certifies a smaller projection. Host-built inputs,
 derived method descriptors and normal Datalog set admission are unchanged;
 no certificate becomes a compiler key or annotation.
+
+For micro DOOP, `Facts::load_for_gpu` instead delegates large input sets
+to GPU admission and needs no certificate. Its raw rows may contain
+duplicates; use `Facts::load` for CPU consumers. Both GPU runners initialize
+CUDA concurrently with reading facts. With `GPU_DATALOG_PHASES=1`, compare
+`gpu_ready_seconds` rather than adding overlapping times (`--gpu-only` for
+micro DOOP). `load_seconds` ends when the host inputs are ready, not when
+device index construction finishes.
+
+For full DOOP, optimized `translate.py --gpu` builds use parallel ordered
+joins for acyclic host stages. CPU-only generation can opt in with
+`--parallel-host`. Set `RAYON_NUM_THREADS` at run time to size the host
+pool. Recursive CPU stages retain the regular Datalog engine. On GPU runs,
+loading and the host stages overlap CUDA initialization; `evaluation_seconds`
+counts the host and device stages, not any remaining wait for CUDA startup.
+Use `gpu_ready_seconds` for elapsed time through the first device setup.
+
+For repeated GPU string requests, `translate.py --gpu --resident-inputs`
+retains immutable device indexes for one analysis. Changing answer tables
+are still uploaded on each pass. Prefer ordinary `--gpu` for one pass:
+retention can cost more on first setup than it saves on replay. Compare
+the first and subsequent `phase setup` lines with `GPU_DATALOG_PHASES=1`.
+The option is separate from manual, baseline and externally planned builds.
 
 Preparation coverage: `python3 -m unittest discover -s applications/doop
 -p test_prepare_manifest.py`. Loader coverage is in `doop-shared` and

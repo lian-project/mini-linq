@@ -132,14 +132,20 @@ impl<W: Word> PendingAdmission<W> {
     }
 }
 
-/// Certify an EDB still on the host before upload. The usual strictly
-/// increasing path makes one read-only pass; only actual ties need compaction.
+/// Return the upload length and whether its prefix is strictly increasing.
+/// Leave unordered inputs intact for device admission. Only ties need writes.
 #[doc(hidden)]
-pub fn prepare_edb<W: Word>(words: &mut Vec<W>) -> bool {
-    let Some(i) = words.windows(2).position(|pair| pair[0] >= pair[1]) else { return true; };
-    if words[i] > words[i + 1] || !words[i + 1..].is_sorted() { return false; }
-    words.dedup();
-    true
+pub fn prepare_edb<W: Word>(words: &mut [W]) -> (usize, bool) {
+    let Some(i) = words.windows(2).position(|pair| pair[0] >= pair[1]) else { return (words.len(), true); };
+    if words[i] > words[i + 1] || !words[i + 1..].is_sorted() { return (words.len(), false); }
+    let mut len = i + 1;
+    for next in i + 2..words.len() {
+        if words[next] != words[len - 1] {
+            words[len] = words[next];
+            len += 1;
+        }
+    }
+    (len, true)
 }
 
 /// Cheap shared ownership of an immutable sorted, unique initialized prefix.
