@@ -1,8 +1,8 @@
-Query inventory
-===============
+Query Catalog
+=============
 
 Browse definitions, SQL peers, device plans and runners:
-https://github.com/lian-project/workloads/blob/main/catalog/README.md
+https://github.com/lian-project/queries/blob/main/catalog/README.md
 
 The fixture queries live in src/queries/{classic,retail,extended,typed}.
 See sql/ for their SQL peers and src/generate.rs for synthetic inputs.
