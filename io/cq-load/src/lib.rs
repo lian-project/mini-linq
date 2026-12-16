@@ -87,7 +87,8 @@
 //! Codes preserve exact lexicographic string order within one column only.
 //! Column names must be unique across the retained dictionaries; joining codes
 //! from different columns does not compare their text. Translate query literals
-//! once with [`Dictionaries::literal`] (`StringCode::MAX` means absent), and
+//! once with [`cq_storage::CodeDomain::exact`] on the [`Dictionaries::domain`]
+//! for that column ([`StringCode::MAX`] means absent), and
 //! prepare predicate relations at load time with [`Dictionaries::select`],
 //! which evaluates a predicate once per distinct value. Never insert literals
 //! into a loaded dictionary. Use [`Dictionaries::publish`] only for final owned
@@ -106,7 +107,7 @@
 //! `Loader::parquet_interned_refined`) or [`Refined::establish`]. They
 //! canonicalize like the plain loaders, then check column ranges, keys, degree
 //! bounds and the row bound once, and return [`Refined`]. A violation is a load
-//! error whose [`Error::refinement`] names it. The plain entry points are
+//! error whose [`refinement` field](Error#structfield.refinement) names it. The plain entry points are
 //! unchanged and accept no refinement.
 //!
 //! [`stats_source::visit`] borrows a dynamic schema and streams the same CSV and

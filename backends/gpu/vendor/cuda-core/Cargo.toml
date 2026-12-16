@@ -10,8 +10,8 @@ repository = "https://github.com/NVIDIA/cuda-rust"
 readme = "README.md"
 
 [dependencies]
-cuda-bindings = { git = "https://github.com/StarGazerM/cuda-oxide.git", rev = "57eacecc081fe1809a815ae4ca32643884dce15b" }
-cuda-core-derive = { git = "https://github.com/StarGazerM/cuda-oxide.git", rev = "57eacecc081fe1809a815ae4ca32643884dce15b" }
+cuda-bindings = { git = "https://github.com/Lian-Project/cuda-oxide.git", rev = "57eacecc081fe1809a815ae4ca32643884dce15b" }
+cuda-core-derive = { git = "https://github.com/Lian-Project/cuda-oxide.git", rev = "57eacecc081fe1809a815ae4ca32643884dce15b" }
 anyhow = "1"
 half = { version = "2" }
 oxide-artifacts = { version = "0.2.1", features = ["object-read"] }

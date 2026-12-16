@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Lian Project</title>
+  <desc id="desc">Two opposing L shapes share a diagonal through one white join node.</desc>
+  <rect width="128" height="128" rx="29" fill="#102238"/>
+  <g fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M33 34v49a12 12 0 0 0 12 12h22M37 91l27-27" stroke="#40dfbe"/>
+    <path d="M95 94V45a12 12 0 0 0-12-12H61M91 37 64 64" stroke="#ffa666"/>
+  </g>
+  <circle cx="64" cy="64" r="13" fill="#fafbf6" stroke="#102238" stroke-width="5"/>
+</svg>

@@ -322,7 +322,7 @@ mini-linq = { path = "distributions/mini-linq", version = "0.1.0" }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
-syn_derive = { version = "0.2.0", git = "https://github.com/StarGazerM/syn_derive", rev = "97bbe5871ac5ca8e9ba64cf50ba78d75e8cb2562" }
+syn_derive = { version = "0.2.0", git = "https://github.com/Lian-Project/syn_derive", rev = "97bbe5871ac5ca8e9ba64cf50ba78d75e8cb2562" }
 cq-datalog = { version = "0.0.0", path = "frontends/datalog/facade/cq-datalog" }
 cq-datalog-configuration = { version = "0.0.0", path = "frontends/datalog/facade/configuration" }
 cq-datalog-canonical = { version = "0.0.0", path = "frontends/datalog/passes/canonical" }

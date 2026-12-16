@@ -1,239 +1,67 @@
-# MiniLinq
+<p align="center"><img src="doc/assets/lian.svg" width="88" alt="Lian Project"></p>
+<h1 align="center">MiniLinq + SRDatalog</h1>
+<p align="center">Write a join or a recursive rule. Compile it to Rust.</p>
+<p align="center"><a href="doc/API.md">Rust API</a> · <a href="doc/DESIGN.md">Design</a> · <a href="doc/formal/README.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-MiniLinq compiles conjunctive queries embedded in Rust into iterator programs at
-macro expansion time. Small language crates check complete IR programs; passes
-record planning, execution, and representation decisions in those programs.
-Generated Rust borrows host data through public runtime traits and returns
-distinct answer tuples.
+**MiniLinq** compiles relational queries over Rust collections at macro expansion time. **SRDatalog** adds recursive rules: it computes new facts in rounds and uses MiniLinq for the queries inside each rule. Both live in this repository, so a compiler change and its recursive callers can be reviewed together.
 
-```text
-CQ → CQ-NF → VO → RA′ → IX → Physical → Structures → Sequence → Rust
-```
+## Quick start
 
-Each structural pass has an independent source/target check. Printers are
-validated by compiling and executing their output against independent oracles.
-Queries denote finite sets (`doc/formal/denotation.tex`). Embedded Rust is opaque, pure and total by
-premise; a panic violates that premise. Placement follows free variables, not
-written-order Rust ancestry. Relational equality assumes Leibniz identity.
-
-Core body blocks `{ A } | { B }` combine answers; `{ A } else { B }` use B only
-where A is empty. Both need two nonempty branches, allow nesting, and export
-only names bound in every branch. Multiple rules for one head are union sugar.
-Join distributes over union, while fallback is `B1 ∪ (B2 ▷_F B1)`, with an
-antijoin on the block's free variables F. Rust-free blocks become derived
-relations; other blocks run per row and stream their prefix once. The IR records
-branch paths, common headings, negative references, canonicalization, witness
-stopping, retention, and Rust environments. Rust `||` keeps its guard rules.
-
-## Layout
-
-| Folder | Contents |
-|---|---|
-| `foundation/` | Shared syntax and occurrence identities |
-| `compiler/` | `cq-stage` checked pass protocol and `cq-pipeline` named route resolution |
-| `languages/` | Complete IR programs, parsers, printers and local contracts |
-| `passes/` | Checked transformations and correspondence checks |
-| `planning/` | Default and alternate planners, cost model and compiler adapters |
-| `frontends/` | Datalog language family and surface extensions |
-| `extensions/` | Optional rewrites and join filters |
-| `backends/` | CPU, parallel, task, GPU and Metal execution |
-| `distributions/` | `mini-linq` macro entry points and default compiler assembly |
-| `runtime/` | Borrowed access traits, storage, distinct-state implementations, and compiler-neutral `cq-evidence` data |
-| `io/` | Standalone `cq-load` runtime and `cq-io-macros` loader/schema macros |
-| `testkit/` | Public corpus, semantic oracles, mutation and refinement helpers |
-| `tests/` | Optional homework acceptance tests for the root course package (`hw4` feature) |
-| `applications/` | DOOP, Polonius, ddisasm, CodeQL, TPC-H and oracle programs, including their engine runners |
-| `benchmarks/` | Workload matrices, CPU/GPU measurements, storage and index benchmarks |
-| `examples/` | Standalone composition, dialect, inspection, stacked IR and GPU examples |
-| `conformance/` | Cross-implementation checks |
-| `tools/` | Dependency, external-consumer, public-API, and regression gates |
-| `experiments/` | Exploratory kernels outside the compiler and maintained applications |
-| `doc/` | Short design notes and the formal specification |
-
-Grammars and extension APIs live in crate `//!` documentation. See
-[the design](doc/DESIGN.md) and [the formal specification](doc/formal/README.md).
-`passes/cq-reduce/tests/ya_schedule.rs` supplies the reduction pass's teaching acceptance tests.
-
-IO ownership is independent of compiler ownership: `io/*` cannot depend on
-the packaged compiler crates, and those compiler roots
-cannot depend on IO. The sole user-facing exception is `distributions/mini-linq`,
-which reexports the separate library as `mini_linq::cq_load` and uses it in
-integration tests. Compiler macro crates, languages, and passes remain IO-free.
-Normal, dev, build, optional, renamed, and target-specific edges
-all obey this boundary. Use `cq_load::relation_loaders!`,
-`cq_load::interned_relation_loaders!`, and `cq_load::columnar_relation_loaders!`;
-`cq-load` reexports these from `cq-io-macros`; the compiler's old macro reexports
-are removed.
-Shared evidence data lives in
-`runtime/cq-evidence`, consumed independently by IO and compiler code.
-
-The development layout has three Cargo workspaces (consolidated from 28).
-The root workspace shares one lockfile and Cargo target directory across portable
-core, all features (including Datalog SRD engines), formal examples and fixtures,
-the CPU storage benchmark, and the Mac native CPU benchmark. Root `cargo test`
-uses the portable default members; the five counter-enabled packages (`mini-linq`,
-`cq-load`, `own-dialect`, `cq-rewrites`, and `cq-sequence-tasks`) have explicit
-`cargo test -p` regression rows to avoid workspace-wide instrumentation unification.
-`backends/gpu` retains its separate oxide toolchain/workspace; Metal-dependent
-packages share `backends/metal`. Run GPU application and example commands
-from `backends/gpu` so Cargo picks up the oxide configuration. These packages
-explicitly name their workspace even though their source lives with each application.
-Intentional standalone external-packaging
-fixtures remain isolated because their topology is test input.
-GPU execution can also use the disposable RunPod lane in `tools/remote_gpu`:
-build bundles locally, seed the persistent dataset volume from a pinned HF
-revision, then run gates or interleaved benchmark bundles on the pod. Bundles
-include DuckDB and HF dependencies; sessions pull results, prune stale bundles
-and enforce a 60-minute deletion watchdog. See [tools/README.md](tools/README.md)
-for prerequisites and explicit billable session commands.
-All active Mac sources live in this checkout; no sibling checkout is required.
-See [Mac implementation and build commands](doc/MAC-IMPLEMENTATION.md).
-
-## Compose a pipeline
-
-Select macro paths in named phases; omitted phases use the defaults. Pass
-arguments belong to the selected pass, and rewrite phases accept ordered lists.
-The default planner uses left-deep connected growth (Connected/Coarse), not
-written order: the first scheduled clause of each scope streams and later
-clauses are indexed and probed. Before the stream starts, each indexed clause
-is reduced by its filtered subtrees of the
-stream-rooted reduction tree (checked Masks semijoins, plus exact atom-to-block
-cuts), and each filtered build pushes an exact key set into the probe-side
-scan. Each block branch is analyzed independently. Select
-`plan = mini_linq::passes::plan(no_reduce);` to disable optional reductions while
-retaining connected scheduling; other phases keep their defaults.
-
-The shipped CPU target lowers with `sequence`, grades with `sequential`, and
-emits with `translate_pull`, including profile counters when enabled.
-An explicit Structures terminal such as `own_push::push` remains selectable:
-set `print` without authoring `sequence`, `grade`, or `decompose`.
-
-Host native reads require declared capabilities and a recorded per-reader
-Structures choice; undeclared hosts use the recorded fallback. Printing uses
-direct runtime calls and `Build::build`, not autoref tiers or a `build!` macro.
-Closed captures use plain owned values cloned at each consuming move closure,
-not compiler-inserted `Arc` handles. See [storage contracts](doc/STORAGE.md#133-host-reads-and-dispatch-no-fallback-tiers)
-and [current progress and dated evidence](doc/PLANNING-REDESIGN.md#progress).
-
-```rust
-// An input relation is a set: the caller supplies distinct rows.
-let rows = [(1_i32,), (2,)];
-let answers: Vec<_> = mini_linq::compile! {
-    pipeline {
-        plan = mini_linq::passes::plan;
-        print = mini_linq::passes::translate_pull;
-    }
-    struct Q;
-    relation R(x: i32) = (rows);
-    answer(x) :- R(x);
-}.map(|(x,)| *x).collect();
-assert_eq!(answers, vec![1, 2]);
-```
-
-For a path outside the named phases use `compile! { pipeline [first(args),
-next, printer]; ... }`. The bracketed route runs exactly the listed macro paths
-in order, with no inserted defaults. Each pass still checks its input and output.
-A new target can therefore introduce its own checked language and passes without
-adding phase names to `cq-stage`.
-
-`cq-cost-model` consumes records and evidence without a Datalog compiler.
-`cq-cost` owns compiler export, advice validation and adoption. Applications
-depend on the selected assembly; compiler code must not require a benchmark or
-a particular application.
-
-## Features
-
-Features share the root workspace for build reuse, not for API privilege. Core
-must not depend on features; dependency-boundary checks enforce that direction
-independently of workspace membership. Every feature must still build and test
-outside the repository against Cargo-packaged core crates.
-
-- `composition`: explicit pass composition over heterogeneous borrowed hosts.
-- `datalog`: checked recursive Datalog compilation and execution.
-- `datalog-parallel`: parallel Datalog execution with checked round planning.
-- `diverged-ra`: an external theta language enters at IX and uses probe/merge routes.
-- `extensions`: surface passes for negation, aggregation, recursion, and correlation.
-- `inspection`: public CQ parsing and Rust free-variable inspection.
-- `join-filters`: checked join-filter planning and runtime providers.
-- `own-dialect`: a push printer that preserves recorded Structures decisions.
-- `planners`: eleven checked CQ-to-RA′ planning choices.
-- `rewrites`: macro wrappers for core Physical rewrites and Structures type replacement.
-- `sequence-rewrites`: macro wrappers for core checked Sequence rewrite passes.
-- `sequence-tasks`: a parallel task-based Sequence terminal and executable CPU conformance.
-- `stacked-ir`: an external Trace language inserted and erased through checked passes.
-- `workloads`: pipeline matrix, deterministic datasets, SQL goldens, fuzzing, and benchmarks.
-
-## Gates
-
-Run from the repository root with the pinned Rust toolchain.
-Follow the [timing lock protocol](tools/README.md): build/test shared locks cover
-one command, not an entire multi-command runner. CPU measurements use the gate
-and exclusive timing lock. GPU timing normally holds only the GPU lock, with
-rotating interleaving and load-average recording; near-neutral claims require
-CPU-exclusive confirmation after taking the GPU lock.
-
-Heavy external builds disable incremental compilation. Workloads use visible typed cases and
-pairwise pipeline coverage per classic/retail family, plus a joining triangle
-kernel's full 2,400 supported configurations. Push excludes merge/smallest;
-native leading merge reads require ordered hosts. Named kernel targets split
-compilation by planner; their profiles omit debug data. UI fixtures cover
-unsupported choices and malformed retained layouts. Workload oracle commands
-run the prebuilt DuckDB CLI (`duckdb` on PATH, or the executable selected by
-`DUCKDB_CLI`); they never compile or link DuckDB C++. Install the CLI before
-running golden, fuzz, or TPC-H commands. The `cq-testkit/duckdb` and xtask
-`oracle` features gate Rust oracle code only. Sessions exchange exact CSV
-values and Parquet inputs through temporary files. TPC-H benchmark DuckDB
-timings include CLI CSV serialization, transfer and parsing, unlike the
-historical embedded-library Arrow measurements; process startup and loading
-remain outside query timing. The PDF
-build requires `latexmk` and the TeX packages in `doc/formal/common.tex`.
+Install [rustup](https://rustup.rs/) and a native linker. The repository pins its Rust toolchain. The first build fetches dependencies; neither example needs a database, a GPU or a dataset download.
 
 ```sh
-cargo fmt --all --check
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
-# Final behavioral gate; omit --changed-since for all deterministic targets.
-bash tools/test_regressions.sh --changed-since BASE_REV
-# Random/generated checks are opt-in, never part of default or quick tiers.
-bash tools/test_regressions.sh --tier fuzz
-python3 tools/check_dependencies.py --isolate --frontends --consumers
-python3 tools/check_external.py
-python3 tools/check_public_api.py
-python3 doc/formal/check.py
-make -C doc/formal pdf
-cargo xtask golden
-cargo xtask fuzz --cases 200
-cargo xtask fuzz --cases 2000
-cargo xtask bench --tpch --sf 0.1
-cargo xtask bench --tpch --sf 1
+git clone https://github.com/Lian-Project/mini-linq.git
+cd mini-linq
+cargo run --locked -p mini-linq-composition-example
+cargo run --locked -p cq-datalog --example reach
 ```
 
-Use `--tier quick` or a focused package/target selector while iterating, then the
-impact-selected regression suite once for the final behavioral gate. Do not also
-sweep the whole root with `cargo test --workspace`: it unifies instrumentation
-features across otherwise uninstrumented packages and is **not a gate**. Root
-`cargo test` uses the non-instrumented default members; explicit package regression
-rows cover `mini-linq`, `cq-load`, `own-dialect`, `cq-rewrites`, and
-`cq-sequence-tasks`, whose dev-dependencies request counters.
-See [the gate protocol and measurements](tools/README.md) for timing, selection,
-opt-in fuzzing and explicit passing-evidence reuse.
+The [first program](examples/composition/src/main.rs) joins a slice, a hash map and an ordered map. The [second](frontends/datalog/examples/reach.rs) starts at node `1` and prints `1`, `2`, `3`, `4` on separate lines. The cycle `2 → 3 → 2` adds no new answers, and the disconnected edge `8 → 9` adds none either.
 
-Regression logs and immutable evidence live in `target/regression-logs/RUN-ID/`;
-isolation, external, and API gates keep their diagnostics under `target/`.
-Reviewed API snapshots change only through an explicit
-`tools/check_public_api.py --update` review.
+## One graph, two questions
 
-`tools/test_regressions.sh --jobs N` bounds concurrent independent targets
-(default 2; `--jobs 1` preserves sequential execution). Cargo metadata groups
-targets by both workspace and effective target directory, including
-`CARGO_TARGET_DIR`; targets sharing either resource never overlap. Scenario
-Cargo contexts are recorded in `tools/test_regressions.py`; unknown scenarios
-or unavailable metadata conservatively run without overlapping Cargo targets.
-`CARGO_BUILD_JOBS` still controls each Cargo process, so budget for up to
-`N * CARGO_BUILD_JOBS` compiler jobs. Exact `package/target` selectors work with
-either mode. Every selected target runs despite failures; per-target logs and
-numeric exit statuses are retained. `results.tsv` also records build, test and
-total wall seconds and whether execution reused a recorded passing run.
-Final status lines and TSV rows retain inventory order, while live RUN lines
-reflect dispatch order. The runner prints build/test totals and elapsed wall
-time (including grouping); a proven-empty impact selection succeeds.
+Suppose `depends(a, b)` means package `a` imports `b`. Start with the packages in `affected`.
+
+**Who imports one of them directly?** A shared variable joins the two input relations.
+
+```rust
+let direct = mini_linq::mini_linq! {
+    struct Direct;
+    relation Depends(package: i32, dependency: i32) = (depends);
+    relation Affected(package: i32) = (affected);
+    answer(p) :- Depends(p, d), Affected(d);
+};
+```
+
+**Who is affected through any number of imports?** Seed a derived relation and extend it until no new tuples appear.
+
+```rust
+let impacted = cq_datalog::datalog! {
+    struct Impact;
+    relation Depends(package: i32, dependency: i32) = (depends);
+    relation Affected(package: i32) = (affected);
+    relation Impacted(package: i32);
+    output Impacted;
+    Impacted(*p) :- Affected(p);
+    Impacted(*p) :- Depends(p, d), Impacted(d);
+};
+```
+
+[Run both queries in your own crate](doc/API.md). The example includes cyclic dependencies and two distinct paths to the same package.
+
+## Find your entry point
+
+| Task | Start here |
+| --- | --- |
+| Load CSV or Parquet and borrow rows | [IO](io/cq-load/src/lib.rs) · [storage contracts](doc/STORAGE.md) |
+| Choose a join order or inspect a checked plan | [Planner API](doc/API.md#planning-and-inspection) · [pass composition](DEVELOPMENT.md#compose-a-pipeline) |
+| Change recursive evaluation | [Datalog API](frontends/datalog/facade/cq-datalog/src/lib.rs) · [planner ownership](doc/DESIGN.md#planner-ownership) |
+| Explore parallel or device targets | [CPU parallelism](backends/parallel) · [experimental CUDA](backends/gpu/README.md) · [Metal](doc/MAC-IMPLEMENTATION.md) |
+| Generate inputs or compare engines | [Benchmark guide](doc/BENCHMARKS.md) · [applications](applications) |
+| Work on the compiler | [Repository map and gates](DEVELOPMENT.md) · [formal rules](doc/formal/rules.tsv) |
+
+## Status and license
+
+This is research software. Use a source revision, not a presumed crates.io release. The Rust Datalog facade is named `cq-datalog`; SRDatalog is the engine name. Device targets have separate toolchains and capabilities.
+
+Part of [Lian Project · 联](https://github.com/Lian-Project). This repository preserves the history of [StarGazerM/mini_linq](https://github.com/StarGazerM/mini_linq). Workspace code is licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. [Dependencies](doc/DEPENDENCIES.md) retain their own licenses.
