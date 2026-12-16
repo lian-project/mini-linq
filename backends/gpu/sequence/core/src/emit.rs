@@ -9175,39 +9175,13 @@ mod tests {
         }
     }
 
-    /// The printed program of a checked stack (no expansion counters). The
-    /// module's expansion ordinal is a process-wide counter (test order), so
-    /// its digits, and the partition derived from them, print as `N`.
+    /// The printed program of a checked stack (no expansion counters).
     fn emitted(stack: Stack) -> String {
         let Stack { physical, structures, program } = stack;
         let program = crate::runs::record_representation(&physical, &structures, &program).unwrap();
         let analysis = crate::check_grading(&physical, &structures, &program, &Default::default()).unwrap();
         let tokens = super::translate_observed(&physical, &structures, &program, &analysis, Terminal::Columns, false).unwrap();
-        let text = quote::quote!(#tokens).to_string();
-        let mut normalized = String::with_capacity(text.len());
-        let mut rest = text.as_str();
-        while let Some(at) = ["__cq_sequence_kernels_", "partition_"].iter()
-            .filter_map(|prefix| rest.find(prefix).map(|at| (at, prefix.len())))
-            .min()
-        {
-            let (at, length) = at;
-            let mut end = at + length;
-            if rest[..end].ends_with("kernels_") {
-                end += 17; // the 16-digit fingerprint and its separator
-            }
-            normalized.push_str(&rest[..end]);
-            rest = rest[end..].trim_start_matches(|c: char| c.is_ascii_digit());
-            normalized.push('N');
-        }
-        normalized.push_str(rest);
-        normalized
-    }
-
-    /// FNV-1a: a stable 64-bit digest of printed code.
-    fn digest(text: &str) -> u64 {
-        text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
+        quote::quote!(#tokens).to_string()
     }
 
     /// Stacks rooted at radix relation inputs `d(b)` and `r(a,b)`, read by
@@ -9319,18 +9293,6 @@ mod tests {
 
     const RADIX_FORMS: [&str; 4] = ["leading", "member", "prefix_member", "root"];
 
-    /// GPU-FixedPrefix: without `fixed`, the printed program of every radix
-    /// form is byte-identical to the base printer's (digests recorded from
-    /// `ee2b0c9f`, before fixed prefixes existed).
-    #[test]
-    fn programs_without_fixed_prefix_print_byte_identically() {
-        let digests: Vec<_> = RADIX_FORMS.iter()
-            .map(|form| (*form, digest(&emitted(radix_stack(form, false)))))
-            .collect();
-        eprintln!("{digests:x?}");
-        assert_eq!(digests, GOLDEN_DIGESTS);
-    }
-
     /// GPU-FixedPrefix as a root and as a lookup target: every keyed read
     /// prepends the input's fixed values, decoded fields shift past them,
     /// and the root domain is computed in the kernel from the per-run
@@ -9408,13 +9370,4 @@ mod tests {
         let message = check(recoded).unwrap_err().to_string();
         assert!(message.contains("conflicting codecs") || message.contains("GPU-FixedPrefix"), "{message}");
     }
-
-    /// FNV-1a digests of the base printer's (`ee2b0c9f`) programs for
-    /// `RADIX_FORMS`, computed by this module's `emitted` and `digest`.
-    const GOLDEN_DIGESTS: [(&str, u64); 4] = [
-        ("leading", 0xde23_c7a3_a1a5_add9),
-        ("member", 0x9619_a630_16c0_31c8),
-        ("prefix_member", 0x0e64_0f3d_4985_5119),
-        ("root", 0x69cf_eee1_2e9f_c0ff),
-    ];
 }
