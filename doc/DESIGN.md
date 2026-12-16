@@ -162,6 +162,46 @@ CPU target planning/translation conformance and workload-dependent tests live
 in `conformance/sequence`, not in an optional core backedge.
 The isolation gate tests declared dependency closures, including dev dependencies.
 
+## Planner ownership
+
+SRDatalog plans a recursive program **around** MiniLinq queries. A *hole* is
+one CQ and its own pass queue, not a global change to the CQ planner.
+
+| Change | Start here | Contract with other components |
+|---|---|---|
+| Standalone relational order and reductions | `planning/cq-planning`, `passes/cq-order`, `passes/cq-reduce` | Check normalized CQ → VO; test both standalone and nested callers. |
+| Alternative CQ strategies | `planning/planners/{plan,macros}` | Select a pass in `plan`, not a switch on the calling engine. |
+| SRDatalog recursion and reuse | `frontends/datalog/passes/{incremental,storage,fork,schedule}` | Choose variants, delta drivers, shared layouts and rounds. Give Storage and Fork the same routes. |
+| Cost and adoption | `planning/planners/model` and `planning/planners/cost` | The model ranks records. The adapter exports compiler facts and validates choices against actual provisions. No compiler adapter dependency from the model. |
+| Device execution | `backends/gpu/sequence`, `backends/gpu/datalog` | Implement the checked plan. Keep fixpoint policy out of shared kernels. |
+
+A variant route replaces its entire queue. A different delta driver can change
+the CQ that Fork constructs, and explicit advice can change that CQ's join order.
+`Hole::invocation_pipeline` translates advice only for the recorded planning
+invocation. Conflicting raw arguments and authored order are errors, not
+last-writer-wins. For the **same** normalized CQ, `prefix_valuation` uses
+explicit order first, then declared evidence, otherwise connected/coarse
+ordering. `ordering(...)` records context for later access decisions; it does
+not rank joins. Change a recursive strategy by selecting a route or supplying
+checked advice, not by changing the standalone default.
+
+The `planner-boundaries` CI job checks Cargo edges and exercises both entry
+points. Cargo metadata cannot see Rust paths emitted by macros. GPU Sequence
+still uses `gpu-datalog-runtime` for packed keys and radix layouts; extracting
+these requires moving generated paths and runtime consumers together.
+
+### Workload and evidence ownership
+
+Generators (`benchmarks/workloads/src/generate.rs`, `benchmarks/gpu/compare`)
+own input shapes, seeds and exports. Applications own engine bindings.
+Evaluation runners own the timed interval, answer validator and raw results;
+reports must be reproducible from those results without rerunning the engine.
+Keep these downstream of production crates. A planner can consume declared
+evidence, not a benchmark script or a workload-specific branch. When changing
+a generator, record the input identity separately from the engine revision;
+when changing a clock or validator, distinguish the new measurements from
+earlier ones.
+
 ## Extending
 
 The facade accepts this named grammar; `Path(tokens)` supplies optional opaque

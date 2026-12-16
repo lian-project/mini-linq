@@ -117,7 +117,8 @@ class ComponentLayers(unittest.TestCase):
 
     def test_production_components_cannot_import_consumers(self):
         for component in ("frontends/datalog", "planning/planners", "extensions/rewrites", "backends/parallel"):
-            for target in ("applications/doop", "benchmarks/storage", "benchmarks/workloads", "examples/composition"):
+            for target in ("applications/doop", "benchmarks/storage", "benchmarks/workloads",
+                           "examples/composition", "experiments/join-lab"):
                 for kind in (None, "build", "dev"):
                     for local in (False, True):
                         dep = {"name": "consumer", "kind": kind, "rename": "helper",
@@ -152,6 +153,49 @@ class ComponentLayers(unittest.TestCase):
                 packages[owner] = self.package(directory, edge)
                 with self.assertRaisesRegex(ValueError, owner):
                     check_dependencies.check_layers(packages)
+
+    def test_nested_planning_edges_point_from_datalog_to_cq_only(self):
+        for owner, directory in (
+                ("cq-planning", "planning/cq-planning"),
+                ("cq-planners", "planning/planners"),
+                ("cq-planners-plan", "planning/planners/plan"),
+                ("cq-planners-macros", "planning/planners/macros"),
+                ("cq-cost-model", "planning/planners/model"),
+                ("cq-lang-gpu", "backends/gpu/sequence/ir")):
+            for target in ("planning/planners/cost", "frontends/datalog/passes/fork",
+                           "backends/parallel/partition", "backends/gpu/datalog",
+                           "backends/gpu/datalog-runtime"):
+                with self.subTest(owner=owner, target=target):
+                    edge = {"name": "adapter", "kind": "build", "rename": "helper",
+                            "optional": True, "target": "cfg(unix)"}
+                    packages = {
+                        owner: self.package(directory, edge),
+                        "adapter": self.package("extensions/adapter", {"name": "engine", "kind": None}),
+                        "engine": self.package(target, {"name": owner, "kind": None}),
+                    }
+                    with self.assertRaisesRegex(ValueError, f"{owner} depends on .*adapter -> engine"):
+                        check_dependencies.check_layers(packages)
+                    edge["kind"] = "dev"
+                    if owner == "cq-cost-model":
+                        with self.assertRaisesRegex(ValueError, owner):
+                            check_dependencies.check_layers(packages)
+                    else:
+                        check_dependencies.check_layers(packages)
+
+    def test_sequence_runtime_exception_does_not_extend_to_other_kernels(self):
+        runtime = {"name": "gpu-datalog-runtime", "kind": None,
+                   "path": str(check_dependencies.ROOT / "backends/gpu/datalog-runtime")}
+        packages = {
+            "cq-gpu-sequence-runtime": self.package("backends/gpu/sequence-runtime", runtime),
+            "gpu-tiles": self.package("backends/gpu/tiles", runtime),
+        }
+        with self.assertRaisesRegex(ValueError, "gpu-tiles depends on"):
+            check_dependencies.check_layers(packages)
+        del packages["gpu-tiles"]
+        check_dependencies.check_layers(packages)
+        runtime["kind"] = "build"
+        with self.assertRaisesRegex(ValueError, "cq-gpu-sequence-runtime depends on"):
+            check_dependencies.check_layers(packages)
 
 
 class IoDependencies(unittest.TestCase):
@@ -272,6 +316,9 @@ class SequenceDependencies(unittest.TestCase):
             ["cargo", "metadata", "--no-deps", "--format-version=1", "--locked"],
             cwd=check_dependencies.ROOT,
         ))
+
+    def test_workspace_layer_boundaries(self):
+        check_dependencies.check_workspace_layers({p["name"]: p for p in self.data["packages"]})
 
     def test_default_members_exclude_explicit_instrumentation(self):
         instrumentation = {"counters", "operator-timing", "phase-timing", "hole-timing"}

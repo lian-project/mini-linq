@@ -8,6 +8,18 @@ permissions:
   contents: read
 
 jobs:
+  planner-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check workspace, planner and backend dependencies
+        run: PYTHONPATH=tools python3 -m unittest tools/test_check_dependencies.py
+      - name: Check standalone CQ evidence and nested SRDatalog routes
+        run: |
+          cargo test --locked -p cq-planning --test declared_evidence
+          cargo test --locked -p cq-datalog-fork --test round --test correspondence
+
   workspace:
     runs-on: ubuntu-latest
     timeout-minutes: 300
@@ -69,8 +81,6 @@ jobs:
       - name: Verify component dependency boundaries
         # Explicit package regression rows cover instrumented facade consumers.
         run: python3 tools/check_dependencies.py --isolate
-      - name: Test workspace instrumentation split
-        run: PYTHONPATH=tools python3 -m unittest tools/test_check_dependencies.py
       - name: Drop isolation build artifacts
         run: rm -rf target/component-isolation && df -h /
       - name: Test restored compiler regressions

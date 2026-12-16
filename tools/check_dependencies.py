@@ -212,7 +212,7 @@ def check_layers(packages):
     """Check normal and build edges even when renamed, optional or target-specific."""
     components = {"foundation", "compiler", "languages", "passes", "runtime", "io",
                   "distributions", "planning", "frontends", "extensions", "backends", "testkit"}
-    consumers = {"applications", "benchmarks", "examples"}
+    consumers = {"applications", "benchmarks", "examples", "experiments"}
     paths = {name: Path(p["manifest_path"]).parent for name, p in packages.items()}
 
     def layer(path):
@@ -234,22 +234,38 @@ def check_layers(packages):
             if any(layer(path) in consumers for path in targets(dep)):
                 raise ValueError(f"production component depends on a consumer: {name} -> {dep['name']}")
 
-    # These reusable APIs must also stay independent through intermediate
-    # libraries. Check their own dev edges, not the tests of dependencies.
-    for owner, forbidden, label in (
-            ("cq-stage", ("languages", "frontends"), "concrete language"),
-            ("cq-cost-model", ("frontends/datalog", "backends/parallel"), "Datalog")):
-        if owner not in packages:
+    # The model consumes records, not the compiler adapter that produces them.
+    # A Datalog route may select a CQ planner, never the reverse.
+    datalog = tuple(ROOT / folder for folder in (
+        "frontends/datalog", "backends/parallel", "backends/gpu/datalog",
+        "backends/gpu/datalog-runtime", "planning/planners/cost"))
+    relational = {"cq-planning", "cq-planners", "cq-planners-plan", "cq-planners-macros",
+                  "cq-cost-model"}
+    gpu = ROOT / "backends/gpu"
+    for owner, directory in paths.items():
+        if owner == "cq-stage":
+            roots, label = (ROOT / "languages", ROOT / "frontends"), "concrete language"
+        elif owner in relational or (directory.is_relative_to(gpu) and not any(
+                directory.is_relative_to(root) for root in datalog)):
+            roots, label = datalog, "Datalog or its cost adapter"
+        else:
             continue
-        roots = tuple(ROOT / folder for folder in forbidden)
         pending = [owner]
         visited = {owner}
         while pending:
             name = pending.pop()
             package = packages[name]
-            deps = package["dependencies"] if name == owner else production(package)
+            # Only the protocol and model also promise isolated test closures.
+            own_tests = name == owner and owner in {"cq-stage", "cq-cost-model"}
+            deps = package["dependencies"] if own_tests else production(package)
             for dep in deps:
                 target = dep["name"]
+                # Sequence still gets packed keys from this runtime. Do not
+                # grant the same exception to new kernels or planner callers.
+                if (owner == name == "cq-gpu-sequence-runtime" and dep["kind"] is None
+                        and target == "gpu-datalog-runtime"
+                        and dep.get("path") == str(gpu / "datalog-runtime")):
+                    continue
                 if any(path.is_relative_to(root) for path in targets(dep) for root in roots):
                     raise ValueError(f"{owner} depends on {label}: {name} -> {target}")
                 if target in packages and target not in visited:
@@ -490,6 +506,22 @@ def consumers():
         print(f"PASS: consumer {target}", flush=True)
 
 
+def check_workspace_layers(packages):
+    """Follow workspace-crossing adapters without building device crates."""
+    combined = packages.copy()
+    for backend in ("gpu", "metal"):
+        manifest = ROOT / "backends" / backend / "Cargo.toml"
+        data = json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--manifest-path", str(manifest),
+             "--offline", "--no-deps", "--format-version=1"], cwd=ROOT))
+        for package in data["packages"]:
+            name = package["name"]
+            if name in combined and combined[name]["manifest_path"] != package["manifest_path"]:
+                raise ValueError(f"ambiguous workspace package: {name}")
+            combined[name] = package
+    check_layers(combined)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--isolate", action="store_true")
@@ -500,14 +532,7 @@ def main():
     data = metadata()
     check_feature_ownership(data)
     packages = check(data)
-    # Inspect manifests only: the portable gate must not build device crates
-    # or require the backend toolchain, drivers, or a network connection.
-    for backend in ("gpu", "metal"):
-        manifest = ROOT / "backends" / backend / "Cargo.toml"
-        backend_data = json.loads(subprocess.check_output(
-            ["cargo", "metadata", "--manifest-path", str(manifest),
-             "--offline", "--no-deps", "--format-version=1"], cwd=ROOT))
-        check_layers({p["name"]: p for p in backend_data["packages"]})
+    check_workspace_layers(packages)
     negative_dependency_checks(data); check_independent_relations(); check_feature_sources()
     if args.isolate: isolate(packages, args.only)
     if args.frontends: frontends()
