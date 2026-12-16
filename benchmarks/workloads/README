@@ -1,3 +1,14 @@
+Query inventory
+===============
+
+Browse definitions, SQL peers, device plans and runners:
+https://github.com/lian-project/workloads/blob/main/catalog/README.md
+
+The fixture queries live in src/queries/{classic,retail,extended,typed}.
+See sql/ for their SQL peers and src/generate.rs for synthetic inputs.
+The separate src/tpch.rs inventory selects dbgen workloads. Their H and D
+selectors are derived cases; only Q6 and Q19 are full TPC-H workers.
+
 TPC-H-shaped retail CPU configurations
 ======================================
 

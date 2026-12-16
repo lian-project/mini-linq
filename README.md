@@ -48,7 +48,8 @@ The answer contains `2` and `4`. Package `4` matches both affected dependencies 
 | Load CSV or Parquet and borrow rows | [IO](io/cq-load/src/lib.rs) · [storage contracts](doc/STORAGE.md) |
 | Choose a join order or inspect a checked plan | [Planner API](doc/API.md#planning-and-inspection) · [pass composition](DEVELOPMENT.md#compose-a-pipeline) |
 | Explore parallel or device targets | [CPU tasks](backends/sequence-tasks) · [experimental CUDA](backends/gpu/README.md) · [Metal](doc/MAC-IMPLEMENTATION.md) |
-| Generate inputs or compare engines | [Benchmark guide](doc/BENCHMARKS.md) · [workloads](benchmarks/workloads) · [TPC-H on GPU](applications/tpch/gpu) |
+| Find a query, SQL peer or device plan | [Query inventory](https://github.com/lian-project/workloads/blob/main/catalog/README.md) · [TPC-H](applications/tpch) |
+| Generate inputs or compare engines | [Benchmark map](benchmarks/README.md) · [Benchmark guide](doc/BENCHMARKS.md) |
 | Work on the compiler | [Repository map and gates](DEVELOPMENT.md) · [formal rules](doc/formal/rules.tsv) |
 
 ## Status and license
