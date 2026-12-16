@@ -92,6 +92,7 @@ pub(crate) use count;
 
 #[cfg(any(feature = "counters", feature = "operator-timing"))]
 pub mod counters;
+pub mod cycle;
 pub mod dedup;
 pub mod dispatch;
 mod hash_index;

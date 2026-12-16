@@ -57,7 +57,12 @@ fn empty<W: Word>(pool: &Arc<Pool>) -> Result<SortedBatch<W>> {
     unsafe { SortedBatch::from_sorted(Buffer::uninitialized(pool.clone(), 0)?, 0) }
 }
 
-fn read_u64(pool: &Arc<Pool>, buffer: &Buffer<u64>) -> Result<u64> {
+/// Read a one-word count after its producer on the buffer's own stream.
+pub fn read_u64(buffer: &Buffer<u64>) -> Result<u64> {
+    if buffer.len() != 1 {
+        return Err("expected a single device count".into());
+    }
+    let pool = buffer.pool();
     let mut value = 0u64;
     // SAFETY: the preceding kernels initialized one u64; the target outlives sync.
     unsafe {
@@ -105,7 +110,7 @@ pub unsafe fn coalesce<W: Word>(pool: &Arc<Pool>, shape: IntervalShape, rows: &B
         rows.ptr(), n as u64, shape, carry.ptr(), runmax.ptr(), offsets.ptr())?;
     module.scan_top(stream, &module.prepare_scan_top(LaunchConfig1D::new(1, 256, 256 * 8))?,
         offsets.ptr(), tiles as u64, total.ptr())?;
-    let groups = read_u64(pool, &total)? as usize;
+    let groups = read_u64(&total)? as usize;
     // SAFETY: coalesce_write and coalesce_finish initialize all `groups` rows.
     let output = unsafe { Buffer::<W>::uninitialized(pool.clone(), groups)? };
     let his = unsafe { Buffer::<u32>::uninitialized(pool.clone(), groups)? };
@@ -143,7 +148,7 @@ pub(crate) unsafe fn difference_views<W: Word>(
         module.difference::<W>(stream, &prepared, current.buffer().ptr(), n as u64, run.ptr, run.len as u64,
             shape, counts.ptr(), std::ptr::null(), null)?;
         let (starts, total) = exclusive_scan_on(pool, &module, &counts, n)?;
-        let pieces = read_u64(pool, &total)? as usize;
+        let pieces = read_u64(&total)? as usize;
         // SAFETY: the write pass initializes every counted piece.
         let output = unsafe { Buffer::<W>::uninitialized(pool.clone(), pieces)? };
         if pieces != 0 {
