@@ -1,6 +1,6 @@
 //! End-to-end GPU candidates, compared as bags rather than deduplicated sets.
 //! Kernel modules use the same CUDA macro / merged-PTX build as other Sequence tests.
-use gpu_datalog_runtime::{Buffer, Column, DeviceRadixRun, RadixLayout, RadixRunParams, ScalarTuple, SortedBatch, Packing, Pool, Word};
+use gpu_relational_runtime::{Buffer, Column, DeviceRadixRun, RadixLayout, RadixRunParams, ScalarTuple, SortedBatch, Packing, Pool, Word};
 use std::sync::Arc;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -79,7 +79,7 @@ fn native_word_alias_is_captured_from_the_host_view() -> Result {
     let edge = relation::<(i32, u32), LocalWord>(
         pool.clone(), ep.clone(), runs(&pool, &ep, &edge_rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(native_local_word);
     assert_eq!(
         bag(result.buffer(), result.len(), result.packing())?,
@@ -104,7 +104,7 @@ fn delta_edge_runs_empty_delta_and_retry() -> Result {
         ep.clone(),
         runs(&pool, &ep, &edge_rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool.clone());
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool.clone());
     cq_gpu_runtime::enable_arena_timing(false);
     for delta_rows in [
         vec![vec![vec![-13, -7], vec![i32::MIN as i128, 9]]],
@@ -158,7 +158,7 @@ fn previous_count_is_only_a_hint_and_retained_batches_stay_immutable() -> Result
         ep.clone(),
         runs(&pool, &ep, &edge_rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool.clone());
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool.clone());
     let mut retained = Vec::new();
     for (rows, attempts) in [(1, 2), (2, 1), (1, 1), (0, 1), (1, 1)] {
         let delta_rows = vec![(0..rows).map(|x| vec![x, 7]).collect::<Vec<_>>()];
@@ -167,9 +167,9 @@ fn previous_count_is_only_a_hint_and_retained_batches_stay_immutable() -> Result
             dp.clone(),
             runs(&pool, &dp, &delta_rows)?,
         )?;
-        let before = gpu_datalog_runtime::readback_count();
+        let before = gpu_relational_runtime::readback_count();
         let result = cq_gpu_sequence_test_macros::planned_arena_hole_previous!(linear);
-        assert_eq!(gpu_datalog_runtime::readback_count() - before, attempts);
+        assert_eq!(gpu_relational_runtime::readback_count() - before, attempts);
         assert_eq!(arena.previous_count(), result.len());
         let expected = join(&delta_rows, &edge_rows);
         assert_eq!(
@@ -191,7 +191,7 @@ fn previous_count_is_only_a_hint_and_retained_batches_stay_immutable() -> Result
 
 #[test]
 fn head_dispatches_share_count_and_keys_but_not_claim_cursors() -> Result {
-    use gpu_datalog_runtime::{CandidateArena, EpochCut, EpochMember};
+    use gpu_relational_runtime::{CandidateArena, EpochCut, EpochMember};
     let pool = Pool::new(0, 0, 0)?;
     let packing = Packing::with_columns(&[Column::I32, Column::U32])?;
     let group = EpochCut::new(pool.clone(), &[EpochMember::Head; 2])?;
@@ -227,12 +227,12 @@ fn head_dispatches_share_count_and_keys_but_not_claim_cursors() -> Result {
         return Ok(());
     }
     for replay in [false, true] {
-        let before = gpu_datalog_runtime::readback_count();
+        let before = gpu_relational_runtime::readback_count();
         assert!(append(&mut arena, true).is_none());
         assert!(resume(&mut arena, true).is_none());
-        assert_eq!(gpu_datalog_runtime::readback_count(), before);
+        assert_eq!(gpu_relational_runtime::readback_count(), before);
         assert_eq!(group.record(&group.read()?, 1), (2 * per_hole, false));
-        assert_eq!(gpu_datalog_runtime::readback_count(), before + 1);
+        assert_eq!(gpu_relational_runtime::readback_count(), before + 1);
         if !replay {
             arena.retry_head(2 * per_hole)?;
         }
@@ -291,7 +291,7 @@ fn nonlinear_delta_full_visits_every_full_run() -> Result {
         packing.clone(),
         runs(&pool, &packing, &rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(nonlinear);
     assert_eq!(
         bag(result.buffer(), result.len(), result.packing())?,
@@ -331,7 +331,7 @@ fn two_edge_occurrences_keep_independent_lookup_positions() -> Result {
         }
     }
     expected.sort();
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(double);
     assert_eq!(
         bag(result.buffer(), result.len(), result.packing())?,
@@ -368,7 +368,7 @@ fn anti_membership_checks_all_blocked_runs_without_multiplying_rows() -> Result 
         .collect();
     expected.sort();
     expected.dedup();
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(anti);
     assert_eq!(
         bag(result.buffer(), result.len(), result.packing())?,
@@ -408,7 +408,7 @@ fn multi_run_scan_admits_boundary_duplicates_and_preserves_unsigned_symbols() ->
     let mut expected: Vec<_> = rows.iter().flatten().cloned().collect();
     expected.sort();
     expected.dedup();
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(scan);
     assert_eq!(
         bag(result.buffer(), result.len(), result.packing())?,
@@ -442,7 +442,7 @@ fn wide_multi_run_scan_preserves_both_word_halves() -> Result {
         uploaded.push(unsafe { SortedBatch::from_sorted(buffer, len)? });
     }
     let edge = relation::<(i32,i32,i32,i32),u128>(pool.clone(), packing, uploaded)?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(wide_scan);
     assert_eq!(result.packing().word_bits(), 128);
     let lanes = result.buffer().to_host_prefix(result.len() * 2)?;
@@ -514,7 +514,7 @@ fn native_host_lookup_uses_supplied_runs_without_building() -> Result {
         ep.clone(),
         runs(&pool, &ep, &right)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(native_linear);
     assert_eq!(
         bag(result.buffer(), result.len(), result.packing())?,
@@ -526,8 +526,8 @@ fn native_host_lookup_uses_supplied_runs_without_building() -> Result {
 #[test]
 fn native_host_lookup_accepts_a_leading_full_key_column() {
     let fixtures::StructuresStack { physical, structures: mut source } = fixtures::fixture("native_linear");
-    source.structures.entries[1] = syn::parse_quote!(e host scan = @radix_relation input { keys 2; columns [[0] i32 => i32, [1] u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];);
-    source.structures.entries[2] = syn::parse_quote!(e host result(joined) = @radix_relation input { keys 2; columns [[0] i32 => i32, [1] u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [y];);
+    source.structures.entries[1] = syn::parse_quote!(e host scan = @radix_relation input { keys 2; columns [[0] i32 => i32, [1] u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];);
+    source.structures.entries[2] = syn::parse_quote!(e host result(joined) = @radix_relation input { keys 2; columns [[0] i32 => i32, [1] u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [y];);
     source
         .structures
         .declare(&cq_gpu_sequence::providers::declarations())
@@ -554,7 +554,7 @@ fn native_host_lookup_accepts_a_leading_full_key_column() {
 fn host_captures_are_lazy_once_per_invocation_and_survive_retry() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let packing = Packing::with_columns(&[Column::I32, Column::U32])?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool.clone());
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool.clone());
     for length in [0usize, 4097, 0, 4097] {
         let calls = std::cell::Cell::new([0usize; 3]);
         let host_key = || {
@@ -623,7 +623,7 @@ fn packed_filter_whole_lookup_preserves_projected_bags() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let dp = Packing::with_columns(&[Column::I32])?;
     let ep = Packing::with_columns(&[Column::U32, Column::U16])?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool.clone());
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool.clone());
     for (drivers, edges, wanted) in [
         (vec![vec![vec![-3], vec![8]]],
          vec![vec![vec![7, 1], vec![9, 3]], vec![vec![7, 1], vec![7, 2]]], 7u32),
@@ -662,7 +662,7 @@ fn constant_atom_filters_before_projection_exactly_like_cpu() -> Result {
         packing.clone(),
         runs(&pool, &packing, &rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(constant_atom);
     let mut expected = rows
         .iter()
@@ -679,7 +679,7 @@ fn constant_atom_filters_before_projection_exactly_like_cpu() -> Result {
     Ok(())
 }
 
-fn wide_runs<W: gpu_datalog_runtime::Word>(
+fn wide_runs<W: gpu_relational_runtime::Word>(
     pool: &Arc<Pool>,
     packing: &Packing,
     rows: &[Vec<Vec<i128>>],
@@ -717,7 +717,7 @@ fn three_lane_scan_decodes_cross_lane_fields_and_publishes_exact_bag() -> Result
         packing.clone(),
         wide_runs::<[u64; 3]>(&pool, &packing, &rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(wide3_scan);
     let words = result.buffer().to_host_prefix(result.len() * 3)?;
     let mut actual = words
@@ -749,7 +749,7 @@ fn four_lane_scan_decodes_cross_lane_fields_and_publishes_exact_bag() -> Result 
         packing.clone(),
         wide_runs::<[u64; 4]>(&pool, &packing, &rows)?,
     )?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(wide4_scan);
     let words = result.buffer().to_host_prefix(result.len() * 4)?;
     let mut actual = words
@@ -770,7 +770,7 @@ fn four_lane_scan_decodes_cross_lane_fields_and_publishes_exact_bag() -> Result 
 
 #[test]
 fn wide_domain_key_is_refused_but_wide_computed_canonical_field_is_exact() -> Result {
-    type Wide = gpu_datalog_runtime::RadixLayout<(i64,), (), u64, u64, ()>;
+    type Wide = gpu_relational_runtime::RadixLayout<(i64,), (), u64, u64, ()>;
     let error = Wide::check_schema(&Packing::with_columns(&[Column::I64])?)
         .err().expect("64-bit domain key must be refused");
     assert!(error.to_string().contains("32"));
@@ -778,7 +778,7 @@ fn wide_domain_key_is_refused_but_wide_computed_canonical_field_is_exact() -> Re
     let packing = Packing::with_fields(&[(5, false)])?;
     let rows = vec![vec![vec![1], vec![7], vec![31]]];
     let edge = relation::<(u32,),u64>(pool.clone(), packing.clone(), wide_runs::<u64>(&pool, &packing, &rows)?)?;
-    let mut arena = gpu_datalog_runtime::CandidateArena::new(pool);
+    let mut arena = gpu_relational_runtime::CandidateArena::new(pool);
     let result = cq_gpu_sequence_test_macros::planned_arena_hole!(wide_computed);
     let words = result.buffer().to_host_prefix(result.len() * 2)?;
     let mut actual = words.chunks_exact(2)

@@ -89,9 +89,7 @@ def feature_files(pattern, excluded):
     # Prune ignored build trees before walking them, preserving the same file set.
     for group in sorted(CONSUMER_GROUPS):
         for directory, children, files in os.walk(ROOT / group):
-            relative = Path(directory).relative_to(ROOT)
-            children[:] = [name for name in children
-                           if name not in excluded and consumer_group(relative / name)]
+            children[:] = [name for name in children if name not in excluded]
             for name in files:
                 if fnmatch(name, pattern):
                     yield Path(directory) / name
@@ -208,8 +206,34 @@ def check_io_boundaries(packages):
                 raise ValueError(f"IO depends on compiler: {package['name']} -> {target}")
 
 
+# Cargo reports the actual package name separately from any local alias. Also
+# reject new packages fetched from the engine repository, irrespective of name.
+_ENGINE_NAME = re.compile(
+    r"(?:(?:cq-(?:lang-|gpu-)?|gpu-)?datalog|srdatalog|(?:srd-)?doop|"
+    r"ddisasm|codeql-blocks|polonius-(?:mini|plans|shared|gpu)|oracle-(?:mini|ascent|shared))(?:-|$)")
+_ENGINE_REPO = re.compile(r"(?:^|[/:])srdatalog(?:\.git)?/?(?:[?#]|$)", re.I)
+_ENGINE_ROOTS = tuple(map(Path, (
+    "frontends/datalog", "backends/parallel", "backends/gpu/datalog",
+    "backends/gpu/datalog-runtime", "planning/planners/cost",
+    "planning/planners/portfolios/datalog", "applications/doop", "applications/doop-full",
+    "applications/codeql-blocks", "applications/ddisasm", "applications/ddisasm-full",
+    "applications/oracle", "applications/polonius",
+)))
+
+
+def _engine_package(name, source):
+    return name == "cq-cost" or _ENGINE_NAME.match(name) or _ENGINE_REPO.search(source or "")
+
+
+def _engine_path(path):
+    if not path.is_relative_to(ROOT):
+        return any(part.lower() == "srdatalog" for part in path.parts)
+    relative = path.relative_to(ROOT)
+    return any(relative.is_relative_to(root) for root in _ENGINE_ROOTS)
+
+
 def check_layers(packages):
-    """Check normal and build edges even when renamed, optional or target-specific."""
+    """Keep every engine edge out; separately restrict production consumers."""
     components = {"foundation", "compiler", "languages", "passes", "runtime", "io",
                   "distributions", "planning", "frontends", "extensions", "backends", "testkit"}
     consumers = {"applications", "benchmarks", "examples", "experiments"}
@@ -227,45 +251,38 @@ def check_layers(packages):
         if dep.get("path") and dep["path"] != str(path):
             yield Path(dep["path"]).resolve()
 
+    engine_members = {name for name, path in paths.items()
+                      if _engine_package(name, packages[name].get("source")) or _engine_path(path)}
     for name, package in packages.items():
-        if layer(paths[name]) not in components:
-            continue
-        for dep in production(package):
-            if any(layer(path) in consumers for path in targets(dep)):
-                raise ValueError(f"production component depends on a consumer: {name} -> {dep['name']}")
+        component = layer(paths[name]) in components
+        for dep in package["dependencies"]:
+            target = dep["name"]
+            local = dep.get("path")
+            if (target in engine_members or _engine_package(target, dep.get("source"))
+                    or (local and local != str(paths.get(target)) and _engine_path(Path(local).resolve()))):
+                raise ValueError(f"forbidden SRDatalog dependency: {name} -> {target}")
+            if component and dep["kind"] != "dev" and any(layer(path) in consumers for path in targets(dep)):
+                raise ValueError(f"production component depends on a consumer: {name} -> {target}")
+    if engine_members:
+        raise ValueError(f"SRDatalog workspace members: {sorted(engine_members)}")
 
-    # The model consumes records, not the compiler adapter that produces them.
-    # A Datalog route may select a CQ planner, never the reverse.
-    datalog = tuple(ROOT / folder for folder in (
-        "frontends/datalog", "backends/parallel", "backends/gpu/datalog",
-        "backends/gpu/datalog-runtime", "planning/planners/cost"))
-    relational = {"cq-planning", "cq-planners", "cq-planners-plan", "cq-planners-macros",
-                  "cq-cost-model"}
-    gpu = ROOT / "backends/gpu"
-    for owner, directory in paths.items():
+    # The protocol is language-independent. The cost model can use CQ
+    # languages, but must not depend on the frontends supplying its records.
+    for owner in ("cq-stage", "cq-cost-model"):
+        if owner not in packages:
+            continue
         if owner == "cq-stage":
             roots, label = (ROOT / "languages", ROOT / "frontends"), "concrete language"
-        elif owner in relational or (directory.is_relative_to(gpu) and not any(
-                directory.is_relative_to(root) for root in datalog)):
-            roots, label = datalog, "Datalog or its cost adapter"
         else:
-            continue
+            roots, label = (ROOT / "frontends",), "frontend"
         pending = [owner]
         visited = {owner}
         while pending:
             name = pending.pop()
             package = packages[name]
-            # Only the protocol and model also promise isolated test closures.
-            own_tests = name == owner and owner in {"cq-stage", "cq-cost-model"}
-            deps = package["dependencies"] if own_tests else production(package)
+            deps = package["dependencies"] if name == owner else production(package)
             for dep in deps:
                 target = dep["name"]
-                # Sequence still gets packed keys from this runtime. Do not
-                # grant the same exception to new kernels or planner callers.
-                if (owner == name == "cq-gpu-sequence-runtime" and dep["kind"] is None
-                        and target == "gpu-datalog-runtime"
-                        and dep.get("path") == str(gpu / "datalog-runtime")):
-                    continue
                 if any(path.is_relative_to(root) for path in targets(dep) for root in roots):
                     raise ValueError(f"{owner} depends on {label}: {name} -> {target}")
                 if target in packages and target not in visited:
@@ -509,8 +526,16 @@ def consumers():
 def check_workspace_layers(packages):
     """Follow workspace-crossing adapters without building device crates."""
     combined = packages.copy()
-    for backend in ("gpu", "metal"):
-        manifest = ROOT / "backends" / backend / "Cargo.toml"
+    for workspace in (ROOT, ROOT / "backends/gpu", ROOT / "backends/metal", ROOT / "runtime/verify/kani"):
+        # --no-deps exposes optional and target-specific declarations, while
+        # the lock also sees indirect dependencies of third-party packages.
+        lock = workspace / "Cargo.lock"
+        for package in tomllib.loads(lock.read_text())["package"]:
+            if _engine_package(package["name"], package.get("source")):
+                raise ValueError(f"{lock.relative_to(ROOT)} resolves SRDatalog package {package['name']}")
+        if workspace == ROOT:
+            continue
+        manifest = workspace / "Cargo.toml"
         data = json.loads(subprocess.check_output(
             ["cargo", "metadata", "--manifest-path", str(manifest),
              "--offline", "--no-deps", "--format-version=1"], cwd=ROOT))

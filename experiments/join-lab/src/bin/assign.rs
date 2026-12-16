@@ -1,7 +1,7 @@
 //! `assign H118_ROUND H119_ROUND [cpu|all|118|119|hybrid118|hybrid119]`.
 use std::{fs::File,io::Read,path::Path,sync::Arc};
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer,DeviceRadixRun,Pool,RadixRunParams,Result};
+use gpu_relational_runtime::{Buffer,DeviceRadixRun,Pool,RadixRunParams,Result};
 use join_lab::assign::{AsIndex,AsWork,assign_kernels};
 
 fn pairs(path:&Path,file:usize)->Result<Vec<[u32;2]>>{
@@ -137,4 +137,4 @@ fn gpu(pool:&Arc<Pool>,c:&Case,mode:&str)->Result<()> {
 fn main()->Result<()>{let v:Vec<_>=std::env::args().skip(1).collect();if !(2..=3).contains(&v.len()){return Err("assign H118_ROUND H119_ROUND [all|cpu|118|119|hybrid118|hybrid119|reuse|reuse118|reuse119]".into());}
     let mode=v.get(2).map(String::as_str).unwrap_or("all");if !["all","cpu","118","119","hybrid118","hybrid119","reuse","reuse118","reuse119"].contains(&mode){return Err("unknown mode".into());}
     let a=Case::read(Path::new(&v[0]),118)?;let b=Case::read(Path::new(&v[1]),119)?;overlap(&a,&b);
-    if mode!="cpu"{let pool=gpu_datalog_runtime::thread_pool()?;for c in [&a,&b]{if mode=="all"||mode=="reuse"||mode.ends_with(&c.kind.to_string()){gpu(&pool,c,mode)?;}}}Ok(())}
+    if mode!="cpu"{let pool=gpu_relational_runtime::thread_pool()?;for c in [&a,&b]{if mode=="all"||mode=="reuse"||mode.ends_with(&c.kind.to_string()){gpu(&pool,c,mode)?;}}}Ok(())}

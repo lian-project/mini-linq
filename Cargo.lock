@@ -32,12 +32,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "arrayvec"
-version = "0.7.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
-
-[[package]]
 name = "arrow-array"
 version = "58.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -115,50 +109,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ascent"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b69c5a0326edc45aea8469a51f84be0ff28ea1e3a4d087665468793be061682"
-dependencies = [
- "ascent_base",
- "ascent_macro",
- "boxcar",
- "cfg-if",
- "dashmap",
- "hashbrown 0.14.5",
- "once_cell",
- "pastey",
- "rayon",
- "rustc-hash",
- "web-time",
-]
-
-[[package]]
-name = "ascent_base"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "792af0babe403e49368d8717763605fe978b3a1eb7d51b52e3d0a5cb97e6eb74"
-dependencies = [
- "pastey",
-]
-
-[[package]]
-name = "ascent_macro"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ac2662b20bf37fd66d21687c0ef91f1c64320a7ca985a34d1c3e60cc9ba940a"
-dependencies = [
- "ascent_base",
- "derive-syn-parse",
- "duplicate",
- "itertools",
- "petgraph",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -185,20 +135,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
-name = "blake3"
-version = "1.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68fe79e887dd9b3d00ffb29973ff39df3d99b81e6fefbde49636989bd56264d6"
-dependencies = [
- "arrayvec",
- "cc",
- "cfg-if",
- "constant_time_eq",
- "cpufeatures 0.3.2",
- "rayon-core",
-]
-
-[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -206,12 +142,6 @@ checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
 dependencies = [
  "generic-array",
 ]
-
-[[package]]
-name = "boxcar"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38c99613cb3cd7429889a08dfcf651721ca971c86afa30798461f8eee994de47"
 
 [[package]]
 name = "bumpalo"
@@ -259,15 +189,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "codeql-blocks-ascent"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "datalog-codeql-blocks",
- "rayon",
-]
-
-[[package]]
 name = "const-random"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -285,15 +206,6 @@ dependencies = [
  "getrandom 0.2.17",
  "once_cell",
  "tiny-keccak",
-]
-
-[[package]]
-name = "constant_time_eq"
-version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
-dependencies = [
- "rustversion",
 ]
 
 [[package]]
@@ -348,51 +260,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cpufeatures"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "cq-cost"
-version = "0.1.0"
-dependencies = [
- "cq-cost-model",
- "cq-datalog-configuration",
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-partition",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-evidence",
- "cq-gpu-datalog-core",
- "cq-index-policy",
- "cq-lang-cq",
- "cq-lang-datalog-round",
- "cq-lang-gpu",
- "cq-lang-vo",
- "cq-load",
- "cq-physical-lowering",
- "cq-pipeline",
- "cq-planners",
- "cq-planning",
- "cq-sequence-lowering",
- "cq-stage",
- "cq-storage",
- "cq-structure-selection",
- "cq-syntax",
- "num-bigint",
- "proc-macro2",
- "quote",
- "serde",
- "serde_json",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "cq-cost-model"
 version = "0.1.0"
 dependencies = [
@@ -407,410 +274,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog"
-version = "0.0.0"
-dependencies = [
- "ascent",
- "cq-cost",
- "cq-cost-model",
- "cq-datalog-configuration",
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-macros",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-datalog-partition",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-test-passes",
- "cq-datalog-testkit",
- "cq-evidence",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-round",
- "cq-lang-datalog-source",
- "cq-lang-datalog-storage",
- "cq-lang-datalog-strata",
- "cq-load",
- "cq-planning",
- "cq-stage",
- "cq-storage",
- "cq-syntax",
- "mini-linq",
- "own-push",
- "proc-macro2",
- "quote",
- "rayon",
- "rustc-hash",
- "serde_json",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-canonical"
-version = "0.0.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-incremental",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-lang-datalog-storage",
- "cq-stage",
- "cq-storage",
- "cq-syntax",
- "mini-linq",
- "proc-macro2",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-configuration"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-specialize",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-surface-if-let",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-round",
- "cq-lang-datalog-source",
- "cq-lang-datalog-storage",
- "cq-lang-datalog-strata",
- "cq-pipeline",
- "cq-stage",
- "proc-macro2",
- "quote",
- "sha2",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-fork"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-incremental",
- "cq-datalog-print",
- "cq-datalog-specialize",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-evidence",
- "cq-lang-datalog-round",
- "cq-lang-datalog-storage",
- "cq-lang-vo",
- "cq-order",
- "cq-pipeline",
- "cq-planning",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "serde_json",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-hasher"
-version = "0.0.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-lang-datalog-storage",
- "cq-stage",
- "cq-storage",
- "mini-linq",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-incremental"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-datalog-surface-if-let",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-strata",
- "cq-order",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-macros"
-version = "0.0.0"
-dependencies = [
- "cq-cost",
- "cq-cost-model",
- "cq-datalog-configuration",
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-print-rounds",
- "cq-datalog-specialize",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-round",
- "cq-lang-datalog-source",
- "cq-lang-datalog-storage",
- "cq-lang-datalog-strata",
- "cq-lang-physical",
- "cq-rewrite-passes",
- "cq-stage",
- "proc-macro2",
- "quote",
- "serde_json",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-parallel"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "cq-datalog",
- "cq-datalog-hasher",
- "cq-datalog-parallel-runtime",
- "cq-datalog-parallel-test-passes",
- "cq-datalog-partition",
- "cq-datalog-rayon-print",
- "cq-datalog-schedule",
- "cq-datalog-test-passes",
- "cq-datalog-testkit",
- "cq-lang-datalog-round",
- "cq-stage",
- "cq-storage",
- "mini-linq",
- "rayon",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-parallel-runtime"
-version = "0.1.0"
-dependencies = [
- "cq-storage",
- "hashbrown 0.15.5",
- "rayon",
- "rustc-hash",
-]
-
-[[package]]
-name = "cq-datalog-parallel-test-passes"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-partition",
- "cq-lang-datalog-round",
- "cq-stage",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-partition"
-version = "0.1.0"
-dependencies = [
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-lang-datalog-round",
- "cq-stage",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-print"
-version = "0.0.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-datalog-test-passes",
- "cq-datalog-testkit",
- "cq-lang-datalog-round",
- "cq-lang-ix",
- "cq-lang-physical",
- "cq-physical-lowering",
- "cq-stage",
- "cq-storage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-print-rounds"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-print",
- "cq-lang-datalog-round",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-rayon-print"
-version = "0.1.0"
-dependencies = [
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-partition",
- "cq-datalog-print",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-index-policy",
- "cq-lang-datalog-round",
- "cq-lang-sequence",
- "cq-lang-structures",
- "cq-physical-lowering",
- "cq-planners-plan",
- "cq-sequence-lowering",
- "cq-sequence-pull",
- "cq-stage",
- "cq-structure-selection",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-schedule"
-version = "0.0.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-testkit",
- "cq-lang-datalog-round",
- "cq-lang-datalog-storage",
- "cq-stage",
- "cq-storage",
- "mini-linq",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-specialize"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-incremental",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-strata",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-storage"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-specialize",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-storage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-stratify"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-incremental",
- "cq-datalog-support",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-source",
- "cq-lang-datalog-strata",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-support"
-version = "0.0.0"
-dependencies = [
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-surface-if-let"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-support",
- "cq-lang-datalog-source",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-test-passes"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-fork",
- "cq-datalog-incremental",
- "cq-datalog-storage",
- "cq-datalog-stratify",
- "cq-datalog-support",
- "cq-datalog-testkit",
- "cq-lang-cq",
- "cq-lang-datalog-incremental",
- "cq-lang-datalog-round",
- "cq-lang-datalog-source",
- "cq-lang-datalog-storage",
- "cq-lang-datalog-strata",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-datalog-testkit"
-version = "0.0.0"
-dependencies = [
- "cq-testkit",
 ]
 
 [[package]]
@@ -912,39 +375,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cq-gpu-datalog-core"
-version = "0.1.0"
-dependencies = [
- "cq-datalog-print",
- "cq-datalog-support",
- "cq-gpu-sequence-core",
- "cq-lang-datalog-round",
- "cq-lang-datalog-storage",
- "cq-lang-structures",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-gpu-sequence-core"
-version = "0.1.0"
-dependencies = [
- "cq-lang-gpu",
- "cq-lang-sequence",
- "cq-lang-structures",
- "cq-physical-realization",
- "cq-print",
- "cq-sequence-plan",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "cq-index-policy"
 version = "0.1.0"
 dependencies = [
@@ -993,93 +423,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "syn_derive",
-]
-
-[[package]]
-name = "cq-lang-datalog-incremental"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-support",
- "cq-lang-cq",
- "cq-lang-datalog-strata",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-lang-datalog-round"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-support",
- "cq-evidence",
- "cq-lang-cq",
- "cq-lang-datalog-storage",
- "cq-lang-ix",
- "cq-lang-vo",
- "cq-planning",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-lang-datalog-source"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-support",
- "cq-evidence",
- "cq-lang-cq",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-lang-datalog-storage"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-support",
- "cq-lang-cq",
- "cq-lang-datalog-incremental",
- "cq-lang-structures",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-lang-datalog-strata"
-version = "0.0.0"
-dependencies = [
- "cq-datalog-support",
- "cq-lang-datalog-source",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "cq-lang-gpu"
-version = "0.1.0"
-dependencies = [
- "cq-lang-sequence",
- "cq-lang-structures",
- "cq-stage",
- "cq-syntax",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -1824,115 +1167,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dashmap"
-version = "5.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "978747c1d849a7d2ee5e8adc0159961c48fb7e5db2f06af6723b80123bb53856"
-dependencies = [
- "cfg-if",
- "hashbrown 0.14.5",
- "lock_api",
- "once_cell",
- "parking_lot_core",
- "rayon",
-]
-
-[[package]]
-name = "datalog-codeql-blocks"
-version = "0.1.0"
-
-[[package]]
-name = "datalog-ddisasm"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "cq-datalog",
- "cq-storage",
- "mini-linq",
- "serde_json",
-]
-
-[[package]]
-name = "datalog-ddisasm-full"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-storage",
- "cq-word",
- "mini-linq",
- "rayon",
-]
-
-[[package]]
-name = "datalog-doop"
-version = "0.1.0"
-dependencies = [
- "doop-ascent",
- "doop-mini",
- "doop-mini-keyed",
- "doop-shared",
-]
-
-[[package]]
-name = "datalog-oracle"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "cq-datalog",
- "cq-datalog-test-passes",
- "cq-datalog-testkit",
- "cq-load",
- "cq-storage",
- "cq-testkit",
- "mini-linq",
- "oracle-ascent",
- "oracle-mini",
- "oracle-mini-keyed",
- "oracle-shared",
-]
-
-[[package]]
-name = "datalog-parallel-doop"
-version = "0.1.0"
-dependencies = [
- "doop-ascent",
- "doop-ascent-par",
- "doop-mini",
- "doop-mini-keyed",
- "doop-mini-par",
- "doop-mini-par-keyed",
- "doop-shared",
- "rayon",
-]
-
-[[package]]
-name = "datalog-parallel-oracle"
-version = "0.1.0"
-dependencies = [
- "cq-storage",
- "cq-testkit",
- "oracle-ascent",
- "oracle-ascent-par",
- "oracle-mini",
- "oracle-mini-par",
- "oracle-shared",
- "rayon",
-]
-
-[[package]]
-name = "derive-syn-parse"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d65d7ce8132b7c0e54497a4d9a55a1c2a0912a0d786cf894472ba818fba45762"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1953,93 +1187,6 @@ dependencies = [
  "syn 2.0.119",
  "theta-passes",
 ]
-
-[[package]]
-name = "doop-ascent"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "doop-shared",
-]
-
-[[package]]
-name = "doop-ascent-par"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "doop-shared",
-]
-
-[[package]]
-name = "doop-mini"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-storage",
- "doop-shared",
- "mini-linq",
-]
-
-[[package]]
-name = "doop-mini-keyed"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-hasher",
- "cq-storage",
- "doop-shared",
- "mini-linq",
-]
-
-[[package]]
-name = "doop-mini-par"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-storage",
- "doop-shared",
- "mini-linq",
- "rayon",
-]
-
-[[package]]
-name = "doop-mini-par-keyed"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-hasher",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-storage",
- "doop-shared",
- "mini-linq",
- "rayon",
-]
-
-[[package]]
-name = "doop-shared"
-version = "0.1.0"
-dependencies = [
- "ahash",
- "bench-check",
- "blake3",
- "cq-storage",
- "hashbrown 0.14.5",
- "libc",
- "memchr",
- "rayon",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "duplicate"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e92f10a49176cbffacaedabfaa11d51db1ea0f80a83c26e1873b43cd1742c24"
 
 [[package]]
 name = "either"
@@ -2074,12 +1221,6 @@ name = "find-msvc-tools"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aedcfb3409746eddb02b9e19ebda1c3394f759a152e48ee875a0844d1b955484"
-
-[[package]]
-name = "fixedbitset"
-version = "0.5.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 
 [[package]]
 name = "flatbuffers"
@@ -2179,17 +1320,6 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.14.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
-dependencies = [
- "ahash",
- "allocator-api2",
- "rayon",
-]
-
-[[package]]
-name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
@@ -2230,16 +1360,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "indexmap"
-version = "2.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
-dependencies = [
- "equivalent",
- "hashbrown 0.17.1",
-]
-
-[[package]]
 name = "integer-encoding"
 version = "3.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2252,15 +1372,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
 dependencies = [
  "rustversion",
-]
-
-[[package]]
-name = "itertools"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
-dependencies = [
- "either",
 ]
 
 [[package]]
@@ -2297,15 +1408,6 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
-
-[[package]]
-name = "lock_api"
-version = "0.4.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
-dependencies = [
- "scopeguard",
-]
 
 [[package]]
 name = "log"
@@ -2494,67 +1596,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "oracle-ascent"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "oracle-shared",
-]
-
-[[package]]
-name = "oracle-ascent-par"
-version = "0.1.0"
-dependencies = [
- "ascent",
- "oracle-shared",
- "rayon",
-]
-
-[[package]]
-name = "oracle-mini"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-storage",
- "mini-linq",
- "oracle-shared",
-]
-
-[[package]]
-name = "oracle-mini-keyed"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-hasher",
- "cq-storage",
- "mini-linq",
- "oracle-shared",
-]
-
-[[package]]
-name = "oracle-mini-par"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-datalog-schedule",
- "cq-storage",
- "mini-linq",
- "oracle-ascent",
- "oracle-shared",
- "rayon",
-]
-
-[[package]]
-name = "oracle-shared"
-version = "0.1.0"
-dependencies = [
- "cq-storage",
- "cq-testkit",
-]
-
-[[package]]
 name = "ordered-float"
 version = "2.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2586,19 +1627,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "parking_lot_core"
-version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
-dependencies = [
- "cfg-if",
- "libc",
- "redox_syscall",
- "smallvec",
- "windows-link",
 ]
 
 [[package]]
@@ -2636,24 +1664,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
-name = "pastey"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
-
-[[package]]
-name = "petgraph"
-version = "0.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
-dependencies = [
- "fixedbitset",
- "hashbrown 0.15.5",
- "indexmap",
- "serde",
-]
-
-[[package]]
 name = "physical-to-trace"
 version = "0.0.0"
 dependencies = [
@@ -2667,62 +1677,6 @@ name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
-
-[[package]]
-name = "polonius-mini"
-version = "0.1.0"
-dependencies = [
- "cq-cost",
- "cq-cost-model",
- "cq-datalog",
- "cq-evidence",
- "cq-load",
- "cq-storage",
- "cq-syntax",
- "mini-linq",
- "polonius-plans",
- "polonius-shared",
- "quote",
- "serde_json",
- "sha2",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "polonius-mini-par"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-datalog-schedule",
- "cq-storage",
- "mini-linq",
- "polonius-plans",
- "polonius-shared",
- "rayon",
-]
-
-[[package]]
-name = "polonius-plans"
-version = "0.1.0"
-dependencies = [
- "cq-lang-datalog-round",
- "cq-lang-vo",
- "cq-planning",
- "cq-stage",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "polonius-shared"
-version = "0.1.0"
-dependencies = [
- "rayon",
- "sha2",
-]
 
 [[package]]
 name = "proc-macro2"
@@ -2785,21 +1739,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "redox_syscall"
-version = "0.5.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
-dependencies = [
- "bitflags",
-]
-
-[[package]]
-name = "rustc-hash"
-version = "2.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
-
-[[package]]
 name = "rustc_version"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2832,12 +1771,6 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
-
-[[package]]
-name = "scopeguard"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "semver"
@@ -2901,7 +1834,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.2.17",
+ "cpufeatures",
  "digest",
 ]
 
@@ -2918,63 +1851,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
-name = "smallvec"
-version = "1.16.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
-
-[[package]]
 name = "snap"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "199905e6153d6405f9728fe44daace35f8f837bbf830bb6e85fbd5828709a886"
-
-[[package]]
-name = "srd-doop-harness"
-version = "0.1.0"
-dependencies = [
- "bench-check",
- "cq-cost",
- "cq-cost-model",
- "cq-evidence",
- "serde_json",
- "srd-doop-shared",
-]
-
-[[package]]
-name = "srd-doop-mini"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-storage",
- "mini-linq",
- "srd-doop-harness",
- "srd-doop-shared",
-]
-
-[[package]]
-name = "srd-doop-mini-par"
-version = "0.1.0"
-dependencies = [
- "cq-datalog",
- "cq-datalog-parallel",
- "cq-datalog-parallel-runtime",
- "cq-storage",
- "mini-linq",
- "rayon",
- "srd-doop-harness",
- "srd-doop-shared",
-]
-
-[[package]]
-name = "srd-doop-shared"
-version = "0.1.0"
-dependencies = [
- "bench-check",
- "serde",
- "serde_json",
- "sha2",
-]
 
 [[package]]
 name = "stacked-ir"
@@ -3215,16 +2095,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "web-time"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
-dependencies = [
- "js-sys",
- "wasm-bindgen",
 ]
 
 [[package]]

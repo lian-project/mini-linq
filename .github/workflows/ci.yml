@@ -15,10 +15,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check workspace, planner and backend dependencies
         run: PYTHONPATH=tools python3 -m unittest tools/test_check_dependencies.py
-      - name: Check standalone CQ evidence and nested SRDatalog routes
+      - name: Check standalone CQ evidence and relational cost bounds
         run: |
           cargo test --locked -p cq-planning --test declared_evidence
-          cargo test --locked -p cq-datalog-fork --test round --test correspondence
+          cargo test --locked -p cq-cost-model --test cost_bounds --test separation
+      - name: Check package isolation and regression selection
+        run: PYTHONPATH=tools python3 -m unittest tools/test_check_external.py tools/test_regression_scheduler.py tools/test_regression_impact.py
 
   workspace:
     runs-on: ubuntu-latest

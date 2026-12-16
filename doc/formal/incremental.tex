@@ -1,7 +1,8 @@
-\section{Incremental evaluation and Datalog (design)}
+\section{Incremental evaluation and bounded CQ recursion}
 \label{sec:incremental}
-This section specifies a proposed extension, not a verified implementation.
-The rule inventory records implementation status separately. The design uses
+This section states shared laws and the obligations of their concrete
+implementations. The \href{https://github.com/lian-project/srdatalog/blob/main/doc/formal/incremental.tex}{SRDatalog specification}
+owns the recursive round protocol, admission and fixpoint argument. The design uses
 sets and bags, insertions only, and totally ordered rounds. It does not
 parameterize the existing compiler by a general semiring. Signed changes,
 partially ordered time and recursive aggregates are outside this scope.
@@ -151,63 +152,6 @@ expansion: after support, union with the old result is still correct, though
 it may enumerate a valuation repeatedly. Neither form removes the need to
 reject already-known head tuples.
 
-Let $N_t$ be the candidate bag emitted at round $t$, $R_{t-1}$ the committed
-set before it, and $\delta R_t$ the accepted fresh set.
-\begin{mathpar}
-\Rule{DL-InsertNew}{\delta R_t=\mathrm{supp}(N_t)\setminus R_{t-1}}
- {R_t=R_{t-1}\mathbin{\dot\cup}\delta R_t
-     =R_{t-1}\cup\mathrm{supp}(N_t)\quad
-   R_{t-1}\cap\delta R_t=\emptyset}
-\end{mathpar}
-A mutable staging set can implement both candidate self-deduplication and
-membership against $R_{t-1}$, but readers of this round must continue to see
-the old committed version. Both obligations are discharged by the index
-protocol below, never by a store outside the relation's recorded indices.
-Cost includes processing the candidate bag, not only the accepted delta; no
-universal $O(|\delta R_t|)$ round bound follows from these equations.
-(CPU Datalog realizes them in its canonical layout, below. CQ's canon is the
-build of its canonical index, an ordinary index of the result. A candidate's
-columns may be borrowed stored values or owned computed values, as each hole
-records (\textsc{DL-AnswerOwnership}); admission builds its owned key from either
-representation and forms the owned new row only for admitted candidates.)
-
-\paragraph{Views are maintained invariants (DL-FilterView).}
-A view $R_P$ (\textsc{DL-Specialize}) has no rule variants: no seed or step
-derives it. Its rows are fixed by its base in every state, for any pattern
-$P=(\mathit{slots},\mathit{preds})$ with arbitrary predicates, so its delta is
-the filter of the base's admitted delta. A filtered view is maintained by its
-compiled view hole $h_v$ (\textsc{DL-ViewHole}): invoked over the base's
-admitted delta $\delta R_t$ inside $R$'s own publication transaction, and as
-the view load over the base's canonical full state where that state is first
-published. Maintenance has no lag: no rule variant and no later round is
-involved (\code{view\_invariant\_pred}, \code{view\_delta\_pred},
-\code{view\_fresh\_disjoint} in
-\code{/data/design-notes/maintained-proof/Maintained.v}; \code{view\_invariant},
-\code{view\_delta}, \code{sel\_minus} in
-\code{/data/design-notes/filter-view-proof/FilterView.v}).
-\begin{mathpar}
-\Rule{DL-FilterView}{R_{P,t-1}=\mathrm{proj}_{\bar c}(\sigma_P(R_{t-1}))\quad
- \textsc{DL-InsertNew}\text{ for }R\text{ at }t\\
- R_{P,0}=[\![h_v]\!](R_0)\text{ (view load)}}
- {\Delta R_P=[\![h_v]\!](\delta R_t)=\mathrm{proj}_{\bar c}(\sigma_P(\delta R_t))\\
-  R_{P,t}=R_{P,t-1}\mathbin{\dot\cup}\Delta R_P=\mathrm{proj}_{\bar c}(\sigma_P(R_t))\quad
-  \text{both published with }\delta R_t}
-\end{mathpar}
-Since $\sigma_P(A\setminus B)=\sigma_P(A)\setminus\sigma_P(B)$ for every row
-predicate and the projection is injective on matching rows, $\Delta R_P$ is
-disjoint from the old view and duplicate-free (\code{hole\_rows\_nodup}): the
-hole's result needs no admission of its own, only an order into the view's
-layouts. The hole must scan the admitted delta: candidates $\mathrm{supp}(N_t)$
-would re-emit rows already in the view (\code{candidates\_not\_fresh}).
-\paragraph{Cost of maintenance.} In a row-count model (one unit per row
-read), the view hole reads $|\delta R_t|$ rows at step $t$, while recomputing
-the view inside each call of a consuming rule version reads
-$|R_t|\ge|\delta R_t|$ rows per call (\code{cost\_step}). Over a run with
-disjoint deltas, maintenance reads $\sum_t|\delta R_t|=|R_T|$ rows in total
-(\code{maint\_total}), while per-call recomputation reads at least that and,
-with one new row per step, $T(T+1)/2$ (\code{recompute\_total\_ge},
-\code{recompute\_quadratic}; all in \code{Maintained.v}).
-
 \paragraph{Admission is an anti-join against an ordinary index (P3d).}
 Let $O$ be an output relation (a CQ result or a Datalog IDB) and let its
 candidates arrive in batches $B_1,\ldots,B_n$. Distinct is the incremental
@@ -228,85 +172,7 @@ Supporting laws:
 \Rule{ADM-Commute}{}{\delta(X)\triangleright A=\delta(X\triangleright A)}
 
 \Rule{ADM-Partial}{}{\delta(X\uplus Y)=\delta(\delta X\uplus\delta Y)}
-
-\Rule{ADM-InPlan}{\text{every head variable }\bar x\text{ bound at VO level }k\quad
- O\text{ read at its committed version}}
- {Q\triangleright_{\bar x}O=Q\text{ with }\neg O(\bar x)\text{ placed at level }k}
 \end{mathpar}
-\textsc{ADM-InPlan} reads a committed version, like a delta occurrence: it is
-not recursion through negation, and $A\cup(Q\triangleright A)=A\cup Q$. Each
-producer of $O$ discharges $\triangleright O$ exactly once, in its plan or at
-admission; $\delta$ of the batch is always discharged at admission.
-
-CPU Datalog realizes \textsc{ADM-InPlan} per rule hole. Fork records
-$\mathit{known}\in\{\mathsf{admit},\mathsf{in\_plan}\}$; an in-plan hole
-names computed head terms by ordinary bindings and appends $\neg C(\bar x)$
-over the head's committed canonical layout $C$, columns in canonical order.
-Advice \code{known(at(level k))} pins the read after the $k$-th positive
-read, at or after the level $\ell$ binding the last head variable and at most
-the last positive read $p$, transported as CQ \code{known(C@i at k)}
-(\textsc{O-KnownAt}); \code{known(admit)} pins admission. Without advice the
-decision follows the recorded fan-out of the variant's reads
-(\textsc{DL-Fanout}): a read \emph{multiplies} when it introduces a variable
-(a wildcard is an enumerated fresh witness) and binds no recorded key of its
-relation, and otherwise only \emph{filters} (a membership test, or at most one
-row). The early anti-join saves the expansion of known heads only when a later
-read multiplies, and probes every intermediate row where later reads filter
-(the unconditional default $\ell<p$ measured DOOP xalan \code{mini}
-2.36$\times$ and batik \code{mini-par} 2.95$\times$ slower), so an unadvised
-hole is in plan iff some read after the written head-binding level $\ell$ is
-recorded $\mathsf{multiply}$ and its queue records a planning invocation;
-otherwise it is $\mathsf{admit}$. Automatic placement follows CQ's ordinary
-ready-negation schedule after its actual head bindings: reordering reads may
-change their level. Only explicit advice records a numeric placement in
-\code{Planning.known}; invocation serialization transports that pin.
-Keys come from source evidence
-\code{evidence from "provenance" \{ key R [c, ...]; \}}
-(\textsc{WF-DL-Evidence}: provenance, declared relation, distinct declared
-columns); evidence has no denotation, so a false key changes speed, never
-answers. Device storage records $\mathsf{admit}$ only.
-Sequence's \code{planning\_key} preserves this advice-only meaning when
-mapped from upstream evidence. It is not Sequence's separately authored
-\code{trusted\_key} semantic premise. Build-statistic references
-(\textsc{STR-BuildStats}, \textsc{BE-StatsRead}) bind immutable Physical
-build/layout/domain identities; publication across committed Datalog rounds
-requires a separate versioned maintenance record and is not inferred from a
-relation name by the P7.1 host contract.
-P7.2 adds CPU \textsc{RT-BuildStats} and \textsc{RT-RunFilter} laws, not a
-committed-round publication protocol. Borrowed views belong to their immutable
-index lifetime; attached sidecars publish only with the completed index.
-Merge invalidates unavailable global key/group metadata rather than summing
-overlapping segments or retaining stale values. Old snapshot borrows must
-continue to describe their own data. Binding these publications to full,
-delta and committed-round identities remains the separate P7.5 obligation.
-\begin{mathpar}
-\Rule{DL-Fanout}{r_j=R(\bar t)\ \text{the }j\text{-th positive read of the variant}\quad
- B_j\text{ bound before }r_j}
- {\mathit{fanout}_j=\mathsf{multiply}\iff \mathit{vars}(\bar t)\not\subseteq B_j
-  \wedge \neg\exists K\in\mathit{keys}(R).\ \bar t|_K\subseteq B_j\cup\mathit{closed}}
-
-\Rule{WF-DL-Evidence}{\mathit{prov}\ne\epsilon\quad R\ \text{declared}\quad
- K\subseteq\mathit{cols}(R)\ \text{distinct, nonempty}}
- {\mathsf{key}\ R\ [K]\ \text{well formed}}
-
-\Rule{FK-Known}{\ell\le k\le p\ \text{(advice } \mathit{at}(k))\ \vee\
- (\text{no advice},\ \mathit{plan}\ \text{recorded},\
- \exists j>\ell.\ \mathit{fanout}_j=\mathsf{multiply})}
- {\mathit{known}(h)=\mathsf{in\_plan}\quad Q_h' = Q_h,\ \mathit{lets},\ \neg C(\bar x)}
-
-\Rule{DL-AdmitOnce}{\mathit{known}(h)=\mathsf{in\_plan}\iff \neg C\in Q_h\ \text{exactly once, last}}
- {\textstyle N_t=\delta\big(\biguplus_{\mathsf{in\_plan}}Q_h \uplus
-  \biguplus_{\mathsf{admit}}(Q_h\triangleright C)\big)\triangleright\emptyset}
-\end{mathpar}
-Fork records $\mathit{fanout}$ per rule hole; correspondence checks the record
-against the variant's reads and recorded keys and the placement against the
-advice and that record, then erases exactly the suffix (complete head key,
-canonical committed layout, declared column types); Round checks
-\textsc{DL-AdmitOnce}
-and records the committed head read in the schedule before publication
-(\textsc{IX-Stable}). Printers consume the record: the serial printer omits
-the committed probe for in-plan holes; the parallel printer admits covered and
-checked candidates as two batches sharing one NEW. GPU Datalog follow-up.
 
 \paragraph{Index protocol.}
 The anti-join reads the \emph{canonical} index $V$ of $O$: one ordinary member
@@ -364,12 +230,8 @@ unchanged; retained snapshots keep their runs.
 
 \paragraph{Maintained device runs.}
 Let $V_L$ retain the complete row in the recorded permutation $L$.
-Admission, rather than key uniqueness, supplies disjointness:
+Suppose the published complete rows partition into disjoint immutable runs.
 \begin{mathpar}
-\Rule{DL-RunPartition}{\textsc{DL-InsertNew}\text{ at every round}\\
- \text{each admitted delta inserted exactly once}}
- {V_L(R^t)=\mathop{\dot\bigcup}_{j}\alpha(L_j)}
-
 \Rule{STR-RunRead}{V_L(R)=\mathop{\dot\bigcup}_{j}\alpha(L_j)}
  {\mathsf{lookup}(R,k)=\biguplus_j\mathsf{lookup}(L_j,k)\\
   \mathsf{member}(R,k)=\bigvee_j\mathsf{member}(L_j,k)}
@@ -388,7 +250,7 @@ cut $t+1$; stream ordering retains its buffers until all enqueued readers
 finish. No historical cut is promised after retirement. A leveled capacity
 ratio is explicit maintenance advice (default four), not a semantic premise;
 it cannot change admission, the multiset, or snapshot publication.
-The device Storage constructor resolves \code{ratio(n)} (omission means four)
+The caller resolves storage advice (default four)
 to a printable integer $\rho\ge2$. Every accepted/layout radix state receives
 that integer in its recorded parameters. The runtime checks the ratio bound,
 legal directory bits, positive merge tile and compiled block-width contract,
@@ -403,121 +265,85 @@ only maintenance work and run counts may change, not represented rows.
   \textsc{STR-RunCompact}\text{ preserves the represented rows}}
 \end{mathpar}
 
-\subsection{Datalog and the fixpoint boundary}
-The external \texttt{frontends/datalog} consumer packages implement this boundary
-above the unmodified compiler, sharing its workspace only for build reuse.
-Their five language crates record and check source
-rules, dependency SCCs, delta relations, semi-naive variants, storage choices
-and explicit round programs. Separate stratify, incremental, storage and fork
-passes connect these languages through the stage protocol; a terminal printer
-uses the shared Datalog printing library. Each language is independently checked
-and can enter the pipeline at its consuming pass (Section~\ref{sec:datalog-languages}).
-
-A program distinguishes fixed extensional hosts from intensional relations.
-The dependency graph includes every rule-visible reference. Safety requires
-head and negative variables to be bound by allowed positive clauses.
-Negative dependencies must point to completed lower strata. Aggregates and
-nested blocks are rejected; arbitrary Rust captures cannot hide reads of
-evolving intensional state.
+\paragraph{Device full-key sets.}
+The following packing and admission laws belong to the shared
+\code{gpu-relational-runtime}; the rule names retain their historical prefix.
+Device radix full-key sets realize the same relational admission over packed words.
+For fixed-width column types $\tau_1\ldots\tau_n$ with $b=\sum_i w_i$,
+a word is $L=\max(1,\lceil b/64\rceil)$
+64-bit lanes ($u64$, $u128$, or $[u64;L]$ for $L>2$) read as one
+$64L$-bit integer, most significant lane first. Packing places column $i$ of a
+layout's permutation in the next $w_i$ bits from the most significant end,
+after an order-preserving encoding $e_i$ (signed integers flip the sign bit;
+symbol codes are unsigned). Packing is injective and maps the lexicographic
+order to the integer order, so sort, uniqueness, merge and binary search on
+words coincide with those on tuples, and a key prefix $k$ of length $j$
+selects the inclusive word interval
+$[p(k)\cdot2^{s_j},p(k)\cdot2^{s_j}+(2^{s_j}-1)]$
+with $s_j=64L-\sum_{i\le j}w_i$. Inclusive bounds avoid overflow at the
+maximum word; only demanded key fields are decoded after the search.
 \begin{mathpar}
-\Rule{DL-Strata}{G\text{ contains all signed dependency edges}\\
- \text{aggregates are rejected; no negative edge lies inside an SCC of }G}
- {\text{evaluate dependency SCCs in order, freezing lower-stratum inputs}}
+\Rule{DL-DevicePacking}{\forall i.\ e_i\text{ injective and monotone}\quad
+ L=\max(1,\lceil\textstyle\sum_i w_i/64\rceil)}
+ {\mathrm{pack}(r)<\mathrm{pack}(r')\iff r<_{\mathrm{lex}}r'\quad
+ \mathrm{lookup}_L(k)=\mathrm{unpack}(\{x\in L\mid p(k)2^{s_j}\le x\le p(k)2^{s_j}+(2^{s_j}-1)\})}
+\Rule{DL-DeviceRuns}{\textsc{DL-DevicePacking}\quad
+ \text{device fresh (sort, deduplicate, drop rows found in an accepted run, read-only)}\\
+ \text{and append of sorted unique disjoint complete keys follows \textsc{GPU-RadixPublish}}}
+ {\mathrm{unpack}(\text{state after fresh then append})=\text{the CPU relation after the same candidate batches}}
 \end{mathpar}
-For the following set theorem all rule expressions are total and pure.
-Within one SCC, let $S$ be the union of rules with no positive reference to
-that SCC, and let $F(R)$ be the union of the remaining recursive rules.
-The reference transition is explicitly inflationary:
-\[
- G(R)=R\cup S\cup F(R),\qquad R^0=\emptyset,\quad R^{t+1}=G(R^t).
-\]
-Monotonicity alone would not imply $R\subseteq F(R)$ for arbitrary $R$.
-Finite fixed input domains and recursive heads that only copy positive-atom
-columns make this ascending chain stabilize; lower-stratum seeds may add a
-finite set of values. The implementation also permits arbitrary Rust
-expressions and body \texttt{let}-bound values in recursive heads.
-For such value-generating rules, termination is the caller's responsibility:
-the ascending chain need not stabilize, evaluation may diverge, and a run
-that does not reach the least fixpoint is outside the denotation.
-The finite stabilization claim below is conditional on a finite reachable
-domain (and total, pure rule expressions), not a source-language restriction.
-
+Run maintenance consumes the recorded ratio, exact-directory radix bits,
+positive merge-tile row count and per-family auxiliary block widths.
+The radix merge condition is $\mathrm{older.items}/r<\mathrm{newer.items}$
+(integer division); run-count differences from the former device-run threshold
+are maintenance cost changes, not relation changes.
+Dropping rows found in an accepted run may instead test a membership cache of
+the committed two-field words (a rank directory over the major field and
+bitmap pages over the minor one, under a byte budget), appended at
+publication. The committed runs stay authoritative: the cache answers exactly
+or is discarded (budget, capacity overflow), and then the runs are searched,
+so the fresh batch is the same.
+The current run and permutation kernels require exactly 256 threads;
+unsupported widths are rejected, never adjusted.
+A layout run built from an admitted delta permutes columns of a run whose
+words are pairwise distinct; the permutation is injective, so its image is
+also pairwise distinct and sorting alone yields a sorted unique run of the same
+known length, with no compaction and no count readback. Uploads and admission
+still deduplicate.
 \begin{mathpar}
-\Rule{DL-Delta}{q\text{ a total positive recursive rule}\\
- V_i\text{ preserves body order, head, and all fixed inputs}\\
- V_i\text{ reads position }i\text{ from }\Delta
- \text{ and every other SCC position from }R\cup\Delta\\
- \{V_i\}\text{ covers exactly the positive SCC positions}}
- {q(R\cup\Delta)=q(R)\cup\textstyle\bigcup_i V_i(R\cup\Delta,\Delta)}
+\Rule{DL-SortKnownUnique}{x_0\ldots x_{n-1}\text{ initialized and pairwise distinct}}
+ {\mathrm{sort}(x)\text{ is sorted, unique, of length }n}
 \end{mathpar}
-Delta erasure is necessary but not sufficient: a checker must also validate
-coverage, exact substitutions and dependencies. The executable Datalog boundary
-admits only this semi-naive covering scheme, not an exact old/new partition.
 
-Initialize $R^1=\Delta^1=S$. For $t\ge1$, evaluate the recursive variants
-against immutable $R^t,\Delta^t$, then set
-\[
- N^t=\biguplus_{q,i}V_{q,i}(R^t,\Delta^t),\qquad
- \Delta^{t+1}=\mathrm{supp}(N^t)\setminus R^t,\qquad
- R^{t+1}=R^t\mathbin{\dot\cup}\Delta^{t+1}.
-\]
-\begin{proposition}[Total finite semi-naive evaluation]
-The semi-naive and reference sequences agree at each round, and their
-stabilized value is the least fixpoint of $G$.
-\end{proposition}
-\begin{proof}[Sketch]
-Recursive rules have a positive SCC atom, so $F(\emptyset)=\emptyset$ and the
-seed round agrees. Inductively,
-$R^t=R^{t-1}\cup\Delta^t$ and $F(R^{t-1})\subseteq R^t$.
-\textsc{DL-Delta} covers all newly enabled valuations; old derivations are
-already present. \textsc{DL-InsertNew} removes only known head tuples.
-Thus the next union is $R^t\cup S\cup F(R^t)$, as required.
-\end{proof}
-
-\paragraph{Owned indexes, not a core incremental protocol.}
-The Datalog layer records, for each relation, one canonical layout: an
-ordinary member of its full layouts whose key covers every column
-(\textsc{DL-Canonical}). The storage pass reuses the first such read layout,
-else appends the identity all-column layout; a layout keyed by every column is
-a payload-free key set by default. Admission realizes \textsc{DL-InsertNew}
-with the canonical provider's own operations: an anti-join with the committed
-canonical layout ($\neg\mathsf{contains}$) and insert-if-absent into the
-round's NEW version of that layout, which deduplicates the batch; each row
-passing both is pushed once into next. NEW is round-local. After a round's
-CQ holes finish, publication inserts those fresh tuples into every full
-layout, the canonical one included; there is no separate seen, accumulated or
-wrapper store and no publication step beyond layout maintenance. Extensional
-relations are loaded once per program by the same insert-if-absent into the
-canonical layout, newly admitted rows extending the other layouts.
-Each layout records a
-complete column permutation and a leading key prefix, chosen from join
-variables under delta-driven evaluation. Borrowed grouped map hosts expose
-their existing indexes through the public \texttt{Rows}/\texttt{IndexRead}
-interfaces, and key-set hosts through \texttt{Rows}/\texttt{ExactMembership}.
-No compiler staging or maintained-storage extension is required.
-The caller's CQ pipeline is unchanged: if its chosen probe does not match a
-recorded layout, ordinary CQ fallback construction remains correct but may
-cost more work. Layout choice is therefore a checked Datalog decision, not a
-claim that every possible caller pipeline reuses every index.
-
-Datalog emits a CQ negated atom against a key set built once at the consuming
-stratum boundary, after its negative inputs are complete. RL-Neg lowers that
-atom to the existing RA anti-join; an exact host membership read uses the
-borrowed key set without rebuilding it per call. Wildcards are omitted from
-the key. Negated atoms introduce no bindings and do not turn a negative
-dependency into a positive recursive edge.
-
-\paragraph{Rust across rounds.}
-Every generated variant uses the same unchanged Rust expressions with the
-same logical free-variable bindings. Purity and totality apply to every
-admissible prefix across all rounds, not just the written reference's reached
-rows. Finite-valuation coverage and the fixpoint argument therefore do not
-need a separate partial-expression ordering condition. Borrowing does not
-prove extensionality or totality; these remain host premises.
-The executable Source, Incremental and Round references described in
-Section~\ref{sec:datalog-languages} evaluate native Rust; a panic violates
-the contract. The independent CQ evaluator cannot interpret arbitrary Rust
-and does not substitute for native expression evaluation.
+\subsection{Bounded CQ recursion}
+The CQ recursion extension requires variable heads from positive atoms,
+not merely expressions whose free variables are bound: $*x+1$ can generate an
+infinite domain. All Rust head expressions, including dereference and clone
+spellings, are rejected; the user writes the plain column instead.
+\begin{mathpar}
+\Rule{EXT-ActiveDomain}
+ {\mathrm{head}(q)\subseteq\mathrm{variables}(\mathrm{positive}(q))\quad
+  \mathrm{head}(q)\text{ contains only plain variables}\quad
+  \#\mathrm{recursive}(q)\leq1\quad
+  \mathrm{seeds}\ne\varnothing\quad\mathrm{steps}\ne\varnothing}
+ {\mathrm{finiteActiveDomain}(P)}
+\and
+\Rule{EXT-AnswerOwnership}
+ {|a_q|=|\mathrm{head}(q)|\quad
+  a_{q,i}=\mathrm{borrowed}\ \Leftrightarrow\
+  \mathrm{def}_q(\mathrm{head}_i)\text{ is a positive atom}}
+ {\mathrm{WFAnswer}(q,a_q)}
+\end{mathpar}
+The extension context records one source-ownership vector per rule and each
+hole's owned-head realization: borrowed $x$ becomes the uniform generated
+\code{::core::clone::Clone::clone(x)}, while owned $x$ stays a variable.
+This realizes ownership before CQ planning and canonicalization; no printer
+chooses a copy spelling or canonicalizes borrowed pointers in place of owned
+rows. Rustc checks Clone without compiler type recognition. The checker checks
+the defining binders and exact recorded realization, then erases that realization
+to the authored variables; it neither invokes compilation nor recognizes user
+Rust copies. A prior generator-bound variable joined to a positive atom remains
+in the finite domain but is owned.
 
 \subsection{Ownership, comparison and remaining obligations}
 \begin{center}

@@ -2,7 +2,7 @@
 //!
 //! `bind_runs` binds declared full-key `RadixLayout<K, (), W, u64, ()>` set inputs before Sequence
 //! lowering. Finish a graded raw-candidate dispatch with
-//! `translate_arena(&mut arena)` to return a `gpu_datalog_runtime::CandidateBatch`.
+//! `translate_arena(&mut arena)` to return a `gpu_relational_runtime::CandidateBatch`.
 //! Its live rows use declared head-column widths, most-significant column first;
 //! the batch retains its arena lease and run input owners. Recorded output
 //! counting/reservation and metadata-driven capacity retries remain in effect.

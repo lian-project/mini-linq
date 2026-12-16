@@ -1,7 +1,7 @@
 //! DESIGN contract7-recursion-projection
 //! Contract 7 and doc/PLANNING-REDESIGN.md: active-domain heads are authored
 //! relational variables. DO NOT recognize Rust copies or inspect column types.
-//! EXT-ActiveDomain and EXT-AnswerOwnership (doc/formal/datalog.tex) separate
+//! EXT-ActiveDomain and EXT-AnswerOwnership (doc/formal/incremental.tex) separate
 //! finite-domain membership from the recorded borrowed/owned calling convention.
 use std::collections::BTreeSet;
 
@@ -48,7 +48,7 @@ impl ToTokens for Source {
         rules.to_tokens(tokens);
     }
 }
-/// DL-AnswerOwnership vocabulary: this extension only admits atom projections.
+/// EXT-AnswerOwnership: this extension only admits atom projections.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AnswerColumn {
     Borrowed,

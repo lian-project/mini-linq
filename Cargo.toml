@@ -48,62 +48,6 @@ members = [
     "benchmarks/metal/index-bench/native",
     "benchmarks/storage/cpu",
     "examples/composition",
-    "backends/parallel",
-    "applications/doop/parallel",
-    "applications/doop/parallel/engines/ascent-par",
-    "applications/doop/parallel/engines/mini-par",
-    "applications/doop/parallel/engines/mini-par-keyed",
-    "applications/oracle/parallel",
-    "applications/oracle/parallel/engines/ascent-par",
-    "applications/oracle/parallel/engines/mini-par",
-    "backends/parallel/partition",
-    "backends/parallel/print",
-    "backends/parallel/runtime",
-    "backends/parallel/test-passes",
-    "applications/codeql-blocks",
-    "applications/codeql-blocks/ascent",
-    "applications/ddisasm",
-    "applications/ddisasm-full",
-    "applications/doop",
-    "applications/doop/engines/ascent",
-    "applications/doop/engines/mini",
-    "applications/doop/engines/mini-keyed",
-    "applications/doop/shared",
-    "applications/doop/srd",
-    "applications/doop/srd-engines/harness",
-    "applications/doop/srd-engines/mini",
-    "applications/doop/srd-engines/mini-par",
-    "applications/polonius/shared",
-    "applications/polonius/engines/mini",
-    "applications/polonius/engines/mini-par",
-    "applications/polonius/plans",
-    "frontends/datalog/facade/configuration",
-    "frontends/datalog/facade/cq-datalog",
-    "frontends/datalog/facade/macros",
-    "frontends/datalog/languages/dl-incremental",
-    "frontends/datalog/languages/dl-round",
-    "frontends/datalog/languages/dl-source",
-    "frontends/datalog/languages/dl-storage",
-    "frontends/datalog/languages/dl-strata",
-    "applications/oracle",
-    "applications/oracle/engines/ascent",
-    "applications/oracle/engines/mini",
-    "applications/oracle/engines/mini-keyed",
-    "applications/oracle/shared",
-    "frontends/datalog/passes/canonical",
-    "frontends/datalog/passes/fork",
-    "frontends/datalog/passes/hasher",
-    "frontends/datalog/passes/incremental",
-    "frontends/datalog/passes/print-rounds",
-    "frontends/datalog/passes/schedule",
-    "frontends/datalog/passes/specialize",
-    "frontends/datalog/passes/storage",
-    "frontends/datalog/passes/stratify",
-    "frontends/datalog/passes/surface-if-let",
-    "frontends/datalog/print",
-    "frontends/datalog/support",
-    "frontends/datalog/test-passes",
-    "frontends/datalog/testkit",
     "examples/diverged-ra",
     "examples/diverged-ra/ra-theta",
     "examples/diverged-ra/theta-passes",
@@ -120,7 +64,6 @@ members = [
     "planning/planners",
     "planning/planners/macros",
     "planning/planners/plan",
-    "planning/planners/cost",
     "planning/planners/model",
     "planning/planners/test-driver",
     "extensions/rewrites",
@@ -184,62 +127,6 @@ default-members = [
     "benchmarks/metal/index-bench/native",
     "benchmarks/storage/cpu",
     "examples/composition",
-    "backends/parallel",
-    "applications/doop/parallel",
-    "applications/doop/parallel/engines/ascent-par",
-    "applications/doop/parallel/engines/mini-par",
-    "applications/doop/parallel/engines/mini-par-keyed",
-    "applications/oracle/parallel",
-    "applications/oracle/parallel/engines/ascent-par",
-    "applications/oracle/parallel/engines/mini-par",
-    "backends/parallel/partition",
-    "backends/parallel/print",
-    "backends/parallel/runtime",
-    "backends/parallel/test-passes",
-    "applications/codeql-blocks",
-    "applications/codeql-blocks/ascent",
-    "applications/ddisasm",
-    "applications/ddisasm-full",
-    "applications/polonius/shared",
-    "applications/polonius/engines/mini",
-    "applications/polonius/engines/mini-par",
-    "applications/polonius/plans",
-    "applications/doop",
-    "applications/doop/engines/ascent",
-    "applications/doop/engines/mini",
-    "applications/doop/engines/mini-keyed",
-    "applications/doop/shared",
-    "applications/doop/srd",
-    "applications/doop/srd-engines/harness",
-    "applications/doop/srd-engines/mini",
-    "applications/doop/srd-engines/mini-par",
-    "frontends/datalog/facade/configuration",
-    "frontends/datalog/facade/cq-datalog",
-    "frontends/datalog/facade/macros",
-    "frontends/datalog/languages/dl-incremental",
-    "frontends/datalog/languages/dl-round",
-    "frontends/datalog/languages/dl-source",
-    "frontends/datalog/languages/dl-storage",
-    "frontends/datalog/languages/dl-strata",
-    "applications/oracle",
-    "applications/oracle/engines/ascent",
-    "applications/oracle/engines/mini",
-    "applications/oracle/engines/mini-keyed",
-    "applications/oracle/shared",
-    "frontends/datalog/passes/canonical",
-    "frontends/datalog/passes/fork",
-    "frontends/datalog/passes/hasher",
-    "frontends/datalog/passes/incremental",
-    "frontends/datalog/passes/print-rounds",
-    "frontends/datalog/passes/schedule",
-    "frontends/datalog/passes/specialize",
-    "frontends/datalog/passes/storage",
-    "frontends/datalog/passes/stratify",
-    "frontends/datalog/passes/surface-if-let",
-    "frontends/datalog/print",
-    "frontends/datalog/support",
-    "frontends/datalog/test-passes",
-    "frontends/datalog/testkit",
     "examples/diverged-ra",
     "examples/diverged-ra/ra-theta",
     "examples/diverged-ra/theta-passes",
@@ -255,7 +142,6 @@ default-members = [
     "planning/planners",
     "planning/planners/macros",
     "planning/planners/plan",
-    "planning/planners/cost",
     "planning/planners/model",
     "planning/planners/test-driver",
     "extensions/rewrites/passes",
@@ -323,31 +209,11 @@ proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
 syn_derive = { version = "0.2.0", git = "https://github.com/Lian-Project/syn_derive", rev = "97bbe5871ac5ca8e9ba64cf50ba78d75e8cb2562" }
-cq-datalog = { version = "0.0.0", path = "frontends/datalog/facade/cq-datalog" }
-cq-datalog-configuration = { version = "0.0.0", path = "frontends/datalog/facade/configuration" }
-cq-datalog-canonical = { version = "0.0.0", path = "frontends/datalog/passes/canonical" }
-cq-datalog-fork = { version = "0.0.0", path = "frontends/datalog/passes/fork" }
-cq-datalog-hasher = { version = "0.0.0", path = "frontends/datalog/passes/hasher" }
-cq-datalog-incremental = { version = "0.0.0", path = "frontends/datalog/passes/incremental" }
-cq-datalog-macros = { version = "0.0.0", path = "frontends/datalog/facade/macros" }
-cq-datalog-print = { version = "0.0.0", path = "frontends/datalog/print" }
-cq-datalog-print-rounds = { version = "0.0.0", path = "frontends/datalog/passes/print-rounds" }
-cq-datalog-schedule = { version = "0.0.0", path = "frontends/datalog/passes/schedule" }
-cq-datalog-specialize = { version = "0.0.0", path = "frontends/datalog/passes/specialize" }
-cq-datalog-storage = { version = "0.0.0", path = "frontends/datalog/passes/storage" }
-cq-datalog-stratify = { version = "0.0.0", path = "frontends/datalog/passes/stratify" }
-cq-datalog-support = { version = "0.0.0", path = "frontends/datalog/support" }
-cq-datalog-surface-if-let = { version = "0.0.0", path = "frontends/datalog/passes/surface-if-let" }
 cq-ext-aggregate = { path = "frontends/extensions/cq-ext-aggregate" }
 cq-ext-correlated = { path = "frontends/extensions/cq-ext-correlated" }
 cq-ext-recursion = { path = "frontends/extensions/cq-ext-recursion" }
 cq-ext-support = { path = "frontends/extensions/cq-ext-support" }
 cq-join-filters = { path = "extensions/join-filters" }
-cq-lang-datalog-incremental = { version = "0.0.0", path = "frontends/datalog/languages/dl-incremental" }
-cq-lang-datalog-round = { version = "0.0.0", path = "frontends/datalog/languages/dl-round" }
-cq-lang-datalog-source = { version = "0.0.0", path = "frontends/datalog/languages/dl-source" }
-cq-lang-datalog-storage = { version = "0.0.0", path = "frontends/datalog/languages/dl-storage" }
-cq-lang-datalog-strata = { version = "0.0.0", path = "frontends/datalog/languages/dl-strata" }
 cq-lang-trace = { version = "0.0.0", path = "examples/stacked-ir/trace" }
 cq-planners = { path = "planning/planners" }
 cq-planners-plan = { path = "planning/planners/plan" }

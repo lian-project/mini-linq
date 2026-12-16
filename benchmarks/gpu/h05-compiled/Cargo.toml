@@ -10,7 +10,7 @@ cq-planners = { path = "../../../planning/planners" }
 cq-rewrites = { path = "../../../extensions/rewrites" }
 cq-gpu-sequence = { path = "../../../backends/gpu/sequence" }
 cq-gpu-sequence-runtime = { path = "../../../backends/gpu/sequence-runtime" }
-gpu-datalog-runtime = { path = "../../../backends/gpu/datalog-runtime" }
+gpu-relational-runtime = { path = "../../../backends/gpu/relational-runtime" }
 cq-sequence-rewrites = { path = "../../../extensions/sequence-rewrites" }
 cq-gpu-runtime = { path = "../../../backends/gpu/printer-runtime" }
 cq-storage = { path = "../../../runtime/cq-storage" }

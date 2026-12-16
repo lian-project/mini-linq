@@ -73,12 +73,12 @@ pub trait AggregateRepresentation<const OPTIONAL: bool> {
     const MAX: i128;
 }
 
-impl<T: gpu_datalog_runtime::Scalar> AggregateRepresentation<false> for T {
+impl<T: gpu_relational_runtime::Scalar> AggregateRepresentation<false> for T {
     const MIN: i128 = T::MIN;
     const MAX: i128 = T::MAX;
 }
 
-impl<T: gpu_datalog_runtime::Scalar> AggregateRepresentation<true> for Option<T> {
+impl<T: gpu_relational_runtime::Scalar> AggregateRepresentation<true> for Option<T> {
     const MIN: i128 = T::MIN;
     const MAX: i128 = T::MAX;
 }
@@ -90,7 +90,7 @@ pub trait Nullable: Sized {
     fn value_lane(&self) -> i64;
     fn present(&self) -> bool;
 }
-impl<T: gpu_datalog_runtime::Scalar<Logical = T>> Nullable for Option<T> {
+impl<T: gpu_relational_runtime::Scalar<Logical = T>> Nullable for Option<T> {
     #[inline(always)]
     fn from_lanes(value: i64, present: bool) -> Self {
         if present { Some(T::decode(value as i128)) } else { None }

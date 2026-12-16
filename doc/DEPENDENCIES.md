@@ -1,6 +1,8 @@
 # Source and dependency provenance
 
-The Lian Project checkout preserves MiniLinq's public history through [the planner-boundary change](https://github.com/StarGazerM/mini_linq/commit/689b6e79d9). The personal repository is a separate upstream, not a deployment target. MiniLinq and the Rust SRDatalog engine share this source tree.
+MiniLinq preserves the public history of [StarGazerM/mini_linq](https://github.com/StarGazerM/mini_linq), including [the planner-boundary change](https://github.com/StarGazerM/mini_linq/commit/689b6e79d9). To reproduce work from the combined tree, see [the pre-split revision](https://github.com/lian-project/mini-linq/tree/1ad380f70e).
+
+[SRDatalog](https://github.com/lian-project/srdatalog) (`cq-datalog` v0.5.0-alpha.1) now pins MiniLinq by exact Git revision. MiniLinq has no dependency on SRDatalog and needs no sibling checkout. For recursive builds, use the revision in SRDatalog's manifest rather than assuming the two default branches match.
 
 ## Git dependencies
 
@@ -18,4 +20,4 @@ The [portable manifest](../Cargo.toml) pins `syn_derive`. The [GPU manifest](../
 
 Publish the dependency commit before changing a consumer. Match the CUDA source URL and revision across RCCL, the GPU workspace, vendor manifests and the [generated conformance crate](../conformance/gpu/fuzz/src/main.rs). Cargo treats the same crate from different Git sources as separate crates, even if their contents match.
 
-Refresh the affected lockfiles without unrelated upgrades. Check the portable, GPU, Metal and standalone planner workspaces. Run the [affected regression checks](../CONTRIBUTING.md) and the relevant [device tests](../backends/gpu/README.md) on supported hardware. Never rewrite historical benchmark evidence to point to a new source.
+Refresh the affected lockfiles without unrelated upgrades. Check the [portable](../Cargo.lock), [GPU](../backends/gpu/Cargo.lock) and [Metal](../backends/metal/Cargo.lock) workspaces. Run the [affected regression checks](../CONTRIBUTING.md) and the relevant [device tests](../backends/gpu/README.md) on supported hardware. Update downstream pins and lockfiles in their own repositories after publishing the new revision. Never rewrite historical benchmark evidence to point to a new source.

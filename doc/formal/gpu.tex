@@ -384,7 +384,7 @@ typed, codec-encoded capture values passed by value as kernel arguments like
 other captures. Its physical order is the fixed fields, then the logical
 columns; it is the subtree of its base selected by the fixed prefix
 (\textsc{DL-SubtreeView}; \code{subtree\_contiguous}, \code{subtree\_suffix\_order}
-in \code{/data/design-notes/filter-view-proof/FilterView.v}). Only a view whose
+in \code{proofs/filter-view/FilterView.v}). Only a view whose
 pattern has constants, no repeat and no predicate is such an alias.
 \begin{mathpar}
 \Rule{GPU-FixedPrefix}{\text{input over runs }\rho_1\ldots\rho_m\text{ with }\mathsf{fixed}=\bar v\quad
@@ -481,7 +481,7 @@ $F$ is needed: by \textsc{DL-FilterView} it is disjoint from the old view and
 by \code{hole\_rows\_nodup} duplicate-free, so the known-unique sort is exact,
 and by \code{view\_invariant\_pred} the view equals
 $\mathrm{proj}_{\bar c}(\sigma_P(R_t))$ after the transaction
-(\code{/data/design-notes/maintained-proof/Maintained.v}). The view load
+(\code{Maintained.v}, external design notes). The view load
 does the same once where the base's state is first published (EDB binding,
 initial rows), over the base's canonical full layout.
 An arena terminal writes the hole's head rows, packed by the arena encoding

@@ -50,7 +50,7 @@ fn value_carrier(expression: &Expr, logical: &Type, codec: Option<&Type>) -> (Ty
     match codec {
         Some(codec) => (
             syn::parse_quote!(u32),
-            quote!(<#codec as ::gpu_datalog_runtime::SymbolCodec<#logical>>::code(&(#expression))),
+            quote!(<#codec as ::gpu_relational_runtime::SymbolCodec<#logical>>::code(&(#expression))),
         ),
         None => (
             logical.clone(),
@@ -85,7 +85,7 @@ pub(crate) fn fixed_value(field: &cq_lang_structures::provider::FixedField,
             let (_, code) = value_carrier(value, logical, Some(codec));
             quote!(i64::from(#code))
         }
-        (_, None) => quote!(<#storage as ::gpu_datalog_runtime::Scalar>::encode(&{
+        (_, None) => quote!(<#storage as ::gpu_relational_runtime::Scalar>::encode(&{
             let value: &#logical = &(#value);
             ::core::clone::Clone::clone(value)
         })),

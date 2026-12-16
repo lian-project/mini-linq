@@ -480,9 +480,9 @@ mod tests {
                     device_columns = ::cq_gpu_runtime::DeviceColumns<_> {
                         reads [], build typed, abi columns, bounds resident_columns
                     };
-                    radix_set = ::gpu_datalog_runtime::RadixLayout<
-                        ::gpu_datalog_runtime::radix_run::EncodedRow, (),
-                        ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()
+                    radix_set = ::gpu_relational_runtime::RadixLayout<
+                        ::gpu_relational_runtime::radix_run::EncodedRow, (),
+                        ::gpu_relational_runtime::radix_run::PackedRow, u64, ()
                     > { reads [distinct, resident], build inferred };
                     grouped_rows = ::cq_gpu_sequence_runtime::group::GroupedRows<_> {
                         reads [exact, range, membership], build typed
@@ -493,9 +493,9 @@ mod tests {
                 }
                 r host scan = @device_columns input { keys 0; columns [u32 => u32] }
                     as ::cq_gpu_runtime::DeviceColumns<'static,(u32,)> [];
-                r rows = @radix_set as ::gpu_datalog_runtime::RadixLayout<
-                    ::gpu_datalog_runtime::radix_run::EncodedRow, (),
-                    ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()
+                r rows = @radix_set as ::gpu_relational_runtime::RadixLayout<
+                    ::gpu_relational_runtime::radix_run::EncodedRow, (),
+                    ::gpu_relational_runtime::radix_run::PackedRow, u64, ()
                 >;
                 r canon = rows;
                 grouped rows = @grouped_rows as ::cq_gpu_sequence_runtime::group::GroupedRows<_>;

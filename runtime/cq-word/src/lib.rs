@@ -28,7 +28,7 @@
 //!
 //! The generic functions read the dictionary only through [`Slots`], so the
 //! same code runs on the host ([`Dictionary`]) and inside device callables
-//! (`gpu_datalog_runtime::word::DeviceWords`). They never panic or index slices.
+//! (`gpu_relational_runtime::word::DeviceWords`). They never panic or index slices.
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 

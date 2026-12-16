@@ -70,19 +70,13 @@ def group_for(path):
     return None
 
 
-def excluded_entries(directory, children):
-    directory = Path(directory)
-    excluded = {"target", ".git", "vendor"}
-    if group_for(directory):
-        excluded.update(name for name in children if not group_for(directory / name))
-    return excluded
+EXCLUDED = {"target", ".git", "vendor"}
 
 
 def manifests(workspace):
     result = []
     for directory, children, files in os.walk(workspace):
-        excluded = excluded_entries(directory, children)
-        children[:] = [name for name in children if name not in excluded]
+        children[:] = [name for name in children if name not in EXCLUDED]
         if "Cargo.toml" in files:
             result.append(Path(directory) / "Cargo.toml")
     return sorted(result)
@@ -182,19 +176,9 @@ def materialize_manifest(manifest):
     return spec
 
 
-# Cross-group test inputs are not Cargo dependencies. Only copy the fixtures,
-# never the application manifests or a source checkout of a packaged crate.
+# Copy cross-group test inputs, never a source checkout of a packaged crate.
 TEST_INPUTS = {
-    Path("frontends/datalog"): (
-        "applications/doop/shared/src/mini_engine.rs",
-        "applications/ddisasm/src/mini_engine.rs",
-        "applications/ddisasm-full/src/generated.rs",
-    ),
     Path("extensions/rewrites"): ("distributions/mini-linq/tests/stage_support/*.rs",),
-    Path("planning/planners"): (
-        "applications/doop/srd/src/generated_default.rs",
-        "applications/doop/srd/src/generated_default.schema.json",
-    ),
 }
 
 
@@ -220,7 +204,7 @@ def copy_feature_closure(feature, directory, names):
             continue
         destination = tree / source_root.relative_to(base)
         shutil.copytree(source_root, destination, dirs_exist_ok=True,
-                        ignore=lambda path, names: excluded_entries(path, names) | {".cargo", "Cargo.lock"})
+                        ignore=shutil.ignore_patterns(*EXCLUDED, ".cargo", "Cargo.lock"))
         copied.add(source_root)
         for manifest in manifests(source_root):
             spec = materialize_manifest(manifest)

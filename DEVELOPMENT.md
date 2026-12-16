@@ -33,16 +33,16 @@ stopping, retention, and Rust environments. Rust `||` keeps its guard rules.
 | `compiler/` | `cq-stage` checked pass protocol and `cq-pipeline` named route resolution |
 | `languages/` | Complete IR programs, parsers, printers and local contracts |
 | `passes/` | Checked transformations and correspondence checks |
-| `planning/` | Default and alternate planners, cost model and compiler adapters |
-| `frontends/` | Datalog language family and surface extensions |
+| `planning/` | Default and alternate relational planners and the shared cost model |
+| `frontends/extensions/` | Surface extensions that expand to relational queries |
 | `extensions/` | Optional rewrites and join filters |
-| `backends/` | CPU, parallel, task, GPU and Metal execution |
+| `backends/` | CPU pull, push and task execution, CUDA and Metal |
 | `distributions/` | `mini-linq` macro entry points and default compiler assembly |
 | `runtime/` | Borrowed access traits, storage, distinct-state implementations, and compiler-neutral `cq-evidence` data |
 | `io/` | Standalone `cq-load` runtime and `cq-io-macros` loader/schema macros |
 | `testkit/` | Public corpus, semantic oracles, mutation and refinement helpers |
 | `tests/` | Optional homework acceptance tests for the root course package (`hw4` feature) |
-| `applications/` | DOOP, Polonius, ddisasm, CodeQL, TPC-H and oracle programs, including their engine runners |
+| `applications/tpch/` | GPU TPC-H queries and runner |
 | `benchmarks/` | Workload matrices, CPU/GPU measurements, storage and index benchmarks |
 | `examples/` | Standalone composition, dialect, inspection, stacked IR and GPU examples |
 | `conformance/` | Cross-implementation checks |
@@ -67,25 +67,20 @@ are removed.
 Shared evidence data lives in
 `runtime/cq-evidence`, consumed independently by IO and compiler code.
 
-The development layout has three Cargo workspaces (consolidated from 28).
-The root workspace shares one lockfile and Cargo target directory across portable
-core, all features (including Datalog SRD engines), formal examples and fixtures,
-the CPU storage benchmark, and the Mac native CPU benchmark. Root `cargo test`
+The three main Cargo workspaces build independently of SRDatalog.
+The root workspace shares one lockfile and Cargo target directory across the
+portable core, its feature consumers, formal examples and fixtures, the CPU
+storage benchmark, and the Mac native CPU benchmark. Root `cargo test`
 uses the portable default members; the five counter-enabled packages (`mini-linq`,
 `cq-load`, `own-dialect`, `cq-rewrites`, and `cq-sequence-tasks`) have explicit
 `cargo test -p` regression rows to avoid workspace-wide instrumentation unification.
 `backends/gpu` retains its separate oxide toolchain/workspace; Metal-dependent
 packages share `backends/metal`. Run GPU application and example commands
-from `backends/gpu` so Cargo picks up the oxide configuration. These packages
-explicitly name their workspace even though their source lives with each application.
-Intentional standalone external-packaging
-fixtures remain isolated because their topology is test input.
-GPU execution can also use the disposable RunPod lane in `tools/remote_gpu`:
-build bundles locally, seed the persistent dataset volume from a pinned HF
-revision, then run gates or interleaved benchmark bundles on the pod. Bundles
-include DuckDB and HF dependencies; sessions pull results, prune stale bundles
-and enforce a 60-minute deletion watchdog. See [tools/README.md](tools/README.md)
-for prerequisites and explicit billable session commands.
+from `backends/gpu` so Cargo picks up the oxide configuration. The
+[TPC-H application](applications/tpch/gpu) and [GPU examples](examples/gpu)
+belong to that workspace. See [CUDA setup](backends/gpu/README.md).
+Standalone external-packaging fixtures remain isolated because their topology
+is test input.
 All active Mac sources live in this checkout; no sibling checkout is required.
 See [Mac implementation and build commands](doc/MAC-IMPLEMENTATION.md).
 
@@ -106,7 +101,8 @@ retaining connected scheduling; other phases keep their defaults.
 The shipped CPU target lowers with `sequence`, grades with `sequential`, and
 emits with `translate_pull`, including profile counters when enabled.
 An explicit Structures terminal such as `own_push::push` remains selectable:
-set `print` without authoring `sequence`, `grade`, or `decompose`.
+set `print_input = structures;` and `print = own_push::push;` without
+authoring `sequence`, `grade`, or `decompose`.
 
 Host native reads require declared capabilities and a recorded per-reader
 Structures choice; undeclared hosts use the recorded fallback. Printing uses
@@ -136,10 +132,12 @@ in order, with no inserted defaults. Each pass still checks its input and output
 A new target can therefore introduce its own checked language and passes without
 adding phase names to `cq-stage`.
 
-`cq-cost-model` consumes records and evidence without a Datalog compiler.
-`cq-cost` owns compiler export, advice validation and adoption. Applications
-depend on the selected assembly; compiler code must not require a benchmark or
-a particular application.
+`cq-cost-model` scores records using supplied evidence. The recursive
+compiler adapter (`cq-cost`), rule planner, parallel rounds and recursive
+applications live in [SRDatalog](https://github.com/lian-project/srdatalog).
+That repository pins MiniLinq by Git revision. Keep changes to the shared
+[planner contracts](doc/DESIGN.md#planner-ownership) independent of any
+one application, benchmark or downstream compiler.
 
 ## Features
 
@@ -149,10 +147,8 @@ independently of workspace membership. Every feature must still build and test
 outside the repository against Cargo-packaged core crates.
 
 - `composition`: explicit pass composition over heterogeneous borrowed hosts.
-- `datalog`: checked recursive Datalog compilation and execution.
-- `datalog-parallel`: parallel Datalog execution with checked round planning.
 - `diverged-ra`: an external theta language enters at IX and uses probe/merge routes.
-- `extensions`: surface passes for negation, aggregation, recursion, and correlation.
+- `extensions`: surface passes for negation, aggregation, linear recursion and correlation.
 - `inspection`: public CQ parsing and Rust free-variable inspection.
 - `join-filters`: checked join-filter planning and runtime providers.
 - `own-dialect`: a push printer that preserves recorded Structures decisions.

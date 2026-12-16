@@ -274,6 +274,7 @@ version = "0.1.0"
 dependencies = [
  "cq-stage",
  "proc-macro2",
+ "quote",
  "syn 2.0.119",
 ]
 

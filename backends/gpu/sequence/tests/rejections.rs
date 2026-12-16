@@ -66,7 +66,7 @@ fn rust_below_host_requires_identity_representation() {
     );
     assert!(unknown.representation.encoded.is_empty());
     structures.structures.entries[0] = syn::parse_quote!(
-        r host scan = @radix_relation input { keys 1; columns [[0] i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,), (), u64, u64, ()> [];
+        r host scan = @radix_relation input { keys 1; columns [[0] i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,), (), u64, u64, ()> [];
     );
     structures.structures
         .declare(&cq_gpu_sequence::providers::declarations())
@@ -75,8 +75,8 @@ fn rust_below_host_requires_identity_representation() {
     assert!(native.representation.identity.contains("a"));
     assert!(!native.representation.encoded.contains("a"));
     structures.structures.entries[0] = syn::parse_quote!(
-        r host scan = @radix_relation input { keys 1; columns [[0] i32 => ::gpu_datalog_runtime::Symbol<i32, TestCodec> codec [0] TestCodec] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<
-            (::gpu_datalog_runtime::Symbol<i32, TestCodec>,), (), u64, u64, ()
+        r host scan = @radix_relation input { keys 1; columns [[0] i32 => ::gpu_relational_runtime::Symbol<i32, TestCodec> codec [0] TestCodec] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<
+            (::gpu_relational_runtime::Symbol<i32, TestCodec>,), (), u64, u64, ()
         > [];
     );
     let encoded = cq_gpu_sequence_core::runs::record_representation(&physical, &structures, &program).unwrap();
@@ -136,13 +136,13 @@ fn host_choice_of_expanded_rows_preserves_upstream_range_translation() {
             answer = let canon project expanded keep {a,b,c};
             return answer as output(a,b,c);
         }
-        structures { providers { device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; radix_set = ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred }; }
+        structures { providers { device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred }; }
             r host scan = @device_columns input { keys 0; columns [u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,)> [];
             p host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32)> [];
             q host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32)> [];
             p = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [a];
             q = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [b];
-            answer rows = @radix_set as ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()>;
+            answer rows = @radix_set as ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()>;
             answer canon = rows;
         }
         sequence {
@@ -188,11 +188,11 @@ fn map_path_through_a_probe_is_rejected() {
             answer = let canon project joined keep {a,b};
             return answer as output(a,b);
         }
-        structures { providers { device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; radix_set = ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred }; }
+        structures { providers { device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred }; }
             r host scan = @device_columns input { keys 0; columns [u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,)> [];
             p host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32)> [];
             p = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [a];
-            answer rows = @radix_set as ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()>;
+            answer rows = @radix_set as ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()>;
             answer canon = rows;
         }
         sequence {

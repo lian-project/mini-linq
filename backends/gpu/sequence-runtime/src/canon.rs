@@ -3,7 +3,7 @@
 use crate::{Auxiliary, Geometry, Result};
 use cq_gpu_runtime::{Bounds, Buffer, DeviceColumns, Dictionary, EncodedColumn, Pool, RowCodec};
 use cuda_core::DeviceCopy;
-use gpu_datalog_runtime::{
+use gpu_relational_runtime::{
     radix_run::{EncodedRow, PackedRow},
     RadixLayout,
 };

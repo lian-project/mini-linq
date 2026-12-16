@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 
-PACKAGES = ['gpu-datalog-runtime', 'cq-gpu-datalog-core', 'cq-gpu-datalog',
+PACKAGES = ['gpu-relational-runtime',
             'cq-gpu-sequence-core', 'cq-gpu-sequence', 'cq-gpu-tpch', 'cq-gpu-runtime',
             'gpu-device-columns']
 HPC = '/opt/nvidia/hpc_sdk/Linux_x86_64/25.9'
@@ -28,6 +28,15 @@ def main():
     args = parser.parse_args()
     root, output = args.worktree.resolve(), args.output.absolute()
     workspace = root / 'backends/gpu'
+    # Comparison binaries are standalone executables, not Cargo dependencies.
+    external = sorted({'doop-gpu', 'srd-doop-gpu'}.intersection(args.bench))
+    if external:
+        if not os.environ.get('SRDATALOG_ROOT'):
+            parser.error('DOOP benchmarks require SRDATALOG_ROOT pointing to an SRDatalog checkout')
+        sr_root = Path(os.environ['SRDATALOG_ROOT']).resolve()
+        if sr_root == root or not (sr_root / 'backends/gpu/Cargo.toml').is_file():
+            parser.error('SRDATALOG_ROOT must contain the separate SRDatalog GPU workspace')
+    binaries = sorted({'cq-gpu-tpch', *args.bench}.difference(external))
     output.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env.update(CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='6', CUDA_HOME=HPC + '/cuda/13.0',
@@ -57,7 +66,7 @@ def main():
             raise RuntimeError('Cargo target directory escapes the worktree; unset CARGO_TARGET_DIR')
         packages = {p['id']: p for p in metadata['packages']}
         runtime_output_dirs = set()
-        selected_packages = set(PACKAGES + args.bench + ['doop-gpu', 'srd-doop-gpu'])
+        selected_packages = set(PACKAGES + binaries)
 
         def build(name, command, require_executables=True, cwd=workspace, build_env=None):
             build_env = env if build_env is None else build_env
@@ -103,10 +112,16 @@ def main():
             [arg for package in PACKAGES for arg in ['-p', package]])
         counter_tests = [] if args.no_tests else build(
             'radix-counters-build', oxide + ['test'] + common + ['--no-run',
-                '-p', 'gpu-datalog-runtime', '--features', 'gpu-datalog-runtime/radix-counters'])
-        binaries = sorted(set(['cq-gpu-tpch', 'doop-gpu', 'srd-doop-gpu'] + args.bench))
+                '-p', 'gpu-relational-runtime', '--features', 'gpu-relational-runtime/radix-counters'])
         built = build('binaries-build', oxide + ['build'] + common +
                       [arg for binary in binaries for arg in ['--bin', binary]])
+        if external:
+            manifest['srdatalog_commit'] = subprocess.check_output(
+                ['git', '-C', str(sr_root), 'rev-parse', 'HEAD'], text=True).strip()
+            built += build('srdatalog-bench-build', oxide + ['build'] + common + ['--locked'] +
+                           [arg for binary in external for arg in ['--bin', binary]],
+                           cwd=sr_root / 'backends/gpu')
+            binaries.extend(external)
         # Host-only checker: ordinary Cargo in the CPU workspace, never oxide or
         # an execution command. It obeys the same build locks as GPU compilation.
         built += build('bench-check-build',
@@ -233,8 +248,10 @@ def main():
             dict(name='crates', commands=manifest['tests']),
             dict(name='radix-counters', commands=counter_commands),
             dict(name='tpch-h05-sf10-ceiling', argv=['bin/cq-gpu-tpch', '{results}/gpu-gate-h05-sf10.json',
-                 '--query', 'h05', '--scale', 'sf10', '--mode', 'advised']),
-            dict(name='doop-cassandra-exact', argv=['bin/doop-gpu', '/data/doop-bench/doop-data/cassandra'])]
+                 '--query', 'h05', '--scale', 'sf10', '--mode', 'advised'])]
+        if not args.no_tests and 'doop-gpu' in external:
+            manifest['steps'].append(dict(name='doop-cassandra-exact',
+                argv=['bin/doop-gpu', '/data/doop-bench/doop-data/cassandra']))
         manifest['build_seconds'] = time.monotonic() - start
         manifest['files'] = {}
         for path in sorted(stage.rglob('*')):

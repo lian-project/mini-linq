@@ -8,7 +8,7 @@ use cq_gpu_sequence_runtime::{
     PayloadDescriptor, PayloadKind, Pool, RangeBuilder, RangeDescriptor, RangeSelection,
     RangeWorkspace, Result, UploadBounds, UploadCodec, UploadColumn,
 };
-use gpu_datalog_runtime::{
+use gpu_relational_runtime::{
     radix_run::{EncodedRow, PackedRow},
     RadixLayout, RadixRunParams,
 };

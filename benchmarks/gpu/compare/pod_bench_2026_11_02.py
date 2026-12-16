@@ -173,7 +173,7 @@ def main():
     parser.add_argument('--results', type=Path, required=True)
     parser.add_argument('--pairs', type=int, default=5)
     parser.add_argument('--budget', type=float, default=2100.0, help='seconds; no sample starts after it')
-    parser.add_argument('--suites', nargs='+', default=['gpu-tpch-sf1', 'gpu-tpch-sf10', 'doop-xalan', 'doop-batik'])
+    parser.add_argument('--suites', nargs='+', help='Default: suites with binaries in both bundles')
     args = parser.parse_args()
     args.results = args.results.resolve()
     deadline = time.monotonic() + args.budget
@@ -186,14 +186,28 @@ def main():
     if current and Path(current).resolve() != dirs[-1].resolve():
         print('pod-bench: deferred to the last bundle invocation', flush=True)
         return 0
-    for target, source in (('/data/tpch-gpu', '/workspace/data/tpch-gpu'),
-                           ('/data/doop-bench/doop-data', '/workspace/data/doop-bench/doop-data')):
-        if not Path(target).exists():
-            Path(target).parent.mkdir(parents=True, exist_ok=True)
-            Path(target).symlink_to(source)
     bundles = [Bundle(p) for p in dirs]
     if len(bundles) != 2:
         raise SystemExit(f'expected two bundles, found {len(bundles)}')
+    common = bundles[0].manifest['binaries'].keys() & bundles[1].manifest['binaries'].keys()
+    if args.suites is None:
+        args.suites = []
+        if 'cq-gpu-tpch' in common:
+            args.suites.extend(['gpu-tpch-sf1', 'gpu-tpch-sf10'])
+        if 'doop-gpu' in common:
+            args.suites.extend(['doop-xalan', 'doop-batik'])
+        if not args.suites:
+            parser.error('no common benchmark binaries')
+    for prefix, binary, directory in [('gpu-tpch-', 'cq-gpu-tpch', 'tpch-gpu'),
+                                      ('doop-', 'doop-gpu', 'doop-bench/doop-data')]:
+        if not any(s.startswith(prefix) for s in args.suites):
+            continue
+        if binary not in common:
+            parser.error(f'{binary} is required in both bundles')
+        target = Path('/data') / directory
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(Path('/workspace/data') / directory)
     args.results.mkdir(parents=True, exist_ok=True)
     path = args.results / 'pod-bench.json'
     data = {'started_utc': now(), 'bundles': {b.label: {'commit': b.commit, 'dir': str(b.dir),

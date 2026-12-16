@@ -15,8 +15,8 @@ refinement statement). Build `build/compiler.pdf` with the command below.
 | Pass protocol and features | [composition.tex](composition.tex) |
 | Context and representation changes | [context.tex](context.tex) |
 | Guards and relational negation | [guards.tex](guards.tex) |
-| Incremental execution | [incremental.tex](incremental.tex) |
-| Datalog and parallel rounds | [datalog.tex](datalog.tex) |
+| Incremental laws, bounded CQ recursion and shared run primitives | [incremental.tex](incremental.tex) |
+| Datalog and parallel rounds (separate specification) | [SRDatalog](https://github.com/lian-project/srdatalog/blob/main/doc/formal/compiler.tex) |
 | Mechanized proofs (Rocq) and independent models | [proofs/](proofs/) |
 | Validation | [validation.tex](validation.tex) |
 | Rule classification and implementing source markers | [rules.tsv](rules.tsv) |
@@ -28,6 +28,11 @@ make -C doc/formal check
 make -C doc/formal example
 make -C doc/formal proofs
 ```
+
+The shared proofs and GPU runtime laws live here, including the historical
+`DL-DevicePacking`, `DL-DeviceRuns`, `DL-SortKnownUnique` and `DL-DeviceRatio`
+rule names. [SRDatalog](https://github.com/lian-project/srdatalog/blob/main/doc/formal/CONFORMANCE.md)
+checks its own rules and consumers; neither build needs the other checkout.
 
 `check.py` checks rule inventory and unique marker presence, and that every
 conformance row names an existing rule, file and status. It does not

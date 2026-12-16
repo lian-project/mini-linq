@@ -1,6 +1,6 @@
 //! `maint <scala capture dir> [1|3]`: replay sorted admission at round 186.
 use cuda_core::{DeviceBuffer as D, LaunchConfig1D};
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::maint::{MaintRun, MaintBitmap, SHARED, TILE, maint_kernels as kernels};
 use rccl_cub::{DeviceSliceRead, DeviceSliceWrite, DeviceSetOperationWorkspace, thrust_integration as cub};
 use std::{fs::File, io::Read, path::Path, sync::Arc};
@@ -244,7 +244,7 @@ fn main() -> Result<()> {
     let k=args.next().map(|s| s.to_string_lossy().parse::<usize>()).transpose()?;
     if k.is_some_and(|n|n!=1&&n!=3) {return Err("expected 1 or 3 retained runs".into());}
     let index=match args.next().as_deref().and_then(|s|s.to_str()) {None=>None,Some("bitmap")=>Some(false),Some("hash")=>Some(true),_=>return Err("expected bitmap or hash".into())};
-    let pool=gpu_datalog_runtime::thread_pool()?;
+    let pool=gpu_relational_runtime::thread_pool()?;
     let module=unsafe { kernels::from_module(cuda_host::load_all_ptx_bundles_merged(pool.context())?)? };
     println!("runs\tmethod\tmark_ms\tstable_difference_ms\tfresh\tchecksum");
     for r in [1,3] { if k.is_none_or(|n|n==r) { one(&pool,&module,Path::new(&dir),r,index)?; if index.is_some(){break;} } }

@@ -3,7 +3,7 @@
 mod support;
 
 use cq_gpu_sequence_runtime::{Codec, ColumnDescriptor, EncodedColumn, Pool, Result};
-use gpu_datalog_runtime::RadixRunParams;
+use gpu_relational_runtime::RadixRunParams;
 use std::sync::Arc;
 
 #[test]
