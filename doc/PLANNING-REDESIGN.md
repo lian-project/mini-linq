@@ -399,11 +399,40 @@ it. `F`, `N` and every fact are the evidence's values, or the profile's for a
 derived relation; a read without facts leaves the hole unestimated, and it
 retains its incumbent.
 
-**Search: dynamic programming over read states.** The tool does not list
+**Valuation policies.** `Model::optimize(optimizer, analyze)` runs the
+order analysis once, then uses the same `Optimizer` for standalone
+estimates, search with shared indexes and compiler exclusions, and
+execution-only pricing. `|_| Ok(())` leaves every hole to search;
+`variables::measured` can assign some or all of them. `Model::listed_with`
+compares generated valuations with a strategy's result before adoption.
+Changing either analysis does not replace `BoundModel::cost`.
+
+`rank::Pricing` composes deterministic cardinality and cost interpreters
+over the ordered prefix. They can delegate to stock, return an unknown
+estimate, or fail. Prediction errors and invalid numbers are not a zero
+cost. A cost replacement owns both execution and marginal maintenance.
+`Pricing::independent` does not require stock occurrence facts: capture
+other statistics and supply whole-run costs, respecting first use and
+shared indexes. Work must agree with the units of its consumers. This
+mode does not reconstruct stock proof premises or worst-unit estimates.
+All custom interpretations distinguish histories in memoized search:
+equal sets of completed reads are not a proof of equal costs to go.
+
+`enumerate::Strategy` can choose by hole. `Traversal::depth_first`
+exposes legal continuations and costs to a visitor, not raw state mutation
+or authority to assert a minimum. Strict branch and bound is valid because
+the same right-folded prefix with a nonnegative suffix cannot become cheaper.
+A tie may still win. Arbitrary visitor cuts and exhausted state budgets
+are reported as truncated, not complete. `Optimizer::with_priority` orders
+holes within a stratum; a plan's demands, not an analysis's declarations,
+still determine its marginal charges.
+
+**Stock search: dynamic programming over read states.** The tool does not list
 valuations. The state after a prefix of moves is what determines both the
 estimate and the moves still allowed: the occurrences read in full, each
-partial read's retained columns, the bound variables, and the few facts the
-move rules look back on (the last partially read occurrence, the last
+partial read's retained columns, the bound variables, the first source column
+of each variable observed by a predicate estimate, already demanded indexes,
+and the few facts the move rules look back on (the last partially read occurrence, the last
 lookup at this choice point, the variables of the last introduction). A
 move's work depends only on its state, so the least estimated completion of
 a state is the least, over its moves, of the move's work plus the least
@@ -411,22 +440,33 @@ completion of the state it leads to. The tool computes it top-down and
 memoizes it per state: Selinger's recursion, restricted to left-deep
 sequences, since a valuation pipelines frames and has no materialized bushy
 operand (DPccp/DPhyp enumerate bushy csg-cmp pairs, which do not arise).
-Below a budget of 10,000 states the search is exact, as DPhyp is below
-DuckDB's 10,000 pairs and Neumann and Radke's 10,000 connected subgraphs
-(SIGMOD 2018); above it the tool takes the move of least work from each state
-(greedy, as GOO), and the report records which search ran. The exhaustive
-listing remains the test oracle: the least estimate over every enumerated
-valuation equals the search's result.
+Reserve one of 10,000 states on each cache miss, before descending. A hit
+requires no reservation. If the next miss would exceed the budget, discard
+the incomplete search and take the move of least work from each state
+(greedy, as GOO). The report records greedy search even if it finds no
+estimated completion. This is not proof that no legal valuation exists.
+The exhaustive listing remains the test oracle for the estimated search
+space when dynamic programming completes.
 
-The report keeps the incumbent and, unless it is the incumbent, the
-search's winner, each with its estimate and its certificate; certificates
-are computed for these alone. The decision rests on the estimates: Changed
-when the winner's estimate is below the incumbent's, Retained otherwise, and
-Unknown when either lacks an estimate. A sub-1.05 estimate ratio retains the
-incumbent under the declared review policy. A certificate is reported beside
-the estimate and is not required to undercut the incumbent's. `basis`
-records whether a read rests on profiled facts (`predicted`) or only on the
-evidence (`certified`). Steady variants are ranked like every other hole:
+RK-Least compares finite nonnegative estimates in numerical order; only
+equal prices use the structural tie-break. Pairwise relative tolerance is
+not transitive and is not used to rank alternatives. Compute each step's
+charge in execution order, including its first-use maintenance. Sum the
+charges from the last step back to the first, grouping them exactly as in
+the suffix recurrence, including forced checks. Missing estimates and
+nonfinite totals do not compete as numeric prices. The adoption margin
+is a separate decision after ranking.
+
+The report keeps the incumbent and the distinct proposals weighed, with
+separate estimates and certificates. `Optimizer::default()` uses `Robust`:
+a priced winner replaces an unpriced incumbent or one at least 1.5 times
+as expensive. Otherwise, a full-read alternative can win on at least 30
+times lower worst-unit fanout within the 1.5 margin. `Optimizer::new`
+uses `Minimum`: strict improvement, no second search. `with_adoption`
+accepts another comparison over the checked offers. Compiler restrictions
+still apply. A certificate bounds work under its own premises, not the
+accuracy of an external price. `basis` distinguishes predicted facts and
+external predictions from certified inputs. Steady variants are ranked like every other hole:
 an earlier default to delta-first atom orders was dropped (2026-11-12)
 because it cost more than ranking on both checked workloads (DOOP bloat:
 0.82e9 against 0.75e9 frames; generated points-to: 224,523 against
@@ -758,16 +798,34 @@ permutation of a body plans to the same order and the same reads.
   rounds and the typed load rule of the reference program planned a
   product (`F(h,g)`, then every `to`). On bloat the rule changes no
   directive.
+- **Order analysis interface.** `Model::proposals()` selects
+  `variables::measured`. A composition can instead call
+  `Model::proposals_with` with an analysis over the checked input, original
+  evidence, effective statistics and target. Analyses produce `OrderDecision`
+  values, not compiler steps. `Orders::recommend` resolves and checks each
+  complete source order, rejecting multiple decisions for one hole and
+  self-certified choices. `Proposals::witness` exposes the private decision
+  type only for the matching valuation. The estimator handles unassigned
+  holes and the consumer retains its normal pins and exclusions. This is
+  a selection interface for full reads, not an extension of the set of
+  legal moves.
 - **VP-Cost.** An order costs the sum over its variables of the bindings of
   that variable and all before it, each the previous times VP-Bind's
   values: the cost model of Tributary Join (Chu, Balazinska, Suciu,
   SIGMOD 2015), which Umbra adopts for its multiway joins, with VP-Degree's
-  degrees in place of its average degrees. The search is exhaustive with
-  branch and bound; a variable of one occurrence only moves late by its
-  cost, not by a rule.
-- **VP-Lower.** An order lowers to the occurrences in the order they
-  first propose a variable, each read in full there; an occurrence all of
-  whose variables are bound is read as a check. No bind: production
+  degrees in place of its average degrees. Branch and bound visits at most
+  200,000 complete (variable order, introducing reads) pairs per search,
+  including rejected lowerings. Only
+  finite nonnegative degrees and totals compete. Bindings can shrink or
+  vanish, but the sum cannot decrease. Once the shortlist is full, a
+  prefix already as expensive as its last entry cannot enter it: equal
+  costs keep the earlier witness. A variable of one occurrence only moves
+  late by its cost, not by a rule.
+- **VP-Lower.** A variable order may have several full-read implementations.
+  Skip each variable already provided. For the next fresh variable, read
+  one occurrence holding it, binding all the variables of that occurrence.
+  A remaining occurrence whose variables are all bound is read as a check.
+  No bind: production
   realizes a partial read by its rows, not its distinct values, so a
   variable bound first repeats every later step once per row. Measured on
   the CPU engine, bloat: three steady variants advised with a bind took
@@ -779,10 +837,30 @@ permutation of a body plans to the same order and the same reads.
   (about 15M frames on bloat). Where no occurrence changes, the one read
   first is scanned whole: of the occurrences holding the first variable
   it is the one of fewest rows, whichever proposed (2026-11-19). The
+  lowered reads are checked again for readiness and equality connectivity
+  after draining ready checks. This matters because the proposer and the
+  first scan need not agree. `ReadOrders::Preferred` (the default) uses
+  that scan and then the degree proposers. With
+  `Planner::new(input, evidence)?.with_read_orders(ReadOrders::All)`,
+  search visits the preferred implementation first, then other holders at
+  every introducing read. A pinned delta is not a choice. `R(x), S(x)`
+  has one variable permutation but two possible first scans. The
   variables see no difference, the rows do: for `VPT_Cast` read before
   its delta, `CastTo` proposed the method (4,526 against `Reachable`'s
   7,089) and was scanned, 10.5M rows a round, each then checked against
   `Reachable`; bloat's plan took 15.2 s against 12.5 s written.
+  For a hand order, `Planner::lower` returns the first admitted implementation.
+  `Planner::lowerings` streams the configured alternatives without a budget;
+  return `ControlFlow::Break` to stop. Replay the chosen `candidate.order`,
+  not just the variable names. Implementations share the variable-order
+  cardinality estimate, not necessarily the same index or partition costs.
+  Broader search can change planning time, generated code and runtime.
+  For positive full reads, `Problem::full_order` skips consumed suggestions
+  and drains ready checks after each introduction and at the root. With
+  no work estimator, simultaneous checks use shape order, not just source
+  position. An unready connected atom cannot block an otherwise legal
+  cross product. The SRDatalog `Replay.v` proof assumes every atom can be
+  named and considers all variable permutations, not a budgeted search.
 - **VP-Index.** An order is charged for the grouped indexes it reads by
   and no earlier decision built. A grouped index is a full index keyed by
   some but not all columns; it costs its groups (the distinct keys, a
@@ -795,12 +873,25 @@ permutation of a body plans to the same order and the same reads.
   takes its cheapest order and is advised. The planner holds no such
   constant. Scans, whole-row keys and delta indexes are not charged. Per
   hole:
-  1. The search keeps its 16 cheapest orders of distinct lowerings
-     (`Planner::plans`).
+  1. `Planner::plans` lists up to 16 distinct feasible lowerings by
+     VP-Cost for inspection. `Planner::decide` does not use this limit.
+     Its preliminary VP-Cost search sets the order of holes and provides
+     a fallback. The physical search compares feasible completions in
+     the context of the indexes already built. It caches index charges
+     and cuts by lowering, not output cardinality or work.
   2. The hole's weight is the rows of its changing relation (each is
-     consumed once), one for a seed. The chosen order has the least
-     cost (VP-Place) plus new index charge; among equals the least
-     VP-Cost. It is always advised, and its demands count as built.
+     consumed once), one for a seed. For serial, unfactored execution
+     with known index charges, skip a branch only when weight times
+     prefix work **exceeds** the best complete price. The remaining
+     work and extra charges cannot be negative. Do not transfer this
+     bound to factored or parallel execution. Compare all alternatives
+     by serial cost if any required expansion statistics are unavailable.
+     Ties prefer unfactored execution, then less prefix work.
+  3. `search: physical` identifies per-rule planning, not a global
+     optimality guarantee. `search: truncated` means a variable-order
+     search skipped an unpruned branch at its budget. Late placement
+     still combines separately optimized orders before and after the
+     changing read. The chosen order's demands count as built.
   Holes are decided by stratum, then by `weight x VP-Cost` of their
   cheapest order, heaviest first, then by hole. Nothing reads the
   recorded order: the written order is no outcome of the planner (decided
@@ -821,7 +912,7 @@ permutation of a body plans to the same order and the same reads.
     `scan_per_row_s`: a row read once a round before the changing
     occurrence is read in sequence and met with the round's delta, and
     costs less than a binding (the CPU engine declares 1/16, measured
-    below; a target that declares nothing takes 1); and a probe, at a
+    below; without a declared price no late placement is weighed); and a probe, at a
     binding, for each binding they reach of every other occurrence those
     bound whole, which is checked there once a round. Without the probes
     `VPT_Cast` scanned `CastTo` (10.5M rows) and checked `Reachable`

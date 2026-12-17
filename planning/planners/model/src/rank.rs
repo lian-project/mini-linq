@@ -1,8 +1,9 @@
-//! The estimated work of valuations, which ranks them (PLANNING-REDESIGN,
-//! Ranking): the containment estimate of System R and DuckDB over the reads a
-//! prefix made, charged per step as certificates charge it. An estimate is a
-//! prediction; the certificates beside it bound.
+//! Prefix cardinality and step cost rank valuations (PLANNING-REDESIGN,
+//! Ranking). [`Pricing`] defaults to the containment estimate of System R
+//! and DuckDB, charged per step as certificates charge it. Replacing either
+//! prediction does not replace the certificates beside it.
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use cq_lang_cq as cq;
 use cq_syntax::constraint::{Comparison, Constraint, Term};
@@ -12,6 +13,185 @@ use super::bounds::{BoundModel, OccurrenceFacts};
 use super::enumerate::{self, Work};
 use super::{CostStep, IndexDemand, Read};
 use crate::record::{self, ClauseKind, Hole, Origin, Version};
+
+/// A finite nonnegative prediction, unknown, or an analysis error.
+pub type Prediction = record::Result<Option<f64>>;
+
+/// Two independent predictions. Cardinality estimates a prefix's frame
+/// count. Given that count, cost prices the current step, including any
+/// index work. Both must be deterministic for a given context; the search
+/// can revisit a prefix. Custom analyses may depend on the entire history.
+///
+/// `Ok(None)` means unknown (an unknown cardinality has no price). Errors
+/// and negative or non-finite predictions fail planning. A custom analysis
+/// can delegate to `stock()` on its argument, computed only on request.
+#[derive(Default, Clone)]
+pub struct Pricing {
+    cardinality: Option<Rc<dyn Fn(Cardinality<'_>) -> Prediction>>,
+    cost: Option<Rc<dyn Fn(Cost<'_>) -> Prediction>>,
+    independent: bool,
+}
+
+impl Pricing {
+    /// Replace the frame estimate, including the estimate used to order
+    /// ready checks. By default this still requires the stock occurrence
+    /// facts, including the per-changing-row fallback.
+    pub fn with_cardinality(mut self, predict: impl Fn(Cardinality<'_>) -> Prediction + 'static) -> Self {
+        self.cardinality = Some(Rc::new(predict));
+        self
+    }
+
+    /// Replace the step tariff, retaining the configured cardinality.
+    pub fn with_cost(mut self, predict: impl Fn(Cost<'_>) -> Prediction + 'static) -> Self {
+        self.cost = Some(Rc::new(predict));
+        self
+    }
+
+    /// Supply both analyses and their own data, even where occurrence
+    /// measures are unavailable. Bypasses stock facts, estimates (including
+    /// worst-unit work) and maintenance. Stock delegates return `Ok(None)`.
+    /// Cost must return whole-run work, even for changing holes.
+    pub fn independent(cardinality: impl Fn(Cardinality<'_>) -> Prediction + 'static,
+        cost: impl Fn(Cost<'_>) -> Prediction + 'static) -> Self {
+        Self { cardinality: Some(Rc::new(cardinality)), cost: Some(Rc::new(cost)), independent: true }
+    }
+
+    pub fn is_stock(&self) -> bool { self.cardinality.is_none() && self.cost.is_none() }
+}
+
+/// The valuation through the current step and the point at which its
+/// frames are counted. `steps` always includes `step`, even for a lookup
+/// charged on its input. Projected reads retain their actual columns.
+#[derive(Clone, Copy)]
+pub struct Prefix<'a> {
+    pub hole: &'a Hole,
+    pub steps: &'a [CostStep],
+    pub step: &'a CostStep,
+    /// Output for introducing reads and for ordering ready checks; input
+    /// for other charges. A predicate's input excludes its own selectivity.
+    pub after: bool,
+    /// The counted prefix includes the changing occurrence. Its cardinality
+    /// is a coefficient per delta row rather than a count per invocation.
+    pub per_delta: bool,
+    /// RK-PerRow: the stock model lacks the changing extent or round count.
+    pub relative: bool,
+    stock: Option<&'a Stock<'a>>,
+}
+
+impl<'a> Prefix<'a> {
+    /// Steps whose output frames are being estimated.
+    pub fn counted(&self) -> &'a [CostStep] {
+        if self.after { self.steps } else { &self.steps[..self.steps.len() - 1] }
+    }
+
+    /// The stock scale for a frame charge: once for a seed or CQ, final
+    /// rows after a changing read, calls before it. In per-row mode, one
+    /// substitutes for unknown final rows and pre-delta work is unpriced.
+    pub fn multiplier(&self) -> Option<f64> {
+        let stock = self.stock?;
+        if self.per_delta { Some(stock.f) }
+        else if self.relative { None }
+        else { Some(stock.n) }
+    }
+
+    /// Stock measures of a full occurrence, by normalized clause. For
+    /// projections use the current read to select the retained columns.
+    pub fn facts(&self, clause: usize) -> Option<Facts<'a>> {
+        let (read, facts) = self.stock?.facts.get(&clause)?;
+        Some(Facts { read, rows: facts.rows, bounded: facts.bounded, distinct: &facts.distinct,
+            largest: &facts.largest, sets: &facts.sets, facts })
+    }
+
+    /// Value of a column fixed by a literal, closed argument or equality.
+    pub fn constant(&self, clause: usize, column: usize) -> Option<i64> {
+        self.stock?.constants.get(&(clause, column)).copied()
+    }
+}
+
+/// Inputs to the stock estimate, indexed by source-column ordinal. These
+/// are ranking inputs, not proofs. In per-row mode the changing occurrence
+/// stands for one row if its extent is unknown.
+pub struct Facts<'a> {
+    pub read: &'a Read,
+    pub rows: f64,
+    pub bounded: bool,
+    pub distinct: &'a BTreeMap<usize, f64>,
+    pub largest: &'a BTreeMap<usize, f64>,
+    pub sets: &'a [(BTreeSet<usize>, f64)],
+    facts: &'a OccurrenceFacts,
+}
+impl Facts<'_> {
+    /// Heavy integer values and their row counts.
+    pub fn heavy(&self, column: usize) -> &[(i64, f64)] {
+        self.facts.values.get(&column).map_or(&[], |values| &values.heavy)
+    }
+    /// Inclusive integer ranges and their row counts.
+    pub fn ranges(&self, column: usize) -> &[(i64, i64, f64)] {
+        self.facts.values.get(&column).map_or(&[], |values| &values.ranges)
+    }
+}
+
+/// Estimate the frames at the indicated point in the valuation.
+pub struct Cardinality<'a> {
+    pub prefix: Prefix<'a>,
+}
+impl Cardinality<'_> {
+    pub fn stock(&self) -> Prediction {
+        let Some(stock) = self.prefix.stock else { return Ok(None) };
+        let skip = (!self.prefix.after && self.prefix.step.read.is_none()).then_some(self.prefix.step.clause);
+        Ok(enumerate::estimate(stock.frames(self.prefix.counted(), skip).0))
+    }
+}
+
+/// Price one step in whole-run units (or per changing row if `relative`).
+/// A replacement owns the entire charge, with no implicit scaling or
+/// maintenance added to its result.
+pub struct Cost<'a> {
+    pub prefix: Prefix<'a>,
+    pub frames: f64,
+    /// The first introducing read of a CQ, free under the stock tariff.
+    pub leaf: bool,
+    pub demand: Option<&'a IndexDemand>,
+    /// First use of this demand in the valuation, even if already shared.
+    pub first_use: bool,
+    /// An earlier hole already demands this index.
+    pub shared: bool,
+    maintenance: &'a mut BTreeMap<IndexDemand, Option<f64>>,
+}
+
+impl Cost<'_> {
+    /// Stock marginal maintenance only: zero for a repeated or shared
+    /// demand, for no demand, and in per-row mode.
+    pub fn maintenance(self) -> Prediction {
+        let Some(stock) = self.prefix.stock else { return Ok(None) };
+        if !self.first_use || self.shared || self.prefix.relative { return Ok(Some(0.0)); }
+        let demand = self.demand.expect("first use of a demand");
+        let read = self.prefix.step.read.as_ref().expect("a demand comes from a read");
+        if let Some(known) = self.maintenance.get(demand) { return Ok(*known); }
+        let facts = &stock.facts[&read.normalized_clause].1;
+        let value = stock.model.maintenance_estimate(self.prefix.hole, read, stock.delta, demand, facts.rows, facts.bounded, stock.n)?;
+        self.maintenance.insert(demand.clone(), value);
+        Ok(value)
+    }
+
+    /// The stock step tariff applied to the configured cardinality.
+    pub fn stock(self) -> Prediction {
+        let Some(scale) = self.prefix.multiplier() else { return Ok(None) };
+        let frames = if self.leaf { 0.0 } else { self.frames };
+        let mut total = frames * scale;
+        if self.first_use && !self.shared && !self.prefix.relative {
+            let Some(maintenance) = self.maintenance()? else { return Ok(None) };
+            total += maintenance;
+        }
+        Ok(enumerate::estimate(total))
+    }
+}
+
+fn checked(analysis: &str, hole: &Hole, step: &CostStep, result: Prediction) -> Prediction {
+    let Some(value) = result? else { return Ok(None) };
+    enumerate::estimate(value).map(Some).ok_or_else(|| record::ExportError(format!(
+        "hole {}, clause {}: {analysis} returned {value}, expected a finite nonnegative estimate", hole.id, step.clause)))
+}
 
 /// A source predicate as the estimate reads it: a variable against a known
 /// value, a conjunction, a disjunction, or something it cannot judge.
@@ -173,26 +353,9 @@ fn share(facts: &OccurrenceFacts, column: usize, op: Op, value: i64) -> f64 {
 /// already demand (`shared`) and those production does not provision
 /// (`forbidden`).
 pub(crate) struct Estimator<'a> {
-    model: &'a BoundModel<'a>,
     hole: &'a Hole,
-    /// Per clause, its full read and its relation's facts.
-    facts: BTreeMap<usize, (Read, OccurrenceFacts)>,
-    /// The value of each constant column, by clause and source column.
-    constants: BTreeMap<(usize, usize), i64>,
-    /// The source predicates by clause, with their variables.
-    filters: Vec<(usize, BTreeSet<String>, Filter)>,
-    steady: bool,
-    cq: bool,
-    datalog: bool,
-    /// The changing occurrence of a steady variant: its clause and full read.
-    delta: Option<(usize, Read)>,
-    /// Final rows and rounds of the changing relation.
-    f: f64,
-    n: f64,
-    /// RK-PerRow: the changing relation's extent or rounds are unknown. A
-    /// step after its read is priced per changing row (times its final rows
-    /// where known); a step before it, and index maintenance, are not priced.
-    relative: bool,
+    pricing: &'a Pricing,
+    stock: Option<Stock<'a>>,
     /// RK-PerRow: the measures the changing occurrence lacks, by clause.
     unknown: BTreeMap<usize, String>,
     shared: &'a BTreeSet<IndexDemand>,
@@ -203,16 +366,37 @@ pub(crate) struct Estimator<'a> {
     failure: Option<record::ExportError>,
 }
 
+/// Only a stock-backed analysis needs the occurrence and predicate model.
+struct Stock<'a> {
+    model: &'a BoundModel<'a>,
+    /// Per clause, its full read and its relation's facts.
+    facts: BTreeMap<usize, (&'a Read, OccurrenceFacts)>,
+    /// The value of each constant column, by clause and source column.
+    constants: BTreeMap<(usize, usize), i64>,
+    /// The source predicates by clause, with their variables.
+    filters: Predicates,
+    /// The full changing read of a steady variant.
+    delta: Option<&'a Read>,
+    /// Final rows and rounds of the changing relation.
+    f: f64,
+    n: f64,
+}
+
 impl<'a> Estimator<'a> {
     /// Collect every unavailable occurrence, not just the first failure.
     /// Where only the changing occurrence lacks its extent or rounds, the
     /// estimate is per changing row (RK-PerRow) instead of unavailable.
     pub(crate) fn new(model: &'a BoundModel<'a>, hole: &'a Hole, reads: impl Iterator<Item = &'a Read>,
-        shared: &'a BTreeSet<IndexDemand>, forbidden: &'a BTreeSet<IndexDemand>) -> record::Result<Result<Self, BTreeMap<usize, String>>> {
+        shared: &'a BTreeSet<IndexDemand>, forbidden: &'a BTreeSet<IndexDemand>, pricing: &'a Pricing)
+        -> record::Result<Result<Self, BTreeMap<usize, String>>> {
+        let mut estimator = Self {
+            hole, pricing, stock: None, unknown: BTreeMap::new(), shared, forbidden,
+            interned: Vec::new(), maintenance: BTreeMap::new(), failure: None,
+        };
+        if pricing.independent { return Ok(Ok(estimator)); }
         let steady = hole.origin.changing();
         let reads: Vec<&Read> = reads.collect();
         let mut relative = false;
-        let mut unknown = BTreeMap::new();
         let (facts, delta, f, n) = loop {
             let mut facts = BTreeMap::new();
             let mut delta = None;
@@ -236,39 +420,40 @@ impl<'a> Estimator<'a> {
                     // DL-FilterView: a view hole runs in N + 2 publications of its base.
                     let calls = if matches!(hole.origin, Origin::View { .. }) { rounds + 2.0 } else { rounds };
                     (f, n) = (rows, calls);
-                    delta = Some((read.normalized_clause, read.clone()));
+                    delta = Some(read);
                 }
-                facts.insert(read.normalized_clause, (read.clone(), occurrence));
+                facts.insert(read.normalized_clause, (read, occurrence));
             }
             if missing.is_empty() { break (facts, delta, f, n); }
             if !extent_only { return Ok(Err(missing)); }
             relative = true;
-            unknown = missing;
+            estimator.unknown = missing;
         };
         if steady && delta.is_none() { return Ok(Err(BTreeMap::new())); }
         let normal: cq::Program = syn::parse_str(&hole.normalized_cq)?;
         let closed = |name: &str| model.constant(name);
         let (fixed, filters) = fixed(&normal, &closed);
-        let constants = columns(&normal, facts.values().map(|(read, _)| read), &fixed, &closed);
-        Ok(Ok(Self {
-            model, hole, facts, constants, filters, steady, cq: matches!(hole.origin, Origin::Cq {}), datalog: !matches!(hole.origin, Origin::Cq {}),
-            delta, f, n, relative, unknown, shared, forbidden, interned: Vec::new(), maintenance: BTreeMap::new(), failure: None,
-        }))
+        let constants = columns(&normal, facts.values().map(|(read, _)| *read), &fixed, &closed);
+        estimator.stock = Some(Stock { model, facts, constants, filters, delta, f, n });
+        Ok(Ok(estimator))
     }
 
-    pub(crate) fn bounded(&self) -> bool { self.facts.values().any(|(_, facts)| facts.bounded) }
+    pub(crate) fn bounded(&self) -> bool {
+        self.stock.as_ref().is_some_and(|stock| stock.facts.values().any(|(_, facts)| facts.bounded))
+    }
 
     /// Whether the estimates are per changing row (RK-PerRow).
-    pub(crate) fn relative(&self) -> bool { self.relative }
+    pub(crate) fn relative(&self) -> bool { !self.unknown.is_empty() }
 
     /// The measures a per-row estimate did without (RK-PerRow), by clause.
     pub(crate) fn unknown(&self) -> &BTreeMap<usize, String> { &self.unknown }
 
     /// The whole-run estimate of a complete valuation.
     pub(crate) fn total(&mut self, steps: &[CostStep]) -> record::Result<Option<f64>> {
-        let total = self.work(steps, 0, &mut 0);
+        let mut charges = Vec::with_capacity(steps.len());
+        let complete = enumerate::collect_charges(self, steps, 0, &mut 0, &mut charges);
         self.take_failure()?;
-        Ok(total)
+        Ok(complete.and_then(|()| enumerate::prepend(&charges, 0.0)))
     }
 
     /// RK-Unit: the frames one frame of the first read expands to at most:
@@ -278,12 +463,13 @@ impl<'a> Estimator<'a> {
     /// at most the values it retains); each step is charged as `work`
     /// charges it. Recorded beside the estimate; it decides nothing.
     pub(crate) fn unit(&self, steps: &[CostStep]) -> Option<f64> {
+        let stock = self.stock.as_ref()?;
         let (mut frames, mut total, mut rooted) = (1.0, 0.0, false);
         for step in steps {
             if matches!(step.kind, ClauseKind::OpaqueFor | ClauseKind::Block) { return None; }
             if let Some(read) = step.read.as_ref().filter(|_| step.introduces) {
                 if rooted {
-                    let facts = &self.facts.get(&read.normalized_clause)?.1;
+                    let facts = &stock.facts.get(&read.normalized_clause)?.1;
                     let held = |column: &&super::ReadColumn| column.variable.as_ref().is_none_or(|name| step.bound_before.contains(name));
                     let mut fan = read.columns.iter().filter(held).map(|column| facts.largest[&column.source_column]).fold(facts.rows, f64::min);
                     if read.partial {
@@ -295,14 +481,21 @@ impl<'a> Estimator<'a> {
             }
             total += frames;
         }
-        Some(total)
+        enumerate::estimate(total)
     }
 
-    /// The estimate of each step of a complete valuation.
+    /// The stock listing diagnoses every step. External analyses, like
+    /// `total`, only evaluate prefixes reachable through known charges.
     pub(crate) fn steps(&mut self, steps: &[CostStep]) -> record::Result<Vec<Option<f64>>> {
         let mut demanded = 0;
-        let estimates = (0..steps.len()).map(|at| self.work(&steps[..=at], at, &mut demanded)).collect();
+        let mut estimates = Vec::with_capacity(steps.len());
+        for at in 0..steps.len() {
+            let charge = self.charge(&steps[..=at], &mut demanded);
+            estimates.push(charge);
+            if charge.is_none() && !self.pricing.is_stock() { break; }
+        }
         self.take_failure()?;
+        estimates.resize(steps.len(), None);
         Ok(estimates)
     }
 
@@ -311,7 +504,9 @@ impl<'a> Estimator<'a> {
     pub(crate) fn take_failure(&mut self) -> record::Result<()> {
         self.failure.take().map_or(Ok(()), Err)
     }
+}
 
+impl Stock<'_> {
     /// Distinct values of a set of columns: a key-set fact naming exactly
     /// them, else the product of the column counts, at most the rows.
     fn support(facts: &OccurrenceFacts, kept: &BTreeSet<usize>) -> f64 {
@@ -347,7 +542,7 @@ impl<'a> Estimator<'a> {
         let mut distinct: BTreeMap<&str, Vec<(usize, f64)>> = BTreeMap::new();
         for (clause, part) in &parts {
             let (read, facts) = &self.facts[clause];
-            let changing = self.delta.as_ref().is_some_and(|(at, _)| at == clause);
+            let changing = self.delta.is_some_and(|delta| delta.normalized_clause == *clause);
             // A constant column keeps its value's share of the rows.
             let narrowed: f64 = read.columns.iter().filter(|column| column.variable.is_none())
                 .map(|column| match self.constants.get(&(*clause, column.source_column)) {
@@ -390,18 +585,22 @@ impl<'a> Estimator<'a> {
             }
         }
         for divisor in divisors.values() { rows /= divisor; }
-        // A variable takes the column of the first read that binds it.
-        let mut binding: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-        for read in prefix.iter().filter_map(|step| step.read.as_ref()) {
-            for column in &read.columns {
-                if let Some(variable) = &column.variable { binding.entry(variable).or_insert((read.normalized_clause, column.source_column)); }
-            }
-        }
+        // Observe exactly the same first sources as the suffix cache. No
+        // binding map is needed for the common predicate-free query.
+        let binding: BTreeMap<_, _> = self.predicate_sources(prefix)
+            .filter_map(|(name, source)| source.map(|s| (name, s))).collect();
         for (clause, variables, filter) in &self.filters {
             if Some(*clause) == skip || !variables.iter().all(|variable| binding.contains_key(variable.as_str())) { continue; }
             rows *= self.selectivity(filter, &binding);
         }
         (rows, delta)
+    }
+
+    fn predicate_sources<'s>(&'s self, prefix: &'s [CostStep])
+        -> impl Iterator<Item = (&'s str, Option<(usize, usize)>)> + 's
+    {
+        self.filters.iter().flat_map(|(_, variables, _)| variables)
+            .map(move |name| (name.as_str(), enumerate::first_source(prefix, name)))
     }
 
     fn selectivity(&self, filter: &Filter, binding: &BTreeMap<&str, (usize, usize)>) -> f64 {
@@ -415,74 +614,118 @@ impl<'a> Estimator<'a> {
             Filter::Opaque => 1.0,
         }
     }
+}
 
-    fn bit(&mut self, demand: &IndexDemand) -> Option<u64> {
+impl Estimator<'_> {
+    fn first_use(&mut self, demand: &IndexDemand, before: &[CostStep], demanded: &mut u64, datalog: bool) -> Option<bool> {
+        // A custom analysis already distinguishes the entire ordered prefix.
+        // Do not let the stock memo's finite bit set limit its demands.
+        if !self.pricing.is_stock() {
+            let mut read_before = false;
+            return Some(!before.iter().any(|step| {
+                let Some(read) = &step.read else { return false };
+                let repeated = read.logical_relation == demand.logical_relation
+                    && enumerate::demand(datalog, read_before, step).as_ref() == Some(demand);
+                read_before = true;
+                repeated
+            }));
+        }
         let at = match self.interned.iter().position(|known| known == demand) {
             Some(at) => at,
             None => { self.interned.push(demand.clone()); self.interned.len() - 1 }
         };
-        (at < 64).then(|| 1 << at)
+        let bit = (at < 64).then(|| 1u64 << at)?;
+        let first = *demanded & bit == 0;
+        *demanded |= bit;
+        Some(first)
     }
 
-    fn maintained(&mut self, read: &Read, demand: &IndexDemand) -> Option<f64> {
-        if let Some(known) = self.maintenance.get(demand) { return *known; }
-        let delta = self.delta.as_ref().map(|(_, read)| read);
-        let facts = &self.facts[&read.normalized_clause].1;
-        let value = match self.model.maintenance_estimate(self.hole, read, delta, demand, facts.rows, facts.bounded, self.n) {
-            Ok(value) => value,
-            Err(error) => { self.failure.get_or_insert(error); None }
+    /// Resolve the requested cardinality before pricing it. The stock path
+    /// gets delta membership from the containment pass it already performs.
+    fn cardinality(&self, steps: &[CostStep], step: &CostStep, after: bool)
+        -> record::Result<Option<(f64, bool)>> {
+        let counted = if after { steps } else { &steps[..steps.len() - 1] };
+        if let Some(predict) = &self.pricing.cardinality {
+            let per_delta = self.hole.origin.changing() && counted.iter().any(|step|
+                step.read.as_ref().is_some_and(|read| read.version == Version::Delta));
+            let prefix = Prefix { hole: self.hole, steps, step, after, per_delta,
+                relative: self.relative(), stock: self.stock.as_ref() };
+            let prediction = predict(Cardinality { prefix });
+            return Ok(checked("cardinality", self.hole, step, prediction)?.map(|frames| (frames, per_delta)));
+        }
+        let stock = self.stock.as_ref().expect("stock cardinality requires stock facts");
+        let skip = (!after && step.read.is_none()).then_some(step.clause);
+        Ok(Some(stock.frames(counted, skip)))
+    }
+
+    fn price(&mut self, steps: &[CostStep], demanded: &mut u64) -> Prediction {
+        let Some((step, before)) = steps.split_last() else { return Ok(None) };
+        if matches!(step.kind, ClauseKind::OpaqueFor | ClauseKind::Block) { return Ok(None); }
+        let cq = matches!(self.hole.origin, Origin::Cq {});
+        let introducing = step.read.is_some() && step.introduces;
+        let read_before = before.iter().any(|prior| prior.read.is_some());
+        let demand = enumerate::demand(!cq, read_before, step);
+        if demand.as_ref().is_some_and(|index| self.forbidden.contains(index)) { return Ok(None); }
+        let Some((frames, per_delta)) = self.cardinality(steps, step, introducing)? else { return Ok(None) };
+        let relative = self.relative();
+        if relative && !per_delta && self.pricing.cost.is_none() { return Ok(None); }
+        let first_use = match &demand {
+            Some(index) => match self.first_use(index, before, demanded, !cq) {
+                Some(first) => first,
+                None => return Ok(None),
+            },
+            None => false,
         };
-        self.maintenance.insert(demand.clone(), value);
-        value
+        let shared = demand.as_ref().is_some_and(|index| (first_use || self.pricing.cost.is_some()) && self.shared.contains(index));
+        let leaf = cq && introducing && !before.iter().any(|prior| prior.read.is_some() && prior.introduces);
+        let prefix = Prefix { hole: self.hole, steps, step, after: introducing, per_delta, relative, stock: self.stock.as_ref() };
+        let cost = Cost { prefix, frames, leaf, demand: demand.as_ref(), first_use, shared, maintenance: &mut self.maintenance };
+        match &self.pricing.cost {
+            Some(predict) if enumerate::estimate(frames).is_some() => checked("cost", self.hole, step, predict(cost)),
+            Some(_) => Ok(None),
+            None => cost.stock(),
+        }
+    }
+
+    /// Work uses `None` to stop a branch. Keep the first error until the
+    /// enclosing traversal can return it, including errors ordering checks.
+    fn record(&mut self, result: Prediction) -> Option<f64> {
+        match result {
+            Ok(value) => value,
+            Err(error) => { self.failure = Some(error); None }
+        }
+    }
+}
+
+impl enumerate::MemoWork for Estimator<'_> {
+    fn history_sensitive(&self) -> bool { !self.pricing.is_stock() }
+    fn take_failure(&mut self) -> record::Result<()> { Estimator::take_failure(self) }
+
+    fn origins(&self, prefix: &[CostStep]) -> Vec<Option<(usize, usize)>> {
+        self.stock.iter().flat_map(|stock| stock.predicate_sources(prefix).map(|(_, source)| source)).collect()
     }
 }
 
 impl Work for Estimator<'_> {
-    /// An introducing read is charged its output frames, every other step
-    /// its input frames; a step at `k * delta` costs `k * F` over the run
-    /// and one at `k` costs `k * N`; a seed or CQ step costs `k` once and the
-    /// first read of a CQ nothing. A newly demanded index adds its
-    /// maintenance unless an earlier hole demands it.
-    fn work(&mut self, steps: &[CostStep], from: usize, demanded: &mut u64) -> Option<f64> {
-        let mut total = 0.0;
-        for at in from..steps.len() {
-            let step = &steps[at];
-            if matches!(step.kind, ClauseKind::OpaqueFor | ClauseKind::Block) { return None; }
-            let introducing = step.read.is_some() && step.introduces;
-            let skip = step.read.is_none().then_some(step.clause);
-            let (k, delta) = self.frames(if introducing { &steps[..=at] } else { &steps[..at] }, skip);
-            let leaf = self.cq && introducing && !steps[..at].iter().any(|before| before.read.is_some() && before.introduces);
-            let k = if leaf { 0.0 } else { k };
-            total += match (self.steady, delta) {
-                (false, _) => k,
-                (true, true) => k * self.f,
-                // RK-PerRow: a step before the changing read runs once a round.
-                (true, false) if self.relative => return None,
-                (true, false) => k * self.n,
-            };
-            let read_before = steps[..at].iter().any(|before| before.read.is_some());
-            if let Some(demand) = enumerate::demand(self.datalog, read_before, step) {
-                if self.forbidden.contains(&demand) { return None; }
-                let bit = self.bit(&demand)?;
-                if *demanded & bit == 0 {
-                    *demanded |= bit;
-                    if !self.shared.contains(&demand) && !self.relative {
-                        total += self.maintained(step.read.as_ref().expect("a demand comes from a read"), &demand)?;
-                    }
-                }
-            }
-        }
-        Some(total)
+    fn charge(&mut self, steps: &[CostStep], demanded: &mut u64) -> Option<f64> {
+        if self.failure.is_some() { return None; }
+        let result = self.price(steps, demanded);
+        self.record(result)
     }
 
-    fn frames_after(&mut self, steps: &[CostStep]) -> Option<f64> { Some(self.frames(steps, None).0) }
+    fn frames_after(&mut self, steps: &[CostStep]) -> Option<f64> {
+        if self.failure.is_some() { return None; }
+        let result = self.cardinality(steps, steps.last()?, true)
+            .map(|prediction| prediction.and_then(|(frames, _)| enumerate::estimate(frames)));
+        self.record(result)
+    }
 }
 
 /// RK-Unit as the work a search minimizes: the valuation in which one frame
 /// of the first read expands to the fewest frames at most.
 pub(crate) struct Worst<'a, 'b>(pub(crate) &'a Estimator<'b>);
 impl Work for Worst<'_, '_> {
-    fn work(&mut self, steps: &[CostStep], from: usize, _demanded: &mut u64) -> Option<f64> {
-        Some(self.0.unit(steps)? - self.0.unit(&steps[..from])?)
+    fn charge(&mut self, steps: &[CostStep], _demanded: &mut u64) -> Option<f64> {
+        enumerate::estimate(self.0.unit(steps)? - self.0.unit(steps.split_last()?.1)?)
     }
 }
