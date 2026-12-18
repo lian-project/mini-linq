@@ -148,13 +148,13 @@ pub struct Machine { pub workers: f64, pub phase: f64, pub per_frame: f64, pub c
 pub struct Cuts {
     /// The levels a phase starts at, ascending; empty for one phase.
     pub at: Vec<usize>,
-    /// The sum over phases of the largest unit of each (Graham's `s` term).
-    pub makespan: f64,
+    /// Span: sum of the largest indivisible unit per phase (Graham, 1969; Brent, 1974).
+    pub span: f64,
     /// Phases and frontier traffic the cuts add.
     pub overhead: f64,
 }
 impl Cuts {
-    pub fn cost(&self) -> f64 { self.makespan + self.overhead }
+    pub fn cost(&self) -> f64 { self.span + self.overhead }
 }
 
 /// The cuts that minimize `Σ_phase s_phase + Σ_cut (phase + per_frame · frontier / workers)`
@@ -174,22 +174,22 @@ pub fn cut(levels: &[Level], root: Root, machine: Machine) -> Cuts {
     best[0] = Some((0.0, 0.0, Vec::new()));
     for end in 1..=count {
         for start in 0..end {
-            let Some((makespan, overhead, at)) = best[start].clone() else { continue };
+            let Some((span, overhead, at)) = best[start].clone() else { continue };
             let mut overhead = overhead;
             if start > 0 {
                 let frames = frontier(&levels[..start], root.frames, root.multiplicity);
                 if frames > machine.capacity { continue; }
                 overhead += machine.phase + machine.per_frame * frames / machine.workers.max(1.0);
             }
-            let makespan = makespan + unit(start, end);
-            if best[end].as_ref().is_some_and(|held| held.0 + held.1 <= makespan + overhead) { continue; }
+            let span = span + unit(start, end);
+            if best[end].as_ref().is_some_and(|held| held.0 + held.1 <= span + overhead) { continue; }
             let mut at = at;
             if start > 0 { at.push(start); }
-            best[end] = Some((makespan, overhead, at));
+            best[end] = Some((span, overhead, at));
         }
     }
-    let (makespan, overhead, at) = best[count].clone().expect("one phase always fits");
-    Cuts { at, makespan, overhead }
+    let (span, overhead, at) = best[count].clone().expect("one phase always fits");
+    Cuts { at, span, overhead }
 }
 
 #[cfg(test)]
@@ -335,7 +335,7 @@ mod tests {
         let root = Root { frames: 10_000.0, per_unit: 4.0, multiplicity: 1.0 };
         let cuts = cut(&[level.clone(), level.clone(), level], root, GPU);
         assert!(cuts.at.is_empty());
-        assert_eq!(cuts.makespan, 4.0 * (2.0 + 2.0 * (2.0 + 2.0 * 2.0)));
+        assert_eq!(cuts.span, 4.0 * (2.0 + 2.0 * (2.0 + 2.0 * 2.0)));
     }
 
     #[test]

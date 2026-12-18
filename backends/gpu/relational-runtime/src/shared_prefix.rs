@@ -1,7 +1,7 @@
 //! Physical operators for RoundShared: exact, snapshot-keyed hash ranges and
 //! bounded, replayable witness materialization. No host tuple materialization.
 use crate::{Buffer, CandidateArena, CandidateBatch, Packing, Pool, RadixLayout, RadixLayoutView, Result, Word};
-use crate::radix_run::device::{decode_key, run};
+use crate::radix_directory_run::device::{decode_key, run};
 use cuda_device::{atomic::{AtomicOrdering::Relaxed, DeviceAtomicU32}, device, thread};
 use std::sync::Arc;
 

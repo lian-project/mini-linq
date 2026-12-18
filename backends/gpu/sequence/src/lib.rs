@@ -13,8 +13,8 @@
 //! from the ordinary arena terminal. The binding owns grouped completion.
 //! `translate_arena(private; &mut arena)` returns `None` after parking a
 //! resident lease in an active private cut, and `Some(batch)` otherwise.
-//! `frontier;` can prefix any arena terminal to require GPU-FrontierResume.
-//! An ineligible frontier is a translation error.
+//! `resume_passes;` can prefix any arena terminal to require GPU-ResumePasses.
+//! An ineligible resume-pass request is a translation error.
 
 pub use cq_gpu_sequence_core::runs::record_representation;
 pub use cq_gpu_sequence_core::{

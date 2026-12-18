@@ -48,13 +48,13 @@ fn check_steps(
         }
     }
     let graph = graph.clone();
-    let tree = if options.semijoins == Reductions::Hypergraph && graph.acyclic {
+    let tree = if options.semijoins == Reductions::FilteredFullReducer && graph.acyclic {
         Some(graph.reduction_tree.clone())
-    } else if options.semijoins == Reductions::Tree {
+    } else if options.semijoins == Reductions::FullReducer {
         Some(graph.clone().join_tree.ok_or_else(|| {
             syn::Error::new_spanned(
                 body,
-                format!("query `{}`: Tree reduction requires an acyclic query", name),
+                format!("query `{}`: FullReducer reduction requires an acyclic query", name),
             )
         })?)
     } else {
@@ -91,8 +91,8 @@ fn check_steps(
             ),
         ));
     }
-    if options.semijoins == Reductions::Masks {
-        check_masks(body, source_steps, target_steps, source_info, &graph)?;
+    if options.semijoins == Reductions::PartialReducer {
+        check_partial_reducer(body, source_steps, target_steps, source_info, &graph)?;
     }
     let mut edges = BTreeMap::new();
     let parents: BTreeMap<usize, usize> = tree
@@ -112,7 +112,7 @@ fn check_steps(
             node = parent;
         }
     }
-    let filtered = options.semijoins == Reductions::Hypergraph;
+    let filtered = options.semijoins == Reductions::FilteredFullReducer;
     let component_rank = |target: usize, support: usize| {
         // Independently inspect the component after cutting this edge.
         let mut pending = vec![(support, target)];
@@ -139,7 +139,7 @@ fn check_steps(
     let mut versions = local_ranks.clone();
     let mut previous_support: BTreeMap<usize, u8> = BTreeMap::new();
     let mut downward = false;
-    let scheduled: &[Step] = if options.semijoins == Reductions::Masks {
+    let scheduled: &[Step] = if options.semijoins == Reductions::PartialReducer {
         &[]
     } else {
         target_steps
@@ -158,7 +158,7 @@ fn check_steps(
                 let other = support.clause();
                 let up = parents.get(&other) == Some(&clause);
                 let down = parents.get(&clause) == Some(&other);
-                let block_cut = options.semijoins == Reductions::Hypergraph
+                let block_cut = options.semijoins == Reductions::FilteredFullReducer
                     && body[clause].atom().is_some()
                     && matches!(&body[other], vo::cq::BodyItem::Block(_))
                     && graph.clauses.contains_key(&other)
@@ -205,7 +205,7 @@ fn check_steps(
             }
         }
     }
-    if options.semijoins == Reductions::Hypergraph {
+    if options.semijoins == Reductions::FilteredFullReducer {
         for (&block, _) in graph
             .clauses
             .iter()
@@ -313,8 +313,8 @@ fn check_steps(
     Ok(())
 }
 
-/// Formal rule CK-Masks: Check exact eligible edges, outer exclusion, filtered components, child dependencies and strongest sibling order independently of mask construction.
-fn check_masks(
+/// Formal rule CK-PartialReducer: Check exact eligible edges, outer exclusion, filtered components, child dependencies and strongest sibling order independently of partial-reducer construction.
+fn check_partial_reducer(
     body: &vo::syntax::CommaList<vo::cq::BodyItem>,
     source: &[Step],
     target: &[Step],
@@ -346,16 +346,16 @@ fn check_masks(
         if let Step::Reduce(reduction, _) = step {
             if boundary.is_some_and(|boundary| consumed > boundary) {
                 return Err(fail(
-                    "Masks reductions must precede the stream or its first ready domain boundary",
+                    "PartialReducer reductions must precede the stream or its first ready domain boundary",
                 ));
             }
             let Reduction::With(_, support) = &reduction.reduction;
             let edge = (reduction.clause(), support.clause());
             if Some(edge.0) == root || Some(edge.1) == root {
-                return Err(fail("Masks forbids the outer as target or support"));
+                return Err(fail("PartialReducer forbids the outer as target or support"));
             }
             if actual.insert(edge, position).is_some() {
-                return Err(fail("Masks forbids duplicate reduction edges"));
+                return Err(fail("PartialReducer forbids duplicate reduction edges"));
             }
         } else {
             consumed += 1;
@@ -365,7 +365,7 @@ fn check_masks(
         return if actual.is_empty() {
             Ok(())
         } else {
-            Err(fail("Masks requires a scheduled outer occurrence"))
+            Err(fail("PartialReducer requires a scheduled outer occurrence"))
         };
     };
     let mut adjacent: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
@@ -444,26 +444,26 @@ fn check_masks(
     }
     if actual.keys().any(|edge| !required.contains(edge)) {
         return Err(fail(
-            "Masks edge lacks an inner filtered-child or exact block-cut premise",
+            "PartialReducer edge lacks an inner filtered-child or exact block-cut premise",
         ));
     }
     if required.iter().any(|edge| !actual.contains_key(edge)) {
         return Err(fail(
-            "Masks is missing a filtered-child edge or exact block cut",
+            "PartialReducer is missing a filtered-child edge or exact block cut",
         ));
     }
     for (&(parent, child), &position) in &actual {
         for (&(target, support), &earlier) in &actual {
             if target == child && earlier >= position {
                 return Err(fail(
-                    "Masks support must include all child reductions before use",
+                    "PartialReducer support must include all child reductions before use",
                 ));
             }
             if cuts.contains(&(target, support))
                 && !cuts.contains(&(parent, child))
                 && earlier >= position
             {
-                return Err(fail("Masks block cuts must precede tree reductions"));
+                return Err(fail("PartialReducer block cuts must precede tree reductions"));
             }
         }
         if let Some(&rank) = ranks.get(&(parent, child)) {
@@ -473,7 +473,7 @@ fn check_masks(
                     && actual[&(other_parent, sibling)] >= position
                 {
                     return Err(fail(
-                        "Masks siblings must run strongest first, then written order",
+                        "PartialReducer siblings must run strongest first, then written order",
                     ));
                 }
             }

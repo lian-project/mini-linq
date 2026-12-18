@@ -4,7 +4,7 @@
 //! Relational steps may move earlier across opaque Rust, which keeps its
 //! payload, relative order, free-variable binders and written Before sets.
 //! Column equality assumes Leibniz identity. No execution counts are preserved.
-//! All heuristics plan blocks recursively: Written retains position, Prefix ranks a block by connectivity and heading width, Elimination/GYO use its hyperedge, and Fine plans reuse derived prefix indices.
+//! All heuristics plan blocks recursively: Written retains position, Prefix ranks a block by connectivity and heading arity, Elimination/GYO use its hyperedge, and Fine plans reuse derived prefix indices.
 //! Hypergraph semijoins retain negative originals.
 //!
 //! Core blocks denote `bottom + Set`: `{ B1 } | { B2 }` unions projected
@@ -44,12 +44,12 @@ pub enum Planner {
     /// Predicate, binding and block boundaries stay fixed. Forward then
     /// backward semijoins precede the join phase.
     Transfer,
-    /// Lookup early, expand full correlated rows at first demand, with Masks.
+    /// Lookup early, expand full correlated rows at first demand, with PartialReducer.
     Le,
     PrefixConnectedCoarse,
     PrefixConnectedFine,
-    PrefixGreedyCoarse,
-    PrefixGreedyFine,
+    PrefixMinArityCoarse,
+    PrefixMinArityFine,
     EliminationCoarse,
     EliminationFine,
 }
@@ -63,8 +63,8 @@ impl Planner {
         Self::Le,
         Self::PrefixConnectedCoarse,
         Self::PrefixConnectedFine,
-        Self::PrefixGreedyCoarse,
-        Self::PrefixGreedyFine,
+        Self::PrefixMinArityCoarse,
+        Self::PrefixMinArityFine,
         Self::EliminationCoarse,
         Self::EliminationFine,
     ];
@@ -78,8 +78,8 @@ impl Planner {
             Self::Le => "le",
             Self::PrefixConnectedCoarse => "prefix_connected_coarse",
             Self::PrefixConnectedFine => "prefix_connected_fine",
-            Self::PrefixGreedyCoarse => "prefix_greedy_coarse",
-            Self::PrefixGreedyFine => "prefix_greedy_fine",
+            Self::PrefixMinArityCoarse => "prefix_min_arity_coarse",
+            Self::PrefixMinArityFine => "prefix_min_arity_fine",
             Self::EliminationCoarse => "elimination_coarse",
             Self::EliminationFine => "elimination_fine",
         }
@@ -99,8 +99,8 @@ impl Planner {
                 (Heuristic::Prefix(Ranking::Connected), Split::Coarse)
             }
             Self::PrefixConnectedFine => (Heuristic::Prefix(Ranking::Connected), Split::Fine),
-            Self::PrefixGreedyCoarse => (Heuristic::Prefix(Ranking::GreedyWidth), Split::Coarse),
-            Self::PrefixGreedyFine => (Heuristic::Prefix(Ranking::GreedyWidth), Split::Fine),
+            Self::PrefixMinArityCoarse => (Heuristic::Prefix(Ranking::MinArity), Split::Coarse),
+            Self::PrefixMinArityFine => (Heuristic::Prefix(Ranking::MinArity), Split::Fine),
             Self::EliminationCoarse => (Heuristic::Elimination, Split::Coarse),
             Self::EliminationFine => (Heuristic::Elimination, Split::Fine),
         };
@@ -117,13 +117,13 @@ impl Planner {
                     .iter()
                     .any(|item| matches!(item, cq::BodyItem::Block(_)))
             {
-                cq_reduce::Reductions::Hypergraph
+                cq_reduce::Reductions::FilteredFullReducer
             } else if self == Self::Hypergraph && cq::hypergraph::Analysis::of(source).acyclic {
-                cq_reduce::Reductions::Tree
+                cq_reduce::Reductions::FullReducer
             } else if matches!(self, Self::Transfer | Self::Le) {
                 // The forward pass into the stream and the backward pass are
                 // added to the stream scope by `transfer`.
-                cq_reduce::Reductions::Masks
+                cq_reduce::Reductions::PartialReducer
             } else {
                 cq_reduce::Reductions::None
             },
@@ -150,11 +150,11 @@ impl Parse for Planner {
             let ranking: Ident = input.parse()?;
             match ranking.to_string().as_str() {
                 "connected" => Some(false),
-                "greedy" => Some(true),
+                "min_arity" => Some(true),
                 _ => {
                     return Err(syn::Error::new_spanned(
                         ranking,
-                        "expected connected or greedy",
+                        "expected connected or min_arity",
                     ));
                 }
             }
@@ -180,8 +180,8 @@ impl Parse for Planner {
             ("elimination", _, true) => Self::EliminationFine,
             ("prefix", Some(false), false) => Self::PrefixConnectedCoarse,
             ("prefix", Some(false), true) => Self::PrefixConnectedFine,
-            ("prefix", Some(true), false) => Self::PrefixGreedyCoarse,
-            ("prefix", Some(true), true) => Self::PrefixGreedyFine,
+            ("prefix", Some(true), false) => Self::PrefixMinArityCoarse,
+            ("prefix", Some(true), true) => Self::PrefixMinArityFine,
             _ => unreachable!("validated planner grammar"),
         })
     }
@@ -197,8 +197,8 @@ impl ToTokens for Planner {
             Self::Le => quote!(le),
             Self::PrefixConnectedCoarse => quote!(prefix connected, coarse),
             Self::PrefixConnectedFine => quote!(prefix connected, fine),
-            Self::PrefixGreedyCoarse => quote!(prefix greedy, coarse),
-            Self::PrefixGreedyFine => quote!(prefix greedy, fine),
+            Self::PrefixMinArityCoarse => quote!(prefix min_arity, coarse),
+            Self::PrefixMinArityFine => quote!(prefix min_arity, fine),
             Self::EliminationCoarse => quote!(elimination, coarse),
             Self::EliminationFine => quote!(elimination, fine),
         });
@@ -235,21 +235,21 @@ pub fn compile_valuation(source: &cq::Program, planner: Planner) -> syn::Result<
 }
 
 
-/// Predicate transfer on a Masks-reduced plan with shared connected ordering.
+/// Predicate transfer on a PartialReducer-reduced plan with shared connected ordering.
 /// The reduction tree is rooted at the stream; when that is the largest
-/// relation the root coincides with RPT's LargestRoot. After the Masks forward
+/// relation the root coincides with RPT's LargestRoot. After the PartialReducer forward
 /// pass into every other clause, the stream is reduced by each child whose
 /// subtree carries a filter or block cut, then the backward pass reduces every
 /// child atom, parents first, by its parent when a filter lies outside the
 /// child's subtree. As in RPT, no transfer starts from a side without filters.
-/// Inner block scopes keep their Masks reductions.
-/// Formal rule Plan-Transfer: Masks forward pass, then the stream's forward edges, then the backward pass, all before the stream.
+/// Inner block scopes keep their PartialReducer reductions.
+/// Formal rule Plan-Transfer: PartialReducer forward pass, then the stream's forward edges, then the backward pass, all before the stream.
 fn transfer(source: &cq::Program, reduced: &vo::Program) -> syn::Result<vo::Program> {
     let analysis = vo::contract::check(source, reduced)?;
     let graph = cq::hypergraph::Analysis::of(source);
     let body = &source.query.body;
     let steps = &reduced.valuation.steps;
-    // Scopes with opaque Rust keep Masks only. There, the structural RA
+    // Scopes with opaque Rust keep PartialReducer only. There, the structural RA
     // correspondence check rejects some sound transfer schedules (a backward
     // reduction by a support already reduced by its target, with split
     // projected reads; fuzz seeds 91 and 97: "projection correlations differ").
@@ -292,7 +292,7 @@ fn transfer(source: &cq::Program, reduced: &vo::Program) -> syn::Result<vo::Prog
     let is_atom = |clause: usize| body[clause].atom().is_some();
     // RPT transfers along join predicates only: an edge sharing no variable
     // (a product) carries no key. Blocks may depend on context bound by
-    // earlier clauses; atom-to-block cuts are already Masks reductions, so
+    // earlier clauses; atom-to-block cuts are already PartialReducer reductions, so
     // transfers use atom supports only.
     let edge = |target: usize, support: usize| {
         is_atom(target) && is_atom(support) && !graph.shared(target, support).is_empty()

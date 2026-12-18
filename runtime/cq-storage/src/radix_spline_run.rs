@@ -72,13 +72,13 @@ impl DenseMembership {
 /// Reusable CPU read state for one immutable, strictly increasing key array.
 ///
 /// Construction examines only the endpoints and key count. Dense membership
-/// uses the same bounded policy as [`RadixRun`], and allocates its bitmap only
+/// uses the same bounded policy as [`RadixSplineRun`], and allocates its bitmap only
 /// on the first in-domain membership probe. Payload probes never initialize it.
-pub struct RadixRunReadState {
+pub struct RadixSplineRunReadState {
     membership: Option<DenseMembership>,
 }
 
-impl RadixRunReadState {
+impl RadixSplineRunReadState {
     pub fn new<K: OrderKey<Ordinal = u64> + Copy>(keys: &[K]) -> Self {
         Self {
             membership: DenseMembership::candidate(keys),
@@ -89,25 +89,25 @@ impl RadixRunReadState {
 /// Allocation-free native reads over borrowed grouped payloads and spline data.
 ///
 /// This view does not own or build its arrays. In particular, completed GPU
-/// arrays can use the exact same reader as a CPU-built [`RadixRun`]. Copies of
+/// arrays can use the exact same reader as a CPU-built [`RadixSplineRun`]. Copies of
 /// the view and its cursors retain the arrays' lifetime, not the view's lifetime.
-pub struct RadixRunView<'a, K, V> {
+pub struct RadixSplineRunView<'a, K, V> {
     keys: &'a [K],
     offsets: &'a [usize],
     items: &'a [V],
     directory: RadixSplineView<'a>,
-    state: &'a RadixRunReadState,
+    state: &'a RadixSplineRunReadState,
 }
 
-impl<K, V> Copy for RadixRunView<'_, K, V> {}
+impl<K, V> Copy for RadixSplineRunView<'_, K, V> {}
 
-impl<K, V> Clone for RadixRunView<'_, K, V> {
+impl<K, V> Clone for RadixSplineRunView<'_, K, V> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<'a, K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixRunView<'a, K, V> {
+impl<'a, K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixSplineRunView<'a, K, V> {
     /// Borrow an already completed grouped run without validating or copying it.
     ///
     /// # Safety
@@ -138,7 +138,7 @@ impl<'a, K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixRunView<'a, K, V> {
         points: &'a [RadixSplinePoint],
         radix: &'a [usize],
         metadata: RadixSplineMetadata,
-        state: &'a RadixRunReadState,
+        state: &'a RadixSplineRunReadState,
     ) -> Self {
         Self {
             keys,
@@ -196,10 +196,11 @@ impl<'a, K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixRunView<'a, K, V> {
     }
 }
 
+/// Each run indexes distinct keys with RadixSpline (Kipf et al., 2020).
 /// Immutable grouped runs with ratio-bounded merging. Membership, counts
 /// and lookup cursors read the runs directly. Legacy contiguous `items()`
 /// materializes a stable merged view only when requested.
-pub struct RadixRun<K, V, C = Vec<V>> {
+pub struct RadixSplineRun<K, V, C = Vec<V>> {
     runs: Vec<Segment<K, V, C>>,
     ratio: usize,
     key_count: OnceLock<usize>,
@@ -212,10 +213,10 @@ pub struct RadixRun<K, V, C = Vec<V>> {
 struct Segment<K, V, C> {
     rows: RunRows<K, V, C>,
     directory: RadixSpline,
-    state: RadixRunReadState,
+    state: RadixSplineRunReadState,
 }
 
-impl<K, V, C> RadixRun<K, V, C> {
+impl<K, V, C> RadixSplineRun<K, V, C> {
     pub fn stat_rows(&self) -> Option<u64> {
         Some(self.row_count as u64)
     }
@@ -251,7 +252,7 @@ impl<K, V, C> RadixRun<K, V, C> {
     }
 }
 
-impl<K, V, C> crate::run_filter::RunFilterSource for RadixRun<K, V, C> {
+impl<K, V, C> crate::run_filter::RunFilterSource for RadixSplineRun<K, V, C> {
     type Key = K;
 
     fn key_runs(&self) -> impl Iterator<Item = &[K]> {
@@ -259,7 +260,7 @@ impl<K, V, C> crate::run_filter::RunFilterSource for RadixRun<K, V, C> {
     }
 }
 
-impl<K, V> crate::run_filter::RunFilterSource for RadixRunView<'_, K, V> {
+impl<K, V> crate::run_filter::RunFilterSource for RadixSplineRunView<'_, K, V> {
     type Key = K;
 
     fn key_runs(&self) -> impl Iterator<Item = &[K]> {
@@ -270,7 +271,7 @@ impl<K, V> crate::run_filter::RunFilterSource for RadixRunView<'_, K, V> {
 impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> Segment<K, V, C> {
     fn new(rows: RunRows<K, V, C>) -> Self {
         let directory = RadixSpline::build(rows.keys.len(), |i| rows.keys[i].ordinal());
-        let state = RadixRunReadState::new(&rows.keys);
+        let state = RadixSplineRunReadState::new(&rows.keys);
         Self {
             rows,
             directory,
@@ -305,7 +306,7 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> Segmen
 }
 
 impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> crate::Keys
-    for RadixRun<K, V, C>
+    for RadixSplineRun<K, V, C>
 {
     type Key = K;
     type Iter<'a>
@@ -323,15 +324,15 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> crate:
 }
 
 impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> Default
-    for RadixRun<K, V, C>
+    for RadixSplineRun<K, V, C>
 {
     fn default() -> Self {
         Self::from_column_rows([], 4)
     }
 }
 
-impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixRun<K, V> {
-    /// Formal rule STR-RadixRun:
+impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixSplineRun<K, V> {
+    /// Formal rule STR-RadixSplineRun:
     /// Stable grouping preserves occurrences; the single OrderKey law and an
     /// error-bounded spline followed by exact search select exact groups.
     pub fn from_pairs(source: impl IntoIterator<Item = (K, V)>) -> Self {
@@ -346,7 +347,7 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy> RadixRun<K, V> {
     }
 }
 
-impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> RadixRun<K, V, C> {
+impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> RadixSplineRun<K, V, C> {
     /// Build the explicitly selected payload-column layout with a run ratio.
     /// For example, `C = (Vec<A>, Vec<B>)` stores `(A,B)` as independent columns.
     pub fn from_column_rows(source: impl IntoIterator<Item = (K, V)>, ratio: usize) -> Self {
@@ -639,14 +640,14 @@ impl<
     V: Copy,
     C: ItemColumns<Row = V>,
     I: Iterator<Item = (K, V)>,
-> Build<I> for RadixRun<K, V, C>
+> Build<I> for RadixSplineRun<K, V, C>
 {
     fn build(source: I) -> Self {
         Self::from_column_rows_with_statistics(source, 4, false)
     }
 }
 
-impl<K, V, C, I> crate::BuildWithStatistics<I> for RadixRun<K, V, C>
+impl<K, V, C, I> crate::BuildWithStatistics<I> for RadixSplineRun<K, V, C>
 where
     K: OrderKey<Ordinal = u64> + Copy,
     V: Copy,
@@ -658,7 +659,7 @@ where
     }
 }
 
-impl<K, V, C, I, S> crate::BuildWithSidecar<I, S> for RadixRun<K, V, C>
+impl<K, V, C, I, S> crate::BuildWithSidecar<I, S> for RadixSplineRun<K, V, C>
 where
     K: OrderKey<Ordinal = u64> + Copy,
     V: Copy,
@@ -677,7 +678,7 @@ where
 }
 
 impl<'a, K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> IndexRead
-    for &'a RadixRun<K, V, C>
+    for &'a RadixSplineRun<K, V, C>
 {
     type Key = K;
     type Item = V;
@@ -702,7 +703,7 @@ impl<'a, K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> In
 }
 
 impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> ExactMembership<K>
-    for RadixRun<K, V, C>
+    for RadixSplineRun<K, V, C>
 {
     fn contains(&self, key: &K) -> bool {
         crate::count!(lookups);
@@ -711,7 +712,7 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> ExactM
 }
 
 impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> Rows
-    for &RadixRun<K, V, C>
+    for &RadixSplineRun<K, V, C>
 {
     type Row = (K, V);
     fn rows(self) -> impl Iterator<Item = Self::Row> {
@@ -720,7 +721,7 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> Rows
     }
 }
 
-impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> RadixRun<K, V, C> {
+impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> RadixSplineRun<K, V, C> {
     /// Formal rule IX-RunMerge:
     /// The provider's maintenance merge: afterwards reads observe the old
     /// occurrences plus every delta occurrence (a multiset union; no
@@ -769,7 +770,7 @@ mod tests {
 
     #[test]
     fn published_statistics_preserve_lazy_boundaries_and_empty_delta() {
-        let mut run = RadixRun::from_pairs((0_u64..256).map(|key| (key, key)));
+        let mut run = RadixSplineRun::from_pairs((0_u64..256).map(|key| (key, key)));
         run.merge([(7, 1000), (u64::MAX, 2000)]);
         assert_eq!(run.stat_rows(), Some(258));
         assert_eq!(run.stat_runs(), Some(2));
@@ -816,9 +817,9 @@ mod tests {
             }
             for requested in [false, true] {
                 let run = if requested {
-                    RadixRun::<_, _, C>::build_with_statistics::<true, true>(input.iter().copied())
+                    RadixSplineRun::<_, _, C>::build_with_statistics::<true, true>(input.iter().copied())
                 } else {
-                    RadixRun::<_, _, C>::build_with_statistics::<true, false>(input.iter().copied())
+                    RadixSplineRun::<_, _, C>::build_with_statistics::<true, false>(input.iter().copied())
                 };
                 let maximum = requested.then(|| {
                     oracle.values().map(|items| items.len() as u64).max().unwrap_or(0)
@@ -858,7 +859,7 @@ mod tests {
         use crate::BuildWithStatistics;
 
         let mut input: Vec<_> = (0_u64..256).map(|key| (key, key)).collect();
-        let mut run = RadixRun::<_, _>::build_with_statistics::<true, false>(input.iter().copied());
+        let mut run = RadixSplineRun::<_, _>::build_with_statistics::<true, false>(input.iter().copied());
         let delta = [(7, 1000), (u64::MAX, 2000)];
         run.merge(delta);
         input.extend(delta);
@@ -920,7 +921,7 @@ mod tests {
     fn run_statistics_match_occurrence_oracle_across_merge_publications() {
         for ratio in [2, 4, 8] {
             for batch_size in [1, 17, 128, 1024] {
-                let mut run = RadixRun::<i64, usize>::with_ratio([], ratio);
+                let mut run = RadixSplineRun::<i64, usize>::with_ratio([], ratio);
                 assert_eq!(run.stat_rows(), Some(0));
                 assert_eq!(run.stat_keys(), Some(0));
                 assert_eq!(run.stat_max_group(), Some(0));
@@ -967,7 +968,7 @@ mod tests {
             .map(|i| (((i * 73) % 2053), (i, i + 7)))
             .collect();
         for batch_size in [1, 97, 1024, input.len()] {
-            let mut run = RadixRun::<_, _, (Vec<u64>, Vec<u64>)>::build_with_statistics::<true, false>(
+            let mut run = RadixSplineRun::<_, _, (Vec<u64>, Vec<u64>)>::build_with_statistics::<true, false>(
                 std::iter::empty(),
             );
             assert_eq!(run.stat_max_group(), None);
@@ -997,7 +998,7 @@ mod tests {
 
     #[test]
     fn metadata_and_borrowed_filters_never_read_unselected_payload_columns() {
-        let mut run = RadixRun::<u64, (u64, u64), ObservedColumns>::from_column_rows(
+        let mut run = RadixSplineRun::<u64, (u64, u64), ObservedColumns>::from_column_rows(
             (0..128).map(|key| (key, (key, key + 1000))), 4,
         );
         run.merge([(7, (7, 2000)), (u64::MAX, (0, 3000))]);
@@ -1022,7 +1023,7 @@ mod tests {
     #[test]
     fn retained_single_run_expansion_searches_the_directory_once() {
         let run =
-            RadixRun::from_pairs((0_u64..200).flat_map(|key| (0..16).map(move |item| (key, item))));
+            RadixSplineRun::from_pairs((0_u64..200).flat_map(|key| (0..16).map(move |item| (key, item))));
         DIRECTORY_SEARCHES.with(|searches| searches.set(0));
         let saved = (&run).lookup(&64);
         assert_eq!(DIRECTORY_SEARCHES.with(|searches| searches.get()), 1);
@@ -1054,7 +1055,7 @@ mod tests {
                 self.0
             }
         }
-        let mut run = RadixRun::from_pairs((0..256).map(|key| (Key(key), key)));
+        let mut run = RadixSplineRun::from_pairs((0..256).map(|key| (Key(key), key)));
         run.merge([(Key(1024), 1024)]);
         ENCODINGS.with(|count| count.set(0));
         assert_eq!(run.keys().next(), Some(&Key(0)));
@@ -1112,7 +1113,7 @@ mod tests {
 
     #[test]
     fn columnar_merges_and_key_reads_do_not_materialize_items() {
-        let mut run = RadixRun::<u64, (u64, u64), ObservedColumns>::from_column_rows([], 4);
+        let mut run = RadixSplineRun::<u64, (u64, u64), ObservedColumns>::from_column_rows([], 4);
         let input: Vec<_> = (0..6001).map(|i| (i % 2053, (i, i + 7))).collect();
         for batch in input.chunks(97) {
             run.merge(batch.iter().copied());
@@ -1149,7 +1150,7 @@ mod tests {
 
     #[test]
     fn merge_reads_unmerged_runs_without_materializing_items() {
-        let mut run = RadixRun::with_ratio((0_u64..128).map(|key| (key, key)), 4);
+        let mut run = RadixSplineRun::with_ratio((0_u64..128).map(|key| (key, key)), 4);
         run.merge([(64, 1000), (200, 2000)]);
         assert!(run.run_count() > 1);
         let cursor = (&run).lookup(&64);
@@ -1179,7 +1180,7 @@ mod tests {
         let input: Vec<_> = (0_u64..9001).map(|i| ((i * 7919) % 4099, i)).collect();
         for ratio in [2, 4, 8] {
             for batch_size in [1, 127, 2048, input.len()] {
-                let mut run = RadixRun::with_ratio([], ratio);
+                let mut run = RadixSplineRun::with_ratio([], ratio);
                 for batch in input.chunks(batch_size) {
                     run.merge(batch.iter().copied());
                     for pair in run.runs.windows(2) {
@@ -1227,13 +1228,13 @@ mod tests {
             shift: 0,
             search_error: 33,
         };
-        let state = RadixRunReadState::new(&keys);
+        let state = RadixSplineRunReadState::new(&keys);
         let membership = state.membership.as_ref().expect("bounded dense domain");
         let saved = {
             // SAFETY: the arrays above are immutable, exactly grouped, and the
             // collinear spline/directory describe these keys with zero error.
             let view = unsafe {
-                RadixRunView::from_parts(&keys, &offsets, &items, &points, &radix, metadata, &state)
+                RadixSplineRunView::from_parts(&keys, &offsets, &items, &points, &radix, metadata, &state)
             };
             assert_eq!(view.keys(), keys);
             assert_eq!(view.items(), items);
@@ -1272,12 +1273,12 @@ mod tests {
             let items: Vec<_> = (0..keys.len()).collect();
             let spline = RadixSpline::build(keys.len(), |rank| keys[rank]);
             let directory = spline.as_view();
-            let state = RadixRunReadState::new(&keys);
+            let state = RadixSplineRunReadState::new(&keys);
             assert!(state.membership.is_none());
             // SAFETY: one payload per ordered key; the native builder supplies
             // the matching valid spline and the state uses this same key array.
             let view = unsafe {
-                RadixRunView::from_parts(
+                RadixSplineRunView::from_parts(
                     &keys,
                     &offsets,
                     &items,
@@ -1309,7 +1310,7 @@ mod tests {
         let unique_reverse: Vec<_> = (0_i64..257).rev().map(|i| (i, i * 2)).collect();
         let scrambled: Vec<_> = (0_i64..257).map(|i| ((i * 73 % 257) / 3, i)).collect();
         for input in [ascending, reversed, unique_reverse, scrambled] {
-            let run = RadixRun::from_pairs(input.iter().map(|(key, value)| ((key,), *value)));
+            let run = RadixSplineRun::from_pairs(input.iter().map(|(key, value)| ((key,), *value)));
             let mut expected = input.clone();
             expected.sort_by_key(|(key, _)| *key);
             assert_eq!(
@@ -1331,7 +1332,7 @@ mod tests {
 
     #[test]
     fn dense_membership_is_lazy_exact_and_safe_for_concurrent_readers() {
-        let run = RadixRun::from_pairs((0_u64..96).map(|i| (64 + 2 * i, i)));
+        let run = RadixSplineRun::from_pairs((0_u64..96).map(|i| (64 + 2 * i, i)));
         let membership = run.runs[0]
             .state
             .membership
@@ -1365,7 +1366,7 @@ mod tests {
         );
 
         let high: Vec<_> = (0_u64..96).map(|i| u64::MAX - 190 + 2 * i).collect();
-        let run = RadixRun::from_pairs(high.iter().copied().map(|key| (key, key)));
+        let run = RadixSplineRun::from_pairs(high.iter().copied().map(|key| (key, key)));
         for key in [
             0,
             u64::MAX - 191,
@@ -1383,7 +1384,7 @@ mod tests {
     fn sparse_membership_keeps_bounded_storage_and_exact_spline_lookup() {
         for step in [1_000_u64, 100_000] {
             let keys: Vec<_> = (0..64).map(|i| i * step).collect();
-            let run = RadixRun::from_pairs(keys.iter().copied().map(|key| (key, key)));
+            let run = RadixSplineRun::from_pairs(keys.iter().copied().map(|key| (key, key)));
             assert!(
                 run.runs[0].state.membership.is_none(),
                 "sparse domains must not reserve a large presence bitmap"
@@ -1410,7 +1411,7 @@ mod tests {
             (-9, 1),
             (i64::MIN, 4),
         ];
-        let run = RadixRun::from_pairs(input);
+        let run = RadixSplineRun::from_pairs(input);
         for key in [
             i64::MIN,
             i64::MIN + 1,
@@ -1448,27 +1449,27 @@ mod tests {
     #[test]
     fn borrowed_tuple_and_unsigned_keys_preserve_full_domain() {
         let keys = [0_u64, 1, 1 << 63, u64::MAX];
-        let run = RadixRun::from_pairs(keys.iter().enumerate().map(|(i, k)| ((k,), i)));
+        let run = RadixSplineRun::from_pairs(keys.iter().enumerate().map(|(i, k)| ((k,), i)));
         for (i, key) in keys.iter().enumerate() {
             assert_eq!((&run).lookup(&(key,)).collect::<Vec<_>>(), [i]);
         }
         assert!(!run.contains(&(&2,)));
         let signed = [i32::MIN, -1, 0, i32::MAX];
-        let run = RadixRun::from_pairs(signed.iter().map(|k| ((k,), *k)));
+        let run = RadixSplineRun::from_pairs(signed.iter().map(|k| ((k,), *k)));
         for key in &signed {
             assert_eq!((&run).lookup(&(key,)).collect::<Vec<_>>(), [*key]);
         }
-        let run = RadixRun::from_pairs([(u32::MAX, 1), (0_u32, 2)]);
+        let run = RadixSplineRun::from_pairs([(u32::MAX, 1), (0_u32, 2)]);
         assert_eq!((&run).lookup(&u32::MAX).collect::<Vec<_>>(), [1]);
     }
 
     #[test]
     fn empty_and_singleton_groups_have_exact_missing_ranges() {
-        let empty = RadixRun::<u64, u64>::from_pairs([]);
+        let empty = RadixSplineRun::<u64, u64>::from_pairs([]);
         assert!(empty.is_empty());
         assert_eq!(empty.range(&0), (0, 0));
         assert!(!empty.contains(&u64::MAX));
-        let single = RadixRun::from_pairs([(u64::MAX, 1), (u64::MAX, 2)]);
+        let single = RadixSplineRun::from_pairs([(u64::MAX, 1), (u64::MAX, 2)]);
         assert_eq!(single.len(), 1);
         assert_eq!(single.range(&u64::MAX), (0, 2));
         assert_eq!(single.range(&(u64::MAX - 1)), (2, 2));

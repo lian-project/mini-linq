@@ -160,7 +160,7 @@ mod tests {
         assert_eq!((columns.len(), columns.item(2)), (3, rows[2]));
         assert!(columns.row_slice().is_none());
         assert_eq!(copied.into_rows(), rows[1..].to_vec());
-        let run = crate::RadixRun::<u64, (i64, char), TupleColumns<_>>::from_column_rows(
+        let run = crate::RadixSplineRun::<u64, (i64, char), TupleColumns<_>>::from_column_rows(
             [(2, (1, 'x')), (1, (2, 'y')), (2, (3, 'z'))],
             4,
         );

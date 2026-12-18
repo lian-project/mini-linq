@@ -51,8 +51,8 @@ pub(super) fn run<W: Word>(spec: &State, expected: &[W], block: u32, denominator
             if set.runs().len() != 1 || set.to_host()? != expected { return Err("scaled plain merge oracle mismatch".into()); }
             (elapsed, gpu, 2 * expected.len() * std::mem::size_of::<W>(), set.allocated_bytes())
         } else {
-            let params = RadixRunParams { ratio: denominator * 2, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
-            let mut set = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
+            let params = RadixDirectoryRunParams { ratio: denominator * 2, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+            let mut set = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
             let a = unsafe { SortedBatch::from_sorted(Buffer::from_host(pool.clone(), &owner)?, owner.len())? };
             unsafe { set.append_sorted(a)?; }
             let b = unsafe { SortedBatch::from_sorted(Buffer::from_host(pool.clone(), &other)?, other.len())? };
@@ -71,7 +71,7 @@ pub(super) fn run<W: Word>(spec: &State, expected: &[W], block: u32, denominator
             "resident_gb_s":moved_bytes as f64 / gpu_ns as f64,
             "resident_moved_bytes":moved_bytes, "output_bytes":output_bytes,
             "pool_peak":pool.memory_stats().peak_bytes, "oracle":"exact full sorted output"}));
-        gpu_relational_runtime::radix_run::release_set_scratch();
+        gpu_relational_runtime::radix_directory_run::release_set_scratch();
         gpu_relational_runtime::packed_run::release_sort_scratch();
     }
     let after = tenant()?;

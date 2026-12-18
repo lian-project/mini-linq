@@ -330,12 +330,12 @@ mod tests {
     }
 
     fn key_fields<W: crate::Word>(columns: &[Column], rows: &[Vec<i128>]) {
-        use crate::radix_run::{device, RadixKeysView, RadixLayoutView, RadixRunView};
+        use crate::radix_directory_run::{device, RadixKeysView, RadixLayoutView, RadixDirectoryRunView};
         let packing = Packing::with_columns(columns).unwrap();
         let fields = packing.packed_fields().collect::<Vec<_>>();
         let words = rows.iter().map(|row| packing.pack::<W>(row).unwrap()).collect::<Vec<_>>();
         let offsets = (0..=rows.len() as u64).collect::<Vec<_>>();
-        let run = RadixRunView {
+        let run = RadixDirectoryRunView {
             keys: words.as_ptr(), offsets: offsets.as_ptr(), directory: std::ptr::null(),
             keys_len: rows.len() as u64, items: rows.len() as u64, radix_bits: 0, unit_offsets: 0,
         };

@@ -162,7 +162,7 @@ fn facade_pipeline_keeps_opaque_rust_steps_in_written_order() {
     fn run(rows: &[(i32, i32)]) -> Rows {
         mini_linq::compile! {
             pipeline {
-                physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections, cq_rewrites::lazy_semijoins];
+                physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections, cq_rewrites::lazy_semijoins];
             }
             struct Division;
             relation R(x:i32, y:i32) = (rows);

@@ -96,7 +96,7 @@ fn fully_bound_checks_precede_later_expansions_and_introducing_lets() {
         Heuristic::Written,
         Heuristic::Filtered,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
@@ -845,7 +845,7 @@ fn a_bound_key_is_checked_by_every_atom_holding_it() {
 #[test]
 fn prefix_rankings_place_clauses_in_the_pinned_sequences() {
     // Each case pins the clause sequence under `Written`, then under the
-    // three prefix rankings (`Connected`, `GreedyWidth`, `Auto`).
+    // two prefix rankings (`Connected`, `MinArity`).
     let cases = [
         (chain(), [0, 1, 2].as_slice(), [0, 1, 2].as_slice()),
         (triangle(), &[0, 1, 2], &[0, 1, 2]),
@@ -889,7 +889,7 @@ fn prefix_rankings_place_clauses_in_the_pinned_sequences() {
         for (heuristic, expected) in [
             (Heuristic::Written, *written),
             (Heuristic::Prefix(Ranking::Connected), *prefix),
-            (Heuristic::Prefix(Ranking::GreedyWidth), *prefix),
+            (Heuristic::Prefix(Ranking::MinArity), *prefix),
         ] {
             if expected.is_empty() {
                 refused(source, heuristic, Split::Coarse);
@@ -950,7 +950,7 @@ fn fine_order_places_literal_only_occurrences_before_dependent_bindings() {
     for heuristic in [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         plan(&normal, heuristic, Split::Fine);
@@ -1081,7 +1081,7 @@ fn every_heuristic_and_split_ends_each_clause_fully_covered() {
     let heuristics = [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ];
     for source in &cases {
@@ -1197,7 +1197,7 @@ fn correspondence_checks_each_obligation_and_accepts_free_rankings() {
     let alternative = expected(&source, quote! { S@1(y,z); R@0(x,y); T@2(z,w); });
     for heuristic in [
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         let options = Options {
@@ -1218,7 +1218,7 @@ fn ready_rust_checks_cannot_cross_introducing_bindings() {
         for heuristic in [
             Heuristic::Written,
             Heuristic::Prefix(Ranking::Connected),
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Elimination,
         ] {
             for split in [Split::Coarse, Split::Fine] {
@@ -1268,7 +1268,7 @@ fn closed_rust_is_a_capture_and_never_opens_the_plan() {
     for heuristic in [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Filtered,
         Heuristic::Elimination,
     ] {
@@ -1355,7 +1355,7 @@ fn partial_atoms_supply_rust_free_variables() {
     for heuristic in [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         let target = plan(&source, heuristic, Split::Fine);
@@ -1384,7 +1384,7 @@ fn shared_free_variables_can_be_supplied_by_any_admissible_atom() {
     valuation::contract::check(&source, &changed).unwrap();
     plan(
         &source,
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Split::Coarse,
     );
 }
@@ -1405,7 +1405,7 @@ fn unsolved_equality_classes_do_not_count_as_connectivity() {
         });
         for heuristic in [
             Heuristic::Prefix(Ranking::Connected),
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Filtered,
         ] {
             let target = plan(&source, heuristic, Split::Coarse);
@@ -1496,7 +1496,7 @@ fn generator_planners_preserve_chain_dependencies_and_before() {
         Heuristic::Written,
         Heuristic::Filtered,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
@@ -1542,7 +1542,7 @@ fn ready_negation_moves_before_opaque_rust_but_never_before_its_binder() {
     for heuristic in [
         Heuristic::Filtered,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
@@ -1665,7 +1665,7 @@ fn a_union_whose_arm_needs_a_nested_domain_is_correlated() {
         Heuristic::Written,
         Heuristic::WrittenConnected,
         Heuristic::Filtered,
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {

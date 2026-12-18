@@ -32,15 +32,15 @@ impl Route {
             Heuristic::Written,
             Heuristic::Filtered,
             Heuristic::Prefix(Ranking::Connected),
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Elimination,
         ] {
             for split in [Split::Coarse, Split::Fine] {
                 for semijoins in [
                     Reductions::None,
-                    Reductions::Tree,
-                    Reductions::Hypergraph,
-                    Reductions::Masks,
+                    Reductions::FullReducer,
+                    Reductions::FilteredFullReducer,
+                    Reductions::PartialReducer,
                 ] {
                     routes.push(Route {
                         order: cq_order::Options { heuristic, split },

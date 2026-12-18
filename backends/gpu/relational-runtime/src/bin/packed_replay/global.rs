@@ -19,7 +19,7 @@ trait ReplayState {
 struct Replay<'a, W: Word> {
     spec: &'a State,
     pool: Arc<Pool>,
-    plain: DeviceRadixRun<W, u64, ()>,
+    plain: RadixDirectoryRun<W, u64, ()>,
     packed: Option<PackedSet<W>>,
     oracle: BTreeSet<W>,
     prefixes: BTreeSet<u64>,
@@ -41,8 +41,8 @@ impl<'a, W: Word> Replay<'a, W> {
     fn new(spec: &'a State, pool: Arc<Pool>, compressed: bool, block: u32, plain_storage: bool, small_rows: usize, varying_sort: bool) -> Result<Self> {
         let packing = Packing::new(&spec.fields.iter().map(|f| f.bits).collect::<Vec<_>>())?;
         if spec.word_bytes != std::mem::size_of::<W>() || !packing.packed_fields().zip(&spec.fields).all(|(a, b)| a.shift == b.shift && a.bits == b.bits) { return Err("trace packing mismatch".into()); }
-        let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
-        let plain = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
+        let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+        let plain = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
         let packed = if compressed {
             let mut set = if plain_storage { PackedSet::new_plain(pool.clone(), packing, block, 4)? }
                 else { PackedSet::new(pool.clone(), packing, block, 4)? };
@@ -207,7 +207,7 @@ pub(super) fn run(root: &Path, manifest: &Manifest, block: u32, state_filter: Op
     for &(_, state, batch) in &jobs { states[state].admit(root, &specs[state].batches[batch])?; }
     pool.stream().synchronize()?;
     let with_scratch = pool.memory_stats();
-    gpu_relational_runtime::radix_run::release_set_scratch();
+    gpu_relational_runtime::radix_directory_run::release_set_scratch();
     gpu_relational_runtime::packed_run::release_sort_scratch();
     pool.stream().synchronize()?;
     let mut reports = Vec::new();
@@ -216,7 +216,7 @@ pub(super) fn run(root: &Path, manifest: &Manifest, block: u32, state_filter: Op
     let after = tenant()?;
     // The pool must be empty before the other representation starts replaying.
     drop(states);
-    gpu_relational_runtime::radix_run::release_set_scratch();
+    gpu_relational_runtime::radix_directory_run::release_set_scratch();
     gpu_relational_runtime::packed_run::release_sort_scratch();
     pool.stream().synchronize()?;
     if pool.memory_stats().current_bytes != 0 { return Err(format!("replay retained {} bytes after teardown", pool.memory_stats().current_bytes).into()); }

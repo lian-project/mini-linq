@@ -168,7 +168,7 @@ runner!($; le, { plan = ::cq_planners::order(le); }, []);
 runner!($; le_runs, { plan = ::cq_planners::order(le); }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups]);
 runner!($; tuned, {
     plan = ::cq_planners::order(written, fine);
-    physical = [::cq_rewrites::canon_prefixes, ::cq_rewrites::smallest_intersections];
+    physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections];
 }, []);
 // Close the Supplier/customer-nation cycle before expanding Nation/Region.
 // Checked order advice keeps the written date-guard prerequisites intact.

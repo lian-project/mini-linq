@@ -52,7 +52,7 @@ pub struct Planned {
     pub factored: Option<Factored>,
 }
 
-/// THEORY-PARTITION: what the makespan of a lowering is bounded from: its
+/// THEORY-PARTITION: what the span of a lowering is bounded from: its
 /// expansion levels below the root clause, how many root rows share a key
 /// of the first level, the root rows each round and the rounds.
 #[derive(Clone, Debug)]
@@ -612,7 +612,7 @@ fn cuts(machine: skew::Machine, root_only: bool, cascade: &Cascade, ratio: Optio
     let root = skew::Root { frames, per_unit: (frames / machine.workers).max(1.0), multiplicity };
     // Rayon divides only the physical root scan.
     if root_only {
-        skew::Cuts { at: vec![], makespan: skew::cascade(&cascade.levels, root.per_unit, multiplicity), overhead: 0.0 }
+        skew::Cuts { at: vec![], span: skew::cascade(&cascade.levels, root.per_unit, multiplicity), overhead: 0.0 }
     } else {
         skew::cut(&cascade.levels, root, machine)
     }
@@ -1401,7 +1401,7 @@ mod tests {
     #[test]
     fn physical_costs_must_be_comparable() {
         let price = |penalty: Option<f64>| Price { added: Some(0.0), rounds: 1.0,
-            cuts: penalty.map(|makespan| skew::Cuts { at: vec![], makespan, overhead: 0.0 }), factored: None };
+            cuts: penalty.map(|span| skew::Cuts { at: vec![], span, overhead: 0.0 }), factored: None };
         let mut rank = Comparison::new(Some(2.0));
         let source = |id| Source::First { order: vec![0], lowering: vec![id] };
         rank.offer(&price(Some(20.0)), 2.0, 2.0, false, || source(0));

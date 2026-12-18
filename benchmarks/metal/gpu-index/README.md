@@ -38,7 +38,7 @@ cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.to
 ```
 
 Without either sweep flag, the executable also measures ordinary native
-`RadixRun` construction and GPU sorting/grouping followed by the native CPU
+`RadixSplineRun` construction and GPU sorting/grouping followed by the native CPU
 RadixSpline builder. That construction reference deliberately uses the original
 4-bit sort. Updates use the selected 8-bit sort. `--sort-only` compares both.
 No original evidence file is overwritten by the commands above.
@@ -207,7 +207,7 @@ construction took 4,443 ms. The hybrid experiment does not adopt its buffers int
 the native provider's layout. In that snapshot, the exact GPU radix alternative
 avoided sequential spline building but had unmeasured probe performance and
 potentially skewed high-bit buckets on dense domains. Those observations are
-not current-runtime limitations: [MCCL](../mccl/README.md#gpu-built-grouped-radixrun)
+not current-runtime limitations: [MCCL](../mccl/README.md#gpu-built-grouped-radixsplinerun)
 now also builds grouped spline indexes on GPU, and the separate
 [CQ adapter](../cq-mac/src/radix.rs) uses the native CPU spline reader.
 Do not substitute a structure for RadixSpline based on historical build time alone.

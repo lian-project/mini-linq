@@ -1,6 +1,6 @@
 //! Cold-path set publication. Each bounded lease is admitted into a private
 //! full-key set. The real head stays frozen until every range has succeeded.
-use super::{DeviceRadixRun, RadixRunParams};
+use super::{RadixDirectoryRun, RadixDirectoryRunParams};
 use crate::{CandidateArena, CandidateLease, Packing, Result, Word};
 use std::ops::Range;
 
@@ -50,7 +50,7 @@ pub(crate) unsafe fn collect<W: Word>(arena: &mut CandidateArena, packing: &Pack
 fn collect_with_limit<W: Word>(arena: &mut CandidateArena, packing: &Packing, roots: u32, capacity: u32, emit: &mut Emit<'_>) -> Result<(CandidateLease, usize)> {
     if W::BITS != packing.word_bits() { return Err("chunked set word width disagrees with its writer".into()); }
     let pool = arena.pool().clone();
-    let mut set = DeviceRadixRun::<W, u32, ()>::new_set(pool.clone(), RadixRunParams {
+    let mut set = RadixDirectoryRun::<W, u32, ()>::new_set(pool.clone(), RadixDirectoryRunParams {
         ratio: 4, radix_bits: 0, merge_tile_rows: 1024, block_threads: 256,
     }, packing.bits())?;
     let mut chunks = 0;

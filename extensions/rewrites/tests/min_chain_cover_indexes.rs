@@ -44,7 +44,7 @@ fn layouts(program: &ir::Program, result: &str) -> Vec<(Vec<Vec<String>>, String
 #[test]
 fn default_layouts_cover_reads_in_binding_order() {
     let (physical, source) = program();
-    let target = cq_rewrite_passes::sorted_indexes(&physical, &source, quote!()).unwrap();
+    let target = cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!()).unwrap();
     ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
     // A payload probe must read a whole layout, so the probe on [z] cannot
     // share the semijoin's [z][a]: two layouts, the semijoin's a set.
@@ -71,7 +71,7 @@ fn default_layouts_cover_reads_in_binding_order() {
     );
     // Idempotent on its own output.
     assert_eq!(
-        cq_rewrite_passes::sorted_indexes(&physical, &target, quote!()).unwrap(),
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &target, quote!()).unwrap(),
         target
     );
 }
@@ -79,7 +79,7 @@ fn default_layouts_cover_reads_in_binding_order() {
 #[test]
 fn an_explicit_layout_overrides_the_default_but_must_serve_every_read() {
     let (physical, source) = program();
-    let target = cq_rewrite_passes::sorted_indexes(&physical, &source, quote!(D => [a][z])).unwrap();
+    let target = cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a][z])).unwrap();
     assert_eq!(
         layouts(&target, "d")[0].0,
         [vec!["a".to_string()], vec!["z".to_string()]]
@@ -90,12 +90,12 @@ fn an_explicit_layout_overrides_the_default_but_must_serve_every_read() {
         "other results keep the default"
     );
     // `c` is probed on [z]; one layout [a][z] cannot serve that read.
-    assert!(cq_rewrite_passes::sorted_indexes(&physical, &source, quote!(C => [a][z])).is_err());
+    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(C => [a][z])).is_err());
     // Levels must be single columns of the result.
-    assert!(cq_rewrite_passes::sorted_indexes(&physical, &source, quote!(D => [a, z])).is_err());
-    assert!(cq_rewrite_passes::sorted_indexes(&physical, &source, quote!(D => [a][missing])).is_err());
+    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a, z])).is_err());
+    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a][missing])).is_err());
     // A choice naming nothing built is an error, not ignored.
-    assert!(cq_rewrite_passes::sorted_indexes(&physical, &source, quote!(Nothing => [z])).is_err());
+    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(Nothing => [z])).is_err());
 }
 
 #[test]

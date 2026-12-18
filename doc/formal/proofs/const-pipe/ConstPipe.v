@@ -15,7 +15,7 @@
       list of operands in layout order, each a stream column of [x] or a
       constant ([operand]).  The runtime searches the half-open interval of
       rows whose key prefix equals the encoded key: the existing
-      [radix_run::device::encode_prefix] + per-run [interval] primitive that
+      [radix_directory_run::device::encode_prefix] + per-run [interval] primitive that
       every unfiltered lookup already uses.  Fields after the prefix
       (constants on non-leading columns, ranges, other predicates) are a
       residual test on each match.

@@ -252,7 +252,7 @@ impl Drop for QueryScope {
         RADIX_WORKSPACES.with(|cache| cache.borrow_mut().clear());
         TEMP_U32.with(|cache| cache.borrow_mut().clear());
         TEMP_U64.with(|cache| cache.borrow_mut().clear());
-        gpu_relational_runtime::radix_run::release_set_scratch();
+        gpu_relational_runtime::radix_directory_run::release_set_scratch();
         BUILD_MODULE.with(|cache| cache.borrow_mut().take());
         gpu_device_columns::release_cached_kernels();
         NUMERIC_UPLOAD_SCRATCH.with(|cache| cache.borrow_mut().clear());
@@ -835,7 +835,7 @@ fn radix_source_field(bounds: Bounds, column: gpu_relational_runtime::Column) ->
 /// `selection_geometry` is the recorded `selection` family geometry.
 pub fn radix_layout<K, V, W, O, C>(
     pool: &Arc<Pool>,
-    params: gpu_relational_runtime::RadixRunParams,
+    params: gpu_relational_runtime::RadixDirectoryRunParams,
     keys: &[ColumnDescriptor],
     values: &[ColumnDescriptor],
     selection: Option<&RangeSelection>,

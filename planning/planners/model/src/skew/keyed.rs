@@ -51,10 +51,11 @@ pub struct Pressure {
     pub excess: u128,
 }
 
+/// Target child work covered by the source's top-k keys.
 /// Bounds include all ways of resolving ties in the source's top k.
 /// The target ideal is for the same number of selected keys.
 #[derive(Debug, Eq, PartialEq)]
-pub struct Transfer {
+pub struct TopKCoverage {
     pub k: usize,
     pub min: u128,
     pub max: u128,
@@ -149,14 +150,14 @@ impl<K: Ord> Profile<K> {
 
     /// Explicit cross-query diagnostic. Values are comparable only within
     /// one input dictionary and domain. Cap the common comparison budget by
-    /// the smaller number of active keys. A transfer is not a dispatch plan.
-    pub fn transfer_to(&self, target: &Self, budget: usize) -> Result<Transfer, Error> {
+    /// the smaller number of active keys. Coverage is not a dispatch plan.
+    pub fn top_k_coverage(&self, target: &Self, budget: usize) -> Result<TopKCoverage, Error> {
         if self.scope.input != target.scope.input || self.scope.domain != target.scope.domain {
             return Err(Error::DifferentKeySpace);
         }
         let active = |p: &Self| p.by_key.values().filter(|w| w.children > 0).count();
         let k = budget.min(active(self)).min(active(target));
-        let mut result = Transfer {
+        let mut result = TopKCoverage {
             k,
             min: 0,
             max: 0,

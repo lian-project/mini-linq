@@ -1,4 +1,4 @@
-use gpu_relational_runtime::{Buffer, Column, Pool, RadixLayout, RadixRunParams};
+use gpu_relational_runtime::{Buffer, Column, Pool, RadixLayout, RadixDirectoryRunParams};
 use gpu_relational_runtime::SortedBatch;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -12,7 +12,7 @@ fn nonbyte_layout_validates_probes_and_publishes() -> Result {
     let words = rows.iter().map(|row| packing.pack::<u64>(row)).collect::<Result<Vec<_>>>()?;
     // SAFETY: packing preserves tuple order; the entire uploaded prefix is unique.
     let batch = unsafe { SortedBatch::from_sorted(Buffer::from_host(pool.clone(), &words)?, words.len())? };
-    let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+    let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
     let layout = Layout::from_sorted(pool.clone(), packing.clone(), params, batch, packing.bits())?;
     layout.validate(&[Column::U32, Column::U32])?;
     assert!(layout.validate(&[Column::U16, Column::U32]).is_err());
@@ -36,7 +36,7 @@ fn resident_sources_use_runtime_widths_and_reject_overflow() -> Result {
     type Layout = RadixLayout<(u32, u32), (), u64, u64, ()>;
     let pool = Pool::new(0, 0, 0)?;
     let packing = Layout::derive_packing_with_fields(&[(19, false), (7, false)])?;
-    let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+    let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
     let first = Buffer::from_host(pool.clone(), &[7u64, 0, (1 << 19) - 1, 7])?;
     let second = Buffer::from_host(pool.clone(), &[127u64, 0, 127, 1])?;
     let view = |buffer: &Buffer<u64>| SourceView::from(ColumnView {

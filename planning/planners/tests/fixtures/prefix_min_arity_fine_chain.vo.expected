@@ -1,7 +1,7 @@
-// prefix_greedy_fine_chain.vo.expected: expected VO derived by hand from doc/formal (ir_vo.tex WF-VO-*,
+// prefix_min_arity_fine_chain.vo.expected: expected VO derived by hand from doc/formal (ir_vo.tex WF-VO-*,
 // passes.tex I1-I5 and the planner O-/S-/R- rules), independently of the producer.
 // Every step is preceded by its ordering rule; deterministic tie-breaks are stated below.
-// Planner prefix greedy,fine.
+// Planner prefix min_arity,fine.
 // c0=Edge(a,b), c1=Edge(b,c), c2=Edge(d,c)
 // O-FineVariables: prioritize variables with a connected ready holder, then use
 // grouped heuristic variable order (forward MCS for Elimination). O-FineChoice:

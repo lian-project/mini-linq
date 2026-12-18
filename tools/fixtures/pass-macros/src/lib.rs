@@ -17,7 +17,7 @@ fn planned(input: TokenStream, options: cq_order::Options, reductions: bool) -> 
         if reductions {
             let options = cq_reduce::Options {
                 semijoins: if cq_lang_cq::hypergraph::Analysis::of(&normal).acyclic {
-                    cq_reduce::Reductions::Tree
+                    cq_reduce::Reductions::FullReducer
                 } else {
                     cq_reduce::Reductions::None
                 },
@@ -65,14 +65,14 @@ planner!(
     false
 );
 planner!(
-    plan_prefix_greedy,
-    cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+    plan_prefix_min_arity,
+    cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
     Coarse,
     false
 );
 planner!(
-    plan_prefix_greedy_fine,
-    cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+    plan_prefix_min_arity_fine,
+    cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
     Fine,
     false
 );

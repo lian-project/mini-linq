@@ -447,9 +447,9 @@ maintenance and repeated H03/H09 execution passed with validation enabled.
 A direct C smoke verified error-atomic publication and retained lazy sources.
 See the [shared-source cutover](../../../doc/MAC-IMPLEMENTATION.md#shared-relation-input-cutover)
 for historical query boundaries and measurements. This pair-index remains a sorted-run/
-prefix-directory index; the separate grouped RadixRun path below builds a spline.
+prefix-directory index; the separate grouped RadixSplineRun path below builds a spline.
 
-## GPU-built grouped RadixRun
+## GPU-built grouped RadixSplineRun
 
 `Gpu::build_radix_index(&relation, spec, selection)` returns a completed
 `radix::RadixIndex` with distinct u32 keys, u64 group offsets, contiguous u32
@@ -474,9 +474,9 @@ are the same as the existing u32 index path; selected i64 values outside u32
 are rejected, not truncated. Native 64-bit-key GPU sorting is not added.
 
 MCCL deliberately does not duplicate the CPU spline reader. The CQ adapter
-exposes `MacContext::build_radix`, `merge_radix` and `MacRadixRun`, using
-`cq_storage::RadixRunView` for the same lookup/expansion implementation as native
-`RadixRun<u32,u32>`. Dense membership uses the same lazy bounded bitmap policy.
+exposes `MacContext::build_radix`, `merge_radix` and `MacRadixSplineRun`, using
+`cq_storage::RadixSplineRunView` for the same lookup/expansion implementation as native
+`RadixSplineRun<u32,u32>`. Dense membership uses the same lazy bounded bitmap policy.
 Existing pair-index APIs remain independently selectable, not aliases.
 
 The C ABI exposes `mccl_build_relation_radix_u32`, `mccl_merge_radix_u32` and

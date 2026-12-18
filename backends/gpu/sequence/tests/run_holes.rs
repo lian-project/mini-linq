@@ -1,6 +1,6 @@
 //! End-to-end GPU candidates, compared as bags rather than deduplicated sets.
 //! Kernel modules use the same CUDA macro / merged-PTX build as other Sequence tests.
-use gpu_relational_runtime::{Buffer, Column, DeviceRadixRun, RadixLayout, RadixRunParams, ScalarTuple, SortedBatch, Packing, Pool, Word};
+use gpu_relational_runtime::{Buffer, Column, RadixDirectoryRun, RadixLayout, RadixDirectoryRunParams, ScalarTuple, SortedBatch, Packing, Pool, Word};
 use std::sync::Arc;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -25,7 +25,7 @@ fn runs(pool: &Arc<Pool>, packing: &Packing, rows: &[Vec<Vec<i128>>]) -> Result<
 fn relation<K: ScalarTuple, W: Word + 'static>(
     pool: Arc<Pool>, packing: Packing, batches: Vec<SortedBatch<W>>,
 ) -> Result<RadixLayout<K, (), W, u64, ()>> {
-    let mut index = DeviceRadixRun::<W,u64,()>::new_set(pool, RadixRunParams {
+    let mut index = RadixDirectoryRun::<W,u64,()>::new_set(pool, RadixDirectoryRunParams {
         ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256,
     }, packing.bits())?;
     for batch in batches {
@@ -214,7 +214,7 @@ fn head_dispatches_share_count_and_keys_but_not_claim_cursors() -> Result {
         cq_gpu_sequence_test_macros::planned_head_hole!(reserve_previous gated_native_linear)
     };
     let resume = |mut arena: &mut CandidateArena, publish: bool| {
-        cq_gpu_sequence_test_macros::planned_head_hole!(frontier; reserve_previous gated_native_linear)
+        cq_gpu_sequence_test_macros::planned_head_hole!(resume_passes; reserve_previous gated_native_linear)
     };
     if option_env!("CQ_EXPANSION_COUNTERS").is_some() {
         // Diagnostics need a validated count per hole; even this eligible join

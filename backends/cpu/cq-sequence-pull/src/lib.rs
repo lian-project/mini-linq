@@ -55,7 +55,7 @@ pub fn catalog() -> cq_lang_sequence::Catalog {
         "hash_index",
         "trie",
         "sorted_run",
-        "radix_run",
+        "radix_spline_run",
         "hash_set",
         "std_hash_set",
         "btree_set",

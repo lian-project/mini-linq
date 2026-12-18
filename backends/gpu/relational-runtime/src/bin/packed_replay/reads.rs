@@ -42,7 +42,7 @@ fn interval<W: Word>(field: &Field, prefix: u64) -> (W, W) {
     (low, high)
 }
 
-pub(super) fn run<W: Word>(spec: &State, pool: &std::sync::Arc<Pool>, plain: &DeviceRadixRun<W, u64, ()>, packed: Option<&PackedSet<W>>, prefixes: &BTreeSet<u64>, expected: &[W]) -> Result<Value> {
+pub(super) fn run<W: Word>(spec: &State, pool: &std::sync::Arc<Pool>, plain: &RadixDirectoryRun<W, u64, ()>, packed: Option<&PackedSet<W>>, prefixes: &BTreeSet<u64>, expected: &[W]) -> Result<Value> {
     let mut sorted = Vec::new();
     let mut mixed = Vec::new();
     let mut absent_below = 0;

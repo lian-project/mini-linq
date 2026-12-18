@@ -14,7 +14,7 @@
 //! ```
 //! Planning options use that same invocation argument slot, for example
 //! `plan = mini_linq::passes::plan(no_reduce);` opts out of the facade's
-//! default Hypergraph semijoin reduction without adding a phase-level setting.
+//! default PartialReducer semijoin reduction without adding a phase-level setting.
 //! Sequence decomposition planning uses `decompose = [authored_advice(...),
 //! mini_linq::passes::plan(target::plan)];`. The target-owned planner macro
 //! obtains its machine and catalog; shared protocol crates never import targets.

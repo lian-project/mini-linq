@@ -1,4 +1,4 @@
-// Grouped RadixRun construction. All counts and prefixes remain on the GPU.
+// Grouped RadixSplineRun construction. All counts and prefixes remain on the GPU.
 // Final metadata: rows, distinct keys, points, min, max, shift, error, bad row.
 constant uint radix_chunk_size = 256u;
 // A corridor cannot fail within 32 ranks of its anchor: its upper ray has

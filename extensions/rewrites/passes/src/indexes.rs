@@ -1,7 +1,7 @@
-//! Sorted index layouts: which sorted indexes serve a built result's keyed
-//! reads, and in what column order.
+//! Index selection: which layouts serve a built result's keyed reads, and
+//! in what column order.
 //!
-//! Formal rule EXT-SortedIndexes: for a built `let` result whose stream reads
+//! Formal rule EXT-MinChainCoverIndexes: for a built `let` result whose stream reads
 //! are probes or semijoins, record a minimum set of
 //! lexicographic layouts such that every read key is exactly a level prefix
 //! of one layout (a minimum chain cover of the read key sets). Each chain's
@@ -163,7 +163,8 @@ fn birth(
     }
 }
 
-pub fn sorted_indexes(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+/// Select indexes by minimum chain cover of read keys (Subotić et al., 2018).
+pub fn min_chain_cover_indexes(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
     let choices: Vec<Choice> = if arguments.is_empty() {
         Vec::new()
     } else {
@@ -234,7 +235,7 @@ pub fn sorted_indexes(physical: &ir::physical::Program, source: &ir::Program, ar
             if let Some(choice) = chosen {
                 return Err(syn::Error::new_spanned(
                     &choices[choice].build,
-                    "sorted_indexes choice names no eligible built result",
+                    "min_chain_cover_indexes choice names no eligible built result",
                 ));
             }
             continue;
@@ -263,7 +264,7 @@ pub fn sorted_indexes(physical: &ir::physical::Program, source: &ir::Program, ar
             {
                 return Err(syn::Error::new_spanned(
                     &choices[choice].build,
-                    "sorted_indexes choice must be singleton levels of the result's columns serving every read as a prefix",
+                    "min_chain_cover_indexes choice must be singleton levels of the result's columns serving every read as a prefix",
                 ));
             }
             vec![layout]
@@ -376,7 +377,7 @@ pub fn sorted_indexes(physical: &ir::physical::Program, source: &ir::Program, ar
     if let Some(unused) = used.iter().position(|used| !used) {
         return Err(syn::Error::new_spanned(
             &choices[unused].build,
-            "sorted_indexes choice matched no built result",
+            "min_chain_cover_indexes choice matched no built result",
         ));
     }
     target.structures.declare(&providers::declarations())?;

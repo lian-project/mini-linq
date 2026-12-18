@@ -477,7 +477,7 @@ macro_rules! routed_read {
 }
 routed_read!([K, V] Index<K, V>);
 routed_read!([K, V, C] crate::SortedRun<K, V, C>);
-routed_read!([K, V, C] crate::RadixRun<K, V, C>);
+routed_read!([K, V, C] crate::RadixSplineRun<K, V, C>);
 routed_read!([K, V] std::collections::BTreeMap<K, Vec<V>>);
 
 /// Shared routing function used by the Sequence key partition and its provider.
@@ -872,7 +872,7 @@ mod tests {
                 parts[route_index(&row.0, count)].push(row);
             }
             let hash = Sharded::<Index<u32, u32>>::build_parts(parts.clone());
-            let radix = Sharded::<crate::RadixRun<u32, u32>>::build_parts(parts);
+            let radix = Sharded::<crate::RadixSplineRun<u32, u32>>::build_parts(parts);
             check(&hash);
             check(&radix);
             assert_eq!((&radix).lookup(&5).collect::<Vec<_>>(), [9, 9]);
@@ -1101,14 +1101,14 @@ mod tests {
 
     #[test]
     fn borrowed_sharded_multirun_preserves_unknown_global_statistics() {
-        let mut first = crate::RadixRun::from_pairs((0u64..256).map(|key| (key, key)));
+        let mut first = crate::RadixSplineRun::from_pairs((0u64..256).map(|key| (key, key)));
         first.merge([(7, 1000), (300, 2000)]);
-        let second = crate::RadixRun::from_pairs([(600u64, 3000u64)]);
+        let second = crate::RadixSplineRun::from_pairs([(600u64, 3000u64)]);
         let index = Sharded::from_parts_with_router(
             vec![first, second],
             |key: &u64, _: usize| usize::from(*key >= 512),
         )
-        .with_disjoint_key_count(crate::RadixRun::stat_keys);
+        .with_disjoint_key_count(crate::RadixSplineRun::stat_keys);
         assert_eq!(index.stat_keys(), None);
         assert_eq!(index.shards[0].stat_keys(), None);
         assert_eq!(index.shards[0].stat_runs(), Some(2));

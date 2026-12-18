@@ -92,7 +92,7 @@ The default planner uses left-deep connected growth (Connected/Coarse), not
 written order: the first scheduled clause of each scope streams and later
 clauses are indexed and probed. Before the stream starts, each indexed clause
 is reduced by its filtered subtrees of the
-stream-rooted reduction tree (checked Masks semijoins, plus exact atom-to-block
+stream-rooted reduction tree (checked PartialReducer semijoins, plus exact atom-to-block
 cuts), and each filtered build pushes an exact key set into the probe-side
 scan. Each block branch is analyzed independently. Select
 `plan = mini_linq::passes::plan(no_reduce);` to disable optional reductions while

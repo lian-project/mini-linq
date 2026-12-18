@@ -87,7 +87,7 @@ impl Config {
                 if self.merge { "apply" } else { "omit" },
             ),
             (
-                "physical/canon_prefixes",
+                "physical/eager_distinct",
                 if self.canon { "apply" } else { "omit" },
             ),
             (
@@ -131,10 +131,10 @@ fn route_configuration(route: &str) -> String {
     let (plan, physical, structures, execution) = match route {
         "" | "default" => ("", "", "", ""),
         "par" => ("", "", "", "decompose = [::cq_sequence_tasks_macros::plan]; grade = ::cq_sequence_tasks_macros::tasks; print = ::cq_sequence_tasks_macros::translate_tasks;"),
-        "radix" => ("", "", "::cq_rewrites::radix_runs,", ""),
-        "radix_retained" => ("", "", "::cq_rewrites::radix_runs, ::cq_rewrites::retain_lookups,", ""),
+        "radix" => ("", "", "::cq_rewrites::radix_spline_runs,", ""),
+        "radix_retained" => ("", "", "::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups,", ""),
         "built_hash" => ("", "::cq_rewrites::build_host_reads", "", ""),
-        "built_radix" => ("", "::cq_rewrites::build_host_reads", "::cq_rewrites::radix_runs,", ""),
+        "built_radix" => ("", "::cq_rewrites::build_host_reads", "::cq_rewrites::radix_spline_runs,", ""),
         "no-reduce" | "advised" => ("plan = ::mini_linq::passes::plan(no_reduce);", "", "", ""),
         "transfer" => ("plan = ::cq_planners::order(transfer);", "", "", ""),
         "le" => ("plan = ::cq_planners::order(le);", "", "", ""),

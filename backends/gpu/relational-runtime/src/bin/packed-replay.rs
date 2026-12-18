@@ -1,5 +1,5 @@
 //! Exact trace replay; operation timers include launches and end synchronization.
-use gpu_relational_runtime::{packed_run::{PackedSet, replay_support::{packed_ranges, plain_ranges}}, Buffer, DeviceRadixRun, Packing, Pool, RadixRunParams, Result, Word};
+use gpu_relational_runtime::{packed_run::{PackedSet, replay_support::{packed_ranges, plain_ranges}}, Buffer, RadixDirectoryRun, Packing, Pool, RadixDirectoryRunParams, Result, Word};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command, time::{Duration, Instant}};
@@ -61,7 +61,7 @@ fn measure<T>(pool: &Pool, f: impl FnOnce() -> Result<T>) -> Result<(T, u64)> {
     pool.stream().synchronize()?;
     Ok((output, ns(start.elapsed())))
 }
-fn plain_keys<W: Word>(state: &DeviceRadixRun<W, u64, ()>) -> Result<Vec<W>> {
+fn plain_keys<W: Word>(state: &RadixDirectoryRun<W, u64, ()>) -> Result<Vec<W>> {
     let mut rows: Vec<W> = state.to_host()?.into_iter().flat_map(|run| run.keys).collect();
     rows.sort_unstable();
     Ok(rows)

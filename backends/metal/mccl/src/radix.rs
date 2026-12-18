@@ -3,7 +3,7 @@
 //! Builds and merges are synchronous. Slice getters only borrow immutable MLX
 //! storage: they perform no FFI, evaluation, copying, or reference-count updates.
 //! This module intentionally has no CPU spline reader; consumers use the native
-//! RadixRun reader with these arrays and scalar metadata. Clones retain all five
+//! RadixSplineRun reader with these arrays and scalar metadata. Clones retain all five
 //! arrays and their originating context, including after sources and Gpu drop.
 
 use std::{

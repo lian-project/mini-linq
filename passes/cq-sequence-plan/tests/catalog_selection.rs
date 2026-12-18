@@ -23,7 +23,7 @@ fn device_catalog() -> Catalog {
         range_provider = ::device_runtime::RangeProvider {
             reads [exact, range, membership], build inferred
         };
-        radix_set = ::device_runtime::RadixLayout<::device_runtime::radix_run::EncodedRow, (), ::device_runtime::radix_run::PackedRow, u64, ()> {
+        radix_set = ::device_runtime::RadixLayout<::device_runtime::radix_directory_run::EncodedRow, (), ::device_runtime::radix_directory_run::PackedRow, u64, ()> {
             reads [distinct], build inferred
         };
     });

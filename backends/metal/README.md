@@ -136,7 +136,7 @@ Reading:
 - Primitives are measured; model compositions remain arithmetic. End-to-end
   construction and reads now exist in [gpu-index](gpu-index/README.md),
   [MCCL](mccl/README.md) and the [CQ Mac runtime](cq-mac/src/maintained.rs),
-  including pinned flat/binary-carry snapshots and GPU-built grouped RadixRun.
+  including pinned flat/binary-carry snapshots and GPU-built grouped RadixSplineRun.
   Their M3 Max experiments do not validate the M5 Pro model on the same machine.
 - The in-place hash model assumes 1.5 lines/probe, 2 CAS stages on Metal (no 64-bit
   CAS), no duplicate-key contention, amortized doubling; real tables with Datalog's
@@ -390,7 +390,7 @@ CPU-only hash construction is the best heterogeneous design.
 
 ### Native backend RadixSpline provider and processing advice
 
-[`cq_storage::RadixRun<K,V,C>`](../../runtime/cq-storage/src/radix_run.rs) is a
+[`cq_storage::RadixSplineRun<K,V,C>`](../../runtime/cq-storage/src/radix_spline_run.rs) is a
 native Rust RadixSpline provider, not the old `SortedRun` search algorithm or a
 per-lookup C++ FFI wrapper. Current storage comprises immutable grouped runs with
 ratio-bounded merging and a selectable payload-column container (`C` defaults to
@@ -406,39 +406,39 @@ Select it through the existing checked Structures advice mechanism:
 ```rust
 pipeline {
     structures = [
-        cq_rewrites::radix_runs,
+        cq_rewrites::radix_spline_runs,
         cq_rewrites::retain_lookups,
     ];
 }
 ```
 
-[`radix_runs`](../../extensions/rewrites/passes/src/structures.rs) selects eligible
+[`radix_spline_runs`](../../extensions/rewrites/passes/src/structures.rs) selects eligible
 explicit one-level `hash_index` payload builds with one stored key column;
 Rust checks the selected provider's `OrderKey` requirements. Host fallbacks,
 membership-only providers, multi-level tries and smallest-intersection candidates
 remain unchanged. The advice records row/column payload layout explicitly.
 Default hash selection is unchanged. `sorted_runs` still selects the distinct
-binary/rank provider; it is not an alias for RadixRun.
+binary/rank provider; it is not an alias for RadixSplineRun.
 
 Processing is a separate checked decision:
 
-- `radix_runs` alone uses immediate exact lookup/expansion.
+- `radix_spline_runs` alone uses immediate exact lookup/expansion.
 - Add `retain_lookups` to carry an exact range from an eligible eager semijoin
   to its later matching probe without repeating the directory search.
 - Optionally add `expand_lookups(32)` for segmented traversal of length-known
   ranges. Compatibility is established, **not a universal speedup**.
 - The [base provider catalog](../../languages/cq-lang-structures/src/provider/base.rs)
   declares exact/range/membership reads and retain/expand/keys support for
-  `radix_run`, not an implicit GPU or ordered-probe algorithm. Sorted storage
+  `radix_spline_run`, not an implicit GPU or ordered-probe algorithm. Sorted storage
   does not establish probe order; no merge join is selected implicitly.
 
 Native provider validation covers full-width integer extrema, empty/singleton
 relations, irregular gaps, misses, duplicate occurrences and stable payload
 order. The runnable backend example produces the same 150 exact answers through
-default hash, RadixRun immediate, retained, staged, and retained+staged routes:
+default hash, RadixSplineRun immediate, retained, staged, and retained+staged routes:
 
 ```sh
-cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_runs
+cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_spline_runs
 cargo test --manifest-path extensions/rewrites/Cargo.toml
 cargo test -p cq-storage -p cq-lang-structures -p cq-sequence-pull --all-features
 cargo run --profile cpu-bench --locked --manifest-path benchmarks/metal/index-bench/native/Cargo.toml -- 1048576 262144 5
@@ -455,18 +455,18 @@ measurements, **not the earlier C++ workload or timings**.
 
 | provider | membership ns/probe | immediate expand ms | retained expand ms | segmented32 ms |
 |---|---:|---:|---:|---:|
-| RadixRun radix12/error32 | 15.63 | 13.69 | 10.41 | 17.36 |
+| RadixSplineRun radix12/error32 | 15.63 | 13.69 | 10.41 | 17.36 |
 | old SortedRun, binary directory | 39.04 | 26.68 | 21.67 | 33.71 |
 | backend HashIndex, AHash | 7.72 | 12.23 | 11.30 | not applicable |
 | hashbrown 0.15.5, foldhash, group-rank directory | 6.95 | 6.58 | 4.17 | not applicable |
 
-RadixRun improves over the old binary provider, but it does not beat the strongest
+RadixSplineRun improves over the old binary provider, but it does not beat the strongest
 hash baseline on this random workload. Retaining its ranges reduces enumeration
 time by about 24%; segmented32 is slower, so it remains independent opt-in advice.
 This supports a cost-model choice of **provider × processing mode**, not an
 unconditional sorted-processing recipe.
 
-With already ordered probes, RadixRun immediate expansion is 7.12 ms. In-place
+With already ordered probes, RadixSplineRun immediate expansion is 7.12 ms. In-place
 probe sorting costs another 2.16 ms (copying the sort buffer is excluded).
 Sequential merge over the same pre-existing grouped payload takes 2.91 ms before
 that sorting charge; it is measured as a separate algorithm, not wired into the
@@ -478,10 +478,10 @@ arrays. Its construction time therefore is not a like-for-like build comparison.
 Build columns are single observations; query columns are medians. Checksums are
 output sinks, not full tuple materialization. CPU/GPU overlap and GPU construction
 were not measured by this CPU comparison; later [MCCL GPU-built grouped
-RadixRun](mccl/README.md#gpu-built-grouped-radixrun) is a separate implementation
+RadixSplineRun](mccl/README.md#gpu-built-grouped-radixsplinerun) is a separate implementation
 and experiment. The earlier M5 cost coefficients remain unchanged.
 
-## Historical TPC-H-derived hash versus RadixRun comparison (2026-10-24)
+## Historical TPC-H-derived hash versus RadixSplineRun comparison (2026-10-24)
 
 This first full-suite record predates the profiler optimizations. The
 [broader optimized comparison](#broader-optimized-cpu-comparison) below used its
@@ -553,7 +553,7 @@ a globally proven runtime optimum.
 
 The first three rows are preserved order-selection trials, not the final full
 suite's H09 samples. The last two form the actual provider comparison:
-**RadixRun costs 1.80× hash time** here, including construction.
+**RadixSplineRun costs 1.80× hash time** here, including construction.
 [Original order](index-bench/results/tpch-m3max-2026-10-24/h09-original-written.json),
 [minimum-prefix candidate](index-bench/results/tpch-m3max-2026-10-24/h09-min-prefix-comparison.json),
 [selected candidate](index-bench/results/tpch-m3max-2026-10-24/h09-single-key-comparison.json),
@@ -562,9 +562,9 @@ retain the evidence.
 
 Why the extra pair is necessary: ordinary H09 Structures have zero Built entries,
 five keyed HashIndex host reads, and no retained witnesses. Ordinary radix advice
-does not rewrite host fallbacks, so its H09 timing is a control, not a RadixRun
+does not rewrite host fallbacks, so its H09 timing is a control, not a RadixSplineRun
 measurement. Both `built_*` variants first apply `build_host_reads`; their Physical
-IR is equal, and a regression test requires an actual RadixRun in `built_radix`.
+IR is equal, and a regression test requires an actual RadixSplineRun in `built_radix`.
 Composite keys remain hashed in both.
 
 Reproduce from the repository root:
@@ -578,7 +578,7 @@ cargo run --manifest-path benchmarks/workloads/xtask/Cargo.toml --features oracl
   bench --tpch --sf 1 --runs 5 --query retail_h09 --config built_radix
 ```
 
-Legacy retained-byte and direct-range row counters did not cover all RadixRun
+Legacy retained-byte and direct-range row counters did not cover all RadixSplineRun
 storage/iteration in these runs, so their values are not full memory-footprint or
 traffic comparisons. These CPU end-to-end results do not establish heterogeneous
 speedup or calibrate later GPU construction and CPU/GPU contention.
@@ -593,7 +593,7 @@ construction and typed result collection remain inside the timing.
 | Kernel/configuration | Before (ms) | Final (ms) | Before/final |
 |---|---:|---:|---:|
 | H03 default hash | 27.796 | 28.635 | 0.971 |
-| H03 RadixRun | 47.842 | 28.678 | 1.668 |
+| H03 RadixSplineRun | 47.842 | 28.678 | 1.668 |
 | H09 built_hash | 458.770 | 474.287 | 0.967 |
 | H09 built_radix | 865.677 | 493.161 | 1.755 |
 
@@ -666,8 +666,8 @@ Q6/Q19, not all 22 full standard TPC-H queries. Loading and H19 dictionary
 preparation are outside the query timer; query-time construction is included.
 
 Concrete constructor sites were counted with `syn` over all 29 rustc-expanded
-workers. Every pair with emitted RadixRun builds also reduced measured hash
-computations; every no-op pair had zero RadixRun builds and equal hash counts.
+workers. Every pair with emitted RadixSplineRun builds also reduced measured hash
+computations; every no-op pair had zero RadixSplineRun builds and equal hash counts.
 The two families overlap: **17 unique kernels actually switch providers**.
 
 | Comparison family | Actual provider switches | Geomean Radix/hash | >10% faster | Within ±10% | >10% slower |
@@ -675,14 +675,14 @@ The two families overlap: **17 unique kernels actually switch providers**.
 | Default plan: radix versus default | 15 | 1.159 | 0 | 7 | 8 |
 | Explicit materialization: built_radix versus built_hash | 13 | 1.139 | 1 | 5 | 7 |
 
-Ratios below one favor RadixRun. Geometric means weight each query equally
+Ratios below one favor RadixSplineRun. Geometric means weight each query equally
 within its family; ±10% is a descriptive band, not a statistical equivalence
 test. The 14 ordinary and four materialized no-op pairs are excluded from these
 aggregates. Their apparent parity is not sorted-index evidence.
 
 Representative same-plan results, in milliseconds:
 
-| Kernel/family | Hash | RadixRun | Radix/hash |
+| Kernel/family | Hash | RadixSplineRun | Radix/hash |
 |---|---:|---:|---:|
 | H03 ordinary | 28.765 | 28.511 | 0.991 |
 | H09 materialized | 490.757 | 489.223 | 0.997 |
@@ -753,7 +753,7 @@ and from this repository's Sequence lookup-first family. The
 [RPT implementation](https://arxiv.org/html/2502.15181v1#S4.SS3) explicitly prunes
 unnecessary transfer work; [RPT+](https://people.iiis.tsinghua.edu.cn/~huanchen/publications/rpt+-vldb26.pdf)
 adds adaptive construction/probe cancellation. Default here already includes
-Masks reductions. Full paper robustness or non-regression claims should not
+PartialReducer reductions. Full paper robustness or non-regression claims should not
 be attributed to the benchmark's configuration name.
 
 ## GPU experiment integration and Mac implementation boundary
@@ -763,7 +763,7 @@ consolidated here without replacing the join-optimized runtime/compiler contract
 The separate `mini_linq-gpu-index-20261024` and MCCL snapshots are historical
 backups, not active work directories. Archived measurements retain their original
 provenance. The earlier experiment import passed 149 targeted
-storage/Structures/Sequential tests, the five-route RadixRun example (150 exact
+storage/Structures/Sequential tests, the five-route RadixSplineRun example (150 exact
 answers per route), and real Metal sort/merge/grouping/directory/lookup checks;
 these are historical checks, not verification of the current consolidation.
 
@@ -771,7 +771,7 @@ The offline benchmark histories are not themselves an online maintained provider
 The separate [`cq-mac/`](cq-mac/src/lib.rs) runtime now implements selectable
 flat compaction and binary carries, pinned immutable snapshots, all-live-run reads,
 publication and ownership-based buffer retirement. It also exposes explicitly
-selected GPU-built grouped RadixRun with the native CPU reader. The removed legacy
+selected GPU-built grouped RadixSplineRun with the native CPU reader. The removed legacy
 `LeveledDeviceIndex` backend remains unavailable.
 
 See the [implementation plan](../../doc/MAC-IMPLEMENTATION.md) for contracts,

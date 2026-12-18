@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-type SnapshotAlias<K, V> = cq_storage::RadixRun<K, V>;
+type SnapshotAlias<K, V> = cq_storage::RadixSplineRun<K, V>;
 
 struct NativeHost {
     source: Vec<(i64, i64)>,

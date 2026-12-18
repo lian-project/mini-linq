@@ -27,7 +27,7 @@ Encoded radix prefix bounds replace the old Sequence membership/lookup
 decode-then-compare sites. This retires those exact sites, not all relational
 decoding and not the separate FOR-key comparison/source-build violations.
 
-`radix_run::device::decode_key` remains a mixed-use **?** primitive.
+`radix_directory_run::device::decode_key` remains a mixed-use **?** primitive.
 Demanded fields do not by themselves prove an opaque Rust read: Sequence
 radix relation scans and payload reconstruction remain **V** (P6) when they
 feed relational consumers. Existing checked opaque Bind/Guard reads retain

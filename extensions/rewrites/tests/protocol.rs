@@ -1,5 +1,5 @@
 use cq_lang_physical as physical;
-use cq_rewrite_passes::{canon_prefixes, merge_joins};
+use cq_rewrite_passes::{eager_distinct, merge_joins};
 use cq_rewrite_test_driver::{capture_physical, corpus_ix, corpus_physical};
 use quote::quote;
 
@@ -23,7 +23,7 @@ fn default_lower_can_start_at_corpus_ix_and_forward_named_arguments() {
 fn rewritten_corpus_physical_flows_into_the_default_selector() {
     let captured = corpus_physical! {
         fine_triangle; pipeline {
-            cq_rewrites::canon_prefixes(r1),
+            cq_rewrites::eager_distinct(r1),
             mini_linq::passes::select,
             cq_rewrite_test_driver::capture_structures_stack
         }
@@ -31,7 +31,7 @@ fn rewritten_corpus_physical_flows_into_the_default_selector() {
     let (physical, output) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     assert_eq!(
         physical,
-        syn::parse_str(include_str!("fixtures/canon.physical")).unwrap()
+        syn::parse_str(include_str!("fixtures/eager_distinct.physical")).unwrap()
     );
     let facts = cq_testkit::structures::contract::check(&physical, &output).unwrap();
     assert_eq!(facts.canonical.len(), 2);
@@ -80,7 +80,7 @@ fn argument_and_queue_errors_are_not_ignored() {
             quote!(arguments { missing }; pipeline { next }; #source),
             merge_joins,
         ),
-        cq_stage::rewrite(quote!(pipeline {}; #source), canon_prefixes),
+        cq_stage::rewrite(quote!(pipeline {}; #source), eager_distinct),
     ] {
         assert!(result.to_string().contains("compile_error"));
     }

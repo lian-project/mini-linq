@@ -43,7 +43,7 @@ pub fn declaration(token: &str) -> Declaration {
             };
         ),
         "radix_set" => syn::parse_quote!(
-            radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()> {
+            radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_directory_run::EncodedRow, (), ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()> {
                 reads [distinct, resident], build inferred
             };
         ),

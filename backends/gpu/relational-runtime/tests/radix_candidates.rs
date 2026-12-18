@@ -5,8 +5,8 @@
 //! choice, membership in every other side). Fixed seeds throughout.
 use std::collections::BTreeSet;
 
-use cq_storage::RadixRun;
-use gpu_relational_runtime::{radix_run::RadixRunParams, DeviceRadixRun, Packing, RadixLayout};
+use cq_storage::RadixSplineRun;
+use gpu_relational_runtime::{radix_directory_run::RadixDirectoryRunParams, RadixDirectoryRun, Packing, RadixLayout};
 use gpu_device_columns::{Buffer, Codec, ColumnView, Pool, SourceView};
 
 type Result<T = (), E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
@@ -49,8 +49,8 @@ impl Random {
     }
 }
 
-fn params(ratio: usize, radix_bits: u32) -> RadixRunParams {
-    RadixRunParams {
+fn params(ratio: usize, radix_bits: u32) -> RadixDirectoryRunParams {
+    RadixDirectoryRunParams {
         ratio,
         radix_bits,
         merge_tile_rows: 16,
@@ -76,7 +76,7 @@ fn bits(values: &[i64]) -> Vec<u64> {
 #[cuda_host::cuda_module]
 mod reads {
     use cuda_device::{kernel, launch_bounds, launch_contract, thread};
-    use gpu_relational_runtime::radix_run::{device, RadixItemsView, RadixLayoutView};
+    use gpu_relational_runtime::radix_directory_run::{device, RadixItemsView, RadixLayoutView};
 
     /// The emitted ordinary lookup: encode the bound key once, then read
     /// every run's local item interval in run order.
@@ -256,7 +256,7 @@ impl SideRows {
 
 fn publish_side(pool: &std::sync::Arc<Pool>, side: &SideRows) -> Result<(Side, usize)> {
     let packing = Side::derive_packing()?;
-    let mut run = DeviceRadixRun::<u128, u32, Buffer<i64>>::new(pool.clone(), params(2, 4))?;
+    let mut run = RadixDirectoryRun::<u128, u32, Buffer<i64>>::new(pool.clone(), params(2, 4))?;
     for batch in &side.batches {
         let keys: Vec<u128> = batch
             .iter()
@@ -518,11 +518,11 @@ fn smallest_counters_cover_ties_empty_and_absent_sides() -> Result {
 }
 
 /// Duplicate-heavy occurrence lookups through the emitted encoded probe and
-/// run-local intervals equal the CPU RadixRun's stable groups.
+/// run-local intervals equal the CPU RadixSplineRun's stable groups.
 fn check_lookup(
     pool: &std::sync::Arc<Pool>,
     layout: &Lookup,
-    cpu: &RadixRun<i64, (i64, u32)>,
+    cpu: &RadixSplineRun<i64, (i64, u32)>,
 ) -> Result {
     let mut probes: Vec<i64> = DOMAIN.to_vec();
     probes.extend(ABSENT);
@@ -564,7 +564,7 @@ fn check_lookup(
 }
 
 #[test]
-fn duplicate_heavy_lookup_matches_cpu_radix_run() -> Result {
+fn duplicate_heavy_lookup_matches_cpu_radix_spline_run() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let mut random = Random(0x5eed_2000);
     let packing = Lookup::derive_packing()?;
@@ -586,8 +586,8 @@ fn duplicate_heavy_lookup_matches_cpu_radix_run() -> Result {
         .collect();
     // Multi-run: decreasing batches, unmerged under ratio 2.
     let mut run =
-        DeviceRadixRun::<u64, u32, (Buffer<i64>, Buffer<u32>)>::new(pool.clone(), params(2, 3))?;
-    let mut cpu = RadixRun::<i64, (i64, u32)>::with_ratio([], 2);
+        RadixDirectoryRun::<u64, u32, (Buffer<i64>, Buffer<u32>)>::new(pool.clone(), params(2, 3))?;
+    let mut cpu = RadixSplineRun::<i64, (i64, u32)>::with_ratio([], 2);
     let mut start = 0;
     for size in [2000, 600, 300, 100] {
         let batch = &rows[start..start + size];
@@ -647,7 +647,7 @@ fn source_build_selects_and_groups_resident_columns() -> Result {
         )?
     };
     assert_eq!(layout.len(), rows);
-    let cpu = RadixRun::<i64, (i64, u32)>::from_pairs(
+    let cpu = RadixSplineRun::<i64, (i64, u32)>::from_pairs(
         (0..rows).map(|row| (keys[row], (serials[row], tags[row] as u32))),
     );
     check_lookup(&pool, &layout, &cpu)?;
@@ -665,7 +665,7 @@ fn source_build_selects_and_groups_resident_columns() -> Result {
         )?
     };
     assert_eq!(layout.len(), selected.len());
-    let cpu = RadixRun::<i64, (i64, u32)>::from_pairs(selected.iter().map(|&row| {
+    let cpu = RadixSplineRun::<i64, (i64, u32)>::from_pairs(selected.iter().map(|&row| {
         let row = row as usize;
         (keys[row], (serials[row], tags[row] as u32))
     }));

@@ -3,13 +3,13 @@ use std::{collections::BTreeSet, sync::Arc};
 use cuda_core::LaunchConfig1D;
 use gpu_relational_runtime::{
     pack::{Packing, Word},
-    DeviceRadixRun, SortedBatch, RadixRunParams,
+    RadixDirectoryRun, SortedBatch, RadixDirectoryRunParams,
 };
 use gpu_device_columns::{Buffer, Pool};
 
 type Result<T = (), E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 
-const PARAMS: RadixRunParams = RadixRunParams {
+const PARAMS: RadixDirectoryRunParams = RadixDirectoryRunParams {
     ratio: 4,
     radix_bits: 0,
     merge_tile_rows: 32,
@@ -49,13 +49,13 @@ fn word<W: Word>(value: u64) -> W {
     word
 }
 
-fn host_keys<W: Word>(state: &DeviceRadixRun<W, u64, ()>) -> Result<Vec<W>> {
+fn host_keys<W: Word>(state: &RadixDirectoryRun<W, u64, ()>) -> Result<Vec<W>> {
     let mut keys = state.to_host()?.into_iter().flat_map(|run| run.keys).collect::<Vec<_>>();
     keys.sort_unstable();
     Ok(keys)
 }
 
-fn assert_run_bound<W: Word>(state: &DeviceRadixRun<W, u64, ()>) {
+fn assert_run_bound<W: Word>(state: &RadixDirectoryRun<W, u64, ()>) {
     let views = state.run_lengths();
     assert_eq!(
         views.iter().map(|view| view.0).sum::<usize>(),
@@ -82,7 +82,7 @@ fn assert_run_bound<W: Word>(state: &DeviceRadixRun<W, u64, ()>) {
 }
 
 /// Ascent-shaped admission: fresh against accepted runs, then publication.
-fn admit<W: Word>(state: &mut DeviceRadixRun<W, u64, ()>, input: &Buffer<W>, rows: usize) -> Result<SortedBatch<W>> {
+fn admit<W: Word>(state: &mut RadixDirectoryRun<W, u64, ()>, input: &Buffer<W>, rows: usize) -> Result<SortedBatch<W>> {
     let fresh = unsafe { state.fresh(input, rows) }?;
     // SAFETY: fresh is sorted, unique and absent from every accepted run.
     unsafe { state.append_sorted(fresh.clone())? };
@@ -91,7 +91,7 @@ fn admit<W: Word>(state: &mut DeviceRadixRun<W, u64, ()>, input: &Buffer<W>, row
 
 fn admit_against_cpu<W: Word>(
     pool: &Arc<Pool>,
-    state: &mut DeviceRadixRun<W, u64, ()>,
+    state: &mut RadixDirectoryRun<W, u64, ()>,
     accepted: &mut BTreeSet<W>,
     values: &[W],
 ) -> Result<SortedBatch<W>> {
@@ -121,7 +121,7 @@ fn admit_against_cpu<W: Word>(
 
 fn random_batches<W: Word>() -> Result {
     let pool = pool()?;
-    let mut state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
+    let mut state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
     let mut accepted = BTreeSet::new();
     let mut random = Random(0xa523_4b19_c018_762d);
     let mut retained = Vec::new();
@@ -160,7 +160,7 @@ fn random_batches<W: Word>() -> Result {
 
 fn known_unique_sort<W: Word>() -> Result {
     let pool = pool()?;
-    let state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
+    let state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
     for rows in [0, 1, 17, 257, 4097] {
         let mut values: Vec<_> = (0..rows).rev().map(|row| word::<W>(row as u64)).collect();
         if rows > 1 {
@@ -218,7 +218,7 @@ fn random_duplicate_batches_four_lanes() -> Result {
 
 fn empty_single_and_extremes<W: Word>() -> Result {
     let pool = pool()?;
-    let mut state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
+    let mut state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
     let mut accepted = BTreeSet::new();
     assert_eq!(state.len(), 0);
     assert!(host_keys(&state)?.is_empty());
@@ -271,7 +271,7 @@ fn empty_single_and_extremes_wide_lanes() -> Result {
 
 fn million_rows<W: Word>() -> Result {
     let pool = pool()?;
-    let mut state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
+    let mut state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
     let mut random = Random(0x6b73_d147_590a_821f);
     let values: Vec<_> = (0..1_000_000)
         .map(|_| word::<W>(random.next() % 600_001))
@@ -305,7 +305,7 @@ fn million_rows_u128() -> Result {
 
 fn append_disjoint_runs<W: Word>() -> Result {
     let pool = pool()?;
-    let mut state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
+    let mut state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
     let mut accepted = BTreeSet::new();
     for batch in 0..128 {
         // Runs interleave numerically; they are not adjacent sorted chunks.
@@ -330,29 +330,29 @@ fn append_disjoint_runs<W: Word>() -> Result {
 #[test]
 fn recorded_ratio_changes_compaction_without_changing_rows() -> Result {
     let pool = pool()?;
-    assert!(DeviceRadixRun::<u64, u64, ()>::new(pool.clone(), RadixRunParams { ratio: 1, ..PARAMS }).is_err());
+    assert!(RadixDirectoryRun::<u64, u64, ()>::new(pool.clone(), RadixDirectoryRunParams { ratio: 1, ..PARAMS }).is_err());
     for bad in [
-        RadixRunParams {
+        RadixDirectoryRunParams {
             merge_tile_rows: 0,
             ..PARAMS
         },
-        RadixRunParams {
+        RadixDirectoryRunParams {
             block_threads: 0,
             ..PARAMS
         },
-        RadixRunParams {
+        RadixDirectoryRunParams {
             block_threads: 128,
             ..PARAMS
         },
-        RadixRunParams {
+        RadixDirectoryRunParams {
             block_threads: 512,
             ..PARAMS
         },
     ] {
-        assert!(DeviceRadixRun::<u64, u64, ()>::new(pool.clone(), bad).is_err());
+        assert!(RadixDirectoryRun::<u64, u64, ()>::new(pool.clone(), bad).is_err());
     }
     for (ratio, expected_runs) in [(2, 2), (4, 2), (8, 1)] {
-        let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), RadixRunParams { ratio, ..PARAMS }, <u64 as Word>::BITS)?;
+        let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), RadixDirectoryRunParams { ratio, ..PARAMS }, <u64 as Word>::BITS)?;
         let first = Buffer::from_host(pool.clone(), &[0u64, 1, 2, 3, 4, 5])?;
         let second = Buffer::from_host(pool.clone(), &[6u64])?;
         admit(&mut state, &first, 6)?;
@@ -370,7 +370,7 @@ fn recorded_ratio_changes_compaction_without_changing_rows() -> Result {
 fn recorded_merge_tile_preserves_wide_union() -> Result {
     let pool = pool()?;
     for merge_tile_rows in [1, 7, 32, 129] {
-        let mut state = DeviceRadixRun::<[u64; 3], u64, ()>::new_set(pool.clone(), RadixRunParams {
+        let mut state = RadixDirectoryRun::<[u64; 3], u64, ()>::new_set(pool.clone(), RadixDirectoryRunParams {
             merge_tile_rows,
             ..PARAMS
         }, <[u64; 3] as Word>::BITS)?;
@@ -451,7 +451,7 @@ fn merge_wide_tile_boundaries<W: Word>() -> Result {
                 let mut expected = first.clone();
                 expected.extend_from_slice(&second);
                 expected.sort_unstable();
-                let mut state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
+                let mut state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, <W as Word>::BITS)?;
                 let first_buffer = Buffer::from_host(pool.clone(), &first)?;
                 let second_buffer = Buffer::from_host(pool.clone(), &second)?;
                 // SAFETY: both sequences increase in the selected lane; their
@@ -486,7 +486,7 @@ fn append_sorted_wide_merge_tile_boundaries() -> Result {
 #[cuda_host::cuda_module]
 mod prefix_kernel {
     use cuda_device::{kernel, launch_bounds, launch_contract, thread};
-    use gpu_relational_runtime::radix_run::{device, RadixKeysView};
+    use gpu_relational_runtime::radix_directory_run::{device, RadixKeysView};
     use gpu_relational_runtime::Word;
 
     #[kernel]
@@ -644,8 +644,8 @@ fn permuted_layout_prefix_lookup<W: Word>(widths: &[u32]) -> Result {
     let packing = Packing::new(widths)?;
     let order = [2, 0, 1];
     let layout = packing.permute(&order)?;
-    let mut canonical = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
-    let mut permuted = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, layout.bits())?;
+    let mut canonical = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
+    let mut permuted = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, layout.bits())?;
     let mut rows = BTreeSet::new();
     let mut random = Random(0xd9e2_051b_c76a_438f);
     for batch in 0..12 {
@@ -777,7 +777,7 @@ fn throughput_10m_candidates_against_50m_accepted() -> Result {
     const ACCEPTED: usize = 50_000_000;
     const CANDIDATES: usize = 10_000_000;
     let pool = pool()?;
-    let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, <u64 as Word>::BITS)?;
+    let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, <u64 as Word>::BITS)?;
     let seed: Vec<_> = (0..ACCEPTED as u64).map(|row| row * 2).collect();
     let buffer = Buffer::from_host(pool.clone(), &seed)?;
     drop(seed);
@@ -803,9 +803,9 @@ fn full_key_admission_is_read_only_across_runs_and_adopts_shared_batches() -> Re
     use gpu_relational_runtime::RadixLayout;
     for radix_bits in [0, 4] {
         let pool = pool()?;
-        let params = RadixRunParams { radix_bits, ..PARAMS };
+        let params = RadixDirectoryRunParams { radix_bits, ..PARAMS };
         let packing = Packing::with_columns(&[gpu_relational_runtime::Column::U32])?;
-        let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), params, <u64 as Word>::BITS)?;
+        let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), params, <u64 as Word>::BITS)?;
         for values in [(0..64).collect::<Vec<_>>(), vec![100, 101, 102, 103]] {
             let input = Buffer::from_host(pool.clone(), &values)?;
             let batch = unsafe { state.fresh(&input, values.len()) }?;
@@ -831,7 +831,7 @@ fn full_key_admission_is_read_only_across_runs_and_adopts_shared_batches() -> Re
         assert_eq!(gpu_relational_runtime::readback_count(), before);
         // A layout of at most 256 rows carries no directory, whatever `radix_bits` asks for.
         assert_eq!(delta.allocated_bytes(), retained_bytes
-            + std::mem::size_of::<gpu_relational_runtime::radix_run::RadixRunView<u64, u64>>()
+            + std::mem::size_of::<gpu_relational_runtime::radix_directory_run::RadixDirectoryRunView<u64, u64>>()
             + std::mem::size_of::<gpu_relational_runtime::PackedField>() + 8);
         unsafe { state.append_sorted(batch)?; }
         assert_eq!(old.to_host()?, original);
@@ -854,7 +854,7 @@ fn full_key_admission_is_read_only_across_runs_and_adopts_shared_batches() -> Re
 #[test]
 fn empty_heading_and_projection_have_their_own_unique_admission() -> Result {
     let pool = pool()?;
-    let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, 0)?;
+    let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, 0)?;
     let candidates = Buffer::from_host(pool.clone(), &[0, 0, 0])?;
     let batch = unsafe { state.fresh(&candidates, 3) }?;
     assert_eq!(batch.len(), 1);
@@ -877,7 +877,7 @@ fn full_key_readers_reject_occurrence_publications_and_delta_reuses_metadata() -
     let pool = pool()?;
     let packing = Layout::derive_packing()?;
     let input = Buffer::from_host(pool.clone(), &[7u64, 7, 9])?;
-    let mut state = DeviceRadixRun::<u64, u64, ()>::build(
+    let mut state = RadixDirectoryRun::<u64, u64, ()>::build(
         pool.clone(), PARAMS, &input, &(), 3,
     )?;
     let occurrences = Layout::publish(&state, packing.clone())?;
@@ -885,7 +885,7 @@ fn full_key_readers_reject_occurrence_publications_and_delta_reuses_metadata() -
     let batch = unsafe { state.sort_unique(&input, 3) }?;
     assert!(unsafe { state.append_sorted(batch.clone()) }.is_err());
     assert!(state.replace_sorted(batch.clone()).is_err());
-    let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
+    let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
     state.replace_sorted(batch.clone())?;
     let set = Layout::publish(&state, packing)?;
     set.validate(&[Column::U32])?;
@@ -915,8 +915,8 @@ fn active_window<W: Word>(bits: u32) -> Result {
         readback_count, reset_work_counters, work_counters,
     };
     let pool = pool()?;
-    let state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, bits)?;
-    let baseline = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, W::BITS)?;
+    let state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, bits)?;
+    let baseline = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, W::BITS)?;
     assert_eq!(state.active_bits(), bits);
     assert_eq!(state.snapshot()?.active_bits(), bits);
     for rows in [0, 1, 17, 4097] {
@@ -995,7 +995,7 @@ fn declared_active_windows_preserve_scalar_and_physical_wide_words() -> Result {
 
 fn distinct_lanes<W: Word>(bits: u32) -> Result {
     let pool = pool()?;
-    let state = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, bits)?;
+    let state = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), PARAMS, bits)?;
     let mut values = vec![W::zero()];
     for bit in [0, 31, 63, 64, 95, 127, 128, 159, 191, 192, 255, 256, 319] {
         if bit < bits {
@@ -1028,9 +1028,9 @@ fn declared_windows_do_not_drop_distinct_high_or_middle_lanes() -> Result {
 fn invalid_declared_windows_are_rejected_before_sorting() -> Result {
     let pool = pool()?;
     for bits in [65, 96, u32::MAX] {
-        assert!(DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, bits).is_err());
+        assert!(RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, bits).is_err());
     }
-    assert!(DeviceRadixRun::<u128, u32, ()>::new_set(pool.clone(), PARAMS, 129).is_err());
-    assert!(DeviceRadixRun::<[u64; 3], u32, ()>::new_set(pool, PARAMS, 193).is_err());
+    assert!(RadixDirectoryRun::<u128, u32, ()>::new_set(pool.clone(), PARAMS, 129).is_err());
+    assert!(RadixDirectoryRun::<[u64; 3], u32, ()>::new_set(pool, PARAMS, 193).is_err());
     Ok(())
 }

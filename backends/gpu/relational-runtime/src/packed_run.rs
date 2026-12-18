@@ -789,7 +789,7 @@ pub mod device {
     }
     pub unsafe fn lower_bound<W: Word>(view: PackedView<W>, key: W) -> u64 { bound(view, key, false) }
     pub unsafe fn upper_bound<W: Word>(view: PackedView<W>, key: W) -> u64 { bound(view, key, true) }
-    /// Inclusive encoded prefix interval, matching the radix run range contract.
+    /// Inclusive encoded prefix interval, matching the radix-directory run range contract.
     pub unsafe fn range<W: Word>(view: PackedView<W>, low: W, high: W) -> (u64, u64) {
         if !view.plain.is_null() { return (plain_bound(view, low, false), plain_bound(view, high, true)); }
         if view.blocks == 0 { return (0, 0); }

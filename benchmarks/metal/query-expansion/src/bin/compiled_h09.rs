@@ -215,8 +215,8 @@ fn main() -> Result<()> {
         "order": "alternating CPU-first/GPU-first pairs; first_in_pair records actual order; first contains each provider's first observation",
         "context_setup_ms_excluded":setup_ms,"warmups":2,"runs":options.runs,
         "query":"unchanged authored H09 CQ compiled through normal positional selection, Sequence and pull; source-bound Lineitem host at declaration slot1; all remaining operators identical",
-        "cpu":"native RadixRun<u32,u32> row-ID index over the same retained i64 source; explicit domain validation included",
-        "gpu":"GPU grouping/parallel spline RadixRun, source-bound original row IDs; same concrete host and compiled query function",
+        "cpu":"native RadixSplineRun<u32,u32> row-ID index over the same retained i64 source; explicit domain validation included",
+        "gpu":"GPU grouping/parallel spline RadixSplineRun, source-bound original row IDs; same concrete host and compiled query function",
         "timing":"contiguous completed wall intervals; build_query reuses one ingested source; ingest_build_query includes fresh preparation/ingestion; query includes remaining CPU index construction, joins, canon and answer collection; source/index/output drop, fixtures, context and validation excluded",
         "limits":"synthetic data, not dbgen; warmed device/allocator and randomized CPU hash state; fresh source does not imply cold device; no automatic placement or CPU/GPU overlap",
         "results":records});

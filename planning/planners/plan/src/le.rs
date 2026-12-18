@@ -171,7 +171,7 @@ pub(super) fn compile(cq: &cq::Program, source: &vo::Program) -> syn::Result<vo:
             }
         }
         // Formal rule O-LeEarOrder: Visit GYO absorption children first, then remaining inner occurrences in written order.
-        // GYO ears first, followed by the Masks tree's cyclic-core clauses.
+        // GYO ears first, followed by the PartialReducer tree's cyclic-core clauses.
         for step in &graph.gyo_steps {
             if let cq::hypergraph::GyoStep::Absorb { child, .. } = step {
                 if state.atoms.contains_key(child) && !state.ears.contains(child) {

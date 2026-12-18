@@ -159,7 +159,7 @@ fn implementation_selection_replaces_support_for_its_actual_layout() {
     let (physical, source) = source();
     for selected in [
         sorted_runs(&physical, &source, quote!()).unwrap(),
-        cq_rewrite_passes::radix_runs(&physical, &source, quote!()).unwrap(),
+        cq_rewrite_passes::radix_spline_runs(&physical, &source, quote!()).unwrap(),
     ] {
         let facts = ir::contract::check(&physical, &selected).unwrap();
         for capability in [
@@ -185,7 +185,7 @@ fn implementation_selection_replaces_support_for_its_actual_layout() {
         quote!(r => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [keys]),
     )
     .unwrap();
-    let rebuilt = cq_rewrite_passes::sorted_indexes(&physical, &declared, quote!()).unwrap();
+    let rebuilt = cq_rewrite_passes::min_chain_cover_indexes(&physical, &declared, quote!()).unwrap();
     let facts = ir::contract::check(&physical, &rebuilt).unwrap();
     assert!(facts.provider_support("r", &["x".into()], None, ProviderCapability::Keys));
     assert!(!facts.provider_support("r", &["x".into()], None, ProviderCapability::Expand));

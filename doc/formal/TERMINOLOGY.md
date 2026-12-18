@@ -52,7 +52,7 @@ printed pages.
 
 - `heading` denotes a sort; elaboration's `finish` computes a `retained` sort
   for the output projection.
-- `GreedyWidth` measures logical arity. Its name supplies no cardinality,
+- `MinArity` measures logical arity. Its name supplies no cardinality,
   physical-byte-width, or hypergraph-decomposition-width guarantee.
 - The `G-Private`/`G-Absorb` system is a **variant** of AHV Algorithm 6.4.4.
   The manuscript proves that its absorptions correspond to ear removals on
@@ -100,6 +100,108 @@ printed pages.
   `ExactSizeIterator`; exclusive scan supplies a segmented virtual array.
   Provider names do not establish that contract, and it is distinct from
   Sequence's single-contiguous-array Range capability.
+
+## Optimization names and literature terms
+
+An identifier names a technique by its literature noun where one exists. The
+tables give, for each name a reader meets in macro input, pass lists and rule
+labels, the term to read it as. A row marked *project term* has no standard
+name; its definition here is the authoritative one.
+
+### Logical planning
+
+| Name | Read it as | Source |
+| --- | --- | --- |
+| `Reductions::FullReducer`, `Y-Up`, `Y-Down` | Full reducer: leaf-to-root then root-to-leaf semijoins over a join tree. Acyclic scopes only | Bernstein and Goodman 1981; Yannakakis 1981 |
+| `Reductions::FilteredFullReducer` | Both full-reducer passes, kept only on edges whose support subtree carries a filter, plus exact atom-to-block semijoins. Not a full reducer | Yannakakis 1981 |
+| `Reductions::PartialReducer`, `R-PartialReducer` | One children-first semijoin pass over the tree rooted at the outer relation of a left-deep plan. A semijoin program that is not a full reducer | Bernstein and Chiu 1981 |
+| planner `Hypergraph`, config key `hypergraph` | *Project term.* Source order with `FilteredFullReducer` when the query has blocks, `FullReducer` on an acyclic query without blocks, and no reduction on a cyclic one. It names neither a width nor a decomposition | |
+| `G-Private`, `G-Absorb` | The two GYO reduction rules: delete a variable occurring in one edge; delete an edge contained in another | Graham 1979; Yu and Özsoyoğlu 1979 |
+| `Ranking::Connected` | Left-deep enumeration that avoids cross products | Ono and Lohman 1990 |
+| `Ranking::MinArity` | Greedy choice of the next atom by the logical arity of the joined result. No width guarantee | |
+| `Split::Coarse` / `Split::Fine` | Atom-at-a-time (binary-join style) versus variable-at-a-time (Generic Join) binding | Ngo, Ré and Rudra 2013; Veldhuizen 2014 |
+| planner `Transfer` | Predicate transfer with exact semijoins, forward then backward, before the join phase. No Bloom filters | Yang et al. 2024 |
+| planner `Le`, `Plan-Le`, `O-Le*` | Lookup and Expand: probe early, expand the matching rows at first demand | Birler, Kemper and Neumann 2024 |
+| `restrict`, `O-Restrict` | Selection pushdown | |
+| `known(at(level k))` | Placement of an anti-join probe at level `k` of the plan | |
+
+### Physical and structure rewrites
+
+| Name | Read it as | Source |
+| --- | --- | --- |
+| `canon`, `PH-Canon` | Duplicate elimination (δ, `DISTINCT`). Unrelated to the canonical database of the chase | |
+| `eager_distinct` | Duplicate elimination pushed below column-dropping projections: eager grouping without aggregates | Yan and Larson 1995 |
+| `normalized_key_distinct` | Duplicate elimination by sorting order-preserving packed keys | Graefe 2006 |
+| `min_chain_cover_indexes` | Index selection by a minimum chain cover of the demanded key prefixes | Subotić et al. 2018 |
+| `smallest_intersections`, `smallest(...)` | k-way intersection driven by the smallest candidate set, the intersection primitive of Generic Join | Ngo, Ré and Rudra 2013 |
+| `merge_joins` | Sort-merge join | |
+| `join_filter` | Runtime join filter (sideways information passing) | Mackert and Lohman 1986 |
+| `lazy_semijoins` | Deferred build of a semijoin's membership structure | |
+| `retain_streams`, `EXT-RetainStream` | Materialization of a pipeline's result (a pipeline breaker) | Neumann 2011 |
+| `retain_lookups`, lookup *witness* | Carrying the match cursor a lookup returns to the later expansion that consumes it | Birler, Kemper and Neumann 2024 |
+| `expand_lookups`, *expanded stage* | Batched expansion of lookup ranges through a prefix sum over their lengths (flattening) | Blelloch 1990 |
+| `repr = positions`, `positions(r, s)` | Late materialization over row identifiers | Abadi et al. 2007; Valduriez 1987 |
+| `stage = batch N` | Vector-at-a-time evaluation of a pipe segment | Boncz, Zukowski and Nes 2005 |
+| `MinMax`, `summary minmax`, `PruneMode` | Zone maps (small materialized aggregates) | Moerkotte 1998 |
+| `hoist` | Loop-invariant code motion over a dependency-closed prefix | |
+
+### Storage and runtime
+
+| Name | Read it as | Source |
+| --- | --- | --- |
+| `RadixSplineRun` (CPU, Metal) | Sorted run indexed by a radix table over an error-bounded spline | Kipf et al. 2020 |
+| `RadixDirectoryRun` (CUDA) | Sorted run with an exact radix-prefix directory and no spline | |
+| `SortedRun` | Sorted-array index | |
+| `Sketch` | HyperLogLog distinct-count sketch | Flajolet et al. 2007; Ertl 2017 |
+| `GroupProvider` | Group-by aggregation by direct addressing on a dense key domain, otherwise by sorted segments | |
+| `Share::ResumePasses`, `resume_passes(n)` | Multi-pass work list: `n` launches of one dispatch, each resuming the expansions the previous launch saved. Unrelated to a search or semi-naive frontier | |
+| `Cuts.span` | Sum over phases of the largest indivisible unit, the additive term of the bound `W / P + span` | Graham 1969; Brent 1974 |
+| `skew::frontier`, `frontier_row` | *Project term.* Rows the last level writes below a phase cut. Not a search frontier | |
+| `TopKCoverage` | Bounds on the target work covered by the source profile's top-`k` keys | |
+
+### Project terms kept
+
+- **grade**, `graded <machine> { ... }`: assignment of every Sequence
+  definition to a level of a hierarchical machine model. The check is a
+  placement check; it is not a graded type system.
+- **stage**: a strictness boundary of a pipe segment (see above), and
+  separately the pass invocation protocol `cq-stage`.
+- **evidence**: optimizer statistics with a recorded provenance and basis.
+- **canonical**: of an index, the one layout that owns duplicate elimination
+  for a result; of an answer, its sorted distinct normal form.
+
+### Words with more than one meaning
+
+Qualify these wherever the sense is not fixed by the surrounding type:
+`partition` (contiguous chunk, key cover, root decomposition), `witness`
+(existential row, lookup cursor), `membership` (exact semijoin, key-only
+index, Bloom "maybe"), `retain` (rows, columns, cursors, indexes), `split`
+(binding granularity, GPU launch division), `factor` (key/payload
+factorization, scale factor), `packed` (normalized key, bit-packed block),
+`radix` (index, sort), `rank` (filter class, cost ranking, bitmap rank).
+
+### Rule-label prefixes
+
+A label is `PREFIX-Name`. The prefix identifies the component that owns the
+rule; [rules.tsv](rules.tsv) gives each rule's source location.
+
+| Prefix | Owner |
+| --- | --- |
+| `CQ`, `A`, `H`, `G` | `cq-lang-cq`: queries, atoms, the query hypergraph and GYO reduction |
+| `VO`, `WF` | `cq-lang-vo`: valuation orders and well-formedness |
+| `O`, `S`, `D`, `CK` | `cq-order`: order construction, ranking, predicate placement and checks |
+| `R`, `Y` | `cq-reduce`: semijoin reduction and the two full-reducer passes |
+| `RL` | `cq-relational-lowering` |
+| `RA` | `cq-lang-ra`: relational algebra and its rewrites |
+| `PH`, `P` | `cq-lang-physical` and physical realization |
+| `IX` | `cq-lang-ix` and index policy |
+| `STR`, `SEL`, `ST` | `cq-lang-structures`, structure selection and the staging protocol |
+| `BE`, `PL` | `cq-lang-sequence` and the Sequence planner |
+| `EXT` | external rewrites |
+| `GPU`, `GR`, `DL` | the GPU backend |
+| `RT`, `LD` | `cq-storage` runtime and loading |
+| `Plan` | the stock planners |
+| `DR` | the TPC-H driver |
 
 These correspondences establish which definitions and adaptations are being
 used. They do not discharge the implementation and host-language proof

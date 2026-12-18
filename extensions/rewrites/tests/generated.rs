@@ -10,7 +10,7 @@ fn captured(rewritten: bool) -> (physical::Program, structures::Program) {
         triangle! {
             r,s,t;
             plan = cq_planners::order(written, fine);
-            physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections];
+            physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }
@@ -182,7 +182,7 @@ fn partial_target(inputs: &Inputs) -> Rows {
     partial_triangle! {
         inputs;
         plan = cq_planners::order(written, fine);
-        physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections];
+        physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
     }
     .map(|(a, b, c, quotient)| vec![*a, *b, *c, quotient])
     .collect()
@@ -193,7 +193,7 @@ fn captured_partial(rewritten: bool) -> (physical::Program, structures::Program)
         partial_triangle! {
             inputs;
             plan = cq_planners::order(written, fine);
-            physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections];
+            physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }

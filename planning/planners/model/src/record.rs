@@ -72,7 +72,7 @@ pub struct Identity {
 #[serde(tag = "language", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CheckedIr {
     Cq {},
-    /// Complete Round includes Source, Strata, Incremental and Storage records.
+    /// Complete Round includes Source, Strata, Seminaive and Storage records.
     Datalog { round: String, source_form: SourceForm },
 }
 /// Which spelling of a Round's source program a Datalog record was given.

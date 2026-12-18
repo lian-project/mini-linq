@@ -24,9 +24,9 @@ and refines it: the arena terminal seeds its capacity from the last validated
 count (GPU-ReservePrevious). Grading on the GPU machine runs the unadvised
 refinement (ST-Refine), so planning rejects exactly the candidates without a
 GPU refinement and BE-Resource reads the refinement's range publications.
-The binding-requested head terminal (\code{head;}) and \code{frontier(N);}
+The binding-requested head terminal (\code{head;}) and \code{resume\_passes(N);}
 are checked GPU-IR rewrites of the derived launch records
-(GPU-CallerOwned, GPU-FrontierResume); \code{factor;} is a recorded
+(GPU-CallerOwned, GPU-ResumePasses); \code{factor;} is a recorded
 terminal argument (GPU-FactorRoot).
 BE-WitnessSchedule supplies the parent-position certificate $c$. GPU-Refine
 rejects a cooperative witness without one: electing a candidate must reduce
@@ -173,8 +173,8 @@ participating blocks to the launch's root count plus 32 helpers (at least one);
 blocks past that cohort return before touching root tickets, busy, hungry or
 finish words, and the count is fixed for the launch, so all participants agree
 on the finishing count. A recorded share on a chain with a single expansion
-whose roots are not selected (no GPU-RootSelect) and that is not an authored
-frontier is printed without the pool: its roots are distributed directly,
+whose roots are not selected (no GPU-RootSelect) and that requests no
+resume passes is printed without the pool: its roots are distributed directly,
 since there is no deeper expansion to hand off and the share path raises
 register use (measured 40--48 to 72--80 per thread). Only the assignment
 of roots and batches to blocks changes; the multiset of published rows is the
@@ -275,7 +275,7 @@ raw-candidate programs; checking accepts any legal recorded alternative.
  1\le s\le 65536\quad
  \text{inputs immutable during the launch}}
  {\text{an expansion with more than }k\text{ batches left may publish that range to one of }s\text{ slots; each batch is claimed once by its owner or by a block that copied the published state; a slot is freed only after its claims fail and no block copies it; blocks stop when none is busy; the published multiset is unchanged}}
-\Rule{GPU-FrontierResume}{d.\mathsf{share}=\mathsf{Frontier}(256,k),\ 1\le k<2^{32}\quad
+\Rule{GPU-ResumePasses}{d.\mathsf{share}=\mathsf{ResumePasses}(256,k),\ 1\le k<2^{32}\quad
   \text{one spread fold-free terminal arena chain with resident metadata}\quad
   \text{inputs immutable through both launches}\quad p_0=0,\ p_{j+1}=p_j+n_j,\ |p|\le257}
  {\text{after its first batch a producer may transfer its }n_j\ge k\text{ unprocessed batches, with all live parents, range begins, offsets, site and run, to a bounded slot; a full pool continues inline; a second launch partitions }[0,p_{|p|-1})\text{ disjointly and resumes each batch; the same output cursor and failure flag are validated only after both launches; the published bag is unchanged}}
@@ -373,7 +373,7 @@ each run's ranges as in the segmented-flatten lemma and decoding only demanded
 key fields. Membership is the disjunction over runs. Logical global offsets
 are not addresses into a fictitious contiguous item allocation.
 \begin{mathpar}
-\Rule{GPU-Runs}{\text{input bound to full-key radix runs }\rho_1\ldots\rho_m\text{ with packing }p\quad
+\Rule{GPU-Runs}{\text{input bound to full-key radix-directory runs }\rho_1\ldots\rho_m\text{ with packing }p\quad
  \textsc{DL-DevicePacking}\quad\textsc{STR-RunRead}}
  {\mathsf{lookup}(k)=\biguplus_j\mathrm{unpack}_p(\rho_j[\mathrm{range}_p(k)])\quad
   \mathsf{member}(k)=\bigvee_j\rho_j[\mathrm{range}_p(k)]\neq\emptyset}
@@ -404,7 +404,7 @@ lengths.
 \paragraph{Correlated range reads.}
 When an occurrence compares a fresh column $c$ to an already bound
 variable, Storage may select $c$ immediately after the equality columns
-$K$; the equality key is unchanged. In each full-key radix run, write
+$K$; the equality key is unchanged. In each full-key radix-directory run, write
 $I_j(p,K)$ for the exact interval matching the fixed prefix followed by
 $p[K]$ (the entire run if both are empty). Within it, $c$ is monotone.
 \begin{mathpar}
@@ -878,7 +878,7 @@ each row function and the host-bound selection conditions.
  B=\biguplus_b B_b\text{ over an occupancy grid}\quad
  p_b=(\mathsf{fold}_a(B_b),\mathsf{present}_a(B_b))_a}
  {\mathsf{group}_{\rm gpu}(G)_a=\bigoplus_b (p_b)_a\text{ in one stream-ordered combine block per aggregate }a}
-\Rule{GPU-KeyedGridFold}{G.\mathrm{ty}=\mathsf{SegmentedGroup}\quad K\ne\varnothing\quad
+\Rule{GPU-KeyedGridFold}{G.\mathrm{ty}=\mathsf{GroupProvider}\quad K\ne\varnothing\quad
  D=\prod_{k\in K}(1+\max k-\min k)\quad W=1+|A|}
  {\begin{cases}
  DW\le S/8: &\text{one occupancy-grid histogram of live arguments, then combine occupied bins;}\\

@@ -109,7 +109,7 @@ mod membership;
 mod ordered;
 pub mod parallel;
 pub mod provider_contract;
-mod radix_run;
+mod radix_spline_run;
 mod radix_spline;
 pub mod rows;
 pub mod sequence;
@@ -135,7 +135,7 @@ pub use membership::{ConservativeMembership, ExactMembership};
 pub use ordered::{
     GroupedCursor, KeyCursor, Merge, OrderedCursor, OrderedRead, Sorted, merge, sorted_by,
 };
-pub use radix_run::{RadixCursor, RadixKeys, RadixRun, RadixRunReadState, RadixRunView};
+pub use radix_spline_run::{RadixCursor, RadixKeys, RadixSplineRun, RadixSplineRunReadState, RadixSplineRunView};
 pub use radix_spline::{RadixSplineMetadata, RadixSplinePoint};
 pub use sorted_run::{RunCursor, SortedRun};
 pub use trie::Trie;

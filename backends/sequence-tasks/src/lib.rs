@@ -173,7 +173,7 @@ pub fn catalog() -> cq_lang_sequence::Catalog {
         "std_hash_set",
         "sharded_index",
         "sorted_run",
-        "radix_run",
+        "radix_spline_run",
         "btree_map_grouped",
     ] {
         let inner = declaration(inner).instance();

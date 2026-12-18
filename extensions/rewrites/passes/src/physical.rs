@@ -65,9 +65,10 @@ pub fn merge_joins(source: &ir::Program, arguments: TokenStream) -> syn::Result<
     Ok(target)
 }
 
+/// Eager duplicate elimination is eager grouping without aggregates (Yan and Larson, 1995).
 /// Add canon only at selected projections that drop columns and do not retain
 /// a known uniqueness key. Existing canonical boundaries are preserved.
-pub fn canon_prefixes(source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn eager_distinct(source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
     let facts = ir::contract::check(source)?;
     let selected = Results::parse(arguments)?;
     let mut target = source.clone();

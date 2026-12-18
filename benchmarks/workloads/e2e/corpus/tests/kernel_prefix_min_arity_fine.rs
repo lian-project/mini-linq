@@ -1,4 +1,4 @@
-//! Joining triangle kernel: prefix greedy fine planner (160 configurations).
+//! Joining triangle kernel: prefix min_arity fine planner (160 configurations).
 #![recursion_limit = "512"]
 #[macro_use]
 mod support;
@@ -9,4 +9,4 @@ mod full_matrix;
 #[path = "../../../src/queries/classic/triangle.rs"]
 mod triangle;
 
-full_matrix!([prefix greedy, fine]; merge_hosts: all);
+full_matrix!([prefix min_arity, fine]; merge_hosts: all);

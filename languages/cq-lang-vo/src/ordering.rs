@@ -111,7 +111,7 @@ pub struct OrderingFacts {
     pub delta: Option<usize>,
     pub seed: bool,
     pub driver: DriverPolicy,
-    /// Complete source-body positions in Incremental execution order.
+    /// Complete source-body positions in Seminaive execution order.
     /// Normalization may add clauses; these remain upstream occurrence IDs.
     pub permutation: Vec<usize>,
     /// Optional stratum index demands; recorded only, with no ranking effect.

@@ -1,11 +1,11 @@
 //! Occurrence-preserving grouped device runs indexed by an exact radix-prefix
-//! directory: the device counterpart of `cq_storage::RadixRun`.
+//! directory: the device counterpart of `cq_storage::RadixSplineRun`.
 //!
 //! A run stores each distinct packed key once, group offsets in the selected
 //! carrier `O`, and the selected item columns `C` in stable occurrence order.
 //! Keys are [`Word`]s: the DL-DevicePacking word is the one order-preserving
 //! key embedding and is stored whole, never truncated into the directory.
-//! Every policy is a caller parameter ([`RadixRunParams`]) or a type fact
+//! Every policy is a caller parameter ([`RadixDirectoryRunParams`]) or a type fact
 //! (`W`, `O`, and `C`). Recorded block widths are checked against the kernels'
 //! compiled launch contracts before construction.
 //! Grid sizes follow the shared occupancy convention for the target device.
@@ -175,7 +175,7 @@ pub trait DeviceItemColumns: sealed::Columns + Sized + Send + Sync + 'static {
     fn to_host(&self, rows: usize) -> Result<Self::Host>;
 }
 
-/// Loaded column-gather kernels; constructed only by [`DeviceRadixRun`].
+/// Loaded column-gather kernels; constructed only by [`RadixDirectoryRun`].
 pub struct ItemKernels {
     pool: Arc<Pool>,
     module: radix_kernels::LoadedModule,
@@ -436,7 +436,7 @@ source_columns!(A, B, C, D, E, F, G, H, I, J, K, L);
 
 /// Caller-recorded provider parameters; the runtime chooses none of them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RadixRunParams {
+pub struct RadixDirectoryRunParams {
     /// Geometric item-count ratio between adjacent published runs (`>= 2`).
     pub ratio: usize,
     /// Directory resolution: `2^radix_bits + 1` lower bounds of min-relative
@@ -449,12 +449,12 @@ pub struct RadixRunParams {
     pub block_threads: u32,
 }
 
-impl RadixRunParams {
+impl RadixDirectoryRunParams {
     /// Formal rule DL-DeviceRatio: explicit ratio, directory, tile and launch
     /// geometry are checked once; maintenance uses the ordinary radix ratio law.
     pub fn validate(&self) -> Result<()> {
         if self.ratio < 2 {
-            return Err("radix run ratio must be at least two".into());
+            return Err("radix-directory run ratio must be at least two".into());
         }
         if self.radix_bits > 32 {
             return Err("radix directory bits must be at most 32".into());
@@ -472,7 +472,7 @@ impl RadixRunParams {
 /// One immutable run, as a borrowed kernel ABI. Contains no item pointers.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct RadixRunView<W: Word, O: OffsetWord> {
+pub struct RadixDirectoryRunView<W: Word, O: OffsetWord> {
     /// Sorted plain keys, or the payload origin in a fixed packed run.
     pub keys: *const W,
     /// Materialized offsets, or the complete descriptor for a packed set run.
@@ -487,21 +487,21 @@ pub struct RadixRunView<W: Word, O: OffsetWord> {
     pub unit_offsets: u32,
 }
 // SAFETY: this C-layout descriptor contains only device pointers and integers.
-unsafe impl<W: Word, O: OffsetWord> DeviceCopy for RadixRunView<W, O> {}
+unsafe impl<W: Word, O: OffsetWord> DeviceCopy for RadixDirectoryRunView<W, O> {}
 #[cfg(feature = "packed-radix")]
 const PACKED_UNIT: u32 = 2;
 #[cfg(feature = "packed-radix")]
 const FIXED_UNIT: u32 = 3;
 // SAFETY: the pointers name immutable device storage and are never
 // dereferenced on the host, so moving or sharing descriptors is sound.
-unsafe impl<W: Word, O: OffsetWord> Send for RadixRunView<W, O> {}
-unsafe impl<W: Word, O: OffsetWord> Sync for RadixRunView<W, O> {}
+unsafe impl<W: Word, O: OffsetWord> Send for RadixDirectoryRunView<W, O> {}
+unsafe impl<W: Word, O: OffsetWord> Sync for RadixDirectoryRunView<W, O> {}
 
 /// All published runs of one snapshot, oldest first. Reads visit every run.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RadixKeysView<W: Word, O: OffsetWord> {
-    pub runs: *const RadixRunView<W, O>,
+    pub runs: *const RadixDirectoryRunView<W, O>,
     pub run_count: u32,
     pub reserved: u32,
     /// Total occurrences across all runs; the exact absent-key position.
@@ -624,14 +624,14 @@ impl<W: Word> PackedPublication<W> {
 }
 
 enum SnapshotTables<W: Word, O: OffsetWord> {
-    Separate { runs: Buffer<RadixRunView<W, O>>, columns: Buffer<u64>, count: Buffer<u64> },
-    /// [one count | contiguous RadixRunView array | optional PackedView array].
+    Separate { runs: Buffer<RadixDirectoryRunView<W, O>>, columns: Buffer<u64>, count: Buffer<u64> },
+    /// [one count | contiguous RadixDirectoryRunView array | optional PackedView array].
     /// All three device addresses have the same immutable publication lifetime.
     FullKey { words: Buffer<u64>, runs: usize },
 }
 
 impl<W: Word, O: OffsetWord> SnapshotTables<W, O> {
-    fn runs(&self) -> *const RadixRunView<W, O> {
+    fn runs(&self) -> *const RadixDirectoryRunView<W, O> {
         match self {
             Self::Separate { runs, .. } => runs.ptr(),
             Self::FullKey { words, .. } => words.ptr().wrapping_add(1).cast(),
@@ -661,7 +661,7 @@ impl<W: Word, O: OffsetWord> SnapshotTables<W, O> {
             Self::FullKey { words, .. } => words.allocated_bytes(),
         }
     }
-    fn full_key<C: DeviceItemColumns>(state: &DeviceRadixRun<W, O, C>, items: u64) -> Result<Self> {
+    fn full_key<C: DeviceItemColumns>(state: &RadixDirectoryRun<W, O, C>, items: u64) -> Result<Self> {
         #[cfg(feature = "packed-radix")]
         let set = state.packed_set();
         #[cfg(feature = "packed-radix")]
@@ -669,11 +669,11 @@ impl<W: Word, O: OffsetWord> SnapshotTables<W, O> {
         #[cfg(not(feature = "packed-radix"))]
         let has_packed = false;
         let n = state.run_count();
-        u32::try_from(n).map_err(|_| "radix run count exceeds u32")?;
+        u32::try_from(n).map_err(|_| "radix-directory run count exceeds u32")?;
         // Both device-copy ABIs are padding-free C structs of 64-bit pointers,
         // u64s and a final pair of u32s, independent of W/O. Never stage padding.
         const {
-            assert!(size_of::<RadixRunView<W, O>>() == 6 * 8 && align_of::<RadixRunView<W, O>>() == 8);
+            assert!(size_of::<RadixDirectoryRunView<W, O>>() == 6 * 8 && align_of::<RadixDirectoryRunView<W, O>>() == 8);
             #[cfg(feature = "packed-radix")]
             assert!(size_of::<PackedView<W>>() == 10 * 8 && align_of::<PackedView<W>>() == 8);
         }
@@ -684,7 +684,7 @@ impl<W: Word, O: OffsetWord> SnapshotTables<W, O> {
         let words = unsafe { Buffer::<u64>::uninitialized(state.pool.clone(), len)? };
         let mut host = Vec::<u64>::with_capacity(len);
         host.push(items);
-        let runs = host.as_mut_ptr().wrapping_add(1).cast::<RadixRunView<W, O>>();
+        let runs = host.as_mut_ptr().wrapping_add(1).cast::<RadixDirectoryRunView<W, O>>();
         #[cfg(feature = "packed-radix")]
         if let Some(set) = set {
             let packed = host.as_mut_ptr().wrapping_add(packed_at).cast::<PackedView<W>>();
@@ -694,7 +694,7 @@ impl<W: Word, O: OffsetWord> SnapshotTables<W, O> {
                 // A larger payload still has full 64-bit addressing via resolve_row.
                 let direct = W::BITS <= 128 && view.plain.is_null() && view.block_rows == crate::packed_run::DEFAULT_BLOCK_ROWS
                     && run.payload_bytes() / 8 <= crate::packed_run::FRAME_PAGE_MASK as usize;
-                let radix = RadixRunView {
+                let radix = RadixDirectoryRunView {
                     keys: if direct { view.payload.cast() } else { view.plain },
                     offsets: if view.plain.is_null() { device.wrapping_add(i).cast() } else { std::ptr::null() },
                     directory: if direct { view.frames.cast() } else { std::ptr::null() },
@@ -716,8 +716,8 @@ impl<W: Word, O: OffsetWord> SnapshotTables<W, O> {
 }
 
 impl<W: Word, O: OffsetWord, C> Segment<W, O, C> {
-    fn view(&self) -> RadixRunView<W, O> {
-        RadixRunView {
+    fn view(&self) -> RadixDirectoryRunView<W, O> {
+        RadixDirectoryRunView {
             keys: self.keys.ptr(),
             offsets: self.offsets.as_ref().map_or(std::ptr::null(), |offsets| offsets.ptr()),
             directory: if self.radix_bits == 0 {
@@ -735,16 +735,16 @@ impl<W: Word, O: OffsetWord, C> Segment<W, O, C> {
 
 /// Downloaded diagnostic copy of one run.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HostRadixRun<W, O, H> {
+pub struct HostRadixDirectoryRun<W, O, H> {
     pub keys: Vec<W>,
     pub offsets: Vec<O>,
     pub directory: Vec<O>,
     pub items: H,
 }
 
-/// One publication's submitted admission ([`DeviceRadixRun::admit_batches_in`]),
+/// One publication's submitted admission ([`RadixDirectoryRun::admit_batches_in`]),
 /// resolved after its epoch's single summary observation
-/// ([`runs::AdmissionCounts::observe`]) by [`DeviceRadixRun::resolve_admission`].
+/// ([`runs::AdmissionCounts::observe`]) by [`RadixDirectoryRun::resolve_admission`].
 pub enum Admission<W: Word> {
     /// Host-known fresh keys whose policy is already recorded: an empty bag,
     /// a bridged writer, or the exact multi-portion/packed path.
@@ -802,18 +802,19 @@ impl AdmissionHistory {
     }
 }
 
-/// Formal rule GPU-RadixRun:
+/// Formal rule GPU-RadixDirectoryRun:
 /// A stable lane radix permutation groups packed-key occurrences into distinct
 /// keys, `O` offsets and gathered item columns; an exact radix-prefix directory
 /// bounds a lower-bound search, so membership, counts, ranges and absent-key
-/// insertion positions equal the CPU RadixRun's for the same occurrences.
-/// Auxiliary launch widths are caller-recorded in `RadixRunParams`, checked
+/// insertion positions equal the CPU RadixSplineRun's for the same occurrences.
+/// Auxiliary launch widths are caller-recorded in `RadixDirectoryRunParams`, checked
 /// against compiled contracts before construction, and retained by snapshots.
 ///
+/// The optional radix table (Kipf et al., 2020) indexes keys directly, not spline points.
 /// Each nonempty build downloads one group count; key reads never touch items.
-pub struct DeviceRadixRun<W: Word, O: OffsetWord, C: DeviceItemColumns> {
+pub struct RadixDirectoryRun<W: Word, O: OffsetWord, C: DeviceItemColumns> {
     pool: Arc<Pool>,
-    params: RadixRunParams,
+    params: RadixDirectoryRunParams,
     runs: Vec<Arc<Segment<W, O, C>>>,
     #[cfg(feature = "packed-radix")]
     packed: Option<Box<PackedBacking<W>>>,
@@ -831,8 +832,8 @@ pub struct DeviceRadixRun<W: Word, O: OffsetWord, C: DeviceItemColumns> {
     order: runs::run_kernels::LoadedModule,
 }
 
-impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
-    pub fn new(pool: Arc<Pool>, params: RadixRunParams) -> Result<Self> {
+impl<W: Word, O: OffsetWord, C: DeviceItemColumns> RadixDirectoryRun<W, O, C> {
+    pub fn new(pool: Arc<Pool>, params: RadixDirectoryRunParams) -> Result<Self> {
         params.validate()?;
         // SAFETY: modules are loaded in, and retained with, the pool's context.
         let module = unsafe { radix_kernels::load(pool.context())? };
@@ -861,7 +862,7 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
     /// of every item column. Equal keys keep their input occurrence order.
     pub fn build(
         pool: Arc<Pool>,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
         keys: &Buffer<W>,
         items: &C,
         rows: usize,
@@ -874,7 +875,7 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
     pub fn pool(&self) -> &Arc<Pool> {
         &self.pool
     }
-    pub fn params(&self) -> RadixRunParams {
+    pub fn params(&self) -> RadixDirectoryRunParams {
         self.params
     }
     pub fn active_bits(&self) -> u32 {
@@ -924,7 +925,7 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
     /// Formal rule GPU-RadixPublish:
     /// Publication groups only the delta, appends its run, and merges adjacent
     /// newest runs by stable merge-path until every older run has at least
-    /// `ratio` times the next run's occurrences: the CPU RadixRun ratio law.
+    /// `ratio` times the next run's occurrences: the CPU RadixSplineRun ratio law.
     /// Reads of every snapshot include all unmerged runs. Empty deltas are no-ops;
     /// a failed build or merge leaves the published runs unchanged.
     pub fn publish(&mut self, keys: &Buffer<W>, items: &C, rows: usize) -> Result<()> {
@@ -964,7 +965,7 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
         crate::phases::admission_scope!(c"admit/snapshot", self.item_count());
         let items = self.item_count() as u64;
         let separate = || -> Result<_> {
-            u32::try_from(self.runs.len()).map_err(|_| "radix run count exceeds u32")?;
+            u32::try_from(self.runs.len()).map_err(|_| "radix-directory run count exceeds u32")?;
             let views: Vec<_> = self.runs.iter().map(|run| run.view()).collect();
             let mut columns = Vec::with_capacity(views.len() * C::COLUMNS);
             for run in &self.runs { run.items.column_pointers(&mut columns); }
@@ -998,10 +999,10 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
     }
 
     /// Explicit diagnostic download of every run, oldest first.
-    pub fn to_host(&self) -> Result<Vec<HostRadixRun<W, O, C::Host>>> {
+    pub fn to_host(&self) -> Result<Vec<HostRadixDirectoryRun<W, O, C::Host>>> {
         #[cfg(feature = "packed-radix")]
         if let Some(set) = self.packed_set() {
-            return set.runs().iter().map(|run| Ok(HostRadixRun {
+            return set.runs().iter().map(|run| Ok(HostRadixDirectoryRun {
                 keys: run.unpack()?.to_host()?,
                 offsets: (0..=run.len()).map(|i| O::from_u64(i as u64)).collect(),
                 directory: Vec::new(), items: Default::default(),
@@ -1010,7 +1011,7 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
         self.runs
             .iter()
             .map(|run| {
-                Ok(HostRadixRun {
+                Ok(HostRadixDirectoryRun {
                     keys: run.keys.to_host_prefix(run.key_count)?,
                     offsets: match &run.offsets {
                         Some(offsets) => offsets.to_host_prefix(run.key_count + 1)?,
@@ -1037,14 +1038,14 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
 
     fn group(&self, keys: &Buffer<W>, items: &C, rows: usize, control: Option<&Buffer<u64>>) -> Result<Option<Segment<W, O, C>>> {
         if !self.pool.shares_memory(keys.pool()) || rows > keys.len() {
-            return Err("radix run keys use another pool's memory or exceed their capacity".into());
+            return Err("radix-directory run keys use another pool's memory or exceed their capacity".into());
         }
         items.check(&self.pool, rows)?;
         if rows > u32::MAX as usize {
-            return Err("radix run build exceeds the u32 row domain".into());
+            return Err("radix-directory run build exceeds the u32 row domain".into());
         }
         if !offset_fits::<O>(rows) {
-            return Err("radix run items exceed the offset carrier".into());
+            return Err("radix-directory run items exceed the offset carrier".into());
         }
         if rows == 0 {
             return Ok(None);
@@ -1155,7 +1156,7 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> DeviceRadixRun<W, O, C> {
             .checked_add(right.item_count)
             .ok_or("merged item count overflow")?;
         if !offset_fits::<O>(total) {
-            return Err("merged radix run items exceed the offset carrier".into());
+            return Err("merged radix-directory run items exceed the offset carrier".into());
         }
         let slots = left.key_count + right.key_count;
         crate::stats::record_work(|work| work.merges += 1);
@@ -1301,11 +1302,11 @@ fn set_directory_bits(requested: u32, rows: usize) -> u32 {
 
 /// Formal rule DL-DeviceRuns: fresh is read-only unique-minus-committed;
 /// admitted complete keys are disjoint, with unit offsets in the radix engine.
-impl<W: Word, O: OffsetWord> DeviceRadixRun<W, O, ()> {
+impl<W: Word, O: OffsetWord> RadixDirectoryRun<W, O, ()> {
     /// Construct an explicit full-key set with a caller-recorded packing width.
     /// `active_bits == W::BITS` is the conservative full-width mode.
     /// Narrow sort inputs must satisfy each unsafe sort method's padding contract.
-    pub fn new_set(pool: Arc<Pool>, params: RadixRunParams, active_bits: u32) -> Result<Self> {
+    pub fn new_set(pool: Arc<Pool>, params: RadixDirectoryRunParams, active_bits: u32) -> Result<Self> {
         if active_bits > W::BITS {
             return Err("set active bits exceed the key word".into());
         }
@@ -1942,7 +1943,7 @@ impl<W: Word, O: OffsetWord> DeviceRadixRun<W, O, ()> {
 static NEXT_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 
 /// Immutable descriptors over one publication's runs, retained independently
-/// of later publications and of the [`DeviceRadixRun`] itself. Its identity is
+/// of later publications and of the [`RadixDirectoryRun`] itself. Its identity is
 /// unique per process; reads launch on a caller-named execution pool.
 pub struct RadixSnapshot<W: Word, O: OffsetWord, C> {
     id: u64,
@@ -2005,13 +2006,13 @@ impl<W: Word, O: OffsetWord, C: DeviceItemColumns> RadixSnapshot<W, O, C> {
         bytes
     }
     #[cfg(test)]
-    fn download_run_views(&self) -> Result<Vec<RadixRunView<W, O>>> {
+    fn download_run_views(&self) -> Result<Vec<RadixDirectoryRunView<W, O>>> {
         let n = self.run_count();
         let mut views = Vec::with_capacity(n);
         if n != 0 {
             unsafe {
                 cuda_core::simt::memory::memcpy_dtoh_async(views.as_mut_ptr(), self.tables.runs() as u64,
-                    n * size_of::<RadixRunView<W, O>>(), self.pool.stream().cu_stream())?;
+                    n * size_of::<RadixDirectoryRunView<W, O>>(), self.pool.stream().cu_stream())?;
                 self.pool.stream().synchronize()?;
                 views.set_len(n);
             }
@@ -2283,7 +2284,7 @@ pub struct PackedRowPublication {
     capacity: usize,
     lanes: usize,
     key_bits: u32,
-    params: RadixRunParams,
+    params: RadixDirectoryRunParams,
 }
 
 impl LayoutCarrier<u64, ()> for PackedRow {
@@ -2485,7 +2486,7 @@ impl RadixLayout<EncodedRow, (), PackedRow, u64, ()> {
         input: &Buffer<u64>,
         rows: usize,
         key_bits: u32,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
     ) -> Result<usize> {
         params.validate()?;
         if params.radix_bits != 0 {
@@ -2519,7 +2520,7 @@ impl RadixLayout<EncodedRow, (), PackedRow, u64, ()> {
         input: &Buffer<u64>,
         rows: usize,
         key_bits: u32,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
     ) -> Result<Self> {
         let lanes = Self::check_set(pool, input, rows, key_bits, params)?;
         crate::stats::record_sort(crate::stats::SortKind::Canonical, rows, key_bits, lanes != 1);
@@ -2657,7 +2658,7 @@ impl RadixLayout<EncodedRow, (), PackedRow, u64, ()> {
         keys: Arc<Buffer<u64>>,
         rows: usize,
         key_bits: u32,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
     ) -> Result<Self> {
         Self::check_set(pool, &keys, rows, key_bits, params)?;
         if key_bits == 0 && rows > 1 {
@@ -2688,7 +2689,7 @@ impl RadixLayout<EncodedRow, (), PackedRow, u64, ()> {
         metadata: Arc<Buffer<OutputCount>>,
         capacity: usize,
         key_bits: u32,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
     ) -> Result<Self> {
         let lanes = Self::check_set(pool, &keys, capacity, key_bits, params)?;
         if metadata.len() != 1 || !pool.shares_memory(metadata.pool()) {
@@ -2725,7 +2726,7 @@ impl RadixLayout<EncodedRow, (), PackedRow, u64, ()> {
     pub fn key_bits(&self) -> u32 {
         self.publication.key_bits
     }
-    pub fn params(&self) -> RadixRunParams {
+    pub fn params(&self) -> RadixDirectoryRunParams {
         self.publication.params
     }
     pub fn pool(&self) -> &Arc<Pool> {
@@ -2796,7 +2797,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Device
     }
 
     /// Publish `run`'s current snapshot as a layout with key `packing`.
-    pub fn publish(run: &DeviceRadixRun<W, O, C>, packing: Packing) -> Result<Self> {
+    pub fn publish(run: &RadixDirectoryRun<W, O, C>, packing: Packing) -> Result<Self> {
         Self::check_schema(&packing)?;
         #[cfg(feature = "packed-radix")]
         run.bind_packing(&packing)?;
@@ -2815,7 +2816,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Device
     /// This layout's successor over `run`'s current publication. Unchanged
     /// runs (the same cached snapshot) return this layout itself with no
     /// upload; otherwise the successor shares this layout's field descriptors.
-    pub fn republish(&self, run: &DeviceRadixRun<W, O, C>) -> Result<Self> {
+    pub fn republish(&self, run: &RadixDirectoryRun<W, O, C>) -> Result<Self> {
         check_execution(&self.publication.snapshot.pool, run.pool())?;
         #[cfg(feature = "packed-radix")]
         run.bind_packing(self.packing())?;
@@ -2963,22 +2964,22 @@ impl<K, V, W: Word + 'static, O: OffsetWord, C: DeviceItemColumns> RadixLayout<K
 
 impl<K: ScalarTuple, W: Word + 'static, O: OffsetWord> RadixLayout<K, (), W, O, ()> {
     /// Construct an empty set with the caller's recorded sort window.
-    pub fn empty(pool: Arc<Pool>, packing: Packing, params: RadixRunParams, active_bits: u32) -> Result<Self> {
+    pub fn empty(pool: Arc<Pool>, packing: Packing, params: RadixDirectoryRunParams, active_bits: u32) -> Result<Self> {
         if active_bits < packing.bits() {
             return Err("set active bits do not cover its packing".into());
         }
-        Self::publish(&DeviceRadixRun::new_set(pool, params, active_bits)?, packing)
+        Self::publish(&RadixDirectoryRun::new_set(pool, params, active_bits)?, packing)
     }
 
     /// Adopt a sorted unique full-key batch without re-sorting or group readback.
     pub fn from_sorted(
-        pool: Arc<Pool>, packing: Packing, params: RadixRunParams, batch: runs::SortedBatch<W>,
+        pool: Arc<Pool>, packing: Packing, params: RadixDirectoryRunParams, batch: runs::SortedBatch<W>,
         active_bits: u32,
     ) -> Result<Self> {
         if active_bits < packing.bits() {
             return Err("set active bits do not cover its packing".into());
         }
-        let mut state = DeviceRadixRun::new_set(pool, params, active_bits)?;
+        let mut state = RadixDirectoryRun::new_set(pool, params, active_bits)?;
         #[cfg(feature = "packed-radix")]
         state.bind_packing(&packing)?;
         state.replace_sorted(batch)?;
@@ -3037,7 +3038,7 @@ impl<K, W: Word + 'static, O: OffsetWord> RadixLayout<K, (), W, O, ()> {
 
     /// Replace a delta, retaining its recorded active window, kernels and field
     /// descriptors. An unchanged immutable batch returns this publication with no uploads.
-    pub fn with_sorted(&self, batch: runs::SortedBatch<W>, params: RadixRunParams) -> Result<Self> {
+    pub fn with_sorted(&self, batch: runs::SortedBatch<W>, params: RadixDirectoryRunParams) -> Result<Self> {
         params.validate()?;
         if !self.pool().shares_memory(batch.buffer().pool()) {
             return Err("set batch memory differs".into());
@@ -3054,7 +3055,7 @@ impl<K, W: Word + 'static, O: OffsetWord> RadixLayout<K, (), W, O, ()> {
         if unchanged {
             return Ok(self.clone());
         }
-        let mut state = DeviceRadixRun {
+        let mut state = RadixDirectoryRun {
             pool: self.pool().clone(),
             params,
             runs: Vec::new(),
@@ -3198,7 +3199,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Source
     /// build; `positions`, unless null, addresses `rows` such device rows.
     pub unsafe fn from_sources(
         pool: Arc<Pool>,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
         keys: &[SourceView],
         values: &[SourceView],
         positions: *const u32,
@@ -3218,7 +3219,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Source
     /// are exactly those of [`Self::from_sources`].
     pub unsafe fn from_sources_with_packing(
         pool: Arc<Pool>,
-        params: RadixRunParams,
+        params: RadixDirectoryRunParams,
         packing: Packing,
         keys: &[SourceView],
         values: &[SourceView],
@@ -3230,7 +3231,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Source
     }
 
     unsafe fn build_sources(
-        pool: Arc<Pool>, params: RadixRunParams, packing: Packing,
+        pool: Arc<Pool>, params: RadixDirectoryRunParams, packing: Packing,
         keys: &[SourceView], values: &[SourceView], positions: *const u32,
         rows: usize, active_bits: u32,
     ) -> Result<Self> {
@@ -3238,7 +3239,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Source
         if keys.len() != K::COLUMNS.len() || values.len() != C::COLUMNS {
             return Err("radix sources differ from the layout's key and value schema".into());
         }
-        let mut run = DeviceRadixRun::<W, O, C>::new(pool.clone(), params)?;
+        let mut run = RadixDirectoryRun::<W, O, C>::new(pool.clone(), params)?;
         run.active_bits = active_bits;
         if rows != 0 {
             u32::try_from(rows).map_err(|_| "radix source build exceeds the u32 row domain")?;
@@ -3282,7 +3283,7 @@ impl<K: ScalarTuple, V: ScalarTuple, W: Word + 'static, O: OffsetWord, C: Source
 pub mod device {
     use super::{
         OffsetWord, RadixItemColumn, RadixItemsView, RadixKeysView, RadixLayoutView, RadixMatch,
-        RadixRunView,
+        RadixDirectoryRunView,
     };
     use crate::Word;
 
@@ -3322,14 +3323,14 @@ pub mod device {
     }
     #[cfg(feature = "packed-radix")]
     #[inline(always)]
-    unsafe fn resolve_slot<W: Word, O: OffsetWord>(run: RadixRunView<W, O>, position: u64) -> RowCursor {
+    unsafe fn resolve_slot<W: Word, O: OffsetWord>(run: RadixDirectoryRunView<W, O>, position: u64) -> RowCursor {
         if W::BITS <= 128 && run.unit_offsets == super::FIXED_UNIT { return unsafe { fixed_row(run, position) }; }
         if run.unit_offsets < super::PACKED_UNIT { return RowCursor::plain(unsafe { run.keys.add(position as usize) }); }
         unsafe { crate::packed_run::device::resolve_row::<W>(run.offsets.cast(), position) }
     }
     #[cfg(feature = "packed-radix")]
     #[inline(always)]
-    unsafe fn fixed_row<W: Word, O: OffsetWord>(run: RadixRunView<W, O>, position: u64) -> RowCursor {
+    unsafe fn fixed_row<W: Word, O: OffsetWord>(run: RadixDirectoryRunView<W, O>, position: u64) -> RowCursor {
         let block = position / crate::packed_run::DEFAULT_BLOCK_ROWS as u64;
         let local = position % crate::packed_run::DEFAULT_BLOCK_ROWS as u64;
         RowCursor {
@@ -3513,7 +3514,7 @@ pub mod device {
     /// # Safety
     /// `run` must describe a live run readable on this device.
     #[inline(always)]
-    pub unsafe fn search<W: Word, O: OffsetWord>(run: RadixRunView<W, O>, key: W) -> (u64, bool) {
+    pub unsafe fn search<W: Word, O: OffsetWord>(run: RadixDirectoryRunView<W, O>, key: W) -> (u64, bool) {
         let len = run.keys_len;
         if len == 0 {
             return (0, false);
@@ -3584,7 +3585,7 @@ pub mod device {
     /// # Safety
     /// `run` must be live and `slot` at most its key count.
     #[inline(always)]
-    pub unsafe fn offset<W: Word, O: OffsetWord>(run: RadixRunView<W, O>, slot: u64) -> u64 {
+    pub unsafe fn offset<W: Word, O: OffsetWord>(run: RadixDirectoryRunView<W, O>, slot: u64) -> u64 {
         if run.unit_offsets != 0 {
             slot
         } else {
@@ -3596,7 +3597,7 @@ pub mod device {
     /// # Safety
     /// `run` must describe a live run readable on this device.
     #[inline(always)]
-    pub unsafe fn group<W: Word, O: OffsetWord>(run: RadixRunView<W, O>, key: W) -> (u64, u64) {
+    pub unsafe fn group<W: Word, O: OffsetWord>(run: RadixDirectoryRunView<W, O>, key: W) -> (u64, u64) {
         let (slot, found) = unsafe { search(run, key) };
         if found {
             unsafe { (offset(run, slot), offset(run, slot + 1)) }
@@ -3611,7 +3612,7 @@ pub mod device {
     pub unsafe fn run<W: Word, O: OffsetWord>(
         view: RadixKeysView<W, O>,
         run: u32,
-    ) -> RadixRunView<W, O> {
+    ) -> RadixDirectoryRunView<W, O> {
         unsafe { *view.runs.add(run as usize) }
     }
 
@@ -3645,7 +3646,7 @@ pub mod device {
     }
 
     /// The exact range of `key` in the stable concatenation of all runs'
-    /// merged order (the CPU `RadixRun::range`), `(items, items)` if absent.
+    /// merged order (the CPU `RadixSplineRun::range`), `(items, items)` if absent.
     /// # Safety
     /// `view` must describe live runs readable on this device.
     #[inline(always)]
@@ -3675,7 +3676,7 @@ pub mod device {
     /// `run` must describe a live run readable on this device.
     #[inline(always)]
     pub unsafe fn interval<W: Word, O: OffsetWord>(
-        run: RadixRunView<W, O>,
+        run: RadixDirectoryRunView<W, O>,
         low: W,
         high: W,
     ) -> (u64, u64) {
@@ -3840,7 +3841,7 @@ pub mod device {
     /// `run` must describe a live run readable on this device.
     #[inline(always)]
     pub unsafe fn interval_items<W: Word, O: OffsetWord>(
-        run: RadixRunView<W, O>,
+        run: RadixDirectoryRunView<W, O>,
         low: W,
         high: W,
     ) -> (u64, u64) {
@@ -3999,9 +4000,9 @@ pub mod device {
 mod radix_kernels {
     use crate::{
         layout::PackedField,
-        radix_run::{
+        radix_directory_run::{
             device, IntervalProbe, ItemLane, KeyProbe, OffsetWord, RadixItemColumn, RadixKeysView,
-            RadixLayoutView, RadixMatch, RadixRunView, SourceLane, SIDE, STAB_ROWS,
+            RadixLayoutView, RadixMatch, RadixDirectoryRunView, SourceLane, SIDE, STAB_ROWS,
         },
         Word,
     };
@@ -4136,8 +4137,8 @@ mod radix_kernels {
     #[launch_bounds(256)]
     #[launch_contract(domain = 1, block = (256, 1, 1))]
     pub fn merge_slots<W: Word, O: OffsetWord>(
-        left: RadixRunView<W, O>,
-        right: RadixRunView<W, O>,
+        left: RadixDirectoryRunView<W, O>,
+        right: RadixDirectoryRunView<W, O>,
         tile_rows: u64,
         tags: *mut u64,
         positions: *mut O,
@@ -4204,8 +4205,8 @@ mod radix_kernels {
     #[launch_bounds(256)]
     #[launch_contract(domain = 1, block = (256, 1, 1))]
     pub fn item_sources<W: Word, O: OffsetWord>(
-        left: RadixRunView<W, O>,
-        right: RadixRunView<W, O>,
+        left: RadixDirectoryRunView<W, O>,
+        right: RadixDirectoryRunView<W, O>,
         tags: *const u64,
         positions: *const O,
         slots: u64,
@@ -4465,7 +4466,7 @@ mod radix_kernels {
 mod set_representation_tests {
     use super::*;
 
-    const PARAMS: RadixRunParams = RadixRunParams {
+    const PARAMS: RadixDirectoryRunParams = RadixDirectoryRunParams {
         ratio: 4,
         radix_bits: 0,
         merge_tile_rows: 32,
@@ -4476,8 +4477,8 @@ mod set_representation_tests {
     fn implicit_offsets_survive_merges_and_retained_snapshots() -> Result<()> {
         for radix_bits in [0, 4] {
             let pool = Pool::new(0, 0, 0)?;
-            let params = RadixRunParams { radix_bits, ..PARAMS };
-            let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), params, 32)?;
+            let params = RadixDirectoryRunParams { radix_bits, ..PARAMS };
+            let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), params, 32)?;
             crate::reset_work_counters();
             for values in [(0..64).collect::<Vec<u64>>(), vec![100, 101]] {
                 let input = Buffer::from_host(pool.clone(), &values)?;
@@ -4544,7 +4545,7 @@ mod set_representation_tests {
             lease.finish(4, vec![])?
         };
         for overflow in [2u64, 2 << 8, 8 << 8, 255] { // pages, ranks, major domain, minor domain
-            let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 16)?;
+            let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 16)?;
             state.pair_cache.index = Some(crate::pair_bitmap::Index::tiny(&pool)?);
             unsafe { state.append_sorted(sorted(&[0, 1 << 8 | 1])?)?; }
             let snapshot = state.snapshot()?;
@@ -4582,7 +4583,7 @@ mod set_representation_tests {
         let sorted = |xs: &[u64]| -> Result<runs::SortedBatch<u64>> {
             unsafe { runs::SortedBatch::from_sorted(Buffer::from_host(pool.clone(), xs)?, xs.len()) }
         };
-        let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
+        let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
         state.pair_cache.consider(|| 1 << 24, 1 << 19, &packing, None);
         unsafe { state.append_sorted(sorted(&known.iter().copied().collect::<Vec<_>>())?)?; }
         assert!(state.pair_cache.index.is_some());
@@ -4599,7 +4600,7 @@ mod set_representation_tests {
         let sorted = |xs: &[u64]| -> Result<runs::SortedBatch<u64>> {
             unsafe { runs::SortedBatch::from_sorted(Buffer::from_host(pool.clone(), xs)?, xs.len()) }
         };
-        let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 16)?;
+        let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 16)?;
         state.pair_cache.index = Some(crate::pair_bitmap::Index::tiny(&pool)?);
         // Three distinct minor codes need three pages. This index owns two;
         // every code and rank fits, so the only possible failure is capacity.
@@ -4639,7 +4640,7 @@ mod set_representation_tests {
         let sorted = |xs: &[u64]| -> Result<runs::SortedBatch<u64>> {
             unsafe { runs::SortedBatch::from_sorted(Buffer::from_host(pool.clone(), xs)?, xs.len()) }
         };
-        let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
+        let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
         let large = u32::MAX as u64 - 1;
         // Even one directory band for this observed low code costs >15 GiB.
         state.pair_cache.consider(|| 1 << 24, 1 << 19, &packing, None);
@@ -4665,7 +4666,7 @@ mod set_representation_tests {
         let distinct = bag.iter().copied().collect::<std::collections::BTreeSet<_>>();
         // The indexed and ordinary paths must agree.
         for indexed in [false, true] {
-            let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 16)?;
+            let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 16)?;
             let committed = vec![0u64, 3, 1 << 8, 1 << 8 | 3];
             let index = crate::pair_bitmap::Index::tiny(&pool)?;
             let run = sorted(&committed)?;
@@ -4687,7 +4688,7 @@ mod set_representation_tests {
     #[test]
     fn unit_item_occurrences_keep_materialized_group_offsets() -> Result<()> {
         let pool = Pool::new(0, 0, 0)?;
-        let mut state = DeviceRadixRun::<u64, u32, ()>::new(pool.clone(), PARAMS)?;
+        let mut state = RadixDirectoryRun::<u64, u32, ()>::new(pool.clone(), PARAMS)?;
         assert_eq!(state.active_bits(), 64);
         let input = Buffer::from_host(pool.clone(), &[1_u64 << 63, 7, 7, 9])?;
         crate::reset_work_counters();
@@ -4751,7 +4752,7 @@ mod set_representation_tests {
                 (None, &packing, (5, 6), [(1, 2), (3, 4), (7, 8), (9, 1)]),
                 (Some((&[1usize, 0][..], 256u32)), &swapped, (6, 5), [(1, 9), (2, 1), (4, 3), (8, 7)]),
             ] {
-                let mut state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
+                let mut state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
                 let seen = Buffer::from_host(pool.clone(), &pack(stored, &[committed])?)?;
                 // SAFETY: one initialized row in the stored packing.
                 unsafe {
@@ -4770,7 +4771,7 @@ mod set_representation_tests {
     fn fused_admission_matches_portioned_subtraction() -> Result<()> {
         let pool = Pool::new(0, 0, 0)?;
         let packing = Packing::with_columns(&[crate::Column::U64; 3])?;
-        let mut state = DeviceRadixRun::<[u64; 3], u32, ()>::new_set(pool.clone(), PARAMS, 192)?;
+        let mut state = RadixDirectoryRun::<[u64; 3], u32, ()>::new_set(pool.clone(), PARAMS, 192)?;
         let key = |i: u64| [i % 7, i.wrapping_mul(0x9e37_79b9_7f4a_7c15), i];
         // Three disjoint committed runs: 64, 8 and 2 keys stay unmerged at ratio 4.
         for range in [0..64u64, 100..108, 200..202] {
@@ -4863,7 +4864,7 @@ mod set_representation_tests {
     fn hash_admission_matches_sort_or_replays_entire_bag() -> Result<()> {
         let pool = Pool::new(0, 0, 0)?;
         let packing = Packing::with_columns(&[crate::Column::U64; 3])?;
-        let mut state = DeviceRadixRun::<[u64; 3], u32, ()>::new_set(pool.clone(), PARAMS, 192)?;
+        let mut state = RadixDirectoryRun::<[u64; 3], u32, ()>::new_set(pool.clone(), PARAMS, 192)?;
         let mut arena = crate::CandidateArena::new(pool.clone());
         // The two middle lanes below cancel the low-lane difference in the
         // FNV fold. Identical bucket AND fingerprint must not erase either key.
@@ -4947,7 +4948,7 @@ mod set_representation_tests {
         let pack = |packing: &Packing, rows: &[(i128, i128)]| -> Result<Vec<u64>> {
             rows.iter().map(|&(a, b)| packing.pack::<u64>(&[a, b])).collect()
         };
-        let state = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
+        let state = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 64)?;
         let rows = [(1, 9), (2, 3), (4, 8), (5, 0), (6, 7)];
         let input = Buffer::from_host(pool.clone(), &pack(&packing, &rows)?)?;
         // SAFETY: initialized distinct rows; the swap is a column bijection.
@@ -4972,7 +4973,7 @@ mod set_representation_tests {
         rows.sort();
         let keys: Vec<_> = rows.iter().map(|row| packing.pack::<u128>(row)).collect::<Result<_>>()?;
         let batch = unsafe { runs::SortedBatch::from_sorted(Buffer::from_host(pool.clone(), &keys)?, keys.len())? };
-        let state = DeviceRadixRun::<u128, u32, ()>::new_set(pool, PARAMS, packing.bits())?;
+        let state = RadixDirectoryRun::<u128, u32, ()>::new_set(pool, PARAMS, packing.bits())?;
         let reordered = unsafe { state.reorder_unique(&packing, &batch, &perm, 256)? };
         let mut expected: Vec<_> = rows.iter().map(|&[a,b,c,d]| target.pack::<u128>(&[c,a,b,d])).collect::<Result<_>>()?;
         expected.sort();
@@ -4987,8 +4988,8 @@ mod set_representation_tests {
         // rows per portion the second portion repeats only the first.
         let repeated = [9_u64, 3, 9, 3, 9, 3, 1, 7, 1, 8, 2, 9, 0];
         let distinct = [5_u64, 2, 8, 1, 9, 0, 4];
-        let narrow = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 32)?;
-        let wide = DeviceRadixRun::<u128, u32, ()>::new_set(pool.clone(), PARAMS, 96)?;
+        let narrow = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), PARAMS, 32)?;
+        let wide = RadixDirectoryRun::<u128, u32, ()>::new_set(pool.clone(), PARAMS, 96)?;
         let lift = |values: &[u64]| values.iter().map(|&v| (v as u128) << 64 | 1).collect::<Vec<_>>();
         for portion in [3, 4, 64] {
             let input = Buffer::from_host(pool.clone(), &repeated)?;
@@ -5022,7 +5023,7 @@ mod set_representation_tests {
 
 #[cfg(test)]
 mod fixed_prefix_tests {
-    use super::{device, RadixKeysView, RadixLayoutView, RadixRunView};
+    use super::{device, RadixKeysView, RadixLayoutView, RadixDirectoryRunView};
     use crate::{Column, Packing};
 
     #[test]
@@ -5071,7 +5072,7 @@ mod fixed_prefix_tests {
             let packing = Packing::with_columns(&[column]).unwrap();
             let fields = packing.packed_fields().collect::<Vec<_>>();
             let words: Vec<_> = values.iter().map(|&v| packing.pack::<u64>(&[number(v)]).unwrap()).collect();
-            let run = RadixRunView::<u64, u64> {
+            let run = RadixDirectoryRunView::<u64, u64> {
                 keys: words.as_ptr(), offsets: std::ptr::null(), directory: std::ptr::null(),
                 keys_len: words.len() as u64, items: words.len() as u64, radix_bits: 0, unit_offsets: 1,
             };
@@ -5109,7 +5110,7 @@ mod fixed_prefix_tests {
             .map(|rows| rows.iter().map(|row| packing.pack::<u64>(row).unwrap()).collect())
             .collect();
         let offsets: Vec<Vec<u64>> = runs_rows.iter().map(|rows| (0..=rows.len() as u64).collect()).collect();
-        let runs: Vec<_> = words.iter().zip(&offsets).map(|(keys, offsets)| RadixRunView {
+        let runs: Vec<_> = words.iter().zip(&offsets).map(|(keys, offsets)| RadixDirectoryRunView {
             keys: keys.as_ptr(), offsets: offsets.as_ptr(), directory: std::ptr::null(),
             keys_len: keys.len() as u64, items: keys.len() as u64, radix_bits: 0, unit_offsets: 0,
         }).collect();

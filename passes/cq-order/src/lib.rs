@@ -63,8 +63,8 @@ pub enum Heuristic {
 pub enum Ranking {
     /// An atom sharing a bound variable, then the earliest clause.
     Connected,
-    /// Connected, then the narrowest heading after the join.
-    GreedyWidth,
+    /// After connectivity, minimize the logical arity of the joined relation.
+    MinArity,
 }
 
 /// How many columns a subatom binds.
@@ -328,7 +328,7 @@ fn schedule<R: Ord>(
 /// unsolved (protected) equality class is not a join key the lowering can
 /// realize, so it does not make an occurrence look connected.
 /// Formal rule S-Connected: Rank ready nonintroducing clauses first, then atoms by shared names and clause index.
-/// Formal rule S-Greedy: Rank ready nonintroducing clauses first, then connected atoms before union arity and written position.
+/// Formal rule S-MinArity: Rank ready nonintroducing clauses first, then connected atoms before union arity and written position.
 fn prefix_rank<'a>(
     clauses: &'a [Clause<'a>],
     ranking: Ranking,
@@ -344,11 +344,11 @@ fn prefix_rank<'a>(
             return (introduces, false, 0, priority, clause);
         }
         let shared = facts.provides.iter().filter(|name| bound.contains(*name)).count();
-        let width = match ranking {
+        let arity = match ranking {
             Ranking::Connected => 0,
-            Ranking::GreedyWidth => bound.len() + facts.provides.len() - shared,
+            Ranking::MinArity => bound.len() + facts.provides.len() - shared,
         };
-        (introduces, true, if shared != 0 { 0 } else if facts.window(bound, None) { 1 } else { 2 }, width, clause)
+        (introduces, true, if shared != 0 { 0 } else if facts.window(bound, None) { 1 } else { 2 }, arity, clause)
     }
 }
 
@@ -1281,9 +1281,9 @@ fn compile_body(
                 seed,
                 // Formal rule O-FineHoldingOrder: Fix Fine's auxiliary holding order without the whole-occurrence introduction component.
                 |clause, bound| {
-                    let (introduces, atom, disconnected, width, position) = rank(clause, bound);
+                    let (introduces, atom, disconnected, arity, position) = rank(clause, bound);
                     (options.split == Split::Coarse && introduces,
-                        atom, disconnected, width, position)
+                        atom, disconnected, arity, position)
                 },
                 false,
             );

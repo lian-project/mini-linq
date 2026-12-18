@@ -16,7 +16,7 @@ pub struct PlanOptions {
     pub no_reduce: bool,
     /// `(target, support)` atom selectors to add, in advice order.
     pub reduce: Vec<(cq_order::OrderAtom, cq_order::OrderAtom)>,
-    /// `(target, support)` atom selectors whose Masks reduction is dropped.
+    /// `(target, support)` atom selectors whose PartialReducer reduction is dropped.
     pub skip: Vec<(cq_order::OrderAtom, cq_order::OrderAtom)>,
     /// `known(Rel@i at k)`: request a ready boundary after positive read k;
     /// I2 drains the negation earlier when ready (transported by Datalog Fork).
@@ -235,7 +235,7 @@ pub fn prefix_valuation(source: &cq::Program, args: &PlanOptions) -> syn::Result
         semijoins: if args.no_reduce {
             cq_reduce::Reductions::None
         } else {
-            cq_reduce::Reductions::Masks
+            cq_reduce::Reductions::PartialReducer
         },
     };
     let mut reduced = cq_reduce::compile(&normal, &plan, &options)?;
@@ -247,7 +247,7 @@ pub fn prefix_valuation(source: &cq::Program, args: &PlanOptions) -> syn::Result
     Ok((normal, reduced))
 }
 
-/// Formal rule R-Advice: Add admissible top-level reductions before the stream; skip only existing Masks reductions.
+/// Formal rule R-Advice: Add admissible top-level reductions before the stream; skip only existing PartialReducer reductions.
 fn advise_prefix(source: &cq::Program, reduced: &mut vo::Program, args: &PlanOptions) -> syn::Result<()> {
     if args.reduce.is_empty() && args.skip.is_empty() {
         return Ok(());
@@ -276,7 +276,7 @@ fn advise_prefix(source: &cq::Program, reduced: &mut vo::Program, args: &PlanOpt
         if !reduced.valuation.steps.contains(&step) {
             return Err(syn::Error::new_spanned(
                 &target.relation,
-                "skip advice names no Masks reduction",
+                "skip advice names no PartialReducer reduction",
             ));
         }
         skipped.push(step);
@@ -302,7 +302,7 @@ fn advise_prefix(source: &cq::Program, reduced: &mut vo::Program, args: &PlanOpt
 }
 
 /// CQ → RA′ through the same checked composition used by the facade.
-/// Formal rule Plan-Prefix: Normalize, use explicit order or checked source-document statistics or Prefix(Connected)/Coarse, reduce by Masks unless disabled, apply advice, and elaborate.
+/// Formal rule Plan-Prefix: Normalize, use explicit order or checked source-document statistics or Prefix(Connected)/Coarse, reduce by PartialReducer unless disabled, apply advice, and elaborate.
 pub fn compile_prefix(source: &cq::Program, options: &PlanOptions) -> syn::Result<ra::Program> {
     let (normal, reduced) = prefix_valuation(source, options)?;
     let (target, steps) = cq_relational_lowering::compile(&normal, &reduced)?;

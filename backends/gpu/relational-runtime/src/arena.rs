@@ -330,7 +330,7 @@ pub struct CandidateArena {
     /// The state of a shortfall the cut is about to replay: hole, retained
     /// state, and whether the replay must first locate a poisoning store.
     replay: Option<(usize, Box<dyn Any>, bool)>,
-    set_collector: Option<crate::radix_run::chunked_set::Collector>,
+    set_collector: Option<crate::radix_directory_run::chunked_set::Collector>,
 }
 impl CandidateArena {
     pub fn new(pool: Arc<Pool>) -> Self {
@@ -443,11 +443,11 @@ impl CandidateArena {
     /// Scope permission to compact witness duplicates to exactly one Datalog
     /// set writer. Raw callers, observers and later invocations retain bags.
     pub fn with_set_output<W: Word, T>(&mut self, writer: impl FnOnce(&mut Self) -> T) -> T {
-        struct Scope<'a>(&'a mut CandidateArena, Option<crate::radix_run::chunked_set::Collector>);
+        struct Scope<'a>(&'a mut CandidateArena, Option<crate::radix_directory_run::chunked_set::Collector>);
         impl Drop for Scope<'_> {
             fn drop(&mut self) { self.0.set_collector = self.1; }
         }
-        let old = self.set_collector.replace(crate::radix_run::chunked_set::collect::<W>);
+        let old = self.set_collector.replace(crate::radix_directory_run::chunked_set::collect::<W>);
         let scope = Scope(self, old);
         writer(scope.0)
     }
@@ -455,12 +455,12 @@ impl CandidateArena {
     /// Cold retry only. An observed failure is not evidence of an output
     /// count: the chunk path must re-check all expansion and terminal scans.
     pub fn chunk_collector(&mut self, packing: &Packing, rows: usize, failed: bool)
-        -> Option<crate::radix_run::chunked_set::Collector>
+        -> Option<crate::radix_directory_run::chunked_set::Collector>
     {
         let collector = self.set_collector?;
         let requested = self.previous_counts.get_mut(self.hole)
             .is_some_and(|counts| std::mem::take(&mut counts.chunk_replay));
-        (failed || requested || rows > crate::radix_run::chunked_set::RAW_LIMIT / (packing.word_bits() / 8) as usize)
+        (failed || requested || rows > crate::radix_directory_run::chunked_set::RAW_LIMIT / (packing.word_bits() / 8) as usize)
             .then_some(collector)
     }
     pub fn pool(&self) -> &Arc<Pool> {
@@ -1127,11 +1127,11 @@ mod tests {
 
     #[test]
     fn admission_reads_only_a_successful_device_prefix_at_the_writer_cut() -> Result<()> {
-        use crate::{DeviceRadixRun, RadixRunParams};
+        use crate::{RadixDirectoryRun, RadixDirectoryRunParams};
         let pool = Pool::new(0, 0, 0)?;
         let packing = Packing::new(&[8, 8])?;
-        let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
-        let mut full = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), params, 16)?;
+        let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+        let mut full = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), params, 16)?;
         let committed = Buffer::from_host(pool.clone(), &[0x0201u64])?;
         let run = unsafe { full.sort_known_unique(&committed, 1)? };
         unsafe { full.append_sorted(run)?; }
@@ -1199,11 +1199,11 @@ mod tests {
 
     #[test]
     fn admission_bridge_is_gated_by_requested_rows_and_declines_above_its_block() -> Result<()> {
-        use crate::{DeviceRadixRun, RadixRunParams};
+        use crate::{RadixDirectoryRun, RadixDirectoryRunParams};
         let pool = Pool::new(0, 0, 0)?;
         let packing = Packing::new(&[8, 8])?;
-        let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
-        let full = DeviceRadixRun::<u64, u32, ()>::new_set(pool.clone(), params, 16)?;
+        let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+        let full = RadixDirectoryRun::<u64, u32, ()>::new_set(pool.clone(), params, 16)?;
         // A cold head (hint 0) reuses a 4096-row slot: the slot does not decide
         // eligibility, the device count does. 1500 validated rows exceed the
         // 1024-key block: no keys are admitted and the caller must fall back.

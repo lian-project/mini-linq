@@ -929,7 +929,7 @@ fn checks_admit_free_relational_rankings() {
     check(&simple, &target).unwrap();
     for planner in [
         Planner::PrefixConnectedCoarse,
-        Planner::PrefixGreedyCoarse,
+        Planner::PrefixMinArityCoarse,
         Planner::EliminationCoarse,
     ] {
         check_valuation(&simple, &alternative, planner).unwrap();

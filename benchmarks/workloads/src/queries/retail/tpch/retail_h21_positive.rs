@@ -139,7 +139,7 @@ runner!($; le, { plan = ::cq_planners::order(le); }, []);
 runner!($; le_runs, { plan = ::cq_planners::order(le); }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups]);
 runner!($; tuned, {
     plan = ::cq_planners::order(written, fine);
-    physical = [::cq_rewrites::canon_prefixes, ::cq_rewrites::smallest_intersections];
+    physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections];
 }, []);
 runner!($; advised, { plan = ::mini_linq::passes::plan(no_reduce, order(Nation, Supplier, Lineitem@1, Orders, Lineitem@0), reduce(Supplier with Nation), reduce(Lineitem@1 with Supplier)); }, []);
 

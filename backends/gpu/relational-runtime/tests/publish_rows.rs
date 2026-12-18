@@ -1,8 +1,8 @@
 use gpu_relational_runtime::{
-    Buffer, DeviceRadixRun, OutputStaging, Pool, RadixLayout, RadixRunParams, Result, SortedBatch,
+    Buffer, RadixDirectoryRun, OutputStaging, Pool, RadixLayout, RadixDirectoryRunParams, Result, SortedBatch,
 };
 
-const PARAMS: RadixRunParams = RadixRunParams {
+const PARAMS: RadixDirectoryRunParams = RadixDirectoryRunParams {
     ratio: 4,
     radix_bits: 0,
     merge_tile_rows: 32,
@@ -30,7 +30,7 @@ fn published_rows_are_the_key_ordered_union_of_all_runs() -> Result<()> {
         vec![70_000_003, 17_000_001, 1_000],
     ] {
         let mut state =
-            DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
+            RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
         let mut layout = Layout::publish(&state, packing.clone())?;
         let mut expected = Vec::new();
         for (run, &rows) in sizes.iter().enumerate() {

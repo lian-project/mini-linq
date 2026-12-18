@@ -22,8 +22,8 @@ macro_rules! configuration {
     };
     (default, $d:tt, { $($stages:tt)* }, [$($extra:path),*], { $($body:tt)* }) => {
         crate::tpch_runtime::configuration!(@named default, $d, { $($stages)* }, [$($extra),*], { $($body)* });
-        crate::tpch_runtime::configuration!(@named radix, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_runs], { $($body)* });
-        crate::tpch_runtime::configuration!(@named radix_retained, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_runs, ::cq_rewrites::retain_lookups], { $($body)* });
+        crate::tpch_runtime::configuration!(@named radix, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_spline_runs], { $($body)* });
+        crate::tpch_runtime::configuration!(@named radix_retained, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups], { $($body)* });
         crate::tpch_runtime::configuration!(@named built_hash, $d, {
             $($stages)*
             physical = [::cq_rewrites::build_host_reads];
@@ -31,7 +31,7 @@ macro_rules! configuration {
         crate::tpch_runtime::configuration!(@named built_radix, $d, {
             $($stages)*
             physical = [::cq_rewrites::build_host_reads];
-        }, [$($extra,)* ::cq_rewrites::radix_runs], { $($body)* });
+        }, [$($extra,)* ::cq_rewrites::radix_spline_runs], { $($body)* });
     };
     ($module:ident, $d:tt, { $($stages:tt)* }, { $($body:tt)* }) => {
         crate::tpch_runtime::configuration!(@named $module, $d, { $($stages)* }, [], { $($body)* });
@@ -76,8 +76,8 @@ macro_rules! standalone_configs {
     ($d:tt; $($body:tt)*) => {
         pub const CONFIGS: &[&str] = crate::tpch_runtime::cpu_routes::cpu_route_names!("advised");
         crate::tpch_runtime::standalone_configuration!(default, $d, {}, [], { $($body)* });
-        crate::tpch_runtime::standalone_configuration!(radix, $d, {}, [::cq_rewrites::radix_runs], { $($body)* });
-        crate::tpch_runtime::standalone_configuration!(radix_retained, $d, {}, [::cq_rewrites::radix_runs, ::cq_rewrites::retain_lookups], { $($body)* });
+        crate::tpch_runtime::standalone_configuration!(radix, $d, {}, [::cq_rewrites::radix_spline_runs], { $($body)* });
+        crate::tpch_runtime::standalone_configuration!(radix_retained, $d, {}, [::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(par, $d, {
             decompose = [::cq_sequence_tasks_macros::plan];
             grade = ::cq_sequence_tasks_macros::tasks;
@@ -129,13 +129,13 @@ macro_rules! standalone_configuration {
                             $($stages)*
                             sequence = ::mini_linq::passes::sequence(evidence { $d($d facts)* });
                         };
-                        [$($extra,)* ::cq_rewrites::packed_canon]; $d($d tokens)*
+                        [$($extra,)* ::cq_rewrites::normalized_key_distinct]; $d($d tokens)*
                     }
                 };
                 (plan($d($d advice:tt)*); canon(packed); $d($d tokens:tt)*) => {
                     crate::tpch_runtime::standalone_query! {
                         $module; [$d($d advice)*]; { $($stages)* };
-                        [$($extra,)* ::cq_rewrites::packed_canon]; $d($d tokens)*
+                        [$($extra,)* ::cq_rewrites::normalized_key_distinct]; $d($d tokens)*
                     }
                 };
                 (plan($d($d advice:tt)*); evidence { $d($d facts:tt)* } $d($d tokens:tt)*) => {
@@ -226,7 +226,7 @@ macro_rules! candidate {
         crate::tpch_runtime::configuration!(tuned, $d, {
             plan = ::cq_planners::order(written, fine);
             select = ::mini_linq::passes::select(positional($($host),*));
-            physical = [::cq_rewrites::canon_prefixes, ::cq_rewrites::smallest_intersections];
+            physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections];
         }, { $($body)* });
     };
 }

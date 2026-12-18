@@ -3,11 +3,11 @@
 // Every step is preceded by its ordering rule; deterministic tie-breaks are stated below.
 // Planner le = Plan-Le: v = O_{Written,Coarse}; outer = written root (CK-Le auto); lookups R(b,_) at the first
 // point their bound key is available, in GYO ear order; expansions as late as column demand or scope exit
-// permits; then restrict, R_{None,Masks}.
+// permits; then restrict, R_{None,PartialReducer}.
 // c0=Orders(order_key), c1=Lineitem(order_key,part_key,supplier_key), c2=PartSupp(part_key,supplier_key),
 // c3=Part(part_key,part_name), c4=if accept(part_name), c5=Supplier(supplier_key,nation_key),
 // c6=Nation(nation_key)
-// No relational predicate; the Rust guard never improves a rank (H-FilterRank) -> no restrictions, no Masks
+// No relational predicate; the Rust guard never improves a rank (H-FilterRank) -> no restrictions, no PartialReducer
 // reductions.
 // GYO (acyclic): absorbs 0->1, 1->2, 3->2, 2->5, 5->6; ear order of inner occurrences: 1, 3, 2, 5, then root 6.
 // O-LeDemand: first use is the written-chain (v) position of the first later step whose

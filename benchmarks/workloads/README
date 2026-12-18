@@ -187,5 +187,5 @@ Additional checks:
   retains all stages, aggregate heads, preprocessing, and materialization.
 - mini-linq-macros library tests: 15 passed. The generic plan parser now accepts
   no_reduce with explicit reduce advice (needed by H21 and D27); skip still must
-  name an existing Masks reduction, so no_reduce + skip is rejected semantically.
+  name an existing PartialReducer reduction, so no_reduce + skip is rejected semantically.
 - python3 doc/formal/check.py: 243 rules inventoried; no conformance claim.

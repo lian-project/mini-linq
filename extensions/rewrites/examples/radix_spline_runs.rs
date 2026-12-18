@@ -1,4 +1,4 @@
-//! Run with: cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_runs
+//! Run with: cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_spline_runs
 use std::collections::BTreeSet;
 
 macro_rules! execute {
@@ -50,20 +50,20 @@ fn main() {
     let results = [
         ("default hash", execute!(&left, &right;)),
         (
-            "RadixRun immediate",
-            execute!(&left, &right; cq_rewrites::radix_runs),
+            "RadixSplineRun immediate",
+            execute!(&left, &right; cq_rewrites::radix_spline_runs),
         ),
         (
-            "RadixRun retained",
-            execute!(&left, &right; cq_rewrites::radix_runs, cq_rewrites::retain_lookups),
+            "RadixSplineRun retained",
+            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups),
         ),
         (
-            "RadixRun staged32",
-            execute!(&left, &right; cq_rewrites::radix_runs, cq_rewrites::expand_lookups(32)),
+            "RadixSplineRun staged32",
+            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::expand_lookups(32)),
         ),
         (
-            "RadixRun retained+staged32",
-            execute!(&left, &right; cq_rewrites::radix_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)),
+            "RadixSplineRun retained+staged32",
+            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)),
         ),
     ];
     for (mode, actual) in results {

@@ -1,28 +1,29 @@
-//! GPU-built grouped RadixRun using the native storage reader verbatim.
+//! GPU-built grouped RadixSplineRun using the native storage reader verbatim.
 use super::{IndexSpec, MAX_ROWS, MacContext, MacError, Payload, Relation, platform};
 use cq_storage::{
-    IndexRead, RadixRun, RadixRunReadState, RadixRunView, RadixSplineMetadata, RadixSplinePoint,
+    IndexRead, RadixSplineRun, RadixSplineRunReadState, RadixSplineRunView, RadixSplineMetadata, RadixSplinePoint,
     RunCursor,
 };
 use std::{fmt, rc::Rc};
 
 struct Completed {
     index: mccl::radix::RadixIndex,
-    reads: RadixRunReadState,
+    reads: RadixSplineRunReadState,
 }
 
 /// Completed GPU-built distinct keys, offsets, payloads and error-bounded spline.
-/// Clones pin immutable storage; CPU reads use the same view as native RadixRun.
+/// The GPU builds a RadixSpline index (Kipf et al., 2020) for native reads.
+/// Clones pin immutable storage; CPU reads use the same view as native RadixSplineRun.
 /// Keys and payloads follow MCCL's explicit u32 domain. Dense membership uses
 /// the native lazy bitmap policy, including its first-use initialization cost.
 #[derive(Clone)]
-pub struct MacRadixRun {
+pub struct MacRadixSplineRun {
     inner: Rc<Completed>,
 }
 
-impl fmt::Debug for MacRadixRun {
+impl fmt::Debug for MacRadixSplineRun {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("MacRadixRun")
+        f.debug_struct("MacRadixSplineRun")
             .field("rows", &self.len())
             .field("distinct_keys", &self.keys().len())
             .field("spline_points", &self.inner.index.points().len())
@@ -30,9 +31,9 @@ impl fmt::Debug for MacRadixRun {
     }
 }
 
-impl MacRadixRun {
+impl MacRadixSplineRun {
     fn completed(index: mccl::radix::RadixIndex) -> Self {
-        let reads = RadixRunReadState::new(index.keys());
+        let reads = RadixSplineRunReadState::new(index.keys());
         Self {
             inner: Rc::new(Completed { index, reads }),
         }
@@ -60,7 +61,7 @@ impl MacRadixRun {
     /// Borrow the exact native reader; constructing a view does not allocate,
     /// retain an owner, scan arrays or execute GPU/FFI work.
     #[inline]
-    pub fn view(&self) -> RadixRunView<'_, u32, u32> {
+    pub fn view(&self) -> RadixSplineRunView<'_, u32, u32> {
         const {
             assert!(size_of::<RadixSplinePoint>() == size_of::<[u64; 2]>());
         }
@@ -77,7 +78,7 @@ impl MacRadixRun {
                 index.points().as_ptr().cast::<RadixSplinePoint>(),
                 index.points().len(),
             );
-            RadixRunView::from_parts(
+            RadixSplineRunView::from_parts(
                 index.keys(),
                 index.offsets(),
                 index.items(),
@@ -110,8 +111,8 @@ impl MacRadixRun {
 }
 
 enum SourceIndex {
-    Cpu(RadixRun<u32, u32>),
-    Gpu(MacRadixRun),
+    Cpu(RadixSplineRun<u32, u32>),
+    Gpu(MacRadixSplineRun),
 }
 
 struct IndexedSource {
@@ -265,7 +266,7 @@ impl MacContext {
         ))
     }
 
-    /// Explicit native CPU RadixRun baseline over exactly the same source.
+    /// Explicit native CPU RadixSplineRun baseline over exactly the same source.
     /// Validation precedes construction; pairs stream directly into the native
     /// builder without an intermediate projection buffer or pair-vector copy.
     pub fn prepare_radix_i64_on_cpu<const KEY_COLUMN: usize>(
@@ -282,7 +283,7 @@ impl MacContext {
                 "i64 radix source key is outside the u32 domain".into(),
             ));
         }
-        let index = RadixRun::from_pairs(
+        let index = RadixSplineRun::from_pairs(
             values
                 .chunks_exact(columns)
                 .enumerate()
@@ -304,7 +305,7 @@ impl MacContext {
         source: &Relation,
         spec: IndexSpec,
         selection: Option<&Relation>,
-    ) -> Result<MacRadixRun, MacError> {
+    ) -> Result<MacRadixSplineRun, MacError> {
         if !source.inner.belongs_to(&self.inner.0)
             || selection.is_some_and(|s| !s.inner.belongs_to(&self.inner.0))
         {
@@ -320,7 +321,7 @@ impl MacContext {
                 platform::projection(spec),
                 selection.map(|s| &s.inner),
             )
-            .map(MacRadixRun::completed)
+            .map(MacRadixSplineRun::completed)
             .map_err(platform::error)
     }
 
@@ -328,9 +329,9 @@ impl MacContext {
     /// Equal-key occurrences from older precede newer; pinned inputs never mutate.
     pub fn merge_radix(
         &self,
-        older: &MacRadixRun,
-        newer: &MacRadixRun,
-    ) -> Result<MacRadixRun, MacError> {
+        older: &MacRadixSplineRun,
+        newer: &MacRadixSplineRun,
+    ) -> Result<MacRadixSplineRun, MacError> {
         if !older.inner.index.belongs_to(&self.inner.0)
             || !newer.inner.index.belongs_to(&self.inner.0)
         {
@@ -344,27 +345,27 @@ impl MacContext {
         self.inner
             .0
             .merge_radix_indexes(&older.inner.index, &newer.inner.index)
-            .map(MacRadixRun::completed)
+            .map(MacRadixSplineRun::completed)
             .map_err(platform::error)
     }
 }
 
-impl<'a> cq_storage::IndexRead for &'a MacRadixRun {
+impl<'a> cq_storage::IndexRead for &'a MacRadixSplineRun {
     type Key = u32;
     type Item = u32;
     type Cursor = RunCursor<'a, u32>;
     #[inline]
     fn lookup(&self, key: &u32) -> Self::Cursor {
-        MacRadixRun::lookup(self, key)
+        MacRadixSplineRun::lookup(self, key)
     }
 }
-impl cq_storage::ExactMembership<u32> for MacRadixRun {
+impl cq_storage::ExactMembership<u32> for MacRadixSplineRun {
     #[inline]
     fn contains(&self, key: &u32) -> bool {
-        MacRadixRun::contains(self, key)
+        MacRadixSplineRun::contains(self, key)
     }
 }
-impl cq_storage::Keys for MacRadixRun {
+impl cq_storage::Keys for MacRadixSplineRun {
     type Key = u32;
     type Iter<'a> = std::slice::Iter<'a, u32>;
     fn key_count(&self) -> usize {

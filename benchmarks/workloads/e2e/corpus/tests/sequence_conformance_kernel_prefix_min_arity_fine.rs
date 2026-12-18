@@ -1,4 +1,4 @@
-//! Sequence conformance for the prefix_greedy_fine kernel (32 pairwise configurations).
+//! Sequence conformance for the prefix_min_arity_fine kernel (32 pairwise configurations).
 #![recursion_limit = "512"]
 #![allow(dead_code)]
 #[macro_use]
@@ -8,7 +8,7 @@ mod conformance;
 #[path = "support/sequence_matrix.rs"]
 mod sequence_matrix;
 
-sequence_matrix!([prefix greedy, fine]; merge_hosts: all);
+sequence_matrix!([prefix min_arity, fine]; merge_hosts: all);
 
 #[test]
 fn sequential_and_tasks_agree_on_every_corpus_configuration_and_scenario() {

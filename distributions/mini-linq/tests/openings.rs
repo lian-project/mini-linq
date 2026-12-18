@@ -265,7 +265,7 @@ fn fine_plan_probes_a_nonleading_literal_key() {
     // The fine-plan case found beside differential seed 5's computed keys.
     let R = [(1, -3, 4), (2, -3, 5), (4, -3, 5), (3, 7, 8)];
     let mut rows: Vec<_> =
-        ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_prefix_greedy_fine; }
+        ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_prefix_min_arity_fine; }
             struct FineLiteral;
             relation R(witness: i32, tag: i32, value: i32);
             answer(x) :- R(_, -3, x);

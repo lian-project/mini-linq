@@ -164,7 +164,7 @@ lock. CPU timing holds the exclusive lock only for the measurement itself.
 print the recorded plans (checked VO, Structures, Sequence, GPU realization)
 and read the expanded Rust of every kernel or rule the change touches, for both
 the baseline and the candidate. Write down what changed and why each change is
-right given the other planning decisions (evidence roots, L&E phases, Masks,
+right given the other planning decisions (evidence roots, L&E phases, PartialReducer,
 join filters, blocked scans, admission/canon, providers). Measure only after that
 review finds nothing wrong; a timing result on an unreviewed plan carries no
 information. Plan-level changes (join order, delta plans, reductions, filters)

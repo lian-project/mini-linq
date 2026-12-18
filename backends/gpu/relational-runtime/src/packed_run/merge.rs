@@ -75,7 +75,7 @@ impl<W: Word> PackedRun<W> {
                     rccl_cub::device_merge_keys(&launch, a, b, &mut workspace, &mut out, |x: &W, y: &W| x.compare(y))?;
                     crate::SortedBatch::from_sorted(out.buffer, rows)?
                 } else {
-                    let params = crate::RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+                    let params = crate::RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
                     crate::runs::SetOps { pool: &self.pool, module, params, active_bits: self.packing.bits() }.merge(a, b)?
                 };
                 if let Some(e) = events { e.0[4].record(self.pool.stream())?; }

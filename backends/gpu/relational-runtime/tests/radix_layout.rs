@@ -7,8 +7,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use gpu_relational_runtime::{
     pack::Word,
-    radix_run::{DeviceItemColumns, ItemColumn, ItemLane, LaneKind, RadixMatches, RadixRunParams},
-    readback_count, Column, DeviceRadixRun, OffsetWord, Packing, RadixLayout,
+    radix_directory_run::{DeviceItemColumns, ItemColumn, ItemLane, LaneKind, RadixMatches, RadixDirectoryRunParams},
+    readback_count, Column, RadixDirectoryRun, OffsetWord, Packing, RadixLayout,
 };
 use gpu_device_columns::{Buffer, Pool};
 
@@ -28,8 +28,8 @@ impl Random {
     }
 }
 
-fn params(ratio: usize, radix_bits: u32) -> RadixRunParams {
-    RadixRunParams {
+fn params(ratio: usize, radix_bits: u32) -> RadixDirectoryRunParams {
+    RadixDirectoryRunParams {
         ratio,
         radix_bits,
         merge_tile_rows: 16,
@@ -43,7 +43,7 @@ fn pack<W: Word>(packing: &Packing, key: &[i128]) -> W {
 
 /// Publish `(key, (serial, tag))` rows with `i32` keys and `u64` payloads.
 fn publish_rows(
-    run: &mut DeviceRadixRun<u64, u32, Items>,
+    run: &mut RadixDirectoryRun<u64, u32, Items>,
     packing: &Packing,
     rows: &[(i32, (u64, i32))],
 ) -> Result {
@@ -179,7 +179,7 @@ fn layout_factorizes_and_preserves_occurrence_order_across_runs() -> Result {
     let packing = Layout::derive_packing()?;
     let mut random = Random(0x4b1d_0000_0000_0001);
     for radix_bits in [0, 8] {
-        let mut run = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(2, radix_bits))?;
+        let mut run = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(2, radix_bits))?;
         let mut rows = Vec::new();
         let mut layout = Layout::publish(&run, packing.clone())?;
         let (mut most_runs, mut spanning) = (0, false);
@@ -240,7 +240,7 @@ fn layout_factorizes_and_preserves_occurrence_order_across_runs() -> Result {
 fn snapshot_publication_constructs_without_host_readback() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let packing = Layout::derive_packing()?;
-    let mut run = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(4, 4))?;
+    let mut run = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(4, 4))?;
     publish_rows(
         &mut run,
         &packing,
@@ -268,7 +268,7 @@ fn snapshot_publication_constructs_without_host_readback() -> Result {
 fn republish_reuses_descriptors_and_snapshots_survive_publish_and_release() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let packing = Layout::derive_packing()?;
-    let mut run = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(2, 6))?;
+    let mut run = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(2, 6))?;
     let first: Vec<(i32, (u64, i32))> = (0..400)
         .map(|i| ((i % 37) as i32 - 18, (i as u64, i as i32)))
         .collect();
@@ -343,7 +343,7 @@ fn republish_reuses_descriptors_and_snapshots_survive_publish_and_release() -> R
 fn zero_publication_reads_exact_empty_results() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let packing = Layout::derive_packing()?;
-    let mut run = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(4, 12))?;
+    let mut run = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(4, 12))?;
     let layout = Layout::publish(&run, packing.clone())?;
     assert!(layout.is_empty());
     assert_eq!(layout.run_count(), 0);
@@ -382,7 +382,7 @@ fn lane_reads_follow_fork_and_join_readiness() -> Result {
     let foreign = Pool::new(0, 0, 0)?;
     assert!(lane.shares_memory(&main) && !foreign.shares_memory(&main));
     let packing = Layout::derive_packing()?;
-    let mut run = DeviceRadixRun::<u64, u32, Items>::new(main.clone(), params(2, 4))?;
+    let mut run = RadixDirectoryRun::<u64, u32, Items>::new(main.clone(), params(2, 4))?;
     let mut random = Random(77);
     let mut rows = Vec::new();
     for round in 0..4_u64 {
@@ -471,7 +471,7 @@ fn empty_keys_and_all_equal_keys_form_one_group() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let packing = Unit::derive_packing()?;
     assert_eq!(packing.bits(), 0);
-    let mut run = DeviceRadixRun::<u64, u32, Buffer<u32>>::new(pool.clone(), params(2, 3))?;
+    let mut run = RadixDirectoryRun::<u64, u32, Buffer<u32>>::new(pool.clone(), params(2, 3))?;
     let mut serial = 0_u32;
     for size in [5_usize, 64, 2, 1] {
         let values: Vec<u32> = (0..size as u32).map(|i| serial + i).collect();
@@ -518,7 +518,7 @@ fn multiword_extrema_and_prefix_intervals_are_exact() -> Result {
             }
         }
     }
-    let mut run = DeviceRadixRun::<u128, u64, Buffer<u8>>::new(pool.clone(), params(2, 16))?;
+    let mut run = RadixDirectoryRun::<u128, u64, Buffer<u8>>::new(pool.clone(), params(2, 16))?;
     for chunk in rows.chunks(5) {
         let keys: Vec<u128> = chunk
             .iter()
@@ -609,7 +609,7 @@ fn runtime_key_widths_preserve_extrema_prefixes_and_native_payloads() -> Result 
         assert!(keys.windows(2).all(|pair| pair[0] < pair[1]));
         let serials = [u64::MAX, 1_u64 << 63, 0, 7];
         let tags = [i64::MIN, i64::MAX, -1, 0];
-        let mut run = DeviceRadixRun::<u64, u32, (Buffer<u64>, Buffer<i64>)>::new(
+        let mut run = RadixDirectoryRun::<u64, u32, (Buffer<u64>, Buffer<i64>)>::new(
             pool.clone(), params(4, 0),
         )?;
         // Reversed publication order makes the GPU sort all four extreme keys.
@@ -648,7 +648,7 @@ fn runtime_key_widths_preserve_extrema_prefixes_and_native_payloads() -> Result 
 fn many_runs_keep_run_local_cursors() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let packing = Layout::derive_packing()?;
-    let mut run = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(2, 2))?;
+    let mut run = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(2, 2))?;
     let mut rows = Vec::new();
     for (round, size) in [1024_usize, 256, 64, 16, 4, 1].into_iter().enumerate() {
         let batch: Vec<(i32, (u64, i32))> = (0..size)
@@ -681,11 +681,11 @@ fn partial_payload_demand_reads_only_named_columns() -> Result {
     let rows: Vec<(u32, (u16, i64, u8))> = (0..900)
         .map(|i| (i % 13, (i as u16, -(i as i64) * 3, (i % 251) as u8)))
         .collect();
-    let mut run = DeviceRadixRun::<u64, u32, (Buffer<u16>, Buffer<i64>, Buffer<u8>)>::new(
+    let mut run = RadixDirectoryRun::<u64, u32, (Buffer<u16>, Buffer<i64>, Buffer<u8>)>::new(
         pool.clone(),
         params(2, 4),
     )?;
-    let mut other = DeviceRadixRun::<u64, u32, (Buffer<u16>, Buffer<i64>, Buffer<u8>)>::new(
+    let mut other = RadixDirectoryRun::<u64, u32, (Buffer<u16>, Buffer<i64>, Buffer<u8>)>::new(
         pool.clone(),
         params(2, 4),
     )?;
@@ -757,13 +757,13 @@ fn partial_payload_demand_reads_only_named_columns() -> Result {
 #[test]
 fn layout_schemas_are_checked_against_their_carriers() -> Result {
     let pool = Pool::new(0, 0, 0)?;
-    let run = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(4, 0))?;
+    let run = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(4, 0))?;
     // Packing differing from the key tuple schema.
     assert!(Layout::publish(&run, Packing::with_columns(&[Column::U32])?).is_err());
     assert!(Layout::publish(&run, Packing::with_columns(&[Column::I32, Column::I32])?).is_err());
     // Value lanes that cannot hold the value schema or differ in arity.
     let narrow =
-        DeviceRadixRun::<u64, u32, (Buffer<u64>, Buffer<u32>)>::new(pool.clone(), params(4, 0))?;
+        RadixDirectoryRun::<u64, u32, (Buffer<u64>, Buffer<u32>)>::new(pool.clone(), params(4, 0))?;
     type Narrow = RadixLayout<(i32,), (u64, i64), u64, u32, (Buffer<u64>, Buffer<u32>)>;
     assert!(Narrow::publish(&narrow, Narrow::derive_packing()?).is_err());
     type Arity = RadixLayout<(i32,), (u64,), u64, u32, Items>;
@@ -800,15 +800,15 @@ fn layout_schemas_are_checked_against_their_carriers() -> Result {
 }
 
 type PackedSet = RadixLayout<
-    gpu_relational_runtime::radix_run::EncodedRow,
+    gpu_relational_runtime::radix_directory_run::EncodedRow,
     (),
-    gpu_relational_runtime::radix_run::PackedRow,
+    gpu_relational_runtime::radix_directory_run::PackedRow,
     u64,
     (),
 >;
 
-fn set_params() -> RadixRunParams {
-    RadixRunParams {
+fn set_params() -> RadixDirectoryRunParams {
+    RadixDirectoryRunParams {
         ratio: 4,
         radix_bits: 0,
         merge_tile_rows: 1024,
@@ -915,7 +915,7 @@ fn packed_row_scratch_reuse_keeps_live_prefixes_and_result_owners_separate() -> 
         }
     }
     // Teardown frees scratch only, while all immutable outputs remain readable.
-    gpu_relational_runtime::radix_run::release_set_scratch();
+    gpu_relational_runtime::radix_directory_run::release_set_scratch();
     for (set, expected) in retained {
         let count = set.logical_count()?;
         assert_eq!(count, expected.len());
@@ -1030,19 +1030,19 @@ fn packed_row_build_checks_recorded_policy_and_row_bounds() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let input = Buffer::<u64>::zeroed(pool.clone(), 3)?;
     for invalid in [
-        RadixRunParams {
+        RadixDirectoryRunParams {
             ratio: 1,
             ..set_params()
         },
-        RadixRunParams {
+        RadixDirectoryRunParams {
             radix_bits: 1,
             ..set_params()
         },
-        RadixRunParams {
+        RadixDirectoryRunParams {
             merge_tile_rows: 0,
             ..set_params()
         },
-        RadixRunParams {
+        RadixDirectoryRunParams {
             block_threads: 128,
             ..set_params()
         },

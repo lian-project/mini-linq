@@ -14,7 +14,7 @@ macro_rules! d85_unordered_merge {
             let count = mini_linq::compile! {
                 pipeline {
                     plan = cq_planners::order(le);
-                    physical = [cq_rewrites::canon_prefixes, cq_rewrites::lazy_semijoins, cq_rewrites::merge_joins];
+                    physical = [cq_rewrites::eager_distinct, cq_rewrites::lazy_semijoins, cq_rewrites::merge_joins];
                     structures = [$($runs,)* cq_workload_passes::sorted_payload];
                 }
                 pub struct RetailD85Program;

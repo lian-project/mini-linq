@@ -178,7 +178,7 @@ fn routed_exact_provider_retyping_preserves_join_filter_obligations() {
         quote!(@sharded(@sharded_index as ::cq_storage::sharded::Index<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::sharded::Index<_, _>>),
         quote!(@sharded(@sorted_run as ::cq_storage::SortedRun<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::SortedRun<_, _>>),
         quote!(@sharded(@sorted_run as ::cq_storage::SortedRun<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::SortedRun<_, _>, _>),
-        quote!(@sharded(@radix_run as ::cq_storage::RadixRun<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::RadixRun<_, _>>),
+        quote!(@sharded(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::RadixSplineRun<_, _>>),
     ] {
         let changed = retype(&physical, &before, quote!(b => #provider supports [keys])).unwrap();
 

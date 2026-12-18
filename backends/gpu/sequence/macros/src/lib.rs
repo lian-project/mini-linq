@@ -232,8 +232,8 @@ struct ArenaArgument {
     /// GPU-ExpansionShare: `unshared;` marks a hole whose dispatch keeps no
     /// expansion pool.
     unshared: bool,
-    /// Frontier pass count: `frontier;` = 2, `frontier(N);` = N.
-    frontier: Option<u32>,
+    /// Resume pass count: `resume_passes;` = 2, `resume_passes(N);` = N.
+    resume_passes: Option<u32>,
     mode: ArenaMode,
     arena: syn::Expr,
 }
@@ -244,7 +244,7 @@ impl syn::parse::Parse for ArenaArgument {
             syn::custom_keyword!(factor);
             syn::custom_keyword!(split);
             syn::custom_keyword!(unshared);
-            syn::custom_keyword!(frontier);
+            syn::custom_keyword!(resume_passes);
             syn::custom_keyword!(head);
             syn::custom_keyword!(private);
             syn::custom_keyword!(datalog_rule);
@@ -276,7 +276,7 @@ impl syn::parse::Parse for ArenaArgument {
         }
         let fork = input.fork();
         let passes = (|| -> syn::Result<u32> {
-            fork.parse::<keyword::frontier>()?;
+            fork.parse::<keyword::resume_passes>()?;
             let passes = if fork.peek(syn::token::Paren) {
                 let content;
                 syn::parenthesized!(content in fork);
@@ -291,8 +291,8 @@ impl syn::parse::Parse for ArenaArgument {
             fork.parse::<syn::Token![;]>()?;
             Ok(passes)
         })();
-        let frontier = passes.ok();
-        if frontier.is_some() {
+        let resume_passes = passes.ok();
+        if resume_passes.is_some() {
             use syn::parse::discouraged::Speculative;
             input.advance_to(&fork);
         }
@@ -307,8 +307,8 @@ impl syn::parse::Parse for ArenaArgument {
         } else {
             ArenaMode::Batch
         };
-        // A Datalog origin changes legality, never the frontier or result ABI.
-        Ok(Self { rule, factor, split, unshared, frontier, mode, arena: input.parse()? })
+        // A Datalog origin changes legality, never the resume passes or result ABI.
+        Ok(Self { rule, factor, split, unshared, resume_passes, mode, arena: input.parse()? })
     }
 }
 
@@ -321,12 +321,12 @@ impl syn::parse::Parse for ArenaArgument {
 /// `translate_arena(private; &mut arena)` returns `None` for a parked private
 /// lease, `Some` for a ready batch (including a closed gate).
 /// Prefix with `factor;` (after any `datalog_rule(…);` origin, before any
-/// frontier prefix) for a hole whose plan factors its delta root (GPU-FactorRoot),
+/// resume_passes prefix) for a hole whose plan factors its delta root (GPU-FactorRoot),
 /// then `split;` for a hole whose first-level and terminal expansions are split
 /// over the grid (GPU-LevelSplit, GPU-OutputSplit), then `unshared;` for a
 /// hole whose dispatch keeps no expansion pool (GPU-ExpansionShare); a
-/// frontier terminal keeps its descriptor pools and cannot be unshared.
-/// Prefix any arena terminal with `frontier;` (two passes) or `frontier(N);`
+/// resume-pass terminal keeps its descriptor pools and cannot be unshared.
+/// Prefix any arena terminal with `resume_passes;` (two passes) or `resume_passes(N);`
 /// to require checked N-pass expansion. An ineligible terminal is an error,
 /// not a scheduling fallback.
 #[proc_macro]
@@ -339,15 +339,15 @@ pub fn translate_arena(input: TokenStream) -> TokenStream {
                 "GPU Sequence translate_arena requires an explicit arena expression",
             ));
         }
-        let ArenaArgument { rule, factor, split, unshared, frontier, mode, arena } = syn::parse2(arguments)?;
-        if unshared && frontier.is_some() {
-            return Err(syn::Error::new(proc_macro2::Span::call_site(), "GPU-FrontierResume keeps its descriptor pools: a frontier terminal cannot be unshared"));
+        let ArenaArgument { rule, factor, split, unshared, resume_passes, mode, arena } = syn::parse2(arguments)?;
+        if unshared && resume_passes.is_some() {
+            return Err(syn::Error::new(proc_macro2::Span::call_site(), "GPU-ResumePasses keeps its descriptor pools: a resume-pass terminal cannot be unshared"));
         }
         let translate = || {
             let source = cq_gpu_sequence_core::runs::record_representation(physical, structures, source)?;
             let mut analysis = cq_gpu_sequence_core::check_grading(physical, structures, &source, refinement)?;
-            if let Some(passes) = frontier {
-                cq_lang_gpu::request_frontier(&source, &mut analysis, passes)?;
+            if let Some(passes) = resume_passes {
+                cq_lang_gpu::request_resume_passes(&source, &mut analysis, passes)?;
             }
             cq_gpu_sequence_core::translate_arena_mode(physical, structures, &source, analysis, &arena, mode, rule.as_ref(), factor, split, unshared)
         };
@@ -407,14 +407,14 @@ mod tests {
     use quote::quote;
 
     #[test]
-    fn rule_origin_precedes_frontier_and_publication_abi() {
+    fn rule_origin_precedes_resume_passes_and_publication_abi() {
         let request: ArenaArgument = syn::parse_quote!(
             datalog_rule("Seed@seed", encoded [(inputs.0, Symbol, Codec, inputs.1)]);
-            factor; frontier(3); private; &mut arena
+            factor; resume_passes(3); private; &mut arena
         );
         assert!(request.rule.is_some());
         assert!(request.factor);
-        assert_eq!(request.frontier, Some(3));
+        assert_eq!(request.resume_passes, Some(3));
         assert_eq!(request.mode, ArenaMode::Private);
         let ordinary: ArenaArgument = syn::parse_quote!(datalog_rule("an arena expression"));
         assert!(ordinary.rule.is_none());
@@ -438,30 +438,30 @@ mod tests {
     }
 
     #[test]
-    fn frontier_precedes_the_optional_mode_and_requires_an_arena() {
-        let bare: ArenaArgument = syn::parse_quote!(frontier);
-        assert!(bare.frontier.is_none());
+    fn resume_passes_precede_the_optional_mode_and_require_an_arena() {
+        let bare: ArenaArgument = syn::parse_quote!(resume_passes);
+        assert!(bare.resume_passes.is_none());
         assert_eq!(bare.mode, ArenaMode::Batch);
-        let ordinary: ArenaArgument = syn::parse_quote!(frontier; head);
-        assert_eq!(ordinary.frontier, Some(2));
+        let ordinary: ArenaArgument = syn::parse_quote!(resume_passes; head);
+        assert_eq!(ordinary.resume_passes, Some(2));
         assert_eq!(ordinary.mode, ArenaMode::Batch);
         assert_eq!(ordinary.arena, syn::parse_quote!(head));
         for (tokens, mode) in [
-            (quote!(frontier; head; &mut arena), ArenaMode::Head),
-            (quote!(frontier; private; &mut arena), ArenaMode::Private),
+            (quote!(resume_passes; head; &mut arena), ArenaMode::Head),
+            (quote!(resume_passes; private; &mut arena), ArenaMode::Private),
         ] {
             let marked = syn::parse2::<ArenaArgument>(tokens).unwrap();
-            assert_eq!(marked.frontier, Some(2));
+            assert_eq!(marked.resume_passes, Some(2));
             assert_eq!(marked.mode, mode);
             assert_eq!(marked.arena, syn::parse_quote!(&mut arena));
         }
-        let three = syn::parse2::<ArenaArgument>(quote!(frontier(3); head; &mut arena)).unwrap();
-        assert_eq!((three.frontier, three.mode), (Some(3), ArenaMode::Head));
-        let call: ArenaArgument = syn::parse_quote!(frontier(3));
-        assert!(call.frontier.is_none());
-        for invalid in [quote!(frontier;), quote!(frontier; head;), quote!(frontier; private;),
-                        quote!(head; frontier; arena), quote!(private; frontier; arena),
-                        quote!(frontier; frontier; arena), quote!(frontier(3);)] {
+        let three = syn::parse2::<ArenaArgument>(quote!(resume_passes(3); head; &mut arena)).unwrap();
+        assert_eq!((three.resume_passes, three.mode), (Some(3), ArenaMode::Head));
+        let call: ArenaArgument = syn::parse_quote!(resume_passes(3));
+        assert!(call.resume_passes.is_none());
+        for invalid in [quote!(resume_passes;), quote!(resume_passes; head;), quote!(resume_passes; private;),
+                        quote!(head; resume_passes; arena), quote!(private; resume_passes; arena),
+                        quote!(resume_passes; resume_passes; arena), quote!(resume_passes(3);)] {
             assert!(syn::parse2::<ArenaArgument>(invalid).is_err());
         }
     }
@@ -481,8 +481,8 @@ mod tests {
                         reads [], build typed, abi columns, bounds resident_columns
                     };
                     radix_set = ::gpu_relational_runtime::RadixLayout<
-                        ::gpu_relational_runtime::radix_run::EncodedRow, (),
-                        ::gpu_relational_runtime::radix_run::PackedRow, u64, ()
+                        ::gpu_relational_runtime::radix_directory_run::EncodedRow, (),
+                        ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()
                     > { reads [distinct, resident], build inferred };
                     grouped_rows = ::cq_gpu_sequence_runtime::group::GroupedRows<_> {
                         reads [exact, range, membership], build typed
@@ -494,8 +494,8 @@ mod tests {
                 r host scan = @device_columns input { keys 0; columns [u32 => u32] }
                     as ::cq_gpu_runtime::DeviceColumns<'static,(u32,)> [];
                 r rows = @radix_set as ::gpu_relational_runtime::RadixLayout<
-                    ::gpu_relational_runtime::radix_run::EncodedRow, (),
-                    ::gpu_relational_runtime::radix_run::PackedRow, u64, ()
+                    ::gpu_relational_runtime::radix_directory_run::EncodedRow, (),
+                    ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()
                 >;
                 r canon = rows;
                 grouped rows = @grouped_rows as ::cq_gpu_sequence_runtime::group::GroupedRows<_>;

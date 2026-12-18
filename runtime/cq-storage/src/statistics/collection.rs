@@ -94,7 +94,7 @@ impl CalibrationCell for String {
 
 /// When a row was visible, on the program's publication clock: the clock
 /// ticks once per publication (a round's, under a synchronous schedule;
-/// a commit's, under a relational one), whatever the schedule. A row is
+/// a commit's, under an asynchronous one), whatever the schedule. A row is
 /// visible from the publication that published its delta; it is consumed
 /// as a delta row until the publication that replaces its delta, and
 /// `horizon` is the last publication before that one. A row `r` could be

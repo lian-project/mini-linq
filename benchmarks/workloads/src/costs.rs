@@ -130,7 +130,7 @@ configuration!(keep, {
 configuration!(canon, {
     pub(super) fn triangle(r: &[Edge], s: &[Edge], t: &[Edge]) -> Answers {
         ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(written, fine); physical = [cq_rewrites::canon_prefixes]; }
+            pipeline { plan = cq_planners::order(written, fine); physical = [cq_rewrites::eager_distinct]; }
             struct Triangle;
             relation r(a:i32,b:i32); relation s(b:i32,c:i32); relation t(a:i32,c:i32);
             answer(a,b,c) :- r(a,b),s(b,c),t(a,c);
@@ -138,7 +138,7 @@ configuration!(canon, {
     }
     pub(super) fn projection(r: &[Edge], s: &[Edge]) -> Answers {
         ::mini_linq::passes::index_demands! {
-            pipeline { mini_linq::passes::lower, cq_rewrites::canon_prefixes, mini_linq::passes::select, mini_linq::passes::sequence, mini_linq::passes::sequential, mini_linq::passes::translate_pull };
+            pipeline { mini_linq::passes::lower, cq_rewrites::eager_distinct, mini_linq::passes::select, mini_linq::passes::sequence, mini_linq::passes::sequential, mini_linq::passes::translate_pull };
             relational {
                 relation r(a:i32,dropped:i32); relation s(a:i32,b:i32);
                 r0 = rename r { a -> a, dropped -> dropped };
@@ -155,7 +155,7 @@ configuration!(canon, {
 configuration!(smallest, {
     pub(super) fn triangle(r: &[Edge], s: &[Edge], t: &[Edge]) -> Answers {
         ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(written, fine); physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections]; }
+            pipeline { plan = cq_planners::order(written, fine); physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections]; }
             struct Triangle;
             relation r(a:i32,b:i32); relation s(b:i32,c:i32); relation t(a:i32,c:i32);
             answer(a,b,c) :- r(a,b),s(b,c),t(a,c);

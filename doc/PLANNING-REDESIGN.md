@@ -19,7 +19,7 @@ plain value cloning per consuming move closure (`434b2d14`, 2026-11-02), not
 `cq_relational_lowering::compile` lowers it. Datalog negative provider/hash choices live
 in Storage (`f7511375`, 2026-11-02), not a `hasher_round` rewrite.
 P4-GPU slice D replaces the baseline's `DeviceRuns`/packed `DeviceLayout`
-protocol with ordinary full-key `RadixLayout` sets backed by `DeviceRadixRun`.
+protocol with ordinary full-key `RadixLayout` sets backed by `RadixDirectoryRun`.
 The read-only `fresh` / separate `append_sorted` boundary is preserved;
 the dated acceptance below records exact gates and matched paired measurements.
 
@@ -31,9 +31,9 @@ the dated acceptance below records exact gates and matched paired measurements.
    lowering, structure selection, Sequence lowering and every printer are
    refinements: they may choose representations (index kind, probe/merge,
    tile, store) but never reorder, delete or insert joins or move predicates.
-2. **Connected ordering with Masks reduction by default.** An acyclic body
+2. **Connected ordering with PartialReducer reduction by default.** An acyclic body
    uses connected ordering (no join of two operands sharing no column while
-   a connected atom is ready). Masks reduces non-root edges whose child
+   a connected atom is ready). PartialReducer reduces non-root edges whose child
    subtree carries a filter (`node != root && ranks[&child] < 3`); it is
    not a full Yannakakis reduction or a general output-bound guarantee.
    Every executable VO independently checks readiness (I1), earliest ready
@@ -50,7 +50,7 @@ the dated acceptance below records exact gates and matched paired measurements.
 5. **Datalog ownership is a staged cutover.** Datalog owns stratification,
    seed/recursive variants, delta identity and admission. In step 1 it retains
    `delta_first_order` and its recorded occurrence permutation; Storage still
-   selects layouts from that Incremental prefix. CPU `WrittenOrder` and GPU
+   selects layouts from that Seminaive prefix. CPU `WrittenOrder` and GPU
    `DeltaFirst` remain distinct structural inputs. These facts reach the CQ
    planner as `PlanOptions` `ordering(...)` inputs (not CQ grammar) and VO
    records them, rather than being inferred by a printer; I2 drains fully-bound
@@ -59,7 +59,7 @@ the dated acceptance below records exact gates and matched paired measurements.
    removes the permutation planner and makes Storage follow recorded VOs.
    Until that cutover, contract 1's single-owner goal is not a claim that
    Datalog's pre-VO ordering and layout selection have already been removed.
-6. **Docs match code.** `R-Masks` is the filter-gated, non-root reduction
+6. **Docs match code.** `R-PartialReducer` is the filter-gated, non-root reduction
    policy, not the full Yannakakis pass; Plan-Le's composition matches the
    implementation.
 7. **One Rust expression; relational predicates have their own syntax**
@@ -77,7 +77,7 @@ the dated acceptance below records exact gates and matched paired measurements.
      x > t | x >= t | x in [t, ...] | x in t..t | x in t..=t | x == y |
      P && P | P || P`. Operands `t` are query variables, literals, or closed
      Rust expressions (`fv ∩ query = ∅`), evaluated once on the host. Only
-     `where` yields point/range/membership reads, filter ranks, Masks
+     `where` yields point/range/membership reads, filter ranks, PartialReducer
      supports, derived domains and join equalities. Operands at a column
      declared with a code domain (`c: T in (D)`) are translated once on the
      host by A-Domain into captures `::cq_storage::domain::{exact,lower,upper}`
@@ -163,14 +163,14 @@ the dated acceptance below records exact gates and matched paired measurements.
 |---|---|---|
 | `cq-syntax guard::term` (retired) | Rust recognition and field-path parameters | replaced by explicit `where` and query-closed `Term::Closed(syn::Expr)` (contract 7) |
 | `cq-order Written` | identity sequence, cross products kept | explicit reference retained; Connected/Coarse facade default done (contract 2) |
-| `cq-reduce Masks` | reduce only filter-ranked subtrees, never the root | retained default policy (contract 2/6); P8 measured the full-reducer cost below: unconditional Tree loses overall; an evidence-only selective proposal remains unimplemented |
+| `cq-reduce PartialReducer` | reduce only filter-ranked subtrees, never the root | retained default policy (contract 2/6); P8 measured the full-reducer cost below: unconditional FullReducer loses overall; an evidence-only selective proposal remains unimplemented |
 | `cq-relational-lowering` (was `cq-elaborate`) | predicate binder choice (branch join topology deleted) | done: predicate placement recorded in VO as `restrict R@i where P;` by `cq-order` (O-Restrict, order-independent H-Local shared with H-FilterRank); reducers rank by recorded restrictions; lowering (RL-*) applies only recorded decisions; a hoisted block's finite domain is the VO prefix binding its free columns; RA rewrites live in `cq-ra-rewrites` |
 | CQ `normalize` | computed head becomes `Bind` | retain original Rust; placement uses free variables, not expression classification (contract 7) |
 | `cq-physical-lowering` | probe first / eager / Let vs Pipe | representation choices only; point and ordered demands and join keys are consumed from matched, checked IX requirements |
 | Sequence decomposition | preserves recorded relational construction | P3.3-lite removes automatic replanning; ordering belongs to VO |
 | `cq_planners::order(le)` | Lookup = dropped-column subatom, phase not recorded | fold into the default planner with recorded phases |
 | GPU emitter | tile defaults, virtual-range publication, retry protocol | representation; document |
-| Datalog `fork` | authored incremental permutation reaches CQ as explicit order advice | done for authored order (contract 5); argument correspondence remains an open issue below |
+| Datalog `fork` | authored seminaive permutation reaches CQ as explicit order advice | done for authored order (contract 5); argument correspondence remains an open issue below |
 | printers/cq-syntax (closed by InternedStrings) | string-literal branches (`StringLiteral`, `relational_string_eq`, string bound forcing a scan) | deleted; one typed form, operands are A-Domain captures |
 | `algebra::disjoint_unions` (closed by InternedStrings) | literal-value union disjointness proof | option (b): deleted; only fallback construction proves disjointness (pending paired measurement) |
 | `cq-ext-aggregate constant_group` (closed by InternedStrings) | `Expr::Lit` initializer shape | keyed on A-Capture-recorded top-level lets |
@@ -190,7 +190,7 @@ sit where a representation is introduced.**
 | Structures (representation) | provider role (scan column vs index run), codec, summaries, grouped runs, copy vs read, join filters (exact / min-max / Bloom), positions | α abstraction laws: decode, enclosure, factorization, bounded-error directory, preserved ops | 8 (`doc/STORAGE.md`) | designed; type-blind provider dispatch partly implemented |
 | Sequence + grading (execution shape) | tiles aligned to vectors/blocks, deferred ranges from stored offsets, launch/scan/fold/sync facts, adaptive choose from evidence | positions and sizes; BE-* rules | translator-decides-nothing, 7 (representation facts) | launch facts done; storage-aware shape open |
 | Translators (pull, Rayon, CUDA, Metal) | nothing (target contract) | per-construct correctness | T-Pull/T-Tasks/T-Gpu | anchors registered in `DESIGN-ANCHORS.tsv`; recorded launch/realization cutover done, remaining recognition and runtime-policy violations open |
-| Runtime (cq-storage, cq-load, device-columns, MCCL) | implements recorded representations | storage laws, tested | 8 | AdaptiveKeySet/ZoneRows off-design; RadixRun implemented and exported locally |
+| Runtime (cq-storage, cq-load, device-columns, MCCL) | implements recorded representations | storage laws, tested | 8 | AdaptiveKeySet/ZoneRows off-design; RadixSplineRun implemented and exported locally |
 | Datalog maintenance | runs, tail/frozen blocks, merges, ratio, dictionary policy | STR-Run*, DL-DeviceRatio | 5, 8 §5 | runs exist (plain words); compressed/grouped open |
 
 Evidence/advice (counts, keys, selectivities, ratios) never carries
@@ -257,7 +257,7 @@ cargo run -p cq-cost -- export --language cq --source query.cq \
 ```
 
 The incumbent the tool costs and advises against is the order the target
-actually runs. Datalog compilation takes the target's incremental driver:
+actually runs. Datalog compilation takes the target's seminaive driver:
 `compile_datalog` keeps the written order (the CPU default), and
 `compile_datalog_with_driver(.., DeltaFirst)` compiles as `srd-doop-gpu`'s
 `driver(delta_first)` does. Variants without a directive keep that driver,
@@ -501,7 +501,7 @@ same rules instead of being kept as an unknown, whatever the declared space.
 
 A valuation becomes Datalog advice only where production provisions its
 reads. All holes are searched first; the advice is then compiled once through
-Incremental, Storage, Fork and the VO contract, and every index a Changed
+Seminaive, Storage, Fork and the VO contract, and every index a Changed
 hole demands must exist in the resulting Storage. That one compilation also
 validates the printed advice. Storage derives a variant's layouts from its
 atom permutation, which step advice leaves at the written order: a lookup
@@ -1595,16 +1595,16 @@ c5d48dff; planning side in `/data/design-notes/duckdb-planner-reference.md`):
     GPU's among them). A calibration build has one publication clock. A
     printer says two things, wherever its schedule puts them:
     `publication_tick` before a publication (a round's publish phase, a
-    member published early in a wave, a relational commit), and
+    member published early in a wave, an asynchronous commit), and
     `consumption_mark` where a delta is about to be read (a round, a
-    step hole of a wave or of a relational action). A kept delta has the
+    step hole of a wave or of an asynchronous action). A kept delta has the
     tick that published it and the clock when it was last consumed: its
     rows' `Age { published, horizon }`. A row `r` could be met by a
     delta row `c` exactly when `r.published <= c.horizon`, and that is
     the comparison every staged degree and visible share makes
     (`Degrees::admit(relation, published, horizon, row)`). With one
     publication a round the two are the round and nothing changes; the
-    relational schedule of the parallel engine is tested at 1, 2 and 4
+    asynchronous schedule of the parallel engine is tested at 1, 2 and 4
     threads (a row derived after a delta row is never among those it
     met; every row published before it was consumed is).
     Measured on bloat (CPU engine, 30.96M derived rows, three
@@ -1704,7 +1704,7 @@ invocation is at most one scan of `R@i` plus a build of the rows that pass:
 the certificate charges `(1 + h) * |R@i|` per invocation (every round for a
 steady variant, `(1 + h) * |delta|` for the changing occurrence), in every
 candidate alike; a single-read hole streams its restriction, `|R@i|`, as
-before. A semijoin reduction `reduce R@i with S@j` (cq-reduce Masks, ranked
+before. A semijoin reduction `reduce R@i with S@j` (cq-reduce PartialReducer, ranked
 by the restrictions) is charged the same way, `(1 + h) * (|R@i| + |S@j|)`
 per invocation, with output at most `|R@i|`. Every later read is certified
 over the source relation, which only over-counts. So joined filtered views
@@ -1762,7 +1762,7 @@ not a rejected plan. This screen is not a measured speedup or a proof that a
 larger bound difference is useful.
 
 The compiler-owned `RulePlan` grammar is shared by macros and the tool.
-Before emission, selected Datalog orders go through Incremental **before**
+Before emission, selected Datalog orders go through Seminaive **before**
 Storage, then Fork and shared VO-Order; predicted read demands must exist in
 the resulting Storage. This establishes logical advice legality, not execution
 or a replay of a custom/GPU physical pipeline. The adopting target must still
@@ -1875,7 +1875,7 @@ must still match exactly. Exceeded comparisons produce a nonzero CLI result
 after emitting truthful diagnostics, without changing the running plan.
 
 Synchronous CPU and CPU-par components are supported. Recorded
-`schedule.progress=relational` is rejected at setup: event-driven member
+`schedule.progress=asynchronous` is rejected at setup: event-driven member
 batches need a distinct per-driver invocation-count model, not an invented
 shared N or observation barriers. Device calibration requires a device-counter
 producer and is not enabled by this host feature. Filtered views and
@@ -2022,7 +2022,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
 - **P1 Governance.** Design anchors in code (hard comments citing the
   contract, sources and forbidden moves) registered in a table that
   `check.py` verifies; this file + `doc/STORAGE.md` are the single sources.
-- **P2 Merge remote** `origin/codex/all-answers` (RadixRun, RadixSpline,
+- **P2 Merge remote** `origin/codex/all-answers` (RadixSplineRun, RadixSpline,
   MCCL, Mac work, provider-contract refactor), reconciling on the type-blind
   design.
 - **P3 Lookup/Expand (L&E) without a new IR** (revised 2026-10-29 after
@@ -2192,7 +2192,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     sorting is never a semantic step or a strategy name. No `seen` or `all`
     store exists: a full scan reads any complete index.
   - **Ownership** (multi-stage, each boundary checked, never by rerunning a
-    producer): Incremental/CQ = obligation; RA planning = placement of the
+    producer): Seminaive/CQ = obligation; RA planning = placement of the
     anti-join per rule (in-plan at level k, or at `admit`) and the
     existential RL-Check levels; Round/Sequence = `admit` granularity (row,
     `batch(n)`, whole/round) and the residual δ, checked so every producer of
@@ -2207,7 +2207,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     catalog ABI and construction type, complete native lookup permutations,
     download adapters, directory policy, key codec and publication storage.
     Independent checkers validate these facts; printers consume them.
-    Keyed grouping records its segmented accumulator in `Structure::Group.provider`.
+    Keyed grouping records its keyed accumulator in `Structure::Group.provider`.
     Upload adapters and immutable bounds provenance are also recorded. C1 is
     CQ-only; C2 has now implemented Datalog provider identity on top of
     Track B's ordinary canonical-layout records, without parallel GPU-only
@@ -2284,7 +2284,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     | A CQ admit | As built: canon is the one-batch build of O's canonical index, an ordinary index named by a canonical reference (`rows`/`[cols]`/`host`) chosen in Structures index selection and typed by a `Distinct` provider; `__cq_seen` and `CanonStrategy` removed. Row-granularity admission and first-answer streaming are not implemented (see below) | `languages/cq-lang-{structures,sequence}`, `passes/cq-{physical-lowering,structure-selection,sequence-lowering,sequence-plan,physical-realization}`, `extensions/rewrites`, facade tests | Claude |
     | B Datalog CPU admit | Storage index selection over all reads incl. the anti-join, completed permutations, recorded canonical (SRDatalog policy); Round `admit` = fresh on canonical (δ within round + ▷R) then publish to every layout; remove `seen`/`all`/`ShardedSeen`/`RunSeen` seeds | `frontends/datalog/*`, `backends/parallel/*` | Claude |
     | C GPU conformance | Printers print recorded providers (CUDA audit list); then GPU Datalog admission split into fresh/publish over Round records from B | `backends/gpu/{sequence/core,sequence-runtime,datalog,datalog-runtime}` | GPT (task default) |
-    | D Index providers | Unified `OrderKey`; narrow grouped offsets, merge-path and lazy ratio-bounded `RadixRun::merge` (IX-RunMerge, a multiset union). The admission/publication maintenance traits and their set/map/run/trie impls were deleted by track A's cutover | `runtime/cq-storage` providers, runs, key codecs | GPT (task default) |
+    | D Index providers | Unified `OrderKey`; narrow grouped offsets, merge-path and lazy ratio-bounded `RadixSplineRun::merge` (IX-RunMerge, a multiset union). The admission/publication maintenance traits and their set/map/run/trie impls were deleted by track A's cutover | `runtime/cq-storage` providers, runs, key codecs | GPT (task default) |
 
     **Track A as built (canonical reference).** By user decision the
     canonical index is an ordinary index chosen by index selection
@@ -2313,7 +2313,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   `OrderKey` law (replacing `DenseOrdinal`/`RadixKey`; codec policies delegate),
   narrow offsets and stable merge-path, with lazy ratio-bounded publication.
   Membership/count/range/key reads do not read item columns; lookup cursors
-  visit all published runs without compaction. `RadixRun<K,V,C=Vec<V>>`
+  visit all published runs without compaction. `RadixSplineRun<K,V,C=Vec<V>>`
   offers explicit `ItemColumns<Row=V>` layouts: tuple-of-Vec SoA columns,
   selective group-range field reads, and late row materialization only for
   demanded rows or contiguous legacy item reads. Compiler selection records C.
@@ -2326,9 +2326,9 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   layout and laws; CUDA and Metal differ in allocation, copy reasons and cost.
   **Compiler selection (CPU, done 2026-10-31).** (a) A one-level payload
   build records `items rows | items columns` (STR-ItemLayout); the checked
-  analysis prints it at RadixRun's declared layout slot as `::std::vec::Vec<_>` /
+  analysis prints it at RadixSplineRun's declared layout slot as `::std::vec::Vec<_>` /
   `::cq_storage::TupleColumns<_>` (the instance spelling never states it).
-  `radix_runs` chooses it from recorded read needs (SEL-ItemLayout): the
+  `radix_spline_runs` chooses it from recorded read needs (SEL-ItemLayout): the
   carried-column demand analysis, now `cq_lang_structures::demand` (moved
   verbatim from cq-print), gives each probe/merge reader's columns; `columns`
   iff the payload has 2–12 fields and some reader carries part of it. Every
@@ -2337,7 +2337,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   Distinct provider: a sorted run keyed by the packed `OrderKey` of every
   column (PL-PackedCanon; comparator fallback beyond 128 bits). It is
   selected only by authored, checked advice (`canon(packed)` →
-  `cq_rewrites::packed_canon`, EXT-PackedCanon); h01 opts in. Making Packed
+  `cq_rewrites::normalized_key_distinct`, EXT-NormalizedKeyDistinct); h01 opts in. Making Packed
   the canonical pass's own choice needs a recorded column-representation
   (OrderKey) fact or evidence-driven grading (P3.3) and is deferred.
   `OrderKey` now covers `cq_load::Decimal<S>` and `Date`. Measured (SF1, 5
@@ -2346,11 +2346,11 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   h01 par 4.97 → 4.87 ms, 0.991× [0.970, 1.015]. Page faults: h01 default
   process minor faults 718K → 906K (about +31K per execution, the 24-byte
   key words of 5.9M rows), peak RSS 714 → 853 MB; par unchanged (74.0K).
-- **P4-GPU Device RadixRun.** Runtime done (`DeviceRadixRun<W, O, C>` in
+- **P4-GPU RadixDirectoryRun.** Runtime done (`RadixDirectoryRun<W, O, C>` in
   gpu-datalog-runtime: whole packed order-key words, offset carrier as a type
   fact, explicit item layouts, caller-supplied ratio/radix bits/merge tile,
   exact radix-prefix directory, stable merge-path, key reads without items;
-  law tests against `cq_storage::RadixRun`). **Slice A runtime done**
+  law tests against `cq_storage::RadixSplineRun`). **Slice A runtime done**
   (`RadixLayout<K, V, W, O, C>`: checked key packing and value-lane domains,
   per-publication cached snapshot with identity and resident count and no
   host sync, republish reuse, narrow item columns, run-local match cursors
@@ -2396,7 +2396,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   **Slice D implementation:** Datalog EDB/full/delta/negative layouts use
   `radix_relation`, `NativeAbi::RadixRelation`, and ordinary
   `RadixLayout<(all physical row columns), (), W, u64, ()>` views over
-  `DeviceRadixRun<W, u64, ()>`. Logical prefix lookups use encoded key
+  `RadixDirectoryRun<W, u64, ()>`. Logical prefix lookups use encoded key
   intervals and decode only demanded complete-key fields. Per-layout records
   include `offset: u64`, `construction: full_key_set`, `read: key_prefix`,
   legal configurable `radix_bits` (default zero), ratio and launch geometry.
@@ -2855,7 +2855,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   changes all 9 / 7 authored entries (12 / 10 split-head holes).
   Therefore CPU timings compare A/C, not redundant A/B; C excludes all six
   base entries and does not import execution pragmas. This is a complete-set
-  comparison, not per-position attribution. DL-Incremental already records
+  comparison, not per-position attribution. DL-Seminaive already records
   delta identity and occurrence advice; CQ/VO remains executable-plan owner.
   Contract **4 is superseded by 7**: preserve opaque Rust and contracts 1, 5,
   and 7; do not restore expression classification or Sequence replanning.
@@ -3193,8 +3193,8 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
 4. **GPU runtime owners — historical unrecorded runtime work.** The reviewed
    tree chose run geometry inside the runtime. `DeviceState` now records
    offset/construction/read and directory facts as well as merge tile, block
-   and permutation threads, consumed by explicit `RadixRunParams`
-   (`backends/gpu/datalog/src/storage.rs`, `datalog-runtime/src/radix_run.rs`).
+   and permutation threads, consumed by explicit `RadixDirectoryRunParams`
+   (`backends/gpu/datalog/src/storage.rs`, `relational-runtime/src/radix_directory_run.rs`).
    The earlier geometry-only change was `14d76950` (2026-11-02).
    The original lane-attribution concern is not
    independently closed by that geometry change.
@@ -3208,7 +3208,7 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
    checker delegates to the Round contract (`:95-108`).
 6. **Test owners — wording/implementation pinning.** Provider tests compare
    token-string type spellings
-   (`extensions/rewrites/tests/sorted_indexes.rs:21-36`), so representation
+   (`extensions/rewrites/tests/min_chain_cover_indexes.rs:21-36`), so representation
    refactors can churn tests without changing semantics. Audit such
    assertions separately from intentional public API, expanded-Rust and
    Round fixture goldens; retain semantic assertions where spelling is not
@@ -3285,8 +3285,8 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   Historical Mac measurements are retained as historical evidence, not claimed
   as measurements of the merged tree. Storage §11 remains authoritative:
   shared provider laws do not imply identical CUDA/Metal placement or costs.
-- P2 storage/runtime: retained RadixRun/RadixSpline grouped providers and the
-  indexed-column/retained-read dispatch used by source-bound GPU RadixRun H09.
+- P2 storage/runtime: retained RadixSplineRun/RadixSpline grouped providers and the
+  indexed-column/retained-read dispatch used by source-bound GPU RadixSplineRun H09.
   Combined their explicit provider support with local `DenseOrdinal`/`KeyCodec`
   trait dispatch and membership inference; no provider-name recognition is
   needed to select retained/expand operations. These are the plain grouped
@@ -3379,7 +3379,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   unconditional full reducer on acyclic scopes. P8 above records the measured
   default-route cost answer and the unimplemented evidence-only proposal;
   this remains a cost question, not a correctness fix.
-- Contract 5 done: `plan(Label, ..)` marks its incremental variant
+- Contract 5 done: `plan(Label, ..)` marks its seminaive variant
   `authored`; Fork passes that order to the hole's recorded planning owner as
   `order(..)` over normalized clause positions. `Hole.plan` records the named
   phase index; custom queues declare it and conflicting arguments are rejected.

@@ -140,9 +140,9 @@ fn fixed_routes() -> Vec<Route> {
     [
         (Heuristic::Written, Split::Coarse, Reductions::None),
         (
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Split::Fine,
-            Reductions::Masks,
+            Reductions::PartialReducer,
         ),
     ]
     .into_iter()
@@ -252,7 +252,7 @@ pub fn authored_records_reject_mutants_or_keep_the_answer(rewrites: Rewrites) {
                 rewrites,
             ) {
                 Ok(compiled) => compiled,
-                // An optional route may refuse a query (e.g. Tree on a cycle);
+                // An optional route may refuse a query (e.g. FullReducer on a cycle);
                 // the written route must compile every authored record.
                 Err(_) if index > 0 => continue,
                 Err(error) => panic!(

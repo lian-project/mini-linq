@@ -3,7 +3,7 @@
 // Every step is preceded by its ordering rule; deterministic tie-breaks are stated below.
 // Planner le = Plan-Le: v = O_{Written,Coarse}; outer = written root (CK-Le auto); lookups R(b,_) at the first
 // point their bound key is available, in GYO ear order; expansions as late as column demand or scope exit
-// permits; then restrict, R_{None,Masks}.
+// permits; then restrict, R_{None,PartialReducer}.
 // c0=Orders(order_key,customer_key), c1=Lineitem(order_key,part_key,supplier_key,ship_date,quantity), c2-c4
 // where on Lineitem, c5=PartSupp(part_key,supplier_key,available), c6 where available>0,
 // c7=Supplier(supplier_key,nation_key), c8=Part(part_key), c9=Customer(customer_key,nation_key),
@@ -11,7 +11,7 @@
 // O-Restrict: c2-c4 target c1, c6 targets c5; restrictions at scope head in written predicate order.
 // H-SpanningCore: GYO absorbs 5->1, 8->1, 10->7; core {0,1,7,9}; spanning core 0-1, 0-9, 1-7. Rooted at outer
 // c0: 1->{5,7,8}, 7->10, 9.
-// R-Masks: only filtered child subtree of a non-root clause is c5 (f=1) under c1 => red(1,5).
+// R-PartialReducer: only filtered child subtree of a non-root clause is c5 (f=1) under c1 => red(1,5).
 // GYO ear order: 5, 8, 10; core occurrences (1,7,9) follow in written position (O-LeEarOrder).
 // Plan-Le runs before O-Restrict (w = R(restrict(le(v)))), so `where available > 0` (c6) still demands
 // available: expand(c5) sits at c6's written-chain position.
@@ -34,7 +34,7 @@ valuation {
     // O-Restrict c6 -> c5
     // VO-UnaryAccess: c6 gives the single cut available > 0 (column 2); filter rows before projection, not membership.
     restrict PartSupp @ 5 ordered 2 identity [6 > 0 exact] where available > 0 ;
-    // R-Masks red(1,5)
+    // R-PartialReducer red(1,5)
     reduce Lineitem @ 1 with PartSupp @ 5 (part_key , supplier_key , _) ;
     // outer: written root
     Orders @ 0 (order_key , customer_key) ;

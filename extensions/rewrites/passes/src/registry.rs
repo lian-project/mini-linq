@@ -5,7 +5,7 @@ macro_rules! physical_registry {
     ($callback:ident) => {
         $callback! {
             merge_joins => $crate::merge_joins;
-            canon_prefixes => $crate::canon_prefixes;
+            eager_distinct => $crate::eager_distinct;
             smallest_intersections => $crate::smallest_intersections;
             lazy_semijoins => $crate::lazy_semijoins;
             build_host_reads => $crate::build_host_reads;
@@ -22,10 +22,10 @@ macro_rules! structures_registry {
             membership => $crate::membership;
             retype => $crate::retype;
             join_filter => $crate::join_filter;
-            sorted_indexes => $crate::sorted_indexes;
+            min_chain_cover_indexes => $crate::min_chain_cover_indexes;
             sorted_runs => $crate::sorted_runs;
-            radix_runs => $crate::radix_runs;
-            packed_canon => $crate::packed_canon;
+            radix_spline_runs => $crate::radix_spline_runs;
+            normalized_key_distinct => $crate::normalized_key_distinct;
             hashed_runs => $crate::hashed_runs;
             retain_lookups => $crate::retain_lookups;
             expand_lookups => $crate::expand_lookups;

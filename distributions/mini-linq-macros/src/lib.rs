@@ -208,9 +208,9 @@ fn no_arguments(arguments: proc_macro2::TokenStream) -> syn::Result<()> {
 /// reduced by its filtered subtrees of the outer-rooted reduction tree before
 /// the stream starts. `plan(no_reduce)` disables implicit reductions, not the order.
 /// `plan(reduce(T with S))` additionally reduces the top-level atom reading `T`
-/// by the one reading `S` after any Masks reductions, before the stream;
-/// `plan(skip(T with S))` drops an existing Masks reduction and is rejected
-/// under `no_reduce`, where no Masks reduction exists. Advice remains checked.
+/// by the one reading `S` after any PartialReducer reductions, before the stream;
+/// `plan(skip(T with S))` drops an existing PartialReducer reduction and is rejected
+/// under `no_reduce`, where no PartialReducer reduction exists. Advice remains checked.
 #[proc_macro]
 pub fn plan(input: TokenStream) -> TokenStream {
     let input: proc_macro2::TokenStream = input.into();

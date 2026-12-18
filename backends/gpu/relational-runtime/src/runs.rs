@@ -323,11 +323,11 @@ impl FieldMoves {
 }
 
 /// Shared stateless full-key sorting, compaction, subtraction and merge kernels.
-/// Accepted state belongs exclusively to DeviceRadixRun.
+/// Accepted state belongs exclusively to RadixDirectoryRun.
 pub(crate) struct SetOps<'a> {
     pub pool: &'a Arc<Pool>,
     pub module: &'a run_kernels::LoadedModule,
-    pub params: crate::RadixRunParams,
+    pub params: crate::RadixDirectoryRunParams,
     pub active_bits: u32,
 }
 impl SetOps<'_> {
@@ -1218,7 +1218,7 @@ fn read_words(pool: &Pool, src: u64, counts: &mut [u64]) -> Result<()> {
 ///
 /// Least-significant-lane-first stable radix passes over row indices keep
 /// equal words in input order, so the permutation also orders occurrences.
-/// Shared by full-key set canonicalization and occurrence-preserving grouped radix runs.
+/// Shared by full-key set canonicalization and occurrence-preserving grouped radix-directory runs.
 pub(crate) fn stable_order<W: Word>(
     pool: &Arc<Pool>,
     module: &run_kernels::LoadedModule,

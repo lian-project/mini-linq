@@ -4,7 +4,7 @@ mod from_ix {
     cq_rewrite_test_driver::corpus_tests! {
         ix; pipeline {
             mini_linq::passes::lower,
-            cq_rewrites::canon_prefixes,
+            cq_rewrites::eager_distinct,
             cq_rewrites::smallest_intersections,
             cq_rewrites::lazy_semijoins,
             mini_linq::passes::select,
@@ -16,7 +16,7 @@ mod from_ix {
 mod from_physical {
     cq_rewrite_test_driver::corpus_tests! {
         physical; pipeline {
-            cq_rewrites::canon_prefixes,
+            cq_rewrites::eager_distinct,
             cq_rewrites::smallest_intersections,
             cq_rewrites::lazy_semijoins,
             mini_linq::passes::select,

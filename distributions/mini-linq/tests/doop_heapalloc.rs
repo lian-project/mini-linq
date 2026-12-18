@@ -103,7 +103,7 @@ fn default_plan_is_output_bounded() {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
         split: cq_order::Split::Coarse,
     };
-    let plan = default_plan(options, cq_reduce::Reductions::Masks);
+    let plan = default_plan(options, cq_reduce::Reductions::PartialReducer);
     assert_output_bounded(&plan, "plan");
 }
 

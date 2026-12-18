@@ -372,7 +372,7 @@ fn shared_names_survive_order_reduce_and_elaborate_as_natural_join_columns() {
     let nf = cq::normal::normalize(&source).unwrap();
     let vo = cq_order::compile(&nf, &Default::default()).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     let reduced = cq_reduce::compile(&nf, &vo, &options).unwrap();
     cq_reduce::check(&nf, &vo, &reduced, &options).unwrap();
@@ -419,7 +419,7 @@ fn hypergraph_reduced_prefix_tuple_survives_elaboration_checks() {
     let written = cq_order::compile(&normal, &order).unwrap();
     cq_order::check(&normal, &written, &order).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Hypergraph,
+        semijoins: cq_reduce::Reductions::FilteredFullReducer,
     };
     let reduced = cq_reduce::compile(&normal, &written, &options).unwrap();
     cq_reduce::check(&normal, &written, &reduced, &options).unwrap();
@@ -445,7 +445,7 @@ fn reduced_plans_compute_the_authored_answers() {
         let ordered = cq_order::compile(&source, &cq_order::Options::default()).unwrap();
         let options = cq_reduce::Options {
             semijoins: if cq::hypergraph::Analysis::of(&source).acyclic {
-                cq_reduce::Reductions::Tree
+                cq_reduce::Reductions::FullReducer
             } else {
                 cq_reduce::Reductions::None
             },
@@ -596,7 +596,7 @@ fn output_schemas_cannot_silently_discard_leaf_values() {
 }
 
 #[test]
-fn fine_tree_reduced_filtered_split_read_passes_its_own_elaboration_check() {
+fn fine_full_reducer_reduced_filtered_split_read_passes_its_own_elaboration_check() {
     // Test-layer finding F1 (stage differential seeds 157/397/701/957).
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation r0(c0: i32, c1: i32); relation r2(c0: i32, c1: i32);
@@ -611,7 +611,7 @@ fn fine_tree_reduced_filtered_split_read_passes_its_own_elaboration_check() {
     let ordered = cq_order::compile(&normal, &order).unwrap();
     cq_order::check(&normal, &ordered, &order).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
     cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -620,9 +620,9 @@ fn fine_tree_reduced_filtered_split_read_passes_its_own_elaboration_check() {
 }
 
 #[test]
-fn masks_reduces_only_by_supports_its_restrictions_filter() {
+fn partial_reducer_reduces_only_by_supports_its_restrictions_filter() {
     // `where x < 5` restricts both covering atoms, B@1 written before it and
-    // C@3 written after it, so every Masks support is actually filtered.
+    // C@3 written after it, so every PartialReducer support is actually filtered.
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation A(a: i32, b: i32); relation B(b: i32, x: i32);
         relation C(x: i32, d: i32); relation answer(a: i32, d: i32);
@@ -631,7 +631,7 @@ fn masks_reduces_only_by_supports_its_restrictions_filter() {
     let normal = cq::normal::normalize(&source).unwrap();
     let ordered = cq_order::compile(&normal, &Default::default()).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Masks,
+        semijoins: cq_reduce::Reductions::PartialReducer,
     };
     let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
     cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -717,8 +717,8 @@ fn a_hoisted_block_domain_is_read_only_after_vo_binds_its_free_columns() {
     };
     let normal = cq::normal::normalize(&source).unwrap();
     for semijoins in [
-        cq_reduce::Reductions::Masks,
-        cq_reduce::Reductions::Hypergraph,
+        cq_reduce::Reductions::PartialReducer,
+        cq_reduce::Reductions::FilteredFullReducer,
     ] {
         let ordered = cq_order::compile(&normal, &Default::default()).unwrap();
         let options = cq_reduce::Options { semijoins };
@@ -798,7 +798,7 @@ fn a_nested_domain_block_in_an_unseeded_hoisted_arm_follows_its_generator() {
             let ordered = cq_order::compile(&normal, &order)
                 .unwrap_or_else(|error| panic!("{heuristic:?}/{split:?}: {error}"));
             cq_order::check(&normal, &ordered, &order).unwrap();
-            for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::Masks] {
+            for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::PartialReducer] {
                 let options = cq_reduce::Options { semijoins };
                 let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
                 cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -843,7 +843,7 @@ fn a_nested_domain_block_waits_for_both_unseeded_columns() {
             let ordered = cq_order::compile(&normal, &order)
                 .unwrap_or_else(|error| panic!("{heuristic:?}/{split:?}: {error}"));
             cq_order::check(&normal, &ordered, &order).unwrap();
-            for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::Masks] {
+            for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::PartialReducer] {
                 let options = cq_reduce::Options { semijoins };
                 let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
                 cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -904,7 +904,7 @@ fn a_predicate_after_a_domain_needing_block_restricts_earlier_atoms() {
 }
 
 #[test]
-fn fine_tree_repeated_occurrences_pass_their_own_elaboration_check() {
+fn fine_full_reducer_repeated_occurrences_pass_their_own_elaboration_check() {
     // Test-layer finding F6 (stage differential seeds 557/877/941, minimized).
     let elimination = cq_order::Options {
         heuristic: cq_order::Heuristic::Elimination,
@@ -940,7 +940,7 @@ fn fine_tree_repeated_occurrences_pass_their_own_elaboration_check() {
         ),
     ];
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     for (source, order) in cases {
         let normal = cq::normal::normalize(&source).unwrap();

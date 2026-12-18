@@ -271,28 +271,28 @@ establish default compiler selection. See `DECODE-AUDIT.md` for disposition.
    predicates, narrow lanes, summary skip.
 5. Join filters through summaries on both targets.
 6. Datalog: tail+frozen blocks, tile-streamed merges, dictionary policy.
-7. Index runs (§8): adopt RadixRun as the index-role provider on all
+7. Index runs (§8): adopt RadixSplineRun as the index-role provider on all
    targets. The remote provider is now merged; compiler selection remains
    scoped to recorded eligibility. Standalone AdaptiveKeySet remains for
    non-Clone interval/hash callers (see `PLANNING-REDESIGN.md` P4), rather
    than claiming all staging/Arc use has been retired.
 
-## 8. Index runs vs scan columns (RadixRun evidence, 2026-10-28)
+## 8. Index runs vs scan columns (RadixSplineRun evidence, 2026-10-28)
 
 Source: merged `origin/codex/all-answers`, extended by P3d provider maintenance:
-`runtime/cq-storage/src/{radix_run,radix_spline}.rs`,
+`runtime/cq-storage/src/{radix_spline_run,radix_spline}.rs`,
 `backends/metal/mccl/src/radix.rs`, `doc/MAC-IMPLEMENTATION.md` §§ around
 lines 1530–1700 (M3 Max measurements). RadixSpline: Kipf, van Renen, Stoian
 et al. (aiDM 2020), native port of revision `ab96aa59` (radix12/error32).
 
-`RadixRun<K,V,C=Vec<V>>` retains immutable sorted **grouped** runs:
+`RadixSplineRun<K,V,C=Vec<V>>` retains immutable sorted **grouped** runs:
 `keys: [K]` (one per distinct key), narrow `u32` group offsets when the
 terminal item position fits (otherwise `usize`), explicit payload columns C, and a
 **RadixSpline directory** (radix-12 table + spline points, max error 32).
 A dense presence bitmap is initialized only by membership reads and only
 when span ≤ 2²⁰ bits and ≤ about one byte per key. `OrderKey` is the one
 total injective order-preserving key law, including absent query keys.
-Radix runs require its `u64` ordinal; dense membership may use `u64` or
+RadixSpline runs require its `u64` ordinal; dense membership may use `u64` or
 `u128`. `KeyCodec` is a sealed policy adapter to that law, not another
 encoding contract; `NoDense` disables numeric directories.
 
@@ -302,12 +302,12 @@ columns, with tuple layouts supplied through arity twelve. Custom layouts
 implement the same append/position/range-copy law. The selected C is explicit
 in the provider type; compiler index selection records it, never inspects V.
 The Structures fact is `items rows | items columns` on a one-level payload
-build (STR-ItemLayout). The `radix_run` token declares the layout argument
+build (STR-ItemLayout). The `radix_spline_run` token declares the layout argument
 and both spellings (`items 2 [rows ::std::vec::Vec<_>, columns
 ::cq_storage::TupleColumns<_>]`); the recorded instance spelling stops before
 it and the checked analysis prints `C = ::std::vec::Vec<_>` or
 `C = ::cq_storage::TupleColumns<_>` from the fact alone (the tuple of vectors
-rustc derives from V, so no arity is spelled). `radix_runs` records `columns` when the payload
+rustc derives from V, so no arity is spelled). `radix_spline_runs` records `columns` when the payload
 has 2–12 fields and some probe or merge on the index key carries only part
 of it (the carried columns of `cq_lang_structures::demand`), otherwise
 `rows` (SEL-ItemLayout). Every TPC-H radix payload reader carries the full
@@ -320,16 +320,16 @@ contiguous row view only when that compatibility API is requested. Merge-path
 copies each selected column's group slices, not reconstructed payload tuples.
 
 Measured (M3 Max): lookup + expansion, 262,144 distinct keys, 65,536 probes,
-~50% hits, ms: native RadixRun 2.0–3.4 vs a *packed-occurrence* run with a
+~50% hits, ms: native RadixSplineRun 2.0–3.4 vs a *packed-occurrence* run with a
 coarse `key >> 20` bucket directory 3.9–18.5 (up to ~7× slower). Dense
 membership 0.056 vs 3.59 (packed) vs 0.52 (hash). GPU build 1.7–11 ms vs CPU
 18–987 ms; GPU merge of a 10% delta 0.9–10 ms (1M–16M rows).
 
 **How this fits contract 8, and what it corrects:**
 
-| Contract 8 principle | RadixRun | Verdict |
+| Contract 8 principle | RadixSplineRun | Verdict |
 |---|---|---|
-| payload + summaries built together, never from a decoded copy | directory, min/max, bitmap built with the run; readers borrow slices (`RadixRunView` is allocation-free) | follows |
+| payload + summaries built together, never from a decoded copy | directory, min/max, bitmap built with the run; readers borrow slices (`RadixSplineRunView` is allocation-free) | follows |
 | summaries enclose / locate values | the directory is a *positional* summary: a PSMA generalization (D §3.2) with a bounded-error law (every present key lies within ±32 of the predicted rank; an exact search inside the window) | follows; adds a new law, bounded error, which construction must guarantee and tests must check |
 | order-preserving encodings as a recorded law, no type inspection | `OrderKey<Ordinal = u64>`: injective, monotone; wider domains use other providers, never truncation | follows (trait-provided, contract 7) |
 | merge recomputes summaries per output | partitioned merge of sorted arrays, then rebuild grouping and directory; old cursors stay valid (STR-RunSnapshot) | follows |
@@ -382,8 +382,8 @@ is already distinct, and candidate count reads the bucket length. Inner T and
 outer S hashers are independent. Index selection records this layout rather
 than hiding a specialized algorithm inside a generic provider.
 
-`RadixRun::with_ratio(source,k)` records a provider-local ratio (`k ≥ 2`,
-default 4). The inherent `RadixRun::merge(delta)` (rule IX-RunMerge) is the
+`RadixSplineRun::with_ratio(source,k)` records a provider-local ratio (`k ≥ 2`,
+default 4). The inherent `RadixSplineRun::merge(delta)` (rule IX-RunMerge) is the
 provider's maintenance merge and a multiset union: afterwards reads observe
 the old occurrences plus every delta occurrence, `reads(V ⊕ D) = reads(V) ⊎ D`;
 no disjointness is required. It groups only the incoming delta, appends its
@@ -402,14 +402,14 @@ never an all-key sort; `len`/`key_count` cache the merged count until the next m
 Legacy `items()` requests a contiguous merged view lazily; `merge`
 invalidates that cached view. Row scans use the direct cursors in key order.
 Borrowing prevents mutation while any cursor or slice remains live.
-Unit tests in `radix_run.rs` exercise lazy reads, geometric transitions, and
+Unit tests in `radix_spline_run.rs` exercise lazy reads, geometric transitions, and
 merge-path boundaries against a stable occurrence oracle.
 
-### 8.2 Device RadixRun (GPU)
+### 8.2 RadixDirectoryRun (GPU)
 
-`gpu_datalog_runtime::radix_run::DeviceRadixRun<W,O,C>`
-(`backends/gpu/datalog-runtime/src/radix_run.rs`) is the CUDA counterpart of
-`RadixRun`, with the same grouped storage laws (GPU-RadixRun,
+`gpu_relational_runtime::radix_directory_run::RadixDirectoryRun<W,O,C>`
+(`backends/gpu/relational-runtime/src/radix_directory_run.rs`) is the CUDA counterpart of
+`RadixSplineRun`, with the same grouped storage laws (GPU-RadixDirectoryRun,
 GPU-RadixPublish, GPU-RadixItemColumns), plus its typed view `RadixLayout`
 (GPU-RadixLayout, GPU-RadixCursor, GPU-RadixLaneRead). GPU CQ built indices
 select `RadixLayout` only through the authored `radix_layout` provider token
@@ -453,7 +453,7 @@ Provider choices are recorded upstream, never by type name.
   upstream from item-count bounds; builds and merges that exceed it fail
   (`offset_fits`), with no widening. `C` is `Buffer<T>` (one opaque column),
   a tuple of layouts (independent columns, arity ≤ 12), or `()` (key-only).
-  `RadixRunParams { ratio, radix_bits, merge_tile_rows, block_threads }` is
+  `RadixDirectoryRunParams { ratio, radix_bits, merge_tile_rows, block_threads }` is
   supplied by the caller. The recorded block width is checked against the
   kernels' compiled 256-thread contract before construction and retained by
   snapshots for reads; grids follow GPU-LAUNCH-OCCUPANCY. Scratch is sized by
@@ -464,7 +464,7 @@ Provider choices are recorded upstream, never by type name.
   and distinct keys (through the permutation), a per-column gather, and the
   directory kernel. One group-count readback per build.
 - **Publish/merge.** The CPU ratio law: merge the newest runs while
-  `older.items / ratio < newer.items`, so run counts equal `RadixRun`'s.
+  `older.items / ratio < newer.items`, so run counts equal `RadixSplineRun`'s.
   A merge-path kernel (shared co-rank primitives, one
   strategy for every key width, caller tile size) tags each merged key slot
   with its source, preceding item count and new-key flag; RCCL selections
@@ -479,8 +479,8 @@ Provider choices are recorded upstream, never by type name.
   later merges and release of the run. Every snapshot has a process-unique
   identity. `RadixKeysView` holds keys/offsets/directories only;
   `RadixItemsView` holds item column addresses. Device functions
-  (`radix_run::device`): `search`, `group`, `contains`, `count`, `range`
-  (CPU `RadixRun::range` positions, `(items, items)` when absent; counts, not
+  (`radix_directory_run::device`): `search`, `group`, `contains`, `count`, `range`
+  (CPU `RadixSplineRun::range` positions, `(items, items)` when absent; counts, not
   addresses), `interval` (inclusive key interval per run), `item`, `cursor`,
   `same_snapshot` and `cursor_item`. Batch host launches: `probe_keys`,
   `probe_matches` (per-run match cursors) and `probe_intervals`. No dense
@@ -560,7 +560,7 @@ Provider choices are recorded upstream, never by type name.
   during the build (two registered P4 DECODE V sites).
 - **Datalog relation sets (P4-GPU slice D).** EDB, full, delta and frozen
   negative layouts use `RadixLayout<(all physical row columns), (), W, u64, ()>`
-  backed by `DeviceRadixRun<W, u64, ()>`. The ordinary `radix_relation` token
+  backed by `RadixDirectoryRun<W, u64, ()>`. The ordinary `radix_relation` token
   records `NativeAbi::RadixRelation`; a logical key/payload split does not
   create item columns. Key-prefix reads search encoded intervals and decode
   only demanded fields from complete keys. `RangeProvider` remains the
@@ -575,8 +575,8 @@ Provider choices are recorded upstream, never by type name.
   plain lanes on the build stream. Selection preserves source bounds as
   enclosures; an empty result has no extrema.
 
-`backends/gpu/datalog-runtime/tests/radix_run.rs` checks these laws on
-the device with fixed seeds: `u64` keys against `cq_storage::RadixRun`
+`backends/gpu/relational-runtime/tests/radix_directory_run.rs` checks these laws on
+the device with fixed seeds: `u64` keys against `cq_storage::RadixSplineRun`
 (equal run counts after every publication across ratios 2/4/8, batch sizes
 7/127/2048/all, directory bits 0–16 and tile sizes 1–1000), full-domain
 extremes and absent keys, `u128`/`[u64; 3]` keys against a stable occurrence
@@ -600,7 +600,7 @@ snapshot columns; and schema/lane-domain rejection.
 
 `tests/radix_candidates.rs` runs test kernels that mirror the emitted reads:
 duplicate-heavy multi-run lookups through `encode_prefix`/`interval_items`
-equal `cq_storage::RadixRun` stable groups; `from_sources` over Plain columns,
+equal `cq_storage::RadixSplineRun` stable groups; `from_sources` over Plain columns,
 with and without a reversed selection, equals the CPU build; `distinct`/
 `distinct_at` over four unmerged runs with repeated keys count and enumerate
 each candidate once; random 2- and 3-way smallest over full-domain signed
@@ -610,7 +610,7 @@ cases cover ties, all-empty probes and an empty side.
 
 ## 9. Grouped runs in the compiler's semantics
 
-**A RadixRun is compressed, by factorization rather than by a codec.**
+**A RadixSplineRun is compressed, by factorization rather than by a codec.**
 Grouping stores the relation `R(k, v)` as `⋃_k {k} × V_k`: each distinct key
 once, its payloads contiguous. α is the expansion
 `α(keys, offsets, items) = {(keys[g], items[j]) | offsets[g] ≤ j < offsets[g+1]}`
@@ -658,7 +658,7 @@ P7.2 supplies the CPU runtime implementation, subject to integrated gates.
 occurrences, `stat_keys` counts distinct complete stored keys, and
 `stat_max_group`, when requested, counts the largest occurrence bucket (zero for
 a completed empty build). Runs also publish `stat_runs`. Lazy HashIndex reads return `None` before
-finalization and never force it. Multi-run RadixRun rows/run count stay cheap;
+finalization and never force it. Multi-run RadixSplineRun rows/run count stay cheap;
 global keys/maxima are `None` unless an existing materialization has established
 them. Segment sums/maxima do not certify overlapping global groups.
 `STR-Construction` records `Ordinary` or `Statistics { rows, max_group }` on
@@ -755,19 +755,19 @@ must keep valid:
 
 1. Code-domain joins and membership need **one dictionary per domain**, shared
    by both sides. Per-column or per-block dictionaries force translation.
-2. Sorted runs, merge-path and RadixRun sort by code. Merges across rounds
+2. Sorted runs, merge-path and RadixSplineRun sort by code. Merges across rounds
    need **stable codes**: re-coding means re-sorting every run.
 3. Partition routing (key-partition shards, sharded membership, GPU hash
    partitions, MCCL partitions) routes by code. Stable codes keep partitions
    stable across rounds.
 4. Dense bitmap storage benefits from a small ordinal span, not necessarily
    dense codes in `[0, n)`. `OrderKey` requires only a total, injective,
-   order-preserving encoding (`runtime/cq-storage/src/key.rs`). RadixRun
+   order-preserving encoding (`runtime/cq-storage/src/key.rs`). RadixSplineRun
    admits its optional bitmap only when the span and bytes per distinct key
    fit its bounds; otherwise membership uses the directory
-   (`runtime/cq-storage/src/radix_run.rs`, `DenseMembership::candidate` and
+   (`runtime/cq-storage/src/radix_spline_run.rs`, `DenseMembership::candidate` and
    `Segment::contains`). Gapped codes can reduce density, but do not
-   invalidate `OrderKey` or RadixRun.
+   invalidate `OrderKey` or RadixSplineRun.
 5. `where` order predicates need order-preserving codes, or they decode
    (§1). `IStr`'s `Ord` is code order, so its order is assignment order: a
    representation order, which is legal under contract 7 but is not string
@@ -815,7 +815,7 @@ is: round publication (Datalog Round/LayoutProtocol) and load completion.
 Shared by all targets: the representation and its laws (§1, §9), and the
 **byte layout** of every array, so any processor can read what another
 built. Evidence: on Mac, CPU lookup reads completed Metal allocations
-directly with no second host copy, and the same native CPU RadixRun reader
+directly with no second host copy, and the same native CPU RadixSplineRun reader
 runs on CPU-built and GPU-built arrays (`MAC-IMPLEMENTATION.md`, remote,
 around lines 361 and 1678).
 
@@ -1783,8 +1783,8 @@ loads against pinned staging. Reading packed `--base-cache` columns (about
    On CPU, `dedup::Sort` collects the whole boundary stream, uses `sort_unstable_by` with
    Rust `Ord` comparisons of the fields, then removes adjacent equal rows.
    Tasks uses `par_sort_unstable_by`; its adjacent-unique pass is sequential.
-   Authored advice `canon(packed)` (rewrite `cq_rewrites::packed_canon`,
-   EXT-PackedCanon) instead records `::cq_storage::dedup::Packed`, the sorted
+   Authored advice `canon(packed)` (rewrite `cq_rewrites::normalized_key_distinct`,
+   EXT-NormalizedKeyDistinct) instead records `::cq_storage::dedup::Packed`, the sorted
    run keyed by the packed `OrderKey` of every column (PL-PackedCanon): the
    build measures each column's ordinal span while collecting, packs the
    span-relative ordinals most significant column first with the row
@@ -2006,7 +2006,7 @@ the same capture. This transports the checked word carrier without spelling
 function-local logical types in the CUDA module. The zero-word witness is
 host-only and consumes no device argument slot.
 
-Keyed groups record the `group_map` provider instance for `group::SegmentedGroup`
+Keyed groups record the `group_map` provider instance for `group::GroupProvider`
 in `Structure::Group.provider` during GPU refinement and print that provider's fold.
 Keyless folds have no keyed accumulator record. Terminal-group execution and input realization are
 recorded by GPU-TerminalGroup (P3e); keyless groups fold through recorded
@@ -2022,7 +2022,7 @@ these facts in `backends/gpu/datalog/src/storage.rs`; translation consumes
 them in `backends/gpu/datalog/src/print.rs`.
 
 Admission and publication are separate: the canonical
-`DeviceRadixRun<W, u64, ()>::fresh` sorts/uniques candidates and subtracts
+`RadixDirectoryRun<W, u64, ()>::fresh` sorts/uniques candidates and subtracts
 committed complete keys without changing accepted state, returning a
 `SortedBatch`. `append_sorted` publishes that batch into every full layout,
 canonical included; each appended batch must be sorted, unique and disjoint
@@ -2069,7 +2069,7 @@ that witness; `C=()` alone does not prove uniqueness.
 Each `DeviceState` records `offset: u64`, `construction: full_key_set`,
 `read: key_prefix`, exact-directory `radix_bits` (default zero, with legal
 configured values accepted), ratio, positive merge-tile size, block threads
-and permutation threads. Constructors consume explicit `RadixRunParams`;
+and permutation threads. Constructors consume explicit `RadixDirectoryRunParams`;
 compiled launch-width constraints are checked, not adjusted. Zero radix bits
 means binary search without a directory, not truncated equality keys.
 `CK-DL-DeviceStorage` independently validates collection cardinalities,

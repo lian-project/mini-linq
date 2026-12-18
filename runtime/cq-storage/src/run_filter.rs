@@ -105,7 +105,7 @@ impl<K, P: crate::ReadPredicate<K> + ?Sized> crate::ReadPredicate<K>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{NoDense, RadixRun, SortedRun};
+    use crate::{NoDense, RadixSplineRun, SortedRun};
 
     #[test]
     fn nonclone_borrowed_scalar_and_unsized_keys_need_no_owned_projection() {
@@ -171,7 +171,7 @@ mod tests {
             }
             let sorted_len = input.len();
             let sorted = SortedRun::from_pairs(input.iter().map(|&(k, v)| ((k,), v)), NoDense);
-            let mut radix = RadixRun::from_pairs(input.iter().map(|&(k, v)| ((k,), v)));
+            let mut radix = RadixSplineRun::from_pairs(input.iter().map(|&(k, v)| ((k,), v)));
             if seed != 0 {
                 radix.merge([((3,), 0), ((19,), 0)]);
                 input.extend([(3, 0), (19, 0)]);
@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(sorted.stat_max_group(), Some(2));
         consumed.set(0);
         let source = input.into_iter().inspect(|_| consumed.set(consumed.get() + 1));
-        let (radix, seen) = RadixRun::<_, _>::build_with_sidecar::<true, true>(
+        let (radix, seen) = RadixSplineRun::<_, _>::build_with_sidecar::<true, true>(
             source, Observed { consumed: &consumed, seen: 0 },
         );
         assert_eq!(seen, input.len());
@@ -251,7 +251,7 @@ mod tests {
         let (sorted, sorted_keys) = SortedRun::<_, _>::build_with_sidecar::<true, false>(
             input.into_iter(), SeenKeys(Vec::new()),
         );
-        let (radix, radix_keys) = RadixRun::<_, _>::build_with_sidecar::<true, false>(
+        let (radix, radix_keys) = RadixSplineRun::<_, _>::build_with_sidecar::<true, false>(
             input.into_iter(), SeenKeys(Vec::new()),
         );
         let expected: Vec<_> = input.iter().map(|pair| pair.0).collect();

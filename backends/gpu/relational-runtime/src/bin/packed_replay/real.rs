@@ -1,7 +1,7 @@
 //! Exact launch/site replay of joint probe and child-address captures.
 use super::*;
 use std::{collections::{BTreeMap, HashMap}, io::{BufRead, BufReader}, sync::Arc};
-use gpu_relational_runtime::{radix_run::RadixRunView, packed_run::{PackedRun, PackedView, read_support::checksum}};
+use gpu_relational_runtime::{radix_directory_run::RadixDirectoryRunView, packed_run::{PackedRun, PackedView, read_support::checksum}};
 use cuda_core::LaunchConfig1D;
 #[path="real_kernels.rs"] mod device;
 #[path="real_legacy.rs"] mod legacy;
@@ -34,7 +34,7 @@ trait Resident {
 struct StateRuns<W: Word> {
     pool: Arc<Pool>, spec: Snapshot, description: Description,
     host: Vec<Vec<W>>, inputs: Vec<Buffer<W>>, compressed: Vec<Option<PackedRun<W>>>,
-    engine: Buffer<RadixRunView<W,u64>>, plain: Buffer<PackedView<W>>, packed: Buffer<PackedView<W>>,
+    engine: Buffer<RadixDirectoryRunView<W,u64>>, plain: Buffer<PackedView<W>>, packed: Buffer<PackedView<W>>,
     module:device::kernels::LoadedModule, clock:Clock,
 }
 impl<W: Word> StateRuns<W> {
@@ -47,7 +47,7 @@ impl<W: Word> StateRuns<W> {
         for (run,&rows) in spec.runs.iter().enumerate() {
             let keys=read_rows::<W>(root,&FileRows{file:format!("snapshot-{}-{run}.bin",spec.snapshot),rows})?;
             let input=Buffer::from_host(pool.clone(),&keys)?;
-            ev.push(RadixRunView { keys:input.ptr(), offsets:std::ptr::null(), directory:std::ptr::null(), keys_len:rows as u64, items:rows as u64, radix_bits:0, unit_offsets:1 });
+            ev.push(RadixDirectoryRunView { keys:input.ptr(), offsets:std::ptr::null(), directory:std::ptr::null(), keys_len:rows as u64, items:rows as u64, radix_bits:0, unit_offsets:1 });
             let view=PackedView { plain:input.ptr(),payload:std::ptr::null(),headers:std::ptr::null(),row_directory:std::ptr::null(),frames:std::ptr::null(),fences:std::ptr::null(),fields:std::ptr::null(),rows:rows as u64,blocks:0,block_rows:256,columns:packing.len() as u32 };
             pv.push(view);
             let packed = if rows > gpu_relational_runtime::packed_run::SMALL_RUN_ROWS {

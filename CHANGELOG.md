@@ -13,6 +13,24 @@ measurements use [planning progress](doc/PLANNING-REDESIGN.md#progress).
 
 ## Unreleased
 
+- Optimization names that collided with database terms now use the
+  literature term; [TERMINOLOGY.md](doc/formal/TERMINOLOGY.md#optimization-names-and-literature-terms)
+  maps every name. No behaviour changes. Renamed:
+  `Reductions::{Tree, Hypergraph, Masks}` to
+  `{FullReducer, FilteredFullReducer, PartialReducer}` (`mask_edges` to
+  `partial_reducer_edges`; labels `R-Tree`, `R-Masks`, `CK-Masks`);
+  `Ranking::GreedyWidth` and the `prefix greedy` planners to `MinArity` and
+  `prefix min_arity`; rewrites `canon_prefixes`, `packed_canon` and
+  `sorted_indexes` to `eager_distinct`, `normalized_key_distinct` and
+  `min_chain_cover_indexes`; `RadixRun` to `RadixSplineRun` and
+  `DeviceRadixRun` to `RadixDirectoryRun` (provider token `radix_run` to
+  `radix_spline_run`, GPU module to `radix_directory_run`);
+  `SegmentedGroup` to `GroupProvider`; the GPU arena keyword `frontier(n)`
+  and `Share::Frontier` to `resume_passes(n)` and `Share::ResumePasses`;
+  `Cuts.makespan` to `span`; keyed `Transfer` to `TopKCoverage`. Benchmark
+  configuration keys (`hypergraph`, `radix`, `built_radix`), recorded
+  statistics keys and the planner name `Hypergraph` are unchanged.
+
 - `cq-cost export` compiles Datalog by the production `datalog!` pass list,
   including DL-Specialize (and invariant hoisting when configured), so the
   exported Round is the one the macro builds; pipelines with non-default

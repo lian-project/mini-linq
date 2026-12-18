@@ -10,7 +10,7 @@ The capture contains 240 static sites. All 209 sites with observed reads are rep
 
 ## Scope and exactness
 
-This is a measurement adapter, not an engine integration or a decoder change. The existing synthetic workloads remain available and unchanged. E means the engine's plain radix run reader, P means the experimental set's plain reader, and C means its packed reader, retaining plain storage for runs of at most 32,768 rows. C uses the existing all-plain specialization when every run of a snapshot is plain.
+This is a measurement adapter, not an engine integration or a decoder change. The existing synthetic workloads remain available and unchanged. E means the engine's plain radix-directory run reader, P means the experimental set's plain reader, and C means its packed reader, retaining plain storage for runs of at most 32,768 rows. C uses the existing all-plain specialization when every run of a snapshot is plain.
 
 The local device was **NVIDIA RTX 6000 Ada Generation**, driver **580.178.04**, with **49,140 MiB** reported device memory. No cloud instance was used. Raw captures, binaries, logs and process-level results are under `/data/design-notes/doop-memory/real-replay/`; none of the bulky traces belongs in git.
 

@@ -1,4 +1,4 @@
-//! Sequence conformance for the prefix_greedy_coarse kernel (26 pairwise configurations).
+//! Sequence conformance for the prefix_min_arity_coarse kernel (26 pairwise configurations).
 #![recursion_limit = "512"]
 #![allow(dead_code)]
 #[macro_use]
@@ -8,7 +8,7 @@ mod conformance;
 #[path = "support/sequence_matrix.rs"]
 mod sequence_matrix;
 
-sequence_matrix!([prefix greedy, coarse]; merge_hosts: ordered);
+sequence_matrix!([prefix min_arity, coarse]; merge_hosts: ordered);
 
 #[test]
 fn sequential_and_tasks_agree_on_every_corpus_configuration_and_scenario() {

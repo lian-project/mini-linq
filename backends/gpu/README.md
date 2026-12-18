@@ -243,10 +243,10 @@ binary hashes, advised-code hashes and the two H04 plans are retained in
 ### Relational GPU runtime
 
 `gpu-relational-runtime` provides `Packing`/`Column` encodings and ordinary
-`DeviceRadixRun<W, u64, ()>` full-key sets on the resident-column `Pool`.
+`RadixDirectoryRun<W, u64, ()>` full-key sets on the resident-column `Pool`.
 A full-key set publishes a typed view over immutable runs. Its logical
 key/payload split is a prefix boundary, not a split into radix item columns.
-See [radix layouts](relational-runtime/src/radix_run.rs) and
+See [radix layouts](relational-runtime/src/radix_directory_run.rs) and
 [scalar schemas](relational-runtime/src/layout.rs).
 The narrowest word is u64, u128, or `[u64; L]` for larger schemas.
 Array lanes are most-significant first; native u128 keeps
@@ -273,7 +273,7 @@ construction-only set witness, established by `new_set` and preserved by set
 append/replacement. Occurrence publication into that state is rejected;
 unit item columns alone are not a uniqueness certificate.
 
-`RadixRunParams` consumes explicit settings: ratio is at least two, merge tiles
+`RadixDirectoryRunParams` consumes explicit settings: ratio is at least two, merge tiles
 contain at least one row, and compiled run/permutation kernels require 256
 threads. Unsupported geometry is rejected rather than adjusted. Full keys are
 retained regardless of directory resolution. Work is ordered on the owning
@@ -446,8 +446,8 @@ Each entry is a pipeline object, for example:
 
 `plan` uses the CPU `order(...)`, `no_reduce`, `reduce(T with S)` and
 `skip(T with S)` conventions. Physical advice accepts `retain_streams(...)`,
-`hoist(...)`, `build_host_reads(...)`, `canon_prefixes(...)` and
-`smallest_intersections(...)`; Structures advice accepts `sorted_indexes(...)`,
+`hoist(...)`, `build_host_reads(...)`, `eager_distinct(...)` and
+`smallest_intersections(...)`; Structures advice accepts `min_chain_cover_indexes(...)`,
 `membership(...)`, and `retype(...)`. Sequence entries parse the planner's
 public `Advice` syntax, including `store`, `store_level`, `tile`, `partition`,
 `segment`, `output`, `grade`, and `evidence from authored("source") { ... }`. CPU workload
@@ -891,7 +891,7 @@ resident; sorted unique owned prefixes can be adopted without a sort/copy.
 Per-thread/pool sort, permutation, compaction and count scratch is reused on the
 pool stream; immutable publications own separate keys and metadata. Smaller
 calls sort only their live prefix. `QueryScope` releases cached scratch without
-a host wait; direct runtime callers can call `radix_run::release_set_scratch`.
+a host wait; direct runtime callers can call `radix_directory_run::release_set_scratch`.
 Radix controls use grow-only reuse per thread, pool and key/pair policy; their
 allocator and stream remain owned until scratch release. Sequence and reference
 runtime temporaries, generated group flags, and lexicographic-sort scratch also

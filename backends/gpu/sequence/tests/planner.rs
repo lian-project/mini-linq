@@ -95,7 +95,7 @@ fn step_r() -> (cq_lang_sequence::structures::physical::Program, cq_lang_sequenc
             providers {
                 device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns };
                 range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range };
-                radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred };
+                radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_directory_run::EncodedRow, (), ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred };
             }
             region_base host scan = @device_columns input { keys 0; columns [u32 => u32, i32 => i32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,i32),::cq_gpu_runtime::For> [];
             nation host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32),::cq_gpu_runtime::For> [];
@@ -103,7 +103,7 @@ fn step_r() -> (cq_lang_sequence::structures::physical::Program, cq_lang_sequenc
             orders_base host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32, i32 => i32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32,i32),::cq_gpu_runtime::For> [];
             lineitem host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32),::cq_gpu_runtime::For> [];
             supplier host scan = @device_columns input { keys 0; columns [u32 => u32, u32 => u32] } as ::cq_gpu_runtime::DeviceColumns<'static,(u32,u32),::cq_gpu_runtime::For> [];
-            answer rows = @radix_set as ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_run::EncodedRow, (), ::gpu_relational_runtime::radix_run::PackedRow, u64, ()>;
+            answer rows = @radix_set as ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_directory_run::EncodedRow, (), ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()>;
             answer canon = rows;
             nation = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [region];
             customer = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [nation];

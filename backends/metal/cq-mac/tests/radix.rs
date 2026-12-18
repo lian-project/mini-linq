@@ -1,14 +1,14 @@
 #![cfg(target_os = "macos")]
-use cq_mac::{IndexSpec, MacContext, MacError, MacRadixRun, Payload};
-use cq_storage::{IndexRead, RadixRun};
+use cq_mac::{IndexSpec, MacContext, MacError, MacRadixSplineRun, Payload};
+use cq_storage::{IndexRead, RadixSplineRun};
 
 const SPEC: IndexSpec = IndexSpec {
     key_column: 0,
     payload: Payload::Column(1),
 };
 
-fn check(run: &MacRadixRun, rows: &[(u32, u32)]) {
-    let native = RadixRun::from_pairs(rows.iter().copied());
+fn check(run: &MacRadixSplineRun, rows: &[(u32, u32)]) {
+    let native = RadixSplineRun::from_pairs(rows.iter().copied());
     let mut sorted = rows.to_vec();
     sorted.sort_by_key(|r| r.0);
     assert_eq!(run.len(), rows.len());

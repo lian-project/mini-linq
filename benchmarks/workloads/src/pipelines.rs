@@ -36,7 +36,7 @@ impl Pipeline {
         for (enabled, rewrite) in [
             (
                 self.canon,
-                cq_rewrite_passes::canon_prefixes
+                cq_rewrite_passes::eager_distinct
                     as fn(
                         &cq_lang_physical::Program,
                         TokenStream,
@@ -57,7 +57,7 @@ impl Pipeline {
         let arguments = Planner::ALL[self.plan].to_token_stream();
         let mut physical = Vec::new();
         if self.canon {
-            physical.push(quote!(::cq_rewrites::canon_prefixes));
+            physical.push(quote!(::cq_rewrites::eager_distinct));
         }
         if self.smallest {
             physical.push(quote!(::cq_rewrites::smallest_intersections));

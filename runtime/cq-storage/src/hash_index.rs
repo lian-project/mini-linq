@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn ordinary_builds_preserve_answers_without_accumulated_statistics() {
-        use crate::{BuildWithStatistics, I64Codec, RadixRun, SortedRun};
+        use crate::{BuildWithStatistics, I64Codec, RadixSplineRun, SortedRun};
         let rows = [(1_i64, 10_i64), (1, 11), (3, 30)];
         let polls = Cell::new(0);
         let hash = HashIndex::build(rows.into_iter().inspect(|_| polls.set(polls.get() + 1)));
@@ -670,7 +670,7 @@ mod tests {
         assert_eq!(hash.stat_max_group(), None);
         assert_eq!(hash.stat_keys(), Some(2));
         let sorted = SortedRun::<_, _, I64Codec>::build(rows.into_iter());
-        let radix = RadixRun::<_, _>::build(rows.into_iter());
+        let radix = RadixSplineRun::<_, _>::build(rows.into_iter());
         let sharded = crate::sharded::Index::build(rows.into_iter());
         assert_eq!(sorted.stat_max_group(), None);
         assert_eq!(radix.stat_max_group(), None);

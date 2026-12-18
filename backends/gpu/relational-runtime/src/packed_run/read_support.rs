@@ -1,6 +1,6 @@
 //! Rule-like range scans and membership batches used by the replay.
 use super::*;
-use crate::{DeviceRadixRun, RadixKeysView};
+use crate::{RadixDirectoryRun, RadixKeysView};
 
 mod balanced;
 /// Additive, order-independent checksum of non-prefix lanes, shared with the host oracle.
@@ -169,7 +169,7 @@ fn scan_config(rows: usize, probes: usize) -> (LaunchConfig1D, u32, u32) {
     (LaunchConfig1D::new((probes * partitions as usize).div_ceil(256 >> shift).min(65535) as u32, 256, 64), shift, partitions)
 }
 
-pub fn plain_read<W: Word>(state: &DeviceRadixRun<W, u64, ()>, low: &Buffer<W>, high: &Buffer<W>, suffix_bits: u32, membership: bool) -> Result<Buffer<[u64; 3]>> {
+pub fn plain_read<W: Word>(state: &RadixDirectoryRun<W, u64, ()>, low: &Buffer<W>, high: &Buffer<W>, suffix_bits: u32, membership: bool) -> Result<Buffer<[u64; 3]>> {
     let _read = cq_gpu_runtime::nvtx::range(if membership { c"engine_membership" } else { c"engine_scan" });
     let pool = state.pool();
     if low.len() != high.len() || !pool.shares_memory(low.pool()) || !pool.shares_memory(high.pool()) { return Err("read pool/shape mismatch".into()); }
@@ -239,7 +239,7 @@ pub fn packed_read<W: Word>(state: &PackedSet<W>, low: &Buffer<W>, high: &Buffer
 #[cuda_host::cuda_module]
 mod read_kernels {
     use super::{PackedView, RadixKeysView, checksum};
-    use crate::{radix_run::device as plain, packed_run::device as packed, Word};
+    use crate::{radix_directory_run::device as plain, packed_run::device as packed, Word};
     use cuda_device::{kernel, launch_bounds, launch_contract, thread};
     #[kernel]
     #[launch_bounds(256)]

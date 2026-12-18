@@ -212,7 +212,7 @@ crate::tpch_runtime::configuration!(default, $, {}, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(generic_smallest, $,
-    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::canon_prefixes, ::cq_rewrites::smallest_intersections]; }, {
+    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections]; }, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(transfer, $, { plan = ::cq_planners::order(transfer); }, {

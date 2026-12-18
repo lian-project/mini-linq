@@ -2,11 +2,11 @@
 
 Status: this tree has MCCL/MLX shared-source construction, immutable CPU reads,
 and online flat/binary-carry snapshots for its existing packed u32/u32 provider.
-It also has an explicitly selected **GPU-built grouped RadixRun**, including
+It also has an explicitly selected **GPU-built grouped RadixSplineRun**, including
 parallel spline construction, stable grouped merge, and an opt-in compiled H09
 binding using the native CPU reader. See
 [compiled H09](#explicit-compiled-h09-integration-2026-10-27),
-[GPU-built RadixRun](#gpu-built-radixrun-2026-10-27), and the
+[GPU-built RadixSplineRun](#gpu-built-radixsplinerun-2026-10-27), and the
 [shared-relation input cutover](#shared-relation-input-cutover) for current APIs.
 Wider GPU index keys, Datalog publication integration, automatic placement and
 a Metal query backend remain separate work. Earlier measurement sections and
@@ -34,7 +34,7 @@ Datalog's generated layout updates, or a Metal-resident execution backend.
 ## Integrated state and compiler-change inventory
 
 The GPU experiment is at [backends/metal/gpu-index](../benchmarks/metal/gpu-index/README.md),
-alongside the main tree's optimized native `RadixRun`. Its runtime and canonical
+alongside the main tree's optimized native `RadixSplineRun`. Its runtime and canonical
 native implementation are consolidated in `backends/metal/cq-mac` and
 `backends/metal/mccl`, in the shared `backends/metal` Metal workspace, separate
 from the portable root workspace. The native CPU benchmark at
@@ -46,14 +46,14 @@ backups, not build dependencies or active work directories. Archived timings
 retain their original source/machine provenance; integration is not a new result.
 
 The current tree includes the following compiler/runtime boundary. The subsequent
-provider-contract refactor replaces the earlier RadixRun name-specific checks:
+provider-contract refactor replaces the earlier RadixSplineRun name-specific checks:
 
 | Layer | Existing change |
 |---|---|
 | `languages/cq-lang-structures/src/{lib,share,stage,join_filter,repr}.rs` | Check declared `supports [retain, expand, keys]` on the selected layout, with no provider-name admission or blacklist. |
 | `backends/cpu/cq-sequence-pull/src/lib.rs` and Sequence catalogs | Target-owned registrations name implementations and their read/support contracts; selection and replay preserve live obligations. |
 | `extensions/rewrites/passes/src/structures.rs` and lookup advice | Provider selection records support; generic retention/expansion/filter advice consumes it. Bare retyping clears stale promises; explicit retyping can replace them. |
-| `runtime/cq-storage/src/{radix_run,radix_spline,sorted_run,sequence}.rs` | Native provider, grouping, membership cache and range adapter. This is runtime work. |
+| `runtime/cq-storage/src/{radix_spline_run,radix_spline,sorted_run,sequence}.rs` | Native provider, grouping, membership cache and range adapter. This is runtime work. |
 | `doc/formal/{ir_structures,backend}.tex`, `rules.tsv` | Existing provider/range obligations and rule inventory. |
 
 The latest join tuning is provider/runtime optimization plus profiling plumbing;
@@ -159,7 +159,7 @@ permission to dereference arbitrary Rust references or copy arbitrary Rust
 layouts. For borrowed/wide payloads, retain a typed host owner and resolve
 positions on CPU, or explicitly build a lawful packed representation.
 
-The experiment supports u32 keys/positions only. Native RadixRun also accepts
+The experiment supports u32 keys/positions only. Native RadixSplineRun also accepts
 full-width signed/unsigned 64-bit and borrowed keys; those must not be narrowed.
 An initial provider may explicitly advertise a smaller supported domain, but a
 production replacement requires the intended full key domain, signed monotone
@@ -265,7 +265,7 @@ batch finalization without a publication realization change.
    outside the default portable dependency path. Implement complete build and
    CPU lookup for the explicitly selected key/payload domain; pin ownership and
    complete GPU work before returning. Check exact outputs against native hash
-   and RadixRun. Measure allocation, encoding, synchronization, payload gather,
+   and RadixSplineRun. Measure allocation, encoding, synchronization, payload gather,
    build, membership and expansion separately, then end-to-end.
 2. **Online flat and binary-carry owner.** Query every intermediate manifest,
    especially 3/5/6/7 batches, empty/unequal batches and cross-run duplicate keys.
@@ -297,8 +297,8 @@ After importing the experiment into the current join-optimized tree:
 
 - `cargo test -p cq-storage -p cq-lang-structures -p cq-sequence-pull --all-features`:
   149 tests passed.
-- `cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_runs`:
-  hash, immediate RadixRun, retained, staged32 and retained+staged32 each produced
+- `cargo run --manifest-path extensions/rewrites/Cargo.toml --example radix_spline_runs`:
+  hash, immediate RadixSplineRun, retained, staged32 and retained+staged32 each produced
   150 identical exact answers.
 - `cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.toml -- --check-only`:
   actual Metal stable sort/merge, grouping, directory and exact-range checks passed.
@@ -387,7 +387,7 @@ source relations may retain full-width i64 columns; GPU projection validates
 only selected index fields and generates original source positions for `RowId`.
 Total source rows are capped at `1 << 30`, with device limits also enforced.
 This does not make arbitrary Rust objects GPU-readable, silently narrow wide
-keys, or replace the broader native `RadixRun` domain.
+keys, or replace the broader native `RadixSplineRun` domain.
 
 Canonical shaders live in `backends/metal/mccl/native/index` within this tree.
 The offline experiment consumes those sources but retains its explicit raw-Metal
@@ -411,7 +411,7 @@ cargo run --release --locked --manifest-path benchmarks/metal/gpu-index/Cargo.to
 Before the MCCL cutover, on the Apple M3 Max (40 GPU cores), six runtime tests
 passed. The following results describe that raw-Metal revision, not a remeasurement:
 Execution covered empty/irregular tiles, u32 extrema, repeated identical pairs,
-stable merge order, and exact native HashIndex/RadixRun comparisons. Online
+stable merge order, and exact native HashIndex/RadixSplineRun comparisons. Online
 histories checked all eight intermediate manifests, including 3/5/6/7 unequal
 batches, empty appends, exact cursor lengths and old cursors after compaction
 and writer/context disposal. A private failure-injection test completed one
@@ -1509,7 +1509,7 @@ like-for-like speedup comparison with the old host-packed input path.
 ## Matched prepared-reader comparison (2026-10-27)
 
 The `query-expansion --bin prepared` diagnostic compares actual GPU-built
-`MacRun`, CPU-radix-built `MacRun`, native `RadixRun`, and runtime `HashIndex`.
+`MacRun`, CPU-radix-built `MacRun`, native `RadixSplineRun`, and runtime `HashIndex`.
 All builders consume identical u32 key/payload pairs from one retained shared
 relation. The two Mac constructors publish the same representation and use the
 same CPU read implementation. This is not a GPU-read benchmark.
@@ -1545,7 +1545,7 @@ u32 extrema and misses are also checked. Every timed result is checked.
 Representative immediate lookup plus expansion medians, milliseconds:
 262,144 distinct keys, 65,536 probes, approximately 50% hits.
 
-| Fixture | GPU-built MacRun | CPU-built MacRun | Native RadixRun | Runtime HashIndex |
+| Fixture | GPU-built MacRun | CPU-built MacRun | Native RadixSplineRun | Runtime HashIndex |
 |---|---:|---:|---:|---:|
 | Dense, 1,048,576 rows | 13.382 | 13.428 | 2.041 | 2.242 |
 | Sparse, 1,048,576 rows | 3.896 | 4.187 | 2.196 | 2.351 |
@@ -1563,7 +1563,7 @@ The reader representations differ materially:
   The large dense fixture has one bucket containing all 1,048,576 rows; the
   skewed fixture's largest bucket contains 917,504 rows. Sparse and
   duplicate-heavy maximum buckets contain 264 and 2,112 rows respectively.
-- Native RadixRun searches distinct keys through the spline, then expands a
+- Native RadixSplineRun searches distinct keys through the spline, then expands a
   contiguous payload-only range. Its dense membership projection is already
   initialized in this prepared comparison. Dense membership at the same large
   50%-hit setting takes 0.0555 ms versus MacRun's 3.5873 ms and hash's 0.5178 ms.
@@ -1583,15 +1583,15 @@ Verification: the small 8/1,024-key executable smoke and the complete matrix
 passed exact checks. Strict Clippy encountered the existing `type_complexity`
 diagnostic in `src/manual_h09.rs`; the unrelated source was not changed.
 
-## GPU-built RadixRun (2026-10-27)
+## GPU-built RadixSplineRun (2026-10-27)
 
 The GPU fork now exposes `MacContext::build_radix` and `merge_radix`, returning
-`MacRadixRun`. This is not the old packed `MacRun` with a renamed directory:
+`MacRadixSplineRun`. This is not the old packed `MacRun` with a renamed directory:
 the completed arrays are distinct u32 keys, native-width group offsets,
 contiguous u32 payloads, key/rank spline endpoints and a min-relative adaptive
 radix-12 directory. MCCL owns the buffers and completes the graph before exposing
-them. The CQ adapter uses `cq_storage::RadixRunView`, the same allocation-free
-lookup/range/expansion implementation now used by native `RadixRun`.
+them. The CQ adapter uses `cq_storage::RadixSplineRunView`, the same allocation-free
+lookup/range/expansion implementation now used by native `RadixSplineRun`.
 
 ```rust
 use cq_mac::{IndexSpec, MacContext, Payload};
@@ -1639,7 +1639,7 @@ owner/context disposal. Both inputs must belong to the same MCCL context.
 
 The explicit GPU domain remains u32 keys and u32 payloads or original source row
 IDs, capped by the current row/device limits. Selected i64 source fields must
-fit u32; unsupported values are rejected. Native RadixRun's broader generic
+fit u32; unsupported values are rejected. Native RadixSplineRun's broader generic
 domain is unchanged. This does not silently narrow native keys, automatically
 replace packed MacRun, or change Datalog/maintenance placement. New GPU APIs are
 macOS-specific. Dense membership uses the same native lazy bounded bitmap,
@@ -1670,12 +1670,12 @@ M3 Max, 128 GiB, AC power; no recorded thermal/performance warning. Shader
 Validation was disabled for timing. The build sweep rotates three constructors
 over one preingested source, with two warmups and five measured samples each.
 Its native baseline is the existing **single-threaded**
-`RadixRun<u32,u32>::from_pairs`, not an optimized multicore CPU implementation.
+`RadixSplineRun<u32,u32>::from_pairs`, not an optimized multicore CPU implementation.
 Completed constructor wall time includes allocation, GPU work and completion;
 source ingestion, oracle preparation, validation and output destruction are
 excluded and ingestion is reported separately.
 
-| Rows | Input | Native CPU build ms | GPU RadixRun build ms | GPU merge with 10% delta ms |
+| Rows | Input | Native CPU build ms | GPU RadixSplineRun build ms | GPU merge with 10% delta ms |
 |---:|---|---:|---:|---:|
 | 1,048,576 | Dense, four occurrences/key | 27.576 | 2.491 | 1.070 |
 | 1,048,576 | Full-width permuted unique keys | 48.215 | 1.684 | 1.259 |
@@ -1685,12 +1685,12 @@ excluded and ingestion is reported separately.
 | 16,777,216 | 32 occurrences/key | 420.905 | 8.379 | 3.130 |
 
 The prepared-read sweep retains the earlier exact fixtures and adds actual
-GPU-built RadixRun as a fifth provider: 360 records / 2,520 timed samples.
+GPU-built RadixSplineRun as a fifth provider: 360 records / 2,520 timed samples.
 The same native CPU reader executes on both native and GPU-built grouped arrays.
 Immediate lookup plus expansion, milliseconds, at 262,144 distinct keys,
 65,536 probes and approximately 50% hits:
 
-| Fixture | Packed GPU MacRun | Native RadixRun | GPU-built RadixRun |
+| Fixture | Packed GPU MacRun | Native RadixSplineRun | GPU-built RadixSplineRun |
 |---|---:|---:|---:|
 | Dense | 14.123 | 2.423 | 2.223 |
 | Sparse | 4.190 | 2.454 | 2.509 |
@@ -1718,10 +1718,10 @@ version's measurements. Do not mix them with the final coalesced model.
 ```sh
 cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin radix_build -- --sizes 65536,1048576,16777216 --runs 5 \
-  --out /tmp/radixrun-build.json
+  --out /tmp/radixsplinerun-build.json
 cargo run --release --locked --manifest-path benchmarks/metal/query-expansion/Cargo.toml \
   --bin prepared -- --keys 16384,262144 --probes 65536 --runs 7 \
-  --out /tmp/radixrun-prepared.json
+  --out /tmp/radixsplinerun-prepared.json
 ```
 
 These experiments demonstrate a completed fast GPU constructor with native-style
@@ -1734,10 +1734,10 @@ capacities, model size and broader key-domain support remain explicit tradeoffs.
 All active Mac implementation sources are now Git-managed in this checkout:
 
 - `backends/metal/mccl`: native MLX/Metal implementation and Rust ownership API.
-- `backends/metal/cq-mac`: CQ adapters, grouped RadixRun and maintained snapshots.
+- `backends/metal/cq-mac`: CQ adapters, grouped RadixSplineRun and maintained snapshots.
 - `benchmarks/metal/gpu-index`: canonical-kernel diagnostics.
 - `benchmarks/metal/query-expansion`: authored-query and matched build/read drivers.
-- `runtime/cq-storage`: portable native storage and the shared RadixRun reader.
+- `runtime/cq-storage`: portable native storage and the shared RadixSplineRun reader.
 
 At this historical checkpoint the Mac crates had standalone Cargo workspaces
 outside the portable core; metadata for all four had no external path package.
@@ -1751,7 +1751,7 @@ The oversized balanced matrix is preserved losslessly as
 Mainline was fetched through `43d22720` and integrated with the local work.
 The merge preserves the newer Tasks, closed-core and CUDA/Datalog work alongside
 generic provider support and Mac indexing. Routed providers now implement the
-same explicit `Keys` contract; native RadixRun also has the routed read adapter.
+same explicit `Keys` contract; native RadixSplineRun also has the routed read adapter.
 Catalog retention treats storage type and its declared support together while
 independent checks still enforce all live obligations. Column identity remains
 a Rust `ColumnSlot` obligation, not a provider-name blacklist.
@@ -1770,7 +1770,7 @@ tests, 11 join-filter tests, 54 Tasks tests, 52 workload tests and 25 xtask test
 The local MCCL and CQ Mac suites passed 16 and 15 tests. The actual canonical
 Metal kernel executable, grouped GPU construction/merge driver and H03/H09
 boundary/scaled executions passed exact checks. All five compiled native
-RadixRun example routes returned the same 150 answers. These are integration
+RadixSplineRun example routes returned the same 150 answers. These are integration
 smokes, not new performance measurements; CUDA device execution was not exercised
 on this Apple-silicon host.
 
@@ -1792,7 +1792,7 @@ execution path does not call the handwritten join implementation.
 `IndexedI64Relation<KEY_COLUMN>`. Its fields privately bind the original immutable
 i64 relation to an all-row original-row-ID index. There is no public operation
 to attach an unrelated index to another source. GPU construction uses the
-parallel grouped RadixRun; CPU construction uses native `RadixRun<u32,u32>`.
+parallel grouped RadixSplineRun; CPU construction uses native `RadixSplineRun<u32,u32>`.
 The CPU path validates source keys before building; the GPU validates keys on
 device. Both retain full-width signed payload columns.
 
@@ -1858,7 +1858,7 @@ fallback was removed rather than re-pinned to new formatting.
 The `compiled_h09` binary records two distinct contiguous wall intervals:
 
 - `build_query`: source ingestion is performed once and reported separately;
-  each sample builds a CPU/GPU RadixRun then executes the same compiled query.
+  each sample builds a CPU/GPU RadixSplineRun then executes the same compiled query.
 - `ingest_build_query`: each sample freshly prepares/ingests its source, builds
   the index and executes the query under one outer timer.
 

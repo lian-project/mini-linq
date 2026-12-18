@@ -55,8 +55,8 @@ fn run_word<W: Word>(root: &Path, spec: &State, rows: usize, block: u32, merge_d
         });
         let pool = Pool::new(0, 0, 0)?;
         let packing = Packing::new(&spec.fields.iter().map(|f| f.bits).collect::<Vec<_>>())?;
-        let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
-        let mut engine = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
+        let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 };
+        let mut engine = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
         let mut packed = match name {
             "new_plain" => Some(PackedSet::new_plain(pool.clone(), packing, block, 4)?),
             "new_packed" => Some(PackedSet::new(pool.clone(), packing, block, 4)?),

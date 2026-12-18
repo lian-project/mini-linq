@@ -21,7 +21,7 @@ macro_rules! matrix_product {
 macro_rules! kernel_product {
     ($plan:tt, $join:tt, $intersections:tt, $hosts:tt, $printer:tt) => {
         matrix_product!(run_triangle; [planner: $plan; merge: $join;];
-            ({ keep => [canon: [];], canon => [canon: [cq_rewrites::canon_prefixes,];] }
+            ({ keep => [canon: [];], canon => [canon: [cq_rewrites::eager_distinct,];] }
             ($intersections ($hosts
             ({ default_payload => [payload: [];], sorted => [payload: [cq_workload_passes::sorted_payload,];] }
             ({ eager => [membership: [];], lazy => [membership: [cq_rewrites::lazy_semijoins,];] }

@@ -1451,7 +1451,7 @@ workload query uses float arithmetic.** The only `f64` under
 | CQ language: `f64` columns, `let` types, answer types (`languages/cq-lang-cq/tests/normal.rs:247-255`: "relational type obligations are left to rustc") | allowed as payload and computed values | **yes, when used** | Comparing, joining or keying on `f64` is rejected by rustc through the `Eq` bound (`runtime/cq-storage/src/lib.rs:65-70, 183-188`). A float `sum` would get float-reassoc semantics (§4.1). No query in the repository does this today |
 | Loader: `Load for f64` (`io/cq-load/src/scalar.rs:48`), "preserves Rust's IEEE-754 values, including NaN and infinities" (`io/cq-load/src/lib.rs:54`); raw batch decoders for unordered types (`loader.rs:32-33`); intern test (`intern.rs:589`) | value-preserving parse | yes (identity on values) | no arithmetic |
 | Zone summaries: `MinMax<f64>` is a compile error, "Floats cannot acquire exact total-order summaries" (`io/cq-load/src/zone_docs.rs:54-59`); `NoBounds<f64>` never prunes (`zone.rs:157-161`) | — | yes, and already handled by type | a precedent: the type refuses an unsound summary |
-| **RadixSpline** (`runtime/cq-storage/src/radix_spline.rs:84-112, 114-121, 214, 247-282`), used by `RadixRun` lookups (`radix_run.rs:191-195, 292-296`) | float interpolation of a rank, searched in a window of `search_error` ranks | **yes** | STR-RadixRun has the premise `k ∈ D ⇒ rank_D(k) ∈ window(k)` (`ir_structures.tex:626-630`). If float error exceeded the guard, `binary_search` inside the window would miss an existing key: a lost match, i.e. a wrong answer. Protection: integer differences before conversion (`:62-63`); an exact integer fallback for near-zero determinants in corridor construction (`:84-112`); a stated error bound of 4·ε·rank span plus a rounding guard `⌈n·4ε⌉` (`:118-121, 214`). Status: Kani "not established" (`certify/README.md:1500`). Selected only by the `radix_runs` retype (EXT-RadixRuns, `ir_structures.tex:632-635`) and by Datalog radix index runs (`incremental.tex:301-309`). Tradeoff class: *float model with a stated error bound* (§4.1), which needs a proof (Flocq-style error analysis, or Verus over `f64` with a stated rounding model) before it is "proved". It is not a checked or sacrificed semantics: if the bound holds, the answer is exact |
+| **RadixSpline** (`runtime/cq-storage/src/radix_spline.rs:84-112, 114-121, 214, 247-282`), used by `RadixSplineRun` lookups (`radix_spline_run.rs:191-195, 292-296`) | float interpolation of a rank, searched in a window of `search_error` ranks | **yes** | STR-RadixSplineRun has the premise `k ∈ D ⇒ rank_D(k) ∈ window(k)` (`ir_structures.tex:626-630`). If float error exceeded the guard, `binary_search` inside the window would miss an existing key: a lost match, i.e. a wrong answer. Protection: integer differences before conversion (`:62-63`); an exact integer fallback for near-zero determinants in corridor construction (`:84-112`); a stated error bound of 4·ε·rank span plus a rounding guard `⌈n·4ε⌉` (`:118-121, 214`). Status: Kani "not established" (`certify/README.md:1500`). Selected only by the `radix_spline_runs` retype (EXT-RadixSplineRuns, `ir_structures.tex:632-635`) and by Datalog radix index runs (`incremental.tex:301-309`). Tradeoff class: *float model with a stated error bound* (§4.1), which needs a proof (Flocq-style error analysis, or Verus over `f64` with a stated rounding model) before it is "proved". It is not a checked or sacrificed semantics: if the bound holds, the answer is exact |
 | HyperLogLog sketches: `runtime/cq-storage/src/statistics.rs:20-119`; loader statistics `io/cq-load/src/stats.rs:309-322`, emitted as `Source::Hll`/`Claim::Observation` (`stats.rs:610-619`) | distinct-count estimates | no | `safe_upper` and `safe_lower` ignore HLL (`bounds.rs:24-33`), so estimates never become bounds or types |
 | `cq-evidence`: JSON floats are rejected, "not evidence integers" (`runtime/cq-evidence/src/lib.rs:478`); exact rationals instead (`lib.rs:327-333`) | — | supports correctness | evidence is exact by construction |
 | Planner cost: selectivities (`planning/planners/cost/src/cost/rank.rs:139-147` and others) | cost model | no | choice only (K4) |
@@ -1546,7 +1546,7 @@ choice as an open decision, and proposes "C for static, B (assign at
 publication points) for growing". It rejects gapped codes, saying "E rejected
 (breaks density)" (`:799`).
 
-**What insertion costs, by codec.** Sorted runs, merge-path and RadixRun sort
+**What insertion costs, by codec.** Sorted runs, merge-path and RadixSplineRun sort
 by code, and partition routing hashes codes (`STORAGE.md:756-762`;
 `runtime/cq-storage/src/sharded.rs:485-492`).
 
@@ -1592,7 +1592,7 @@ by code, and partition routing hashes codes (`STORAGE.md:756-762`;
 codes by a strictly increasing map, published at an epoch boundary: the
 round or load publication that `STORAGE.md:792-794` already identifies as the
 place for code assignment. S_m preserves every *ordered* structure: sorted
-runs, merge-path directories, Packed word order, RadixRun key order. It
+runs, merge-path directories, Packed word order, RadixSplineRun key order. It
 invalidates *cached code values*: hash partitions, dense bitmap offsets,
 captures and GPU-resident payloads, which are refreshed at the epoch. Sorted
 dense dictionaries extended at epochs are S_m. Gapped codes are S between
@@ -1627,7 +1627,7 @@ S_m.
 4. **Epoch re-sort amortization.** When the overflow exceeds a fraction θ of
    the base, fold it into a new sorted base at a round barrier. This is not
    monotone in the old codes, so the affected runs re-sort. With geometric θ
-   (as RadixRun's ratio k, `incremental.tex:306-307`), each value is re-sorted
+   (as RadixSplineRun's ratio k, `incremental.tex:306-307`), each value is re-sorted
    O(log n) times amortized. The fold can be fused with the round's existing
    merge and dedup (`STORAGE.md:787`).
 5. **Gapped codes under a declared growth bound.** A domain refinement
@@ -1636,7 +1636,7 @@ S_m.
    `⌈log₂(g·n_max)⌉` bits. Packed widths, GPU `u32` carriers and the dense
    vs rank choice then become static. Density is lost only for dense bitmaps
    and dense directories. `STORAGE.md:763-770` already notes that gapped codes
-   "do not invalidate `OrderKey` or RadixRun", and sparse domains keep exact
+   "do not invalidate `OrderKey` or RadixSplineRun", and sparse domains keep exact
    spline search (`ir_structures.tex:585-588`). So gapped codes are a
    *selectable* codec for growing, order-read domains, rather than rejected
    outright.

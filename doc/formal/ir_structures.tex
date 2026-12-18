@@ -600,7 +600,7 @@ and adjacent offsets partition a contiguous payload array; lookup returns a
 Copy range cursor. Equal-key input order and multiplicity are preserved.
 Presence/rank and binary-search directory access identify the same exact
 range. This is a payload representation, not a uniqueness assertion.
-\code{RadixRun} uses the same stable clustered payload representation, but its
+\code{RadixSplineRun} uses the same stable clustered payload representation, but its
 directory is radix routing over a bounded-error rank spline. A total injective
 order-preserving \code{OrderKey<Ordinal = u64>} encoding covers owned, borrowed, and singleton
 tuple i32/i64/u32/u64 keys. Integer differences precede floating conversion;
@@ -611,7 +611,7 @@ the encoded keys in a bitmap: a bit is set iff that key occurs in $D$.
 Its word-rounded storage is at most one byte per distinct key and 128 KiB;
 sparse domains keep exact spline search. Initialization neither changes
 $(D,O,V)$ nor invalidates existing payload cursors.
-Payload layout is explicit: \code{RadixRun<K,V,C>} requires
+Payload layout is explicit: \code{RadixSplineRun<K,V,C>} requires
 \code{ItemColumns<Row=V>}. The default vector stores opaque items;
 tuple-of-vector layouts store independent columns. All columns have the same
 length; append and range-copy preserve the same occurrence positions.
@@ -622,7 +622,7 @@ The compiler records C rather than inspecting V: a one-level payload build
 carries the Structures fact \code{items rows} or \code{items columns}. The
 provider token declares the layout argument and both spellings
 (\code{items 2 [rows ::std::vec::Vec<\_>, columns ::cq\_storage::TupleColumns<\_>]}
-for \code{radix\_run}); the instance spelling ends before that argument and
+for \code{radix\_spline\_run}); the instance spelling ends before that argument and
 the checked analysis appends the declared spelling of the recorded fact
 (the tuple of vectors rustc derives from the row type, so no arity is spelled).
 The fact is the argument's only source: a spelling that states the layout, a
@@ -647,16 +647,16 @@ reading the index.
  \mathsf{singleStoredKey}(K)\quad\mathsf{streamReads}(b)
 }{\mathsf{retype}(b,\mathsf{SortedRun})\text{ preserves Structures}}
 
-\Rule{STR-RadixRun}{
+\Rule{STR-RadixSplineRun}{
  \mathsf{stableCluster}(I,K)=(D,O,V)\quad \mathsf{monotoneInjective64}(K)\\
  k\in D\Rightarrow\mathsf{rank}_D(k)\in\mathsf{window}(k)\quad
  \mathsf{exactSearch}(D[\mathsf{window}(k)],k)
 }{\mathsf{lookup}(k)=I|_{K=k}\quad \alpha(D,O,V)=\mathsf{bag}(I)}
 
-\Rule{EXT-RadixRuns}{
+\Rule{EXT-RadixSplineRuns}{
  \mathsf{oneLevelHashPayload}(b,K)\quad
  \mathsf{singleKey}(K)\quad\mathsf{singleStoredKey}(K)\quad\mathsf{streamReads}(b)
-}{\mathsf{retype}(b,\mathsf{RadixRun})\text{ preserves Structures}}
+}{\mathsf{retype}(b,\mathsf{RadixSplineRun})\text{ preserves Structures}}
 
 \Rule{STR-ItemLayout}{
  b\text{ built}\quad |\mathsf{levels}(b)|=1\quad \neg\mathsf{membership}(b)\\
@@ -672,24 +672,24 @@ reading the index.
 \Rule{SEL-ItemLayout}{
  P=\mathsf{payload}(b)\quad 2\le|P|\le12\\
  \exists d.\ d\text{ probes or merges }b\text{ on its key}\land P\not\subseteq\mathsf{carried}(d)
-}{\mathsf{radixRuns}\text{ records }b\ \code{items columns}\text{, otherwise }\code{items rows}}
+}{\mathsf{radixSplineRuns}\text{ records }b\ \code{items columns}\text{, otherwise }\code{items rows}}
 
-\Rule{EXT-SortedIndexes}{
+\Rule{EXT-MinChainCoverIndexes}{
  \mathcal{K}=\{K\mid \mathsf{streamRead}(b,K)\}\quad
  \mathcal{C}=\mathsf{minChainCover}(\mathcal{K})\ \text{with probed keys maximal}\\
  \text{each chain's levels ordered by first binding in the reading stream}
 }{\mathsf{layouts}(b,\mathcal{C})\text{ preserves Physical and Structures}}
 \end{mathpar}
-The external sorted-runs and radix-runs rewrites change only eligible built
+The external sorted-runs and radix-spline-runs rewrites change only eligible built
 providers, not host fallbacks or smallest-intersection candidate providers.
 Their independent checker preserves Physical and rederives coverage.
 The key-shape premises concern recorded columns, not their Rust types.
 Rust proves the selected provider's ordering and \code{OrderKey} obligations;
 the recorded provider spelling names its codec (\code{NoDense} or an explicit
 codec); no trait-selected codec exists. No compiler type inspection establishes these capabilities.
-RadixRun declares Exact, Range, and Membership at the Sequential host level;
+RadixSplineRun declares Exact, Range, and Membership at the Sequential host level;
 it does not assert Ordered reads, already-sorted probes, or a GPU implementation.
-The sorted-indexes rewrite records which lexicographic layouts serve a built
+The minimum chain cover rewrite records which lexicographic layouts serve a built
 result's probe and semijoin reads: a fewest set of chains of read keys, each
 recorded as singleton levels. A key read by a payload probe ends its chain,
 since a payload probe reads all built levels. An explicit
@@ -698,9 +698,9 @@ must serve every read. It decides no canonical (dedup or maintenance) layout
 and no representation type beyond the defaults that \code{sorted\_runs} and
 \code{prefix\_runs} then retype.
 
-\paragraph{Device radix runs.}
-\code{DeviceRadixRun<W,O,C>} (\code{gpu-relational-runtime}) is the device
-counterpart of \code{RadixRun}. Keys are packed words $W$ whose
+\paragraph{Device radix-directory runs.}
+\code{RadixDirectoryRun<W,O,C>} (\code{gpu-relational-runtime}) is the device
+counterpart of \code{RadixSplineRun}. Keys are packed words $W$ whose
 most-significant-first lane order is the \textsc{IX-OrderKey} embedding
 (\textsc{DL-DevicePacking}); they are stored whole. A stable
 least-significant-lane radix permutation clusters occurrences into distinct
@@ -713,7 +713,7 @@ absent keys. Reads over all published runs take the key/offset/directory view
 only; item columns are a separate view. Ratio, directory bits and merge tile
 size are caller parameters; grids follow \textsc{GPU-LAUNCH-OCCUPANCY}.
 \begin{mathpar}
-\Rule{GPU-RadixRun}{
+\Rule{GPU-RadixDirectoryRun}{
  \mathsf{stableCluster}(I,K)=(D,O,V)\quad \mathsf{packedOrderKey}(K)\quad
  |I|\le\max O\\
  \mathsf{dir}_r(D)[p]=\min\{s\mid \mathsf{prefix}_r(D[s])\ge p\}
@@ -852,7 +852,7 @@ together with the row position, sorts the words and reads the rows in word
 order, skipping equal keys. Packing is injective and lexicographic, so order
 and identity are those of the tuple order the printed comparator denotes; it
 falls back to that comparator when the spans exceed 128 bits. Its rows are
-\code{Copy}. The external \code{packed\_canon} rewrite (\code{canon(packed)} in
+\code{Copy}. The external \code{normalized\_key\_distinct} rewrite (\code{canon(packed)} in
 the TPC-H harness) records it; the advice is the authored premise that every
 column has an \code{OrderKey}, which rustc checks through \code{PackedRow}.
 Selection never chooses it itself: that would need a recorded column
@@ -863,8 +863,8 @@ representation fact or evidence-driven grading.
  {\mathsf{pack}\text{ injective and lexicographic}\Rightarrow
   \mathsf{build}_{\mathsf{Packed}}(t^*)=\mathsf{build}_{\mathsf{Sort}}(t^*)}
 
-\Rule{EXT-PackedCanon}{r\ \code{canon = rows}\quad r\ \code{rows = dedup::Sort}\quad
- \text{advice } \mathsf{packedCanon}}
+\Rule{EXT-NormalizedKeyDistinct}{r\ \code{canon = rows}\quad r\ \code{rows = dedup::Sort}\quad
+ \text{advice } \mathsf{normalizedKeyDistinct}}
  {r\ \code{rows = dedup::Packed}\text{ preserves Structures}}
 \end{mathpar}
 Membership indexes and retained row buffers remain ordinary members of the

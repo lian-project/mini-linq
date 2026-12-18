@@ -93,7 +93,7 @@ fn every_ordering_preserves_pure_and_rust_block_interfaces() {
         for heuristic in [
             cq_order::Heuristic::Written,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+            cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
             for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {

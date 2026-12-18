@@ -58,7 +58,7 @@ fn admissible_values_and_literal_reads_refine_the_written_order() {
     for heuristic in [
         cq_order::Heuristic::Written,
         cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+        cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
         cq_order::Heuristic::Elimination,
     ] {
         for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
@@ -215,7 +215,7 @@ fn hypergraph_programs(
     let (reference, steps) = cq_relational_lowering::compile(normal, &reference_vo).unwrap();
     cq_relational_lowering::check(normal, &reference_vo, &reference, &steps).unwrap();
     let reductions = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     let reduced = cq_reduce::compile(normal, &written_vo, &reductions).unwrap();
     cq_reduce::check(normal, &written_vo, &reduced, &reductions).unwrap();
@@ -362,7 +362,7 @@ fn total_generators_preserve_answers_across_plans() {
         for heuristic in [
             cq_order::Heuristic::Written,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+            cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
             for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
@@ -402,7 +402,7 @@ fn total_generators_preserve_answers_across_plans() {
 #[test]
 fn seed_105_positional_join_filters_accept_custom_single_level_providers() {
     // Permanent seed 105 corpus input, including every opaque Rust expression.
-    // External hypergraph = WrittenCoarse + Tree + simplify_reductions.
+    // External hypergraph = WrittenCoarse + FullReducer + simplify_reductions.
     let source = r#"
 struct Fuzz;
 relation r0(c0: i32);

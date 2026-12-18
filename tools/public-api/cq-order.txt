@@ -160,9 +160,9 @@ cq_order::OrderAtom	{"struct":{"generics":{"params":[],"where_predicates":[]},"k
 cq_order::OrderAtom::columns	{"struct_field":{"resolved_path":{"args":{"angle_bracketed":{"args":[{"type":{"resolved_path":{"args":{"angle_bracketed":{"args":[{"type":{"resolved_path":{"args":null,"id":"proc_macro2::Ident","path":"syn::Ident"}}}],"constraints":[]}},"id":"alloc::vec::Vec","path":"Vec"}}}],"constraints":[]}},"id":"core::option::Option","path":"Option"}}}
 cq_order::OrderAtom::occurrence	{"struct_field":{"resolved_path":{"args":{"angle_bracketed":{"args":[{"type":{"primitive":"usize"}}],"constraints":[]}},"id":"core::option::Option","path":"Option"}}}
 cq_order::OrderAtom::relation	{"struct_field":{"resolved_path":{"args":null,"id":"proc_macro2::Ident","path":"syn::Ident"}}}
-cq_order::Ranking	{"enum":{"generics":{"params":[],"where_predicates":[]},"has_stripped_variants":false,"variants":["cq_order::Ranking::Connected","cq_order::Ranking::GreedyWidth"]}}
+cq_order::Ranking	{"enum":{"generics":{"params":[],"where_predicates":[]},"has_stripped_variants":false,"variants":["cq_order::Ranking::Connected","cq_order::Ranking::MinArity"]}}
 cq_order::Ranking::Connected	{"variant":{"discriminant":null,"kind":"plain"}}
-cq_order::Ranking::GreedyWidth	{"variant":{"discriminant":null,"kind":"plain"}}
+cq_order::Ranking::MinArity	{"variant":{"discriminant":null,"kind":"plain"}}
 cq_order::Split	{"enum":{"generics":{"params":[],"where_predicates":[]},"has_stripped_variants":false,"variants":["cq_order::Split::Coarse","cq_order::Split::Fine"]}}
 cq_order::Split::Coarse	{"variant":{"discriminant":null,"kind":"plain"}}
 cq_order::Split::Fine	{"variant":{"discriminant":null,"kind":"plain"}}

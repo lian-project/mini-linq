@@ -132,24 +132,25 @@ pub fn sorted_runs(physical: &ir::physical::Program, source: &ir::Program, argum
     select_runs(physical, source, arguments, RunKind::Sorted)
 }
 
-/// Formal rule EXT-RadixRuns:
+/// Formal rule EXT-RadixSplineRuns:
 /// Retype eligible singleton payload builds to RadixSpline runs.
 /// Rust checks OrderKey; this selects storage, not an ordered-input algorithm.
-pub fn radix_runs(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
-    select_runs(physical, source, arguments, RunKind::Radix)
+pub fn radix_spline_runs(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+    select_runs(physical, source, arguments, RunKind::RadixSpline)
 }
 
-/// Formal rule EXT-PackedCanon:
+/// Duplicate elimination by sorting normalized keys (Graefe, 2006).
+/// Formal rule EXT-NormalizedKeyDistinct:
 /// Retype every canonical rows record of token `sort` (the default sorted
 /// array) to token `packed`, the sorted run keyed by the packed OrderKey. The
 /// advice is the authored premise that every column of those results has an
 /// OrderKey; rustc checks it at the build. Other records and canonical
 /// references are unchanged.
-pub fn packed_canon(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn normalized_key_distinct(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
     if !arguments.is_empty() {
         return Err(syn::Error::new_spanned(
             arguments,
-            "packed_canon takes no arguments",
+            "normalized_key_distinct takes no arguments",
         ));
     }
     let analysis = ir::contract::check(physical, source)?;
@@ -175,7 +176,7 @@ pub fn packed_canon(physical: &ir::physical::Program, source: &ir::Program, argu
 #[derive(Clone, Copy)]
 enum RunKind {
     Sorted,
-    Radix,
+    RadixSpline,
 }
 
 fn select_runs(
@@ -187,7 +188,7 @@ fn select_runs(
     if !arguments.is_empty() {
         let message = match kind {
             RunKind::Sorted => "sorted_runs takes no arguments",
-            RunKind::Radix => "radix_runs takes no arguments",
+            RunKind::RadixSpline => "radix_spline_runs takes no arguments",
         };
         return Err(syn::Error::new_spanned(arguments, message));
     }
@@ -225,13 +226,13 @@ fn select_runs(
                 })
             })
             .collect();
-        if matches!(kind, RunKind::Radix) {
+        if matches!(kind, RunKind::RadixSpline) {
             // Constants removed from the stored key do not make a composite
             // read eligible. Rust checks the selected provider's key traits.
             if columns.len() == 1 && stored.len() == 1 {
                 // The recorded `items` fact (SEL-ItemLayout) is the only
                 // source of the provider's declared layout argument.
-                keyed.provider = providers::declaration("radix_run").instance();
+                keyed.provider = providers::declaration("radix_spline_run").instance();
                 keyed.items = Some(if split_payload(physical, source, &analysis, &name, &columns) {
                     syn::parse_quote!(items columns)
                 } else {

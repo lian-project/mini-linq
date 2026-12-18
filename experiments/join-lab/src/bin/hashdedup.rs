@@ -173,12 +173,12 @@ fn bench(pool:&Arc<Pool>, distinct:u32, factor:u32, local:bool, repeats:u32)->Re
 // Sort each portion and remove overlap with the accumulated sorted set. Never
 // assume that distinct portions are disjoint or that later portions add zero.
 fn portion_sort(pool:&Arc<Pool>,input:&Buffer<u64>,distinct:u32,repeats:u32)->Result<f64> {
-    use gpu_relational_runtime::{DeviceRadixRun, RadixRunParams};
-    let params=RadixRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256};
+    use gpu_relational_runtime::{RadixDirectoryRun, RadixDirectoryRunParams};
+    let params=RadixDirectoryRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256};
     let state=std::cell::RefCell::new(None);
     let mut first=None;
     let ms=time(pool,||{
-        *state.borrow_mut()=Some(DeviceRadixRun::<u64,u64,()>::new_set(pool.clone(),params,HD_BITS)?);
+        *state.borrow_mut()=Some(RadixDirectoryRun::<u64,u64,()>::new_set(pool.clone(),params,HD_BITS)?);
         Ok(())
     },||{
         let mut slot=state.borrow_mut();

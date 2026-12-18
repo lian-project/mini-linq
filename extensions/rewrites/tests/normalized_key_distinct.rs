@@ -1,7 +1,7 @@
-//! EXT-PackedCanon: authored advice retypes canonical rows records to the
+//! EXT-NormalizedKeyDistinct: authored advice retypes canonical rows records to the
 //! packed-OrderKey sorted run; answers and their order equal the comparator's.
 use cq_lang_structures::{self as ir, Structure};
-use cq_rewrite_passes::packed_canon;
+use cq_rewrite_passes::normalized_key_distinct;
 use quote::quote;
 
 macro_rules! distinct {
@@ -28,9 +28,9 @@ fn rows_records(program: &ir::Program) -> Vec<String> {
 }
 
 #[test]
-fn packed_canon_retypes_canonical_rows_and_preserves_answers() {
+fn normalized_key_distinct_retypes_canonical_rows_and_preserves_answers() {
     let captured = distinct!(rows;
-        structures = [cq_rewrites::packed_canon];
+        structures = [cq_rewrites::normalized_key_distinct];
         print_input = structures;
         print = cq_rewrite_test_driver::capture_structures_stack;
     );
@@ -43,8 +43,8 @@ fn packed_canon_retypes_canonical_rows_and_preserves_answers() {
         })
     }));
     assert!(!rows_records(&program).contains(&"sort".to_owned()));
-    assert_eq!(packed_canon(&physical, &program, quote!()).unwrap(), program);
-    assert!(packed_canon(&physical, &program, quote!(all)).is_err());
+    assert_eq!(normalized_key_distinct(&physical, &program, quote!()).unwrap(), program);
+    assert!(normalized_key_distinct(&physical, &program, quote!(all)).is_err());
 
     let rows: Vec<(i64, u32, i64)> = (0..400_i64)
         .map(|i| ((i * 7919) % 13 - 6, (i % 5) as u32, i64::MIN + (i % 9)))
@@ -54,7 +54,7 @@ fn packed_canon_retypes_canonical_rows_and_preserves_answers() {
             (i64::MAX, 0, i64::MAX),
         ])
         .collect();
-    let packed: Vec<(i64, i64)> = distinct!(&rows; structures = [cq_rewrites::packed_canon];)
+    let packed: Vec<(i64, i64)> = distinct!(&rows; structures = [cq_rewrites::normalized_key_distinct];)
         .map(|(c, a)| (*c, *a))
         .collect();
     let sorted: Vec<(i64, i64)> = distinct!(&rows;).map(|(c, a)| (*c, *a)).collect();

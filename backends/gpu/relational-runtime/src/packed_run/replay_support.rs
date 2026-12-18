@@ -1,8 +1,8 @@
 //! Batched lookup adapters for the replay's rule-read proxy.
 use super::*;
-use crate::{DeviceRadixRun, RadixKeysView};
+use crate::{RadixDirectoryRun, RadixKeysView};
 
-pub fn plain_ranges<W: Word>(state: &DeviceRadixRun<W, u64, ()>, low: &Buffer<W>, high: &Buffer<W>) -> Result<Buffer<[u64; 2]>> {
+pub fn plain_ranges<W: Word>(state: &RadixDirectoryRun<W, u64, ()>, low: &Buffer<W>, high: &Buffer<W>) -> Result<Buffer<[u64; 2]>> {
     let _lookup = cq_gpu_runtime::nvtx::range(c"engine_ranges");
     let pool = state.pool();
     if low.len() != high.len() || !pool.shares_memory(low.pool()) || !pool.shares_memory(high.pool()) { return Err("lookup pool/shape mismatch".into()); }
@@ -33,7 +33,7 @@ pub fn packed_ranges<W: Word>(state: &PackedSet<W>, low: &Buffer<W>, high: &Buff
 #[cuda_host::cuda_module]
 mod lookup_kernels {
     use super::{PackedView, RadixKeysView};
-    use crate::{radix_run::device as plain, packed_run::device as packed, Word};
+    use crate::{radix_directory_run::device as plain, packed_run::device as packed, Word};
     use cuda_device::{kernel, launch_bounds, launch_contract, thread};
     #[kernel]
     #[launch_bounds(256)]

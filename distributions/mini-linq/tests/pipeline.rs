@@ -274,7 +274,7 @@ fn default_omits_unfiltered_reductions_and_opt_out_preserves_relational_plan() {
         &normal,
         &ordered,
         &cq_reduce::Options {
-            semijoins: cq_reduce::Reductions::Hypergraph,
+            semijoins: cq_reduce::Reductions::FilteredFullReducer,
         },
     )
     .unwrap();
@@ -289,7 +289,7 @@ fn default_omits_unfiltered_reductions_and_opt_out_preserves_relational_plan() {
     );
     assert_eq!(
         default, expected,
-        "the default must run Hypergraph reduction"
+        "the default must run FilteredFullReducer reduction"
     );
     assert_eq!(
         default, opted_out,
@@ -334,7 +334,7 @@ fn default_reduction_and_opt_out_agree_on_host_and_fallback_inputs() {
     check!(host);
 }
 
-/// Advice replaces the Masks reduction `S ⋉ T` by `T ⋉ S` as recorded RA
+/// Advice replaces the PartialReducer reduction `S ⋉ T` by `T ⋉ S` as recorded RA
 /// semijoins, and both plans return the written answers.
 #[test]
 fn reduce_and_skip_advice_rewrite_reductions_and_preserve_answers() {
@@ -417,7 +417,7 @@ fn default_reduces_cyclic_block_scopes_and_preserves_answers() {
                 split: cq_order::Split::Coarse,
             }).unwrap();
             let options = cq_reduce::Options {
-                semijoins: cq_reduce::Reductions::Masks,
+                semijoins: cq_reduce::Reductions::PartialReducer,
             };
             let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
             cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();

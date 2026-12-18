@@ -1,5 +1,5 @@
 use cq_lang_structures::{self as ir, Structure};
-use cq_rewrite_passes::{expand_lookups, radix_runs, retain_lookups};
+use cq_rewrite_passes::{expand_lookups, radix_spline_runs, retain_lookups};
 use quote::quote;
 use std::{cell::RefCell, collections::BTreeSet};
 
@@ -27,7 +27,7 @@ fn assert_plan(captured: &str, retained: bool, staged: bool) -> (ir::physical::P
     assert_eq!(facts.built["r"].len(), 1);
     assert_eq!(
         facts.built["r"][0].1,
-        syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>)
+        syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
     );
     assert!(!facts.membership.contains(&("r".into(), vec!["x".into()])));
     assert_eq!(facts.shares.contains_key("s"), retained);
@@ -49,18 +49,18 @@ macro_rules! numeric_execution {
             )).unwrap();
             for (captured, retained, staged) in [
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_runs, cq_rewrite_test_driver::capture_structures_stack
+                    cq_rewrites::radix_spline_runs, cq_rewrite_test_driver::capture_structures_stack
                 ), false, false),
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_runs, cq_rewrites::retain_lookups,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
                     cq_rewrite_test_driver::capture_structures_stack
                 ), true, false),
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_runs, cq_rewrites::expand_lookups(32),
+                    cq_rewrites::radix_spline_runs, cq_rewrites::expand_lookups(32),
                     cq_rewrite_test_driver::capture_structures_stack
                 ), false, true),
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_runs, cq_rewrites::retain_lookups,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
                     cq_rewrites::expand_lookups(32), cq_rewrite_test_driver::capture_structures_stack
                 ), true, true),
             ] {
@@ -97,14 +97,14 @@ macro_rules! numeric_execution {
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
                 let immediate: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_runs, mini_linq::passes::sequence,
+                    cq_rewrites::radix_spline_runs, mini_linq::passes::sequence,
                     mini_linq::passes::sequential, mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
                 assert_eq!(immediate, answers);
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
                 let retained: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_runs, cq_rewrites::retain_lookups,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
                     mini_linq::passes::sequence, mini_linq::passes::sequential,
                     mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
@@ -112,7 +112,7 @@ macro_rules! numeric_execution {
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
                 let staged: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_runs, cq_rewrites::expand_lookups(32),
+                    cq_rewrites::radix_spline_runs, cq_rewrites::expand_lookups(32),
                     mini_linq::passes::sequence, mini_linq::passes::sequential,
                     mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
@@ -120,7 +120,7 @@ macro_rules! numeric_execution {
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
                 let combined: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_runs, cq_rewrites::retain_lookups,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
                     cq_rewrites::expand_lookups(32), mini_linq::passes::sequence,
                     mini_linq::passes::sequential, mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
@@ -155,18 +155,18 @@ macro_rules! owned_probe {
 #[test]
 fn owned_computed_wide_probes_execute_without_a_borrowed_codec() {
     let captured = owned_probe!(key, right;
-        cq_rewrites::radix_runs, cq_rewrite_test_driver::capture_structures_stack
+        cq_rewrites::radix_spline_runs, cq_rewrite_test_driver::capture_structures_stack
     );
     let (physical, program) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     let facts = ir::contract::check(&physical, &program).unwrap();
     assert_eq!(
         facts.built["r"][0].1,
-        syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>)
+        syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
     );
     let right = [(0u64, 0i64), (u64::MAX, 10), (u64::MAX, 11), (u64::MAX, 10)];
     for key in [0, 1, i64::MAX as u64 + 1, u64::MAX] {
         let actual: BTreeSet<_> = owned_probe!(key, &right;
-            cq_rewrites::radix_runs, mini_linq::passes::sequence,
+            cq_rewrites::radix_spline_runs, mini_linq::passes::sequence,
             mini_linq::passes::sequential, mini_linq::passes::translate_pull
         )
         .collect();
@@ -193,19 +193,19 @@ macro_rules! named_query {
 #[test]
 fn named_pipeline_composes_and_executes() {
     let captured = named_query!(left, right;
-        structures = [cq_rewrites::radix_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)];
+        structures = [cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)];
         print_input = structures;
         print = cq_rewrite_test_driver::capture_structures_stack;
     );
     let (physical, program) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     let facts = ir::contract::check(&physical, &program).unwrap();
     assert!(facts.built.values().flatten().any(|(_, provider)| *provider
-        == syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>)));
+        == syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)));
     assert!(!facts.expands.is_empty());
     let left = [(i64::MIN,), (-1,), (2,), (i64::MAX,)];
     let right = [(i64::MIN, 1i64), (-1, 2), (-1, -3), (i64::MAX, 4), (-1, 2)];
     let actual: BTreeSet<_> = named_query!(&left, &right;
-        structures = [cq_rewrites::radix_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)];
+        structures = [cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)];
     ).map(|(a, b)| (*a, *b)).collect();
     let baseline: BTreeSet<_> = named_query!(&left, &right;)
         .map(|(a, b)| (*a, *b))
@@ -244,33 +244,33 @@ fn selection_is_checked_idempotent_and_preserves_defaults() {
         syn::parse_quote!(usize),
     ] {
         let (physical, source) = single_key_source(ty, quote!(let));
-        let target = radix_runs(&physical, &source, quote!()).unwrap();
+        let target = radix_spline_runs(&physical, &source, quote!()).unwrap();
         assert_eq!(
             ir::contract::check(&physical, &source).unwrap().built["r"][0].1,
             syn::parse_quote!(@hash_index as ::cq_storage::HashIndex<'_, _, _>)
         );
         assert_eq!(
             ir::contract::check(&physical, &target).unwrap().built["r"][0].1,
-            syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>)
+            syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
         );
-        assert_eq!(radix_runs(&physical, &target, quote!()).unwrap(), target);
+        assert_eq!(radix_spline_runs(&physical, &target, quote!()).unwrap(), target);
         // Recorded singleton layout selects the provider; rustc, not this
         // rewrite, establishes OrderKey for concrete keys and aliases.
         assert_eq!(
             cq_rewrite_passes::invoke_structures(&physical, 
                 &source,
-                &syn::parse_quote!(cq_rewrites::radix_runs),
+                &syn::parse_quote!(cq_rewrites::radix_spline_runs),
                 quote!(),
             )
             .unwrap(),
             target
         );
-        assert!(radix_runs(&physical, &source, quote!(12, 32)).is_err());
+        assert!(radix_spline_runs(&physical, &source, quote!(12, 32)).is_err());
     }
     let (physical, host) = single_key_source(syn::parse_quote!(i64), quote!(pipe));
     let facts = ir::contract::check(&physical, &host).unwrap();
     assert!(!facts.fallbacks.is_empty());
-    assert_eq!(radix_runs(&physical, &host, quote!()).unwrap(), host);
+    assert_eq!(radix_spline_runs(&physical, &host, quote!()).unwrap(), host);
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         return p as answer(x,y,z);
     }};
     let composite = cq_structure_selection::compile(&physical).unwrap();
-    assert_eq!(radix_runs(&physical, &composite, quote!()).unwrap(), composite);
+    assert_eq!(radix_spline_runs(&physical, &composite, quote!()).unwrap(), composite);
     let physical = syn::parse_quote! { physical {
         relation L(a:i64); relation R(a:i64);
         l = pipe rename L {a -> x};
@@ -292,9 +292,9 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         return p as answer(x);
     }};
     let membership = cq_structure_selection::compile(&physical).unwrap();
-    assert_eq!(radix_runs(&physical, &membership, quote!()).unwrap(), membership);
+    assert_eq!(radix_spline_runs(&physical, &membership, quote!()).unwrap(), membership);
     let membership = cq_rewrite_passes::membership(&physical, &membership, quote!(r)).unwrap();
-    assert_eq!(radix_runs(&physical, &membership, quote!()).unwrap(), membership);
+    assert_eq!(radix_spline_runs(&physical, &membership, quote!()).unwrap(), membership);
     let physical = syn::parse_quote! { physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         l = pipe rename L {a -> a,b -> b};
@@ -321,7 +321,7 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         .declare(&cq_lang_structures::provider::base::declarations())
         .unwrap();
     ir::contract::check(&physical, &smallest).unwrap();
-    assert_eq!(radix_runs(&physical, &smallest, quote!()).unwrap(), smallest);
+    assert_eq!(radix_spline_runs(&physical, &smallest, quote!()).unwrap(), smallest);
     assert_eq!(retain_lookups(&physical, &smallest, quote!()).unwrap(), smallest);
     assert_eq!(expand_lookups(&physical, &smallest, quote!(32)).unwrap(), smallest);
 }
@@ -329,7 +329,7 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
 #[test]
 fn radix_payload_remains_an_exact_join_filter_source() {
     let (physical, source) = single_key_source(syn::parse_quote!(i64), quote!(let));
-    let target = radix_runs(&physical, &source, quote!()).unwrap();
+    let target = radix_spline_runs(&physical, &source, quote!()).unwrap();
     let facts = ir::contract::check(&physical, &target).unwrap();
     let candidates = ir::join_filter_candidates(&physical, &target, &facts, "p");
     assert_eq!(candidates.len(), 1);
@@ -366,13 +366,13 @@ macro_rules! partial_reader {
 #[test]
 fn partial_payload_reader_selects_tuple_columns() {
     let captured = partial_reader!(left, right;
-        cq_rewrites::radix_runs, cq_rewrite_test_driver::capture_structures_stack
+        cq_rewrites::radix_spline_runs, cq_rewrite_test_driver::capture_structures_stack
     );
     let (physical, program) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     let facts = ir::contract::check(&physical, &program).unwrap();
     assert_eq!(
         facts.built["r"][0].1,
-        syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::cq_storage::TupleColumns<_>>)
+        syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::cq_storage::TupleColumns<_>>)
     );
     assert!(program.structures.entries.iter().any(|entry| matches!(
         &entry.structure,
@@ -391,7 +391,7 @@ fn partial_payload_reader_selects_tuple_columns() {
         rows.into_iter().map(|(x, y, z)| (*x, *y, *z)).collect()
     };
     let radix = run(partial_reader!(&left, &right;
-        cq_rewrites::radix_runs, mini_linq::passes::sequence,
+        cq_rewrites::radix_spline_runs, mini_linq::passes::sequence,
         mini_linq::passes::sequential, mini_linq::passes::translate_pull
     )
     .collect());
@@ -408,7 +408,7 @@ fn partial_payload_reader_selects_tuple_columns() {
     // A column layout needs a split payload: recording it on a one-field
     // payload is rejected by the Structures checker.
     let (physical, source) = single_key_source(syn::parse_quote!(i64), quote!(let));
-    let mut target = radix_runs(&physical, &source, quote!()).unwrap();
+    let mut target = radix_spline_runs(&physical, &source, quote!()).unwrap();
     for entry in &mut target.structures.entries {
         if let Structure::Built { keyed, .. } = &mut entry.structure {
             keyed.items = Some(syn::parse_quote!(items columns));
@@ -423,7 +423,7 @@ fn partial_payload_reader_selects_tuple_columns() {
 #[test]
 fn recorded_item_layout_alone_prints_the_layout_argument() {
     let captured = partial_reader!(left, right;
-        cq_rewrites::radix_runs, cq_rewrite_test_driver::capture_structures_stack
+        cq_rewrites::radix_spline_runs, cq_rewrite_test_driver::capture_structures_stack
     );
     let (physical, program) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     let run = |program: &ir::Program| {
@@ -431,7 +431,7 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
             .structures
             .entries
             .iter()
-            .position(|entry| matches!(&entry.structure, Structure::Built { keyed, .. } if keyed.provider.token == "radix_run"))
+            .position(|entry| matches!(&entry.structure, Structure::Built { keyed, .. } if keyed.provider.token == "radix_spline_run"))
             .unwrap()
     };
     let keyed = |program: &mut ir::Program| {
@@ -450,7 +450,7 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
     let recorded = keyed(&mut program.clone());
     assert_eq!(
         recorded.provider,
-        syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _>)
+        syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _>)
     );
     // Flipping the fact flips the printed argument.
     let mut rows = program.clone();
@@ -459,12 +459,12 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
     set(&mut rows, flipped);
     assert_eq!(
         ir::contract::check(&physical, &rows).unwrap().built["r"][0].1,
-        syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>)
+        syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
     );
     // A spelling stating the layout itself, or a missing fact, is rejected.
     let mut spelled = program.clone();
     let mut authored = recorded.clone();
-    authored.provider.ty = syn::parse_quote!(::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>);
+    authored.provider.ty = syn::parse_quote!(::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>);
     set(&mut spelled, authored);
     assert!(ir::contract::check(&physical, &spelled).is_err());
     let mut missing = program.clone();
@@ -475,17 +475,17 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
     // Retype advice states the layout with the replacement provider.
     let retyped = cq_rewrite_passes::retype(&physical, 
         &program,
-        quote!(r => @radix_run as ::cq_storage::RadixRun<_, _> supports [expand] items rows),
+        quote!(r => @radix_spline_run as ::cq_storage::RadixSplineRun<_, _> supports [expand] items rows),
     )
     .unwrap();
     assert_eq!(
         ir::contract::check(&physical, &retyped).unwrap().built["r"][0].1,
-        syn::parse_quote!(@radix_run as ::cq_storage::RadixRun<_, _, ::std::vec::Vec<_>>)
+        syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
     );
     assert!(
         cq_rewrite_passes::retype(&physical, 
             &program,
-            quote!(r => @radix_run as ::cq_storage::RadixRun<_, _> supports [expand]),
+            quote!(r => @radix_spline_run as ::cq_storage::RadixSplineRun<_, _> supports [expand]),
         )
         .is_err()
     );

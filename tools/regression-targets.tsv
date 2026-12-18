@@ -95,8 +95,8 @@ cq-workload-corpus	manifest-target-test	kernel_written_fine	Cargo.toml
 cq-workload-corpus	manifest-target-test	kernel_hypergraph	Cargo.toml
 cq-workload-corpus	manifest-target-test	kernel_prefix_connected_coarse	Cargo.toml
 cq-workload-corpus	manifest-target-test	kernel_prefix_connected_fine	Cargo.toml
-cq-workload-corpus	manifest-target-test	kernel_prefix_greedy_coarse	Cargo.toml
-cq-workload-corpus	manifest-target-test	kernel_prefix_greedy_fine	Cargo.toml
+cq-workload-corpus	manifest-target-test	kernel_prefix_min_arity_coarse	Cargo.toml
+cq-workload-corpus	manifest-target-test	kernel_prefix_min_arity_fine	Cargo.toml
 cq-workload-corpus	manifest-target-test	kernel_elimination_coarse	Cargo.toml
 cq-workload-corpus	manifest-target-test	kernel_elimination_fine	Cargo.toml
 cq-workload-corpus	manifest-target-test	kernel_le	Cargo.toml

@@ -1,7 +1,7 @@
 mod support;
 
 use cq_gpu_sequence_runtime::{
-    group::{self, Aggregate, SegmentedGroup},
+    group::{self, Aggregate, GroupProvider},
     Buffer, Geometry, Pool, Result,
 };
 use support::AUX;
@@ -24,7 +24,7 @@ fn segmented_integer_monoids_and_empty_global_identity() -> Result<()> {
     )?;
     let aggregates = [aggregate(0), aggregate(1), aggregate(2), aggregate(3)];
     let result = unsafe {
-        SegmentedGroup::fold(pool.clone(), &data, None, 3, &[true], &aggregates, vec![], &AUX)?
+        GroupProvider::fold(pool.clone(), &data, None, 3, &[true], &aggregates, vec![], &AUX)?
     }
     .with_decoder(|v: &[i64], valid: &[u8]| -> Result<_> { Ok((v.to_vec(), valid.to_vec())) });
     assert_eq!(
@@ -37,7 +37,7 @@ fn segmented_integer_monoids_and_empty_global_identity() -> Result<()> {
     );
     let live = Buffer::from_host(pool.clone(), &[0u32, 1, 0])?;
     let selected = unsafe {
-        SegmentedGroup::fold(
+        GroupProvider::fold(
             pool.clone(),
             &data,
             Some(&live),
@@ -63,7 +63,7 @@ fn segmented_integer_monoids_and_empty_global_identity() -> Result<()> {
         vec![(vec![0, 0, 0, 0], vec![1, 1, 0, 0])]
     );
     let result = unsafe {
-        SegmentedGroup::fold(pool.clone(), &empty, None, 0, &[true], &aggregates, vec![], &AUX)?
+        GroupProvider::fold(pool.clone(), &empty, None, 0, &[true], &aggregates, vec![], &AUX)?
     }
     .with_decoder(|v: &[i64], _: &[u8]| -> Result<_> { Ok(v.to_vec()) });
     // DECODE P: diagnostic empty keyed aggregate exposes its empty host answer.

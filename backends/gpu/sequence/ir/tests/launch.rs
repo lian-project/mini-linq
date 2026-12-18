@@ -492,7 +492,7 @@ fn arena_fixture() -> (Stack, Analysis) {
     let structures = checked_structures(&p);
     analysis.gpu_publications = publication::derive(&p.physical, &p.program, &structures, &analysis).unwrap();
     assert!(!cq_lang_gpu::request_caller_owned(&p, &mut analysis).unwrap()); // ordinary count
-    assert!(cq_lang_gpu::request_frontier(&p, &mut analysis, 2).is_err());
+    assert!(cq_lang_gpu::request_resume_passes(&p, &mut analysis, 2).is_err());
     p.sequence.output = Some(OutputProtocol::Reserve);
     analysis.output = Some(("a".into(), OutputProtocol::Reserve));
     analysis.dispatches[0].concatenation = OutputProtocol::Reserve;
@@ -659,7 +659,7 @@ fn gpu_refinement_rejects_an_unaddressable_witness() {
 }
 
 #[test]
-fn frontier_refines_only_the_checked_expanding_arena_terminal() {
+fn resume_passes_refine_only_the_checked_expanding_arena_terminal() {
     let (p, mut analysis) = arena_fixture();
     analysis.refinement.roots = Roots::Spread;
     let execution = &mut analysis.launches[0];
@@ -668,20 +668,20 @@ fn frontier_refines_only_the_checked_expanding_arena_terminal() {
     cq_lang_gpu::check(&p, &analysis).unwrap();
 
     let before = analysis.clone();
-    assert!(cq_lang_gpu::request_frontier(&p, &mut analysis.clone(), 1).is_err());
-    cq_lang_gpu::request_frontier(&p, &mut analysis, 3).unwrap();
-    let frontier = cq_lang_gpu::Share::Frontier { slots: 1024, min_chunks: 2, passes: 3 };
-    assert_eq!(analysis.launches[0].share, frontier);
+    assert!(cq_lang_gpu::request_resume_passes(&p, &mut analysis.clone(), 1).is_err());
+    cq_lang_gpu::request_resume_passes(&p, &mut analysis, 3).unwrap();
+    let resume_passes = cq_lang_gpu::Share::ResumePasses { slots: 1024, min_chunks: 2, passes: 3 };
+    assert_eq!(analysis.launches[0].share, resume_passes);
     assert!(cq_lang_gpu::request_caller_owned(&p, &mut analysis).unwrap());
-    assert_eq!(analysis.launches[0].share, frontier);
+    assert_eq!(analysis.launches[0].share, resume_passes);
     cq_lang_gpu::check(&p, &analysis).unwrap();
 
     // Both explicit requests and forged records must respect eligibility.
     let refused = |mutate: fn(&mut Analysis)| {
         let mut invalid = before.clone();
         mutate(&mut invalid);
-        assert!(cq_lang_gpu::request_frontier(&p, &mut invalid, 2).unwrap_err().to_string().contains("GPU-FrontierResume"));
-        invalid.launches[0].share = frontier;
+        assert!(cq_lang_gpu::request_resume_passes(&p, &mut invalid, 2).unwrap_err().to_string().contains("GPU-ResumePasses"));
+        invalid.launches[0].share = resume_passes;
         reject_launch(&p, &invalid);
     };
     refused(|a| a.launches[0].meta = cq_lang_gpu::Meta::Fresh);
@@ -693,12 +693,12 @@ fn frontier_refines_only_the_checked_expanding_arena_terminal() {
 
     for (slots, min_chunks, passes) in [(256, 2, 2), (1024, 0, 2), (1024, 2, 1)] {
         let mut forged = before.clone();
-        forged.launches[0].share = cq_lang_gpu::Share::Frontier { slots, min_chunks, passes };
+        forged.launches[0].share = cq_lang_gpu::Share::ResumePasses { slots, min_chunks, passes };
         reject_launch(&p, &forged);
     }
     let mut wrong_pool = before;
     wrong_pool.launches[0].share = cq_lang_gpu::Share::Expansions { slots: 7, min_chunks: 2 };
-    assert!(cq_lang_gpu::request_frontier(&p, &mut wrong_pool, 2).is_err());
+    assert!(cq_lang_gpu::request_resume_passes(&p, &mut wrong_pool, 2).is_err());
 }
 
 #[test]
@@ -825,10 +825,10 @@ fn balance_is_selected_into_a_checked_launch_record() {
     assert!(split(product, splits(cq_lang_gpu::Split::Output(list))).is_err());
     // A level split needs a later expansion of a caller-owned single chain.
     assert!(split(plain(), splits(cq_lang_gpu::Split::Level(list))).is_err());
-    // A frontier's relaunches keep their descriptor pools.
-    let mut frontier = execution.clone();
-    frontier.share = cq_lang_gpu::Share::Frontier { slots: 1024, min_chunks: 2, passes: 3 };
-    assert!(cq_lang_gpu::select_balance(&frontier, units(None, false), false).is_err());
+    // Resume passes keep their descriptor pools.
+    let mut resume_passes = execution.clone();
+    resume_passes.share = cq_lang_gpu::Share::ResumePasses { slots: 1024, min_chunks: 2, passes: 3 };
+    assert!(cq_lang_gpu::select_balance(&resume_passes, units(None, false), false).is_err());
     // A select resizes a spread root only.
     let (p, mut tiled) = launch_fixture(false);
     tiled.launches[0].chains[0].roots.select = true;

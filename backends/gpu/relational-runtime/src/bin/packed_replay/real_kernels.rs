@@ -1,10 +1,10 @@
 //! Replay adapters only: production readers and layouts are deliberately unchanged.
-use gpu_relational_runtime::{Word, radix_run::RadixRunView, packed_run::PackedView};
+use gpu_relational_runtime::{Word, radix_directory_run::RadixDirectoryRunView, packed_run::PackedView};
 
 #[cuda_host::cuda_module]
 pub mod kernels {
     use super::*;
-    use gpu_relational_runtime::{radix_run::device as engine, packed_run::{device as packed, read_support::checksum}};
+    use gpu_relational_runtime::{radix_directory_run::device as engine, packed_run::{device as packed, read_support::checksum}};
     use cuda_device::{kernel, launch_bounds, launch_contract, thread};
 
     // Each job is one recorded run probe or one actually enumerated child.
@@ -12,7 +12,7 @@ pub mod kernels {
     #[kernel]
     #[launch_bounds(256)]
     #[launch_contract(domain = 1, block = (256, 1, 1))]
-    pub fn replay<W: Word, const MODE: u32>(plain: *const RadixRunView<W,u64>, packed_views: *const PackedView<W>,
+    pub fn replay<W: Word, const MODE: u32>(plain: *const RadixDirectoryRunView<W,u64>, packed_views: *const PackedView<W>,
         low: *const W, high: *const W, jobs: *const [u64;3], count: u64, output: *mut [u64;3]) {
         let mut index = thread::index_1d().get() as u64;
         while index < count {

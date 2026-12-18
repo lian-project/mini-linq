@@ -1,4 +1,4 @@
-//! One encoding law for dense membership, rank directories, and radix runs.
+//! One encoding law for dense membership, rank directories, and RadixSpline runs.
 //!
 //! [`OrderKey`] covers the entire logical domain, including absent query keys.
 //! Codecs are sealed representation policies, not independent encoding laws.

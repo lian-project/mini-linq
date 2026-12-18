@@ -1,7 +1,7 @@
 \section{Incremental evaluation and bounded CQ recursion}
 \label{sec:incremental}
 This section states shared laws and the obligations of their concrete
-implementations. The \href{https://github.com/lian-project/srdatalog/blob/main/doc/formal/incremental.tex}{SRDatalog specification}
+implementations. The \href{https://github.com/lian-project/srdatalog/blob/main/doc/formal/seminaive.tex}{SRDatalog specification}
 owns the recursive round protocol, admission and fixpoint argument. The design uses
 sets and bags, insertions only, and totally ordered rounds. It does not
 parameterize the existing compiler by a general semiring. Signed changes,
@@ -201,7 +201,7 @@ candidate enumeration is already distinct, and counting reads the bucket
 length. Its two hasher representations are independent. This remains an
 ordinary index layout and carries no canonical-only storage.
 
-For radix index runs, the inherent \code{RadixRun::merge} appends a grouped
+For radix index runs, the inherent \code{RadixSplineRun::merge} appends a grouped
 delta and uses stable merge-path partitions on adjacent key directories. It
 is a multiset union: no disjointness is required, and reads afterwards
 observe the old occurrences plus every delta occurrence. Runs retain
@@ -215,7 +215,7 @@ Contiguous legacy item reads may cache a merged view, invalidated by merge.
  {\mathrm{reads}(\mathsf{merge}_k(\mathcal L,D))=V\uplus D\quad
   \forall i.\ |L_i|\ge k|L_{i+1}|}
 \end{mathpar}
-The device radix runs obey the same publication law: the delta is grouped
+The device radix-directory runs obey the same publication law: the delta is grouped
 alone, adjacent newest runs merge by stable merge-path over key directories
 (older groups first) while $|L_i|<k|L_{i+1}|$, and merged items are gathered
 column by column through a source map. A failed merge leaves $\mathcal L$

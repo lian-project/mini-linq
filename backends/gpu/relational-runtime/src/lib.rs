@@ -5,7 +5,7 @@
 //! [`EpochCut`] checks a publication's shared and private candidate counts in one
 //! readback; [`CandidateBatch`] retains the initialized lanes and input owners
 //! without a candidate-row download. Signed packing preserves numeric order.
-//! [`DeviceRadixRun`] is the occurrence-preserving grouped index engine;
+//! [`RadixDirectoryRun`] is the occurrence-preserving grouped index engine;
 //! [`RadixLayout`] is its typed relational view over one immutable publication.
 pub mod arena;
 pub mod capture;
@@ -19,7 +19,7 @@ mod pair_bitmap;
 pub mod packed_run;
 pub mod phases;
 mod publish;
-pub mod radix_run;
+pub mod radix_directory_run;
 pub mod resident;
 mod runs;
 pub mod shared_prefix;
@@ -30,9 +30,9 @@ pub use gpu_device_columns::{Buffer, Pool};
 pub use layout::{encode_scalar, IdentityOrder, PackedField, Scalar, ScalarTuple};
 pub use pack::{Column, PackedRow, Packing, Word};
 pub use publish::OutputStaging;
-pub use radix_run::{
-    Admission, DeviceItemColumns, DeviceRadixRun, ItemColumn, OffsetWord, RadixItemsView, RadixKeysView,
-    RadixLayout, RadixLayoutView, RadixMatch, RadixMatches, RadixRunParams, RadixSnapshot,
+pub use radix_directory_run::{
+    Admission, DeviceItemColumns, RadixDirectoryRun, ItemColumn, OffsetWord, RadixItemsView, RadixKeysView,
+    RadixLayout, RadixLayoutView, RadixMatch, RadixMatches, RadixDirectoryRunParams, RadixSnapshot,
     SourceItemColumns, SourceLane,
 };
 pub use runs::{prepare_edb, AdmissionCounts, AdmissionSnapshot, PendingAdmission, SortedBatch};

@@ -12,8 +12,8 @@ const AXES: [&[&str]; 9] = [
         "hypergraph",
         "prefix_connected_coarse",
         "prefix_connected_fine",
-        "prefix_greedy_coarse",
-        "prefix_greedy_fine",
+        "prefix_min_arity_coarse",
+        "prefix_min_arity_fine",
         "elimination_coarse",
         "elimination_fine",
         "le",
@@ -35,8 +35,8 @@ const PLANNERS: [&str; 11] = [
     "hypergraph",
     "prefix connected, coarse",
     "prefix connected, fine",
-    "prefix greedy, coarse",
-    "prefix greedy, fine",
+    "prefix min_arity, coarse",
+    "prefix min_arity, fine",
     "elimination, coarse",
     "elimination, fine",
     "le",
@@ -98,7 +98,7 @@ fn assert_tokens(actual: TokenStream, expected: &str, name: &str, part: &str) {
 fn expected_expansion(row: [usize; 9]) -> String {
     let planner = PLANNERS[row[0]];
     let merge = ["", "cq_rewrites::merge_joins,"][row[1]];
-    let canon = ["", "cq_rewrites::canon_prefixes,"][row[2]];
+    let canon = ["", "cq_rewrites::eager_distinct,"][row[2]];
     let intersection = ["", "cq_rewrites::smallest_intersections,"][row[3]];
     let host = ["[take] slice", "[take_hash] map", "[take_btree] map"][row[4]];
     let payload = ["", "cq_workload_passes::sorted_payload,"][row[5]];

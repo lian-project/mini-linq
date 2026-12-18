@@ -479,7 +479,7 @@ pub struct TargetEvidence {
     /// in bindings (VP-Place); absent where it costs a binding.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub scan_per_row_s: Option<RationalFact>,
     /// THEORY-PARTITION: what dividing a launch's work costs on the target;
-    /// absent where the planner charges no makespan (one worker).
+    /// absent where the planner charges no span (one worker).
     #[serde(default, skip_serializing_if = "Option::is_none")] pub partition: Option<PartitionCosts>,
     pub configuration_hash: String,
 }

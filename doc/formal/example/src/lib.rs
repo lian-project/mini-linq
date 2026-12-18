@@ -49,7 +49,7 @@ pub fn boundaries(
     cq_order::check(&normal, &ordered, &cq_order::Options::default()).unwrap();
     let valuation = if reduced {
         let semijoins = if cq::hypergraph::Analysis::of(&normal).acyclic {
-            cq_reduce::Reductions::Tree
+            cq_reduce::Reductions::FullReducer
         } else {
             cq_reduce::Reductions::None
         };

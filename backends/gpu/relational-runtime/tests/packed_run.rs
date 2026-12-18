@@ -378,11 +378,11 @@ fn payload_offsets_cross_scan_tiles() -> Result<()> {
 #[test]
 fn rule_scans_and_membership_match_oracle() -> Result<()> {
     fn check<W: Word>() -> Result<()> {
-        use gpu_relational_runtime::{packed_run::{PackedSet, read_support::{packed_read, plain_read, checksum}}, DeviceRadixRun, RadixRunParams, SortedBatch};
+        use gpu_relational_runtime::{packed_run::{PackedSet, read_support::{packed_read, plain_read, checksum}}, RadixDirectoryRun, RadixDirectoryRunParams, SortedBatch};
         let pool = Pool::new(0, 0, 0)?;
         for plain in [false, true] {
             let packing = Packing::new(&vec![64; (W::BITS / 64) as usize])?;
-            let mut engine = DeviceRadixRun::<W, u64, ()>::new_set(pool.clone(), RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 }, packing.bits())?;
+            let mut engine = RadixDirectoryRun::<W, u64, ()>::new_set(pool.clone(), RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 32, block_threads: 256 }, packing.bits())?;
             let mut set = if plain { PackedSet::new_plain(pool.clone(), packing, 256, 4)? }
                 else { PackedSet::new(pool.clone(), packing, 256, 4)? };
             let mut values = Vec::new();

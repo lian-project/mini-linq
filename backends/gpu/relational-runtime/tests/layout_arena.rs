@@ -1,10 +1,10 @@
 use gpu_relational_runtime::{
-    concatenate_batches, Buffer, CandidateArena, Column, DeviceRadixRun, Packing, Pool,
-    RadixLayout, RadixRunParams, Result, ScalarTuple, SortedBatch, Word,
+    concatenate_batches, Buffer, CandidateArena, Column, RadixDirectoryRun, Packing, Pool,
+    RadixLayout, RadixDirectoryRunParams, Result, ScalarTuple, SortedBatch, Word,
 };
 use std::{any::Any, sync::Arc};
 
-const PARAMS: RadixRunParams = RadixRunParams {
+const PARAMS: RadixDirectoryRunParams = RadixDirectoryRunParams {
     ratio: 4,
     radix_bits: 0,
     merge_tile_rows: 32,
@@ -18,7 +18,7 @@ fn packed_publications_survive_merge_and_delta_replacement() -> Result<()> {
     let packed = std::env::var_os("GPU_DATALOG_PACKED_RUN").as_deref() != Some(std::ffi::OsStr::new("0"));
     let pool = Pool::new(0, 0, 0)?;
     let packing = Layout::derive_packing()?;
-    let mut state = DeviceRadixRun::new_set(pool.clone(), PARAMS, 64)?;
+    let mut state = RadixDirectoryRun::new_set(pool.clone(), PARAMS, 64)?;
     let empty = Layout::publish(&state, packing)?;
     let values: Vec<u64> = (0..36_000u64).map(|i| ((1_000 + i) << 32) | (40_000 - i)).collect();
     let input = Buffer::from_host(pool.clone(), &values)?;
@@ -82,7 +82,7 @@ fn layouts_retain_runs_and_validate_native_schema() -> Result<()> {
     // SAFETY: uploads initialize sorted unique prefixes and no writer is kept.
     let empty = unsafe { SortedBatch::from_sorted(Buffer::<u64>::from_host_async(pool.clone(), &[])?, 0)? };
     let batch = unsafe { SortedBatch::from_sorted(Buffer::from_host_async(pool.clone(), &words)?, 2)? };
-    let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
+    let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
     unsafe {
         state.append_sorted(empty.clone())?;
         state.append_sorted(batch.clone())?;
@@ -129,8 +129,8 @@ fn republished_layouts_share_fields_and_reuse_unchanged_runs() -> Result<()> {
     };
     let batch = unsafe { SortedBatch::from_sorted(Buffer::from_host_async(pool.clone(), &words)?, 2)? };
     // Ratio two retains the 2-row run when the 1-row run is published.
-    let params = RadixRunParams { ratio: 2, ..PARAMS };
-    let mut state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
+    let params = RadixDirectoryRunParams { ratio: 2, ..PARAMS };
+    let mut state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), params, packing.bits())?;
     unsafe { state.append_sorted(batch)?; }
     let layout = Layout::publish(&state, packing.clone())?;
     // The unchanged state republishes the same retained descriptors.
@@ -151,13 +151,13 @@ fn republished_layouts_share_fields_and_reuse_unchanged_runs() -> Result<()> {
     unsafe { state.append_sorted(empty()?)?; }
     let next = grown.republish(&state)?;
     assert_eq!(next.view().keys.runs, grown.view().keys.runs);
-    let empty_state = DeviceRadixRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
+    let empty_state = RadixDirectoryRun::<u64, u64, ()>::new_set(pool.clone(), PARAMS, packing.bits())?;
     let empty_delta = Layout::publish(&empty_state, packing.clone())?;
     let next_empty = empty_delta.republish(&empty_state)?;
     assert_eq!(next_empty.view().keys.runs, empty_delta.view().keys.runs);
     assert_eq!(next_empty.len(), 0);
     assert!(Layout::publish(&state, Packing::new(&[32, 32])?).is_err());
-    let other_state = DeviceRadixRun::<u64, u64, ()>::new_set(Pool::new(0, 0, 0)?, PARAMS, packing.bits())?;
+    let other_state = RadixDirectoryRun::<u64, u64, ()>::new_set(Pool::new(0, 0, 0)?, PARAMS, packing.bits())?;
     assert!(layout.republish(&other_state).is_err());
     assert_eq!(grown.to_rows()?, vec![vec![-3, 7], vec![9, 2], vec![12, 8]]);
     Ok(())
@@ -290,7 +290,7 @@ fn concatenate_case<K: ScalarTuple, W: Word + 'static>(packing: Packing) -> Resu
     } else {
         assert!(concatenate_batches::<u64>(pool.clone(), &packing, &batches).is_err());
     }
-    let mut accepted = DeviceRadixRun::<W, u64, ()>::new_set(pool, PARAMS, packing.bits())?;
+    let mut accepted = RadixDirectoryRun::<W, u64, ()>::new_set(pool, PARAMS, packing.bits())?;
     let fresh = unsafe { accepted.fresh(&output, output.len()) }?;
     // SAFETY: fresh is sorted, unique and absent from the empty accepted state.
     unsafe { accepted.append_sorted(fresh)? };
@@ -320,7 +320,7 @@ fn concatenate_wide_candidates_and_retain_accepted_snapshot() -> Result<()> {
 #[cuda_host::cuda_module]
 mod decode_kernel {
     use cuda_device::{kernel, launch_bounds, launch_contract, thread};
-    use gpu_relational_runtime::{radix_run::device, RadixLayoutView, Word};
+    use gpu_relational_runtime::{radix_directory_run::device, RadixLayoutView, Word};
 
     // DECODE P: diagnostic field inversion and encoded-prefix lookup oracle.
     #[cuda_device::device]

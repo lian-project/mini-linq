@@ -61,7 +61,7 @@ fn erase_reductions(steps: &mut Vec<vo::Step>) {
     });
 }
 
-// The default route is Plan-Prefix with optional O-EvidenceLe and R-Masks.
+// The default route is Plan-Prefix with optional O-EvidenceLe and R-PartialReducer.
 // Check those obligations on the authored target without calling its producer.
 fn check_default(source: &cq::Program, expected: &vo::Program) -> syn::Result<()> {
     cq::contract::check(source)?;
@@ -78,7 +78,7 @@ fn check_default(source: &cq::Program, expected: &vo::Program) -> syn::Result<()
         cq_order::check(&normal, &ordered, &ordering)?;
     }
     cq_reduce::check(&normal, &ordered, expected, &cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Masks,
+        semijoins: cq_reduce::Reductions::PartialReducer,
     })
 }
 

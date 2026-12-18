@@ -8,8 +8,8 @@
 //! Reduction recursively retains block paths.
 //! Positive semijoins may distribute into union arms and fallback positive arms.
 //! Negative operands stay original named branch results.
-//! Hypergraph uses a tree reducer only on acyclic scopes, but exact atom-to-block
-//! cuts on any scope. Masks reduces along the filter-carrying edges of the
+//! FilteredFullReducer uses a tree reducer only on acyclic scopes, but exact atom-to-block
+//! cuts on any scope. PartialReducer reduces along the filter-carrying edges of the
 //! stream-rooted reduction tree on every scope (not a full reducer).
 //! Each block branch is analyzed as its own scope.
 //!
@@ -35,8 +35,8 @@ pub struct Options {
 }
 
 impl Options {
-    fn effective(self, suppress_tree: bool) -> Self {
-        if suppress_tree && self.semijoins == Reductions::Tree {
+    fn effective(self, suppress_full_reducer: bool) -> Self {
+        if suppress_full_reducer && self.semijoins == Reductions::FullReducer {
             Self {
                 semijoins: Reductions::None,
             }
@@ -51,19 +51,21 @@ impl Options {
 pub enum Reductions {
     #[default]
     None,
-    /// The Yannakakis full reducer over the join tree.
-    Tree,
+    /// The full reducer over the join tree (Bernstein & Goodman 1981; Yannakakis 1981).
+    FullReducer,
+    /// Both full-reducer passes (Yannakakis 1981), kept only on filter-supported edges.
     /// Filter-supported tree reductions on acyclic scopes, plus exact
     /// atom-to-block cuts on any scope. Branches are independent scopes.
-    Hypergraph,
-    /// Masks for a left-deep pipeline: the reduction tree is rooted at the
+    FilteredFullReducer,
+    /// A partial semijoin reducer, not a full reducer (Bernstein & Chiu 1981).
+    /// One children-first pass for a left-deep pipeline: the reduction tree is rooted at the
     /// scope's first scheduled clause (the outer stream). Each inner clause is
     /// reduced by its filtered child subtrees, children first, so every support
     /// is complete before the stream starts. The outer is never reduced or a
     /// support: its probes filter it in written order, and no reduced stream is
     /// stored. Exact atom-to-block cuts reduce inner atoms sharing a Rust-free
     /// block's columns. Branches are independent scopes.
-    Masks,
+    PartialReducer,
 }
 
 /// Formal rule R-Placement: Only independently hoisted block occurrences enter a reducer graph.
@@ -141,12 +143,12 @@ pub fn filter_ranks(
     )
 }
 
-/// `(target, support)` mask edges, children first: each inner clause with each
+/// `(target, support)` partial-reducer edges, children first: each inner clause with each
 /// child whose subtree carries a relational filter or a block cut. Siblings run
 /// strongest first. Supports are always children and the outer (root) is
 /// neither a target nor a support. `ranks` is the scope's [`filter_ranks`].
-/// Formal rule R-Masks: Reduce each inner clause by its filtered child subtrees of the outer-rooted reduction tree.
-pub fn mask_edges(
+/// Formal rule R-PartialReducer: Reduce each inner clause by its filtered child subtrees of the outer-rooted reduction tree.
+pub fn partial_reducer_edges(
     graph: &valuation::cq::hypergraph::Analysis,
     body: &cq::CommaList<valuation::cq::BodyItem>,
     root: usize,
@@ -224,9 +226,9 @@ pub fn block_cuts(
     cuts
 }
 
-/// The Masks schedule of one scope: block cuts, then outer-rooted mask edges.
-/// Formal rule R-MasksOrder: Emit cuts by support then target clause, followed by deduplicated depth-first post-order tree edges with siblings ranked by subtree strength then clause.
-fn mask_steps(
+/// The PartialReducer schedule of one scope: block cuts, then outer-rooted mask edges.
+/// Formal rule R-PartialReducerOrder: Emit cuts by support then target clause, followed by deduplicated depth-first post-order tree edges with siblings ranked by subtree strength then clause.
+fn partial_reducer_steps(
     body: &cq::CommaList<valuation::cq::BodyItem>,
     steps: &[Step],
     analysis: &valuation::Analysis,
@@ -240,7 +242,7 @@ fn mask_steps(
         .filter(|&(atom, block)| atom != root && block != root)
         .collect();
     let ranks = filter_ranks(body, steps, graph);
-    for edge in mask_edges(graph, body, root, &ranks) {
+    for edge in partial_reducer_edges(graph, body, root, &ranks) {
         if body[edge.0].atom().is_some() && !edges.contains(&edge) {
             edges.push(edge);
         }
@@ -254,7 +256,7 @@ fn mask_steps(
 /// Why `compile` refused a plan.
 #[derive(Debug)]
 pub enum Error {
-    /// The Yannakakis (`Tree`) reducer was requested on a cyclic query: the
+    /// The Yannakakis (`FullReducer`) reducer was requested on a cyclic query: the
     /// route does not apply to this query.
     Cyclic(syn::Error),
     /// Any other contract or planning failure.
@@ -287,7 +289,7 @@ impl std::error::Error for Error {}
 
 /// Insert the reductions `options` ask for, then check the VO contract.
 /// Formal rule R-Guard: Retain every unchanged Rust guard in its recorded placement.
-/// Formal rule R-Tree: Insert the relational tree schedule before the first atom.
+/// Formal rule R-FullReducer: Insert the relational tree schedule before the first atom.
 pub fn compile(
     cq: &valuation::cq::Program,
     source: &valuation::Program,
@@ -299,7 +301,7 @@ pub fn compile(
         &source.valuation.steps,
         &BTreeSet::new(),
     );
-    if options.semijoins == Reductions::Tree && graph.join_tree.is_none() {
+    if options.semijoins == Reductions::FullReducer && graph.join_tree.is_none() {
         return Err(Error::Cyclic(syn::Error::new_spanned(
             &cq.query.body,
             "Yannakakis reduction requires an acyclic query",
@@ -346,21 +348,21 @@ fn compile_steps(
         .iter()
         .position(|step| matches!(step, Step::Atom(..) | Step::Block(..)));
     let mut before: BTreeMap<usize, Vec<Step>> = BTreeMap::new();
-    if options.semijoins == Reductions::Tree
-        || options.semijoins == Reductions::Hypergraph && graph.acyclic
+    if options.semijoins == Reductions::FullReducer
+        || options.semijoins == Reductions::FilteredFullReducer && graph.acyclic
     {
-        let reducer = if options.semijoins == Reductions::Hypergraph {
-            filtered_tree(graph, analysis, body, source_steps)?
+        let reducer = if options.semijoins == Reductions::FilteredFullReducer {
+            filtered_full_reducer(graph, analysis, body, source_steps)?
         } else {
-            tree(graph, analysis, body)?
+            full_reducer(graph, analysis, body)?
         };
         if let Some(first) = first_atom {
             before.entry(first).or_default().extend(reducer);
         }
     }
-    if options.semijoins == Reductions::Masks {
+    if options.semijoins == Reductions::PartialReducer {
         if let Some(first) = first_atom {
-            before.entry(first).or_default().extend(mask_steps(
+            before.entry(first).or_default().extend(partial_reducer_steps(
                 body,
                 source_steps,
                 analysis,
@@ -368,7 +370,7 @@ fn compile_steps(
             ));
         }
     }
-    if options.semijoins == Reductions::Hypergraph {
+    if options.semijoins == Reductions::FilteredFullReducer {
         let mut cuts = Vec::new();
         for (&block, _) in graph
             .clauses
@@ -492,7 +494,7 @@ fn erase_steps(steps: &[Step]) -> Vec<Step> {
 /// then Y-DOWN, root first: reverse BFS upward, BFS downward.
 /// Formal rule Y-Up: Produce upward parent-with-child VO steps in reverse BFS order.
 /// Formal rule Y-Down: Produce downward child-with-parent VO steps in BFS order.
-fn tree(
+fn full_reducer(
     graph: &valuation::cq::hypergraph::Analysis,
     analysis: &valuation::Analysis,
     body: &cq::CommaList<valuation::cq::BodyItem>,
@@ -531,7 +533,7 @@ fn tree(
 }
 
 /// Formal rule R-Filtered: Propagate independently filtered components, omitting range-only support against a point-filtered component; order strongest siblings first.
-fn filtered_tree(
+fn filtered_full_reducer(
     graph: &valuation::cq::hypergraph::Analysis,
     analysis: &valuation::Analysis,
     body: &cq::CommaList<valuation::cq::BodyItem>,

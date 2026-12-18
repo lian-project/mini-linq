@@ -1,14 +1,14 @@
-//! Formal rules GPU-RadixRun, GPU-RadixPublish and GPU-RadixItemColumns
-//! against a CPU oracle: `cq_storage::RadixRun` for u64 keys and a stable
+//! Formal rules GPU-RadixDirectoryRun, GPU-RadixPublish and GPU-RadixItemColumns
+//! against a CPU oracle: `cq_storage::RadixSplineRun` for u64 keys and a stable
 //! occurrence list for every key width. Fixed seeds throughout.
 use std::{collections::BTreeMap, sync::Arc};
 
-use cq_storage::{ExactMembership, IndexRead, RadixRun};
+use cq_storage::{ExactMembership, IndexRead, RadixSplineRun};
 use gpu_relational_runtime::{
     pack::Word,
-    radix_run::{
-        device, offset_fits, DeviceItemColumns, DeviceRadixRun, HostRadixRun, IntervalProbe,
-        KeyProbe, OffsetWord, RadixRunParams, RadixSnapshot,
+    radix_directory_run::{
+        device, offset_fits, DeviceItemColumns, RadixDirectoryRun, HostRadixDirectoryRun, IntervalProbe,
+        KeyProbe, OffsetWord, RadixDirectoryRunParams, RadixSnapshot,
     },
 };
 use gpu_device_columns::{Buffer, Pool};
@@ -33,8 +33,8 @@ fn pool() -> Result<Arc<Pool>> {
     Ok(Pool::new(0, 0, 0)?)
 }
 
-fn params(ratio: usize, radix_bits: u32, merge_tile_rows: u32) -> RadixRunParams {
-    RadixRunParams {
+fn params(ratio: usize, radix_bits: u32, merge_tile_rows: u32) -> RadixDirectoryRunParams {
+    RadixDirectoryRunParams {
         ratio,
         radix_bits,
         merge_tile_rows,
@@ -77,7 +77,7 @@ fn upload_items(pool: &Arc<Pool>, rows: &[(impl Copy, Item)]) -> Result<Items> {
 }
 
 fn publish<W: Word, O: OffsetWord, C: DeviceItemColumns>(
-    run: &mut DeviceRadixRun<W, O, C>,
+    run: &mut RadixDirectoryRun<W, O, C>,
     keys: &[W],
     items: &C,
 ) -> Result {
@@ -86,7 +86,7 @@ fn publish<W: Word, O: OffsetWord, C: DeviceItemColumns>(
 }
 
 fn publish_rows<W: Word, O: OffsetWord>(
-    run: &mut DeviceRadixRun<W, O, Items>,
+    run: &mut RadixDirectoryRun<W, O, Items>,
     rows: &[(W, Item)],
 ) -> Result {
     let items = upload_items(run.pool(), rows)?;
@@ -198,9 +198,9 @@ fn download<T: Copy + cuda_core::DeviceCopy>(buffer: Buffer<T>) -> Result<Vec<T>
 /// Storage laws of the downloaded runs: distinct increasing keys, exact
 /// offsets, the radix directory's lower-bound law, and the ratio law.
 fn check_structure<W: Word, O: OffsetWord, H>(
-    host: &[HostRadixRun<W, O, H>],
+    host: &[HostRadixDirectoryRun<W, O, H>],
     lengths: &[(usize, usize)],
-    parameters: RadixRunParams,
+    parameters: RadixDirectoryRunParams,
 ) {
     assert_eq!(host.len(), lengths.len());
     for pair in lengths.windows(2) {
@@ -296,7 +296,7 @@ fn read<W: Word, O: OffsetWord, C: DeviceItemColumns>(
 
 /// Every device read against the oracle; returns the reads and oracle index.
 fn check<W: Word, O: OffsetWord>(
-    run: &DeviceRadixRun<W, O, Items>,
+    run: &RadixDirectoryRun<W, O, Items>,
     oracle: &Oracle<W>,
     probes: &[W],
 ) -> Result<(DeviceReads, Index<W>)> {
@@ -354,7 +354,7 @@ fn check<W: Word, O: OffsetWord>(
 }
 
 #[test]
-fn u64_publication_matches_cpu_radix_run_across_ratio_transitions() -> Result {
+fn u64_publication_matches_cpu_radix_spline_run_across_ratio_transitions() -> Result {
     let pool = pool()?;
     let input: Vec<(u64, Item)> = (0_u64..3001)
         .map(|i| (((i * 7919) % 4099) * 3 + 5, (i, (i as u32) ^ 0x5555_aaaa)))
@@ -363,8 +363,8 @@ fn u64_publication_matches_cpu_radix_run_across_ratio_transitions() -> Result {
     for (ratio, radix_bits, tile) in [(2, 12, 1), (4, 4, 32), (8, 0, 7), (4, 16, 1000)] {
         for batch in [7, 127, 2048, input.len()] {
             let parameters = params(ratio, radix_bits, tile);
-            let mut device = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), parameters)?;
-            let mut cpu = RadixRun::<u64, Item>::with_ratio([], ratio);
+            let mut device = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), parameters)?;
+            let mut cpu = RadixSplineRun::<u64, Item>::with_ratio([], ratio);
             let mut oracle = Oracle::default();
             let chunks: Vec<_> = input.chunks(batch).collect();
             let (mut merges, mut checked_runs) = (0, 0);
@@ -425,8 +425,8 @@ fn full_domain_u64_keys_have_exact_absent_positions() -> Result {
     let mut random = Random(0x0dd1_ce5e_ed00_0001);
     for radix_bits in [0, 1, 12, 20] {
         let mut device =
-            DeviceRadixRun::<u64, u64, Items>::new(pool.clone(), params(4, radix_bits, 3))?;
-        let mut cpu = RadixRun::<u64, Item>::with_ratio([], 4);
+            RadixDirectoryRun::<u64, u64, Items>::new(pool.clone(), params(4, radix_bits, 3))?;
+        let mut cpu = RadixSplineRun::<u64, Item>::with_ratio([], 4);
         let mut oracle = Oracle::default();
         for round in 0..6_u64 {
             let rows: Vec<_> = (0..(round * 5 + 1))
@@ -474,7 +474,7 @@ fn wide_keys<W: Word>(seed: u64) -> Result {
     }
     for (ratio, radix_bits, tile) in [(2, 8, 5), (4, 0, 64), (3, 20, 1)] {
         let mut device =
-            DeviceRadixRun::<W, u32, Items>::new(pool.clone(), params(ratio, radix_bits, tile))?;
+            RadixDirectoryRun::<W, u32, Items>::new(pool.clone(), params(ratio, radix_bits, tile))?;
         let mut oracle = Oracle::default();
         let mut serial = 0_u64;
         for size in [1_usize, 17, 0, 257, 3, 900, 64, 2] {
@@ -519,7 +519,7 @@ fn sorted_reversed_and_single_key_inputs_keep_occurrence_order() -> Result {
             pool.clone(),
             &rows.iter().map(|row| row.0).collect::<Vec<_>>(),
         )?;
-        let device = DeviceRadixRun::<u64, u32, Items>::build(
+        let device = RadixDirectoryRun::<u64, u32, Items>::build(
             pool.clone(),
             params(4, 6, 16),
             &keys,
@@ -538,7 +538,7 @@ fn empty_providers_and_batches_read_exact_empty_results() -> Result {
     let pool = pool()?;
     let empty_items = upload_items(&pool, &[] as &[(u64, Item)])?;
     let keys = Buffer::<u64>::from_host(pool.clone(), &[])?;
-    let mut device = DeviceRadixRun::<u64, u32, Items>::build(
+    let mut device = RadixDirectoryRun::<u64, u32, Items>::build(
         pool.clone(),
         params(4, 12, 32),
         &keys,
@@ -583,8 +583,8 @@ fn offset_carriers_are_type_facts_with_exact_bounds() -> Result {
     let rows: Vec<(u64, Item)> = (0..5000)
         .map(|i| (random.next() % 1500, (i, i as u32)))
         .collect();
-    let mut narrow = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(4, 10, 32))?;
-    let mut wide = DeviceRadixRun::<u64, u64, Items>::new(pool.clone(), params(4, 10, 32))?;
+    let mut narrow = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(4, 10, 32))?;
+    let mut wide = RadixDirectoryRun::<u64, u64, Items>::new(pool.clone(), params(4, 10, 32))?;
     let mut oracle = Oracle::default();
     for chunk in rows.chunks(611) {
         publish_rows(&mut narrow, chunk)?;
@@ -622,8 +622,8 @@ fn key_reads_are_independent_of_item_columns() -> Result {
     let rows: Vec<(u64, Item)> = (0..4000)
         .map(|i| (random.next() % 900, (i, i as u32)))
         .collect();
-    let mut keyed = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(2, 8, 32))?;
-    let mut key_only = DeviceRadixRun::<u64, u32, ()>::new(pool.clone(), params(2, 8, 32))?;
+    let mut keyed = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(2, 8, 32))?;
+    let mut key_only = RadixDirectoryRun::<u64, u32, ()>::new(pool.clone(), params(2, 8, 32))?;
     let mut oracle = Oracle::default();
     for chunk in rows.chunks(333) {
         publish_rows(&mut keyed, chunk)?;
@@ -657,7 +657,7 @@ fn key_reads_are_independent_of_item_columns() -> Result {
 fn snapshots_retain_runs_across_later_merges() -> Result {
     let pool = pool()?;
     let mut random = Random(0xabcdef);
-    let mut device = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(2, 6, 8))?;
+    let mut device = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(2, 6, 8))?;
     let mut oracle = Oracle::default();
     let mut retained = Vec::new();
     for round in 0..12_u64 {
@@ -682,14 +682,14 @@ fn snapshots_retain_runs_across_later_merges() -> Result {
 fn invalid_parameters_and_inputs_are_rejected() -> Result {
     let pool = pool()?;
     for bad in [params(1, 4, 32), params(4, 33, 32), params(4, 4, 0)] {
-        assert!(DeviceRadixRun::<u64, u32, ()>::new(pool.clone(), bad).is_err());
+        assert!(RadixDirectoryRun::<u64, u32, ()>::new(pool.clone(), bad).is_err());
     }
     for block_threads in [0, 128, 255, 257, 512, u32::MAX] {
         let mut bad = params(4, 4, 32);
         bad.block_threads = block_threads;
-        assert!(DeviceRadixRun::<u64, u32, ()>::new(pool.clone(), bad).is_err());
+        assert!(RadixDirectoryRun::<u64, u32, ()>::new(pool.clone(), bad).is_err());
     }
-    let mut device = DeviceRadixRun::<u64, u32, Items>::new(pool.clone(), params(4, 4, 32))?;
+    let mut device = RadixDirectoryRun::<u64, u32, Items>::new(pool.clone(), params(4, 4, 32))?;
     let keys = Buffer::from_host(pool.clone(), &[1_u64, 2, 3])?;
     let short = upload_items(&pool, &[(1_u64, (1, 1))])?;
     assert!(
