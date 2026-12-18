@@ -16,14 +16,14 @@ fn plan(
 }
 
 #[test]
-fn complete_coarse_and_fine_plans_check_and_round_trip() {
-    let (cq, coarse) = plan(quote! {
+fn complete_atom_at_a_time_and_variable_at_a_time_plans_check_and_round_trip() {
+    let (cq, atom_at_a_time) = plan(quote! {
         R@0(a, b); if { a > 0 }; S@1(b, c); T@2(a, c); let d: i32 = a + c;
     })
     .unwrap();
-    let analysis = valuation::contract::check(&cq, &coarse).unwrap();
+    let analysis = valuation::contract::check(&cq, &atom_at_a_time).unwrap();
     assert_eq!(
-        quote::ToTokens::to_token_stream(&coarse).to_string(),
+        quote::ToTokens::to_token_stream(&atom_at_a_time).to_string(),
         quote!(valuation {
             R@0(a, b); if { a > 0 }; S@1(b, c); T@2(a, c); let d: i32 = a + c;
         })
@@ -31,13 +31,13 @@ fn complete_coarse_and_fine_plans_check_and_round_trip() {
     );
     assert_eq!(analysis.introduces[0], ["a", "b"]);
     assert_eq!(analysis.introduces[3], Vec::<String>::new());
-    let (cq, fine) = plan(quote! {
+    let (cq, variable_at_a_time) = plan(quote! {
         R@0(_, b); R@0(a, b); if { a > 0 }; S@1(b, c); T@2(a, c);
         let d: i32 = a + c;
     })
     .unwrap();
-    let analysis = valuation::contract::check(&cq, &fine).unwrap();
-    assert_eq!(round_trip(&cq, &fine), fine);
+    let analysis = valuation::contract::check(&cq, &variable_at_a_time).unwrap();
+    assert_eq!(round_trip(&cq, &variable_at_a_time), variable_at_a_time);
     assert_eq!(analysis.bound_before[1], ["b"]);
     assert_eq!(analysis.introduces[1], ["a"]);
 }

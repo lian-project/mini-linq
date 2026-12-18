@@ -17,7 +17,7 @@
       transfer filter. All three read every row of [A]; only what they write
       differs, and those writes are not counted (in the prepass's favour).
     - [fused]: no reduction; each root row expands its group and probes the
-      support per row (L&E / pipelined semijoin), inside the stream kernel.
+      support per row (Lookup & Expand / pipelined semijoin), inside the stream kernel.
     - [shared]: [fused], with each distinct root key's group read once per
       invocation (grouped roots, or a per-key memo); outputs are then written
       per root row.

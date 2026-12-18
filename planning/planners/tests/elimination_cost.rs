@@ -24,7 +24,7 @@ fn leaf_first_product_is_rejected_and_connected_plan_keeps_24_row_bound() {
         .to_string();
     assert!(error.contains("I3"), "{error}");
     assert!(cq_relational_lowering::compile(&normal, &leaf_first).is_err());
-    let fixed = compile(&source, Planner::EliminationFine).unwrap();
+    let fixed = compile(&source, Planner::EliminationVariableAtATime).unwrap();
     check(&source, &fixed).unwrap();
     let database = Database::from([
         ("R".into(), (0..24).map(|v| vec![v, v]).collect()),
@@ -37,7 +37,7 @@ fn leaf_first_product_is_rejected_and_connected_plan_keeps_24_row_bound() {
         Some(24)
     );
     assert_eq!(fixed.output, (0..24).map(|v| vec![v]).collect::<Rows>());
-    let (_, valuation) = compile_valuation(&source, Planner::EliminationFine).unwrap();
+    let (_, valuation) = compile_valuation(&source, Planner::EliminationVariableAtATime).unwrap();
     let vo::Step::Atom(first, _) = &valuation.valuation.steps[0] else {
         panic!("expected shared binder")
     };
@@ -64,7 +64,7 @@ fn compiled_leaf_regression_visits_24_completed_bindings() {
         true
     };
     let got: Rows = mini_linq::compile! {
-        pipeline { plan = cq_planners::order(elimination, fine); }
+        pipeline { plan = cq_planners::order(elimination, variable_at_a_time); }
         struct LeafProducts;
         relation r(k:i32,a:i32); relation s(k:i32,b:i32); relation t(k:i32,c:i32);
         answer(k) :- r(k,a),s(k,b),t(k,c),if observe(b,c);

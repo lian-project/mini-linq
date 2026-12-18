@@ -90,10 +90,10 @@ macro_rules! standalone_configs {
             plan = ::cq_planners::order(transfer);
         }, [], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(le, $d, {
-            plan = ::cq_planners::order(le);
+            plan = ::cq_planners::order(lookup_expand);
         }, [], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(le_runs, $d, {
-            plan = ::cq_planners::order(le);
+            plan = ::cq_planners::order(lookup_expand);
         }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(advised, $d, {}, [], { $($body)* });
         pub fn run(data: &Data, config: &str) -> Vec<Answer> {
@@ -224,7 +224,7 @@ macro_rules! candidate {
     };
     (generic_smallest; $d:tt; positional($($host:ident),*); $($body:tt)*) => {
         crate::tpch_runtime::configuration!(tuned, $d, {
-            plan = ::cq_planners::order(written, fine);
+            plan = ::cq_planners::order(written, variable_at_a_time);
             select = ::mini_linq::passes::select(positional($($host),*));
             physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections];
         }, { $($body)* });
@@ -305,7 +305,7 @@ macro_rules! retail_kernel {
             }
         });
         crate::tpch_runtime::configuration!(le, $d, {
-            plan = ::cq_planners::order(le);
+            plan = ::cq_planners::order(lookup_expand);
             select = ::mini_linq::passes::select(positional($($relation),*));
         }, {
             #[allow(non_snake_case)]
@@ -324,7 +324,7 @@ macro_rules! retail_kernel {
         // builds become sorted clustered runs with rank directories, and each
         // early lookup's cursor is the witness its later expansion forces.
         crate::tpch_runtime::configuration!(le_runs, $d, {
-            plan = ::cq_planners::order(le);
+            plan = ::cq_planners::order(lookup_expand);
             select = ::mini_linq::passes::select(positional($($relation),*));
         }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], {
             #[allow(non_snake_case)]

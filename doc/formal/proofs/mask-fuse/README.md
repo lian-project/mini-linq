@@ -19,7 +19,7 @@ Cost is the number of target rows read; each read also pays one support probe.
 | Plan | Meaning | Reads |
 |---|---|---|
 | prepass | Reduce `A` before the stream, then expand the reduced groups. Covers materialized PartialReducer, a bitmap over `A`, and an exact RPT transfer filter. Their writes (store, re-index, filter build) are not counted, which favours the prepass. | `‖A‖ + OUT` |
-| fused | Each root row expands its group and probes the support per row, inside the stream kernel (L&E). | `Σ_d ‖A(d.key)‖` |
+| fused | Each root row expands its group and probes the support per row, inside the stream kernel (Lookup & Expand). | `Σ_d ‖A(d.key)‖` |
 | shared | Like fused, but each distinct root key's group is read once per invocation (grouped roots or a per-key memo). Outputs are written per root row. | `Σ_{distinct x} ‖A(x)‖ + OUT` |
 
 ## Results (`MaskCost.v`, Rocq 9; all 7 `Closed under the global context`)
@@ -45,13 +45,13 @@ The shared plan needs one of two things:
 - roots grouped by the lookup key, so a group is processed once; or
 - an auxiliary per-invocation memo for each key (or each target row) recording whether the support check passed.
 
-GPU-FactorRoot provides the grouped form only at the root, only for a sorted-run source whose leading fields are exactly the read root columns, and only for the gathered terminal (`emit.rs:1935-1986`). Deeper levels have no per-key sharing and no memo bits. This is a gap in the runtime's auxiliary structures, not a limit of the approach: the theorems do not depend on the index type.
+GPU-KeyFactorization provides the grouped form only at the root, only for a sorted-run source whose leading fields are exactly the read root columns, and only for the gathered terminal (`emit.rs:1935-1986`). Deeper levels have no per-key sharing and no memo bits. This is a gap in the runtime's auxiliary structures, not a limit of the approach: the theorems do not depend on the index type.
 
 ## Not modelled
 
 - **Deeper levels.** Each PartialReducer edge is modelled on its own. For an edge below the root, "distinct keys" means distinct keys reaching that level. The bound is per edge, under that sharing premise.
 - **Incremental maintenance.** A reduction (PartialReducer or an RPT filter) kept up to date across semi-naive iterations would cost in proportion to deltas of `A` and of the support, not ‖A‖. That would need a delta cost model.
-- **Device execution.** GPU balance, memory-traffic constants, the extra cost of the prepass's store and re-index, and Bloom-filter false positives (`../le-semijoin`: a Bloom filter is result-neutral only directly before an exact lookup).
+- **Device execution.** GPU balance, memory-traffic constants, the extra cost of the prepass's store and re-index, and Bloom-filter false positives (`../lookup-expand-semijoin`: a Bloom filter is result-neutral only directly before an exact lookup).
 
 ## Method
 

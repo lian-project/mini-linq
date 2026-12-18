@@ -224,14 +224,14 @@ use cq_gpu_sequence_core::{ArenaMode, DatalogRule};
 
 struct ArenaArgument {
     rule: Option<DatalogRule>,
-    /// GPU-FactorRoot: `factor;` marks a hole whose plan factors its delta root.
-    factor: bool,
-    /// GPU-LevelSplit / GPU-OutputSplit: `split;` marks a hole whose
-    /// first-level and terminal expansions are split over the grid.
-    split: bool,
-    /// GPU-ExpansionShare: `unshared;` marks a hole whose dispatch keeps no
+    /// GPU-KeyFactorization: `factorize_delta;` marks a hole whose plan factors its delta root.
+    factorize_delta: bool,
+    /// GPU-BalanceLevels / GPU-BalanceOutput: `balance_expansions;` marks a hole whose
+    /// first-level and terminal expansions are balanced over the grid.
+    balance_expansions: bool,
+    /// GPU-WorkSharing: `no_work_sharing;` marks a hole whose dispatch keeps no
     /// expansion pool.
-    unshared: bool,
+    no_work_sharing: bool,
     /// Resume pass count: `resume_passes;` = 2, `resume_passes(N);` = N.
     resume_passes: Option<u32>,
     mode: ArenaMode,
@@ -241,9 +241,9 @@ struct ArenaArgument {
 impl syn::parse::Parse for ArenaArgument {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
         mod keyword {
-            syn::custom_keyword!(factor);
-            syn::custom_keyword!(split);
-            syn::custom_keyword!(unshared);
+            syn::custom_keyword!(factorize_delta);
+            syn::custom_keyword!(balance_expansions);
+            syn::custom_keyword!(no_work_sharing);
             syn::custom_keyword!(resume_passes);
             syn::custom_keyword!(head);
             syn::custom_keyword!(private);
@@ -259,19 +259,19 @@ impl syn::parse::Parse for ArenaArgument {
         } else {
             None
         };
-        let factor = input.peek(keyword::factor) && input.peek2(syn::Token![;]);
-        if factor {
-            input.parse::<keyword::factor>()?;
+        let factorize_delta = input.peek(keyword::factorize_delta) && input.peek2(syn::Token![;]);
+        if factorize_delta {
+            input.parse::<keyword::factorize_delta>()?;
             input.parse::<syn::Token![;]>()?;
         }
-        let split = input.peek(keyword::split) && input.peek2(syn::Token![;]);
-        if split {
-            input.parse::<keyword::split>()?;
+        let balance_expansions = input.peek(keyword::balance_expansions) && input.peek2(syn::Token![;]);
+        if balance_expansions {
+            input.parse::<keyword::balance_expansions>()?;
             input.parse::<syn::Token![;]>()?;
         }
-        let unshared = input.peek(keyword::unshared) && input.peek2(syn::Token![;]);
-        if unshared {
-            input.parse::<keyword::unshared>()?;
+        let no_work_sharing = input.peek(keyword::no_work_sharing) && input.peek2(syn::Token![;]);
+        if no_work_sharing {
+            input.parse::<keyword::no_work_sharing>()?;
             input.parse::<syn::Token![;]>()?;
         }
         let fork = input.fork();
@@ -308,7 +308,7 @@ impl syn::parse::Parse for ArenaArgument {
             ArenaMode::Batch
         };
         // A Datalog origin changes legality, never the resume passes or result ABI.
-        Ok(Self { rule, factor, split, unshared, resume_passes, mode, arena: input.parse()? })
+        Ok(Self { rule, factorize_delta, balance_expansions, no_work_sharing, resume_passes, mode, arena: input.parse()? })
     }
 }
 
@@ -320,12 +320,12 @@ impl syn::parse::Parse for ArenaArgument {
 /// `Option<CandidateBatch>`: `None` for append, `Some` for legacy publication.
 /// `translate_arena(private; &mut arena)` returns `None` for a parked private
 /// lease, `Some` for a ready batch (including a closed gate).
-/// Prefix with `factor;` (after any `datalog_rule(…);` origin, before any
-/// resume_passes prefix) for a hole whose plan factors its delta root (GPU-FactorRoot),
-/// then `split;` for a hole whose first-level and terminal expansions are split
-/// over the grid (GPU-LevelSplit, GPU-OutputSplit), then `unshared;` for a
-/// hole whose dispatch keeps no expansion pool (GPU-ExpansionShare); a
-/// resume-pass terminal keeps its descriptor pools and cannot be unshared.
+/// Prefix with `factorize_delta;` (after any `datalog_rule(…);` origin, before any
+/// resume_passes prefix) for a hole whose plan factors its delta root (GPU-KeyFactorization),
+/// then `balance_expansions;` for a hole whose first-level and terminal expansions are balanced
+/// over the grid (GPU-BalanceLevels, GPU-BalanceOutput), then `no_work_sharing;` for a
+/// hole whose dispatch keeps no expansion pool (GPU-WorkSharing); a
+/// resume-pass terminal keeps its descriptor pools and cannot disable work sharing.
 /// Prefix any arena terminal with `resume_passes;` (two passes) or `resume_passes(N);`
 /// to require checked N-pass expansion. An ineligible terminal is an error,
 /// not a scheduling fallback.
@@ -339,9 +339,9 @@ pub fn translate_arena(input: TokenStream) -> TokenStream {
                 "GPU Sequence translate_arena requires an explicit arena expression",
             ));
         }
-        let ArenaArgument { rule, factor, split, unshared, resume_passes, mode, arena } = syn::parse2(arguments)?;
-        if unshared && resume_passes.is_some() {
-            return Err(syn::Error::new(proc_macro2::Span::call_site(), "GPU-ResumePasses keeps its descriptor pools: a resume-pass terminal cannot be unshared"));
+        let ArenaArgument { rule, factorize_delta, balance_expansions, no_work_sharing, resume_passes, mode, arena } = syn::parse2(arguments)?;
+        if no_work_sharing && resume_passes.is_some() {
+            return Err(syn::Error::new(proc_macro2::Span::call_site(), "GPU-ResumePasses keeps its descriptor pools: a resume-pass terminal cannot disable work sharing"));
         }
         let translate = || {
             let source = cq_gpu_sequence_core::runs::record_representation(physical, structures, source)?;
@@ -349,7 +349,7 @@ pub fn translate_arena(input: TokenStream) -> TokenStream {
             if let Some(passes) = resume_passes {
                 cq_lang_gpu::request_resume_passes(&source, &mut analysis, passes)?;
             }
-            cq_gpu_sequence_core::translate_arena_mode(physical, structures, &source, analysis, &arena, mode, rule.as_ref(), factor, split, unshared)
+            cq_gpu_sequence_core::translate_arena_mode(physical, structures, &source, analysis, &arena, mode, rule.as_ref(), factorize_delta, balance_expansions, no_work_sharing)
         };
         translate().map_err(|err| match &rule {
             Some(rule) => rule.diagnostic(err),
@@ -410,10 +410,10 @@ mod tests {
     fn rule_origin_precedes_resume_passes_and_publication_abi() {
         let request: ArenaArgument = syn::parse_quote!(
             datalog_rule("Seed@seed", encoded [(inputs.0, Symbol, Codec, inputs.1)]);
-            factor; resume_passes(3); private; &mut arena
+            factorize_delta; resume_passes(3); private; &mut arena
         );
         assert!(request.rule.is_some());
-        assert!(request.factor);
+        assert!(request.factorize_delta);
         assert_eq!(request.resume_passes, Some(3));
         assert_eq!(request.mode, ArenaMode::Private);
         let ordinary: ArenaArgument = syn::parse_quote!(datalog_rule("an arena expression"));

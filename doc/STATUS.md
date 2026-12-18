@@ -30,10 +30,10 @@ are historical, not a replacement for that plan.
   - theory-ordered intersection on #123/#125/#126: Blackwell +6…+27%;
   - existential tail and content dedup on #131/#132: 16/16 pairs slower;
   - CPU-weighted delta-index credit: Polonius +3…+298 ms;
-  - DL-FanBack (rule B): +49…+72%. The cost is in the shared virtual-dispatch
+  - DL-RejoinPayload (rule B): +49…+72%. The cost is in the shared virtual-dispatch
     prefix kernel (direct CUPTI attribution).
   - device-side bounds fusion: +2.8 s on full ddisasm.
-- Rule A (key-factored delta roots, `factor_roots;`, `e3c72264`) is enabled
+- Rule A (key-factored delta roots, `factorize_deltas;`, `e3c72264`) is enabled
   only in DOOP's default (generated) program. Medians of 4 interleaved pairs vs
   stack 2: scala −2,092 ms (−44.7%), soot −642 (−18.3%), kotlin −810
   (−22.3%), jython −19 (noise); 15/16 pairs faster.
@@ -156,7 +156,7 @@ decode, nullable host islands, gather+re-encode range builds); all are fixed
 
 **GPU expansion share (2026-11-20, on `a09ff4b6` plus this change):** join
 launches whose first expansion is small and a later one large no longer run
-on one block (CHANGELOG, GPU-ExpansionShare).
+on one block (CHANGELOG, GPU-WorkSharing).
 - Nsight Compute, `doop-gpu` scala, the same launches: `arrayindexpointsto@2`
   86.1 → 3.22 ms, `varpointsto@0` 110.9 → 10.15 ms, `VPT_LoadArray@2` 69.4 →
   5.07 ms; SM active avg/max 1.2–3.9% → 100%.
@@ -478,7 +478,7 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
 ## Where we are
 
 - Structural planner step 1 implements I1–I3 checking on every executable
-  VO and I2 drainage in shared ordering and the separate L&E producer.
+  VO and I2 drainage in shared ordering and the separate Lookup & Expand producer.
   Elimination is connected-first; Transfer retains its declared written-binding
   preference through `WrittenConnected`. The final census matches all original
   124 I2 repairs plus 22 elimination repairs, and the complete authored-route
@@ -529,7 +529,7 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
   independent-checker gaps remain tracked in `PLANNING-REDESIGN.md`; this is
   not a claim that every contract or external-consumer gate is complete.
 - Default pipeline (`mini_linq::passes::plan`): left-deep connected growth
-  (Connected/Coarse), not written-order scheduling. The first scheduled clause
+  (Connected/AtomAtATime), not written-order scheduling. The first scheduled clause
   of each scope streams; later clauses are indexed and probed.
   `plan(no_reduce)` keeps that scheduling policy but emits no semijoins.
 - Sequence is the shipped CPU target: `sequence` → `sequential` →
@@ -675,36 +675,36 @@ snapshots/full-base enumeration and duplicate filter construction. They are not
 evidence that these costs are inherent to predicate transfer. Four repaired
 derived kernels do not establish global non-regression or full Yannakakis coverage.
 
-## Lookup-expand route (`cq_planners::order(le)`)
+## Lookup-expand route (`cq_planners::order(lookup_expand)`)
 
 The external planner records existing VO subatoms: a no-new-name lookup on
-the currently bound join key, followed by one coarse full correlated row.
+the currently bound join key, followed by one atom-at-a-time full correlated row.
 Ready lookups follow the GYO ear order (then the PartialReducer cyclic-core tree);
 the outer stream remains explicit. Expansions wait for column demand or scope
 exit. Rust placement requires free variables, and lexical opacity retains the
 whole environment through `FreeVariables::dependencies`.
 Blocks recurse without changing their interface or fallback ancestry.
 
-Coarse expansion is deliberate: CK-Le checks exactly one full expansion per
-non-stream occurrence, rather than claiming Fine's one-variable obligation.
+AtomAtATime expansion is deliberate: CK-LookupExpand checks exactly one full expansion per
+non-stream occurrence, rather than claiming VariableAtATime's one-variable obligation.
 It independently checks the non-introducing lookup before that expansion and
 written column ownership; WF-VO checks first uses, complete rows and free-variable
 bindings, PartialReducer checks reductions, and the CQ-to-RA correspondence remains active.
 No RA′, VO, Physical grammar, runtime feature, or core compiler dependency is
 added. `physical = [cq_rewrites::smallest_intersections]` remains the public
-intersection hook; this coarse planner does not manufacture Fine ranges or
+intersection hook; this atom-at-a-time planner does not manufacture VariableAtATime ranges or
 claim a worst-case-optimal join bound.
 
 The default planner also accepts hand-authored step advice:
 `plan(order(Seed, R@1(x), S@2(x), R@1, S@2))`. Parentheses list the exact
 retained query columns (all bound columns must remain); bare selectors expand
 the full occurrence. A bound-only partial read is a lookup; an introducing
-partial read is Fine and may bind one variable. For example
+partial read is VariableAtATime and may bind one variable. For example
 `order(Seed, R@1(a,x), S@2(a,x), R@1, S@2)` exposes an intersection on `x`.
 Named partial occurrences require an explicit complete read; unnamed
-occurrences retain written priority. The existing CK-Le checker now lives in
+occurrences retain written priority. The existing CK-LookupExpand checker now lives in
 `cq-order`, shared by both entry points: selected lookup occurrences require
-one lookup before one full expansion. Only automatic LE requires written column
+one lookup before one full expansion. Only automatic Lookup & Expand requires written column
 ownership and the written outer stream; advised schedules choose their first
 read as the stream, with column introductions checked by WF-VO. WF-VO checks
 every read and dependency. Without advice the default path is unchanged;
@@ -845,7 +845,7 @@ GPU report are historical, not timings for this revised CPU order.
 Cursor retention uses `share` / `repr … witness` / `stage … expand`
 (ST-Share, STR-Witness, ST-Expand; `cq_rewrites::retain_lookups`), the R/E
 encoding of the [back-end rules](formal/backend.tex). `le_runs` =
-`order(le)` + `sorted_runs` + `retain_lookups`. Historical SF1 uninstrumented
+`order(lookup_expand)` + `sorted_runs` + `retain_lookups`. Historical SF1 uninstrumented
 medians (`cargo xtask bench --tpch --sf 1 --runs 5 --config le_runs`,
 2026-10-18, all 13 exact vs DuckDB):
 
@@ -896,7 +896,7 @@ The earlier NoDense runs measured H09 at 326.040 ms and D72-inner at
 329.832 ms. Their composite PartSupp keys now stay HashIndex. The H09
 profile actually builds 42,656 filtered PartSupp rows, not 800,000;
 D72-inner builds all 800,000. This fixes the unintended binary-search
-replacement, but does not make every LE schedule faster than default.
+replacement, but does not make every Lookup & Expand schedule faster than default.
 
 Every remaining regression above 10% was inspected in
 `/data/codex/opprofile-evidence/<query>.{default,le_runs}.ours.txt` and the
@@ -949,7 +949,7 @@ matching `.validation.json`:
   evidence does not establish its exact cause.
 
 Operator stream spans are inclusive and overlap; they are not additive
-exclusive costs. LE plus sorted runs remains an explicit CPU experiment,
+exclusive costs. Lookup & Expand plus sorted runs remains an explicit CPU experiment,
 not a universal speedup or a saved-descriptor GPU implementation.
 
 ### GPU integration
@@ -1230,7 +1230,7 @@ Approved core integration decisions:
    median-of-three default runs: D85 15.725 ms without vs 16.159 ms with;
    all 13 queries exact in both runs, with identical operator counters across
    all 26 query/configuration pairs. The changed branch chooser is used only
-   by Filtered/Coarse, not the current Connected/Coarse default, so it cannot
+   by Filtered/AtomAtATime, not the current Connected/AtomAtATime default, so it cannot
    improve that plan. Raw paired results were reported as
    `benchmarks/workloads/target/bench/tpch-1-{before,with}-d85.{tsv,json}`.
 

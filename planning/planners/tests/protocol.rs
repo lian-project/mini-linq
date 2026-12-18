@@ -18,25 +18,25 @@ fn every_planner_runs_through_the_named_facade() {
             assert_eq!(answer, expected);
         }};
     }
-    verify!(written, coarse);
-    verify!(written, fine);
+    verify!(written, atom_at_a_time);
+    verify!(written, variable_at_a_time);
     verify!(hypergraph);
-    verify!(le);
-    verify!(prefix connected, coarse);
-    verify!(prefix connected, fine);
-    verify!(prefix min_arity, coarse);
-    verify!(prefix min_arity, fine);
-    verify!(elimination, coarse);
-    verify!(elimination, fine);
+    verify!(lookup_expand);
+    verify!(prefix connected, atom_at_a_time);
+    verify!(prefix connected, variable_at_a_time);
+    verify!(prefix min_arity, atom_at_a_time);
+    verify!(prefix min_arity, variable_at_a_time);
+    verify!(elimination, atom_at_a_time);
+    verify!(elimination, variable_at_a_time);
     verify!();
 }
 
 #[test]
-fn le_generators_join_generated_keys_and_preserve_lowered_if_let() {
+fn lookup_expand_generators_join_generated_keys_and_preserve_lowered_if_let() {
     let limits = [(3_i32,), (0,)];
     let labels = [(0_i32, vec![0_i64]), (2, vec![2_i64])];
     let answer: std::collections::BTreeSet<_> = mini_linq::compile! {
-        pipeline { plan = cq_planners::order(le); }
+        pipeline { plan = cq_planners::order(lookup_expand); }
         struct Q;
         relation limits(n:i32); relation labels(key:i32,label:Vec<i64>);
         relation answer(value:i32,label:Vec<i64>,next:i32);
@@ -57,7 +57,7 @@ fn explicit_queue_and_borrowed_leaf_with_partial_binding() {
     let input = || rows.as_slice();
     let expected = Rows::from([vec![10], vec![5]]);
     let answer: Rows = cq_planners::order! {
-        arguments { prefix min_arity, fine };
+        arguments { prefix min_arity, variable_at_a_time };
         pipeline {
             mini_linq::passes::index_demands,
             mini_linq::passes::lower,

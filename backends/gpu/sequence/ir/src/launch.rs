@@ -107,30 +107,30 @@ pub enum FoldScope {
     /// Block-local fold enclosing the first `n` local tiles of its level.
     Tiles(usize),
 }
-/// The list a split fills: a unit (a root group's product, a lane's range) of
+/// The list a balanced expansion fills: a unit (a root group's product, a lane's range) of
 /// more than `tiny` rows is appended to a list of at most `entries` units
 /// instead of being expanded by the block that found it; a later launch
 /// divides the listed units' rows evenly among blocks. A unit past
 /// `entries` is expanded in place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SplitList {
+pub struct BalanceList {
     pub tiny: u32,
     pub entries: usize,
 }
 /// How a strip's range expansion is divided among blocks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Split {
+pub enum Balance {
     /// The block that owns the parent batch expands its ranges (with the
     /// launch's expansion pool, if it has one).
     #[default]
     None,
-    /// GPU-OutputSplit: the chain's last expansion, whose children are
+    /// GPU-BalanceOutput: the chain's last expansion, whose children are
     /// written straight to the output; listed ranges are written by a split
     /// launch after the dispatch.
-    Output(SplitList),
-    /// GPU-LevelSplit: the chain's first expansion, followed by another;
+    Output(BalanceList),
+    /// GPU-BalanceLevels: the chain's first expansion, followed by another;
     /// a level launch runs the rest of the chain over the listed ranges.
-    Level(SplitList),
+    Level(BalanceList),
 }
 /// One strip-mined level: the dispatch source, then each expanding lookup in
 /// pre-order. Implicit tile defaults are resolved here, never in a printer.
@@ -144,29 +144,29 @@ pub struct Strip {
     pub nested: Vec<usize>,
     pub fold: Option<FoldScope>,
     /// Selected with the launch's balance ([`select_balance`]).
-    pub split: Split,
+    pub balance: Balance,
 }
-/// GPU-FactorRoot: a chain's root rows grouped by `keys`, the root columns
+/// GPU-KeyFactorization: a chain's root rows grouped by `keys`, the root columns
 /// its operations read, which are the root source's leading physical fields.
 /// The chain runs once per group, on the group's first row. `payload` are
 /// the root's other columns, which only the output reads. With an
 /// output-read payload column the group's row interval travels in `group`
 /// and the terminal writes each leaf row times the group's rows (product);
 /// with none (`group == None`) the root is the distinct key projection.
-/// GPU-OutputSplit: a product's heavy units go to `split`'s list.
+/// GPU-BalanceOutput: a product's heavy units go to `balance_output`'s list.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FactorRoot {
+pub struct KeyFactorization {
     pub keys: Vec<String>,
     pub payload: Vec<String>,
     pub group: Option<String>,
-    pub split: Option<SplitList>,
+    pub balance_output: Option<BalanceList>,
 }
 /// The units a chain's root is divided into before its first strip runs.
 /// Selected once, before printing ([`select_balance`]); a printer reads them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RootUnits {
-    /// GPU-FactorRoot: one unit per key group instead of one per row.
-    pub factor: Option<FactorRoot>,
+    /// GPU-KeyFactorization: one unit per key group instead of one per row.
+    pub factor: Option<KeyFactorization>,
     /// GPU-RootSelect: a select launch first keeps the root positions whose
     /// first lookup has a match (of a factored root, each group's first row
     /// only); the dispatch reads those positions.
@@ -208,7 +208,7 @@ pub enum Meta {
     Resident,
 }
 
-/// GPU-ExpansionShare: how blocks divide the descendants of a root tile.
+/// GPU-WorkSharing: how blocks divide the descendants of a root tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Share {
     /// The block that claimed the root tile expands all of its descendants.
@@ -558,7 +558,7 @@ fn expanding_spread(execution: &Execution) -> bool {
     )
 }
 
-/// Formal rule GPU-ExpansionShare: a spread single-chain dispatch that expands
+/// Formal rule GPU-WorkSharing: a spread single-chain dispatch that expands
 /// at least once may hand any expansion's child batches to other blocks. A
 /// block whose expansion holds more than `min_chunks` batches publishes the
 /// expansion's block state (parents, range begins, offsets) to one of `slots`
@@ -770,7 +770,7 @@ fn strip(operations: &[Step], source: bool, block: usize) -> Strip {
         items: tiles.last().map_or(1, |tile| tile.1),
         nested: tiles.iter().skip(1).map(|tile| tile.0).collect(),
         fold: fold_scope(operations, source),
-        split: Split::None,
+        balance: Balance::None,
     }
 }
 
@@ -874,11 +874,11 @@ pub fn request_resume_passes(program: &Program, analysis: &mut crate::Analysis, 
 /// root it resizes; a factored root has disjoint, nonempty keys and payload
 /// and carries its group interval in a payload column. A launch fills at
 /// most one output list: a product root's, or that of one chain's last
-/// expansion. A level split takes the first of several expansions of a
-/// caller-owned single chain. Split chains publish rows, hold no fold and
+/// expansion. A level balance takes the first of several expansions of a
+/// caller-owned single chain. Balanced chains publish rows, hold no fold and
 /// no child slice, and expand ranges of a root that is not a product.
 fn balance(execution: &Execution) -> Result<(), &'static str> {
-    let listed = |list: &SplitList| (1..=u32::MAX as usize).contains(&list.entries);
+    let listed = |list: &BalanceList| (1..=u32::MAX as usize).contains(&list.entries);
     let mut output_lists = 0usize;
     for chain in &execution.chains {
         let RootUnits { factor, select } = &chain.roots;
@@ -888,37 +888,37 @@ fn balance(execution: &Execution) -> Result<(), &'static str> {
         if *select && !matches!(execution.partition, Partition::Spread { .. }) {
             return Err("GPU-RootSelect requires a spread root");
         }
-        if let Some(FactorRoot { keys, payload, group, split }) = factor {
+        if let Some(KeyFactorization { keys, payload, group, balance_output }) = factor {
             let distinct: std::collections::BTreeSet<&String> = keys.iter().chain(payload).collect();
             if keys.is_empty() || payload.is_empty() || distinct.len() != keys.len() + payload.len() {
-                return Err("GPU-FactorRoot requires disjoint, nonempty key and payload columns");
+                return Err("GPU-KeyFactorization requires disjoint, nonempty key and payload columns");
             }
             if group.as_ref().is_some_and(|group| !payload.contains(group)) {
-                return Err("GPU-FactorRoot carries its group interval in a payload column");
+                return Err("GPU-KeyFactorization carries its group interval in a payload column");
             }
-            if group.is_some() != split.is_some() || split.as_ref().is_some_and(|list| !listed(list)) {
-                return Err("GPU-OutputSplit: exactly a product root lists its heavy products");
+            if group.is_some() != balance_output.is_some() || balance_output.as_ref().is_some_and(|list| !listed(list)) {
+                return Err("GPU-BalanceOutput: exactly a product root lists its heavy products");
             }
-            output_lists += usize::from(split.is_some());
+            output_lists += usize::from(balance_output.is_some());
         }
         let product = factor.as_ref().is_some_and(|factor| factor.group.is_some());
         for (level, strip) in chain.strips.iter().enumerate() {
-            let list = match &strip.split {
-                Split::None => continue,
-                Split::Output(list) => {
+            let list = match &strip.balance {
+                Balance::None => continue,
+                Balance::Output(list) => {
                     if level == 0 || level + 1 != chain.strips.len() {
-                        return Err("GPU-OutputSplit splits a chain's last expansion");
+                        return Err("GPU-BalanceOutput balances a chain's last expansion");
                     }
                     output_lists += 1;
                     list
                 }
-                Split::Level(list) => {
+                Balance::Level(list) => {
                     if level != 1
                         || chain.strips.len() < 3
                         || execution.chains.len() != 1
                         || execution.synchronization != [Synchronization::CallerOwned]
                     {
-                        return Err("GPU-LevelSplit splits the first of several expansions of a caller-owned single chain");
+                        return Err("GPU-BalanceLevels balances the first of several expansions of a caller-owned single chain");
                     }
                     list
                 }
@@ -929,26 +929,26 @@ fn balance(execution: &Execution) -> Result<(), &'static str> {
                 || execution.publication != Publication::Rows
                 || chain.strips.iter().any(|strip| strip.fold.is_some())
             {
-                return Err("a split expansion publishes rows of a chain without a fold, child slice or product root");
+                return Err("a balanced expansion publishes rows of a chain without a fold, child slice or product root");
             }
         }
     }
     if output_lists > 1 {
-        return Err("GPU-OutputSplit: a launch fills one output list");
+        return Err("GPU-BalanceOutput: a launch fills one output list");
     }
     Ok(())
 }
 
-/// The balance selected for one chain: its root units and one split per
-/// strip (the source strip, which expands nothing, never splits).
+/// The balance selected for one chain: its root units and one balance per
+/// strip (the source strip, which expands nothing, is never balanced).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainBalance {
     pub roots: RootUnits,
-    pub splits: Vec<Split>,
+    pub balances: Vec<Balance>,
 }
 
 /// Checked GPU-IR refinement of one launch's balance, selected once before
-/// printing: each chain's root units and strip splits, and whether the
+/// printing: each chain's root units and strip balances, and whether the
 /// recorded expansion pool is kept. Dropping the pool records `Share::None`
 /// (the block that claimed a root tile expands all of its descendants),
 /// which is always a valid schedule; resume passes need their
@@ -960,12 +960,12 @@ pub fn select_balance(execution: &Execution, chains: Vec<ChainBalance>, pool: bo
     }
     let mut selected = execution.clone();
     for (chain, balance) in selected.chains.iter_mut().zip(chains) {
-        if balance.splits.len() != chain.strips.len() {
-            return Err(error("every strip records its split"));
+        if balance.balances.len() != chain.strips.len() {
+            return Err(error("every strip records its balance"));
         }
         chain.roots = balance.roots;
-        for (strip, split) in chain.strips.iter_mut().zip(balance.splits) {
-            strip.split = split;
+        for (strip, split) in chain.strips.iter_mut().zip(balance.balances) {
+            strip.balance = split;
         }
     }
     if !pool {
@@ -1046,7 +1046,7 @@ pub fn check(program: &Program, analysis: &crate::Analysis) -> syn::Result<()> {
             ));
         }
         balance(execution).map_err(|message| error(message))?;
-        // GPU-ExpansionShare: sharing is optional; when recorded, the dispatch
+        // GPU-WorkSharing: sharing is optional; when recorded, the dispatch
         // is a spread single chain that expands at least once, with between
         // one and 65,536 pool slots and a u32 batch threshold.
         if let Share::Expansions { slots, min_chunks } = execution.share {

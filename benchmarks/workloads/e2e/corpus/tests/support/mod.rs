@@ -1,6 +1,6 @@
 //! Token-only adapters shared by the visible cases and configuration tables.
 #[macro_use]
-mod le_configurations;
+mod lookup_expand_configurations;
 
 macro_rules! host_view {
     (slice, $rows:expr) => {
@@ -15,14 +15,14 @@ macro_rules! host_view {
 // No query tokens are inspected or regenerated here.
 macro_rules! pipeline_configuration {
     ($case:ident, $name:ident;
-     planner: [le_runs];
+     planner: [lookup_expand_runs];
      merge: $merge:tt; canon: $canon:tt;
      intersection: $intersection:tt;
      host: [$load:ident] $view:ident [$($positional:ident)?];
      payload: [$($payload:tt)*];
      membership: $membership:tt; $(print_input: $print_input:ident;)? printer: $printer:path;) => {
         pipeline_configuration! { $case, $name;
-            planner: [le];
+            planner: [lookup_expand];
             merge: $merge; canon: $canon;
             intersection: $intersection;
             host: [$load] $view [$($positional)?];

@@ -10,7 +10,7 @@
 //! let r = [(1, 2), (1, 2), (2, 3)];
 //! let s = [(2, 4), (3, 5)];
 //! let answer: std::collections::BTreeSet<_> = mini_linq::compile! {
-//!     pipeline { plan = cq_planners::order(prefix min_arity, fine); }
+//!     pipeline { plan = cq_planners::order(prefix min_arity, variable_at_a_time); }
 //!     struct Q;
 //!     relation r(x: i32, y: i32);
 //!     relation s(y: i32, z: i32);
@@ -24,26 +24,26 @@
 //! The pass parses exactly these arguments:
 //!
 //! ```text
-//! written, coarse
-//! written, fine
+//! written, atom_at_a_time
+//! written, variable_at_a_time
 //! hypergraph
 //! transfer
-//! le
-//! prefix connected, coarse
-//! prefix connected, fine
-//! prefix min_arity, coarse
-//! prefix min_arity, fine
-//! elimination, coarse
-//! elimination, fine
+//! lookup_expand
+//! prefix connected, atom_at_a_time
+//! prefix connected, variable_at_a_time
+//! prefix min_arity, atom_at_a_time
+//! prefix min_arity, variable_at_a_time
+//! elimination, atom_at_a_time
+//! elimination, variable_at_a_time
 //! ```
 //!
-//! Empty arguments select `written, coarse`. Unknown names, missing granularity,
+//! Empty arguments select `written, atom_at_a_time`. Unknown names, missing granularity,
 //! and trailing tokens are errors. The same macro can start an explicit queue:
 //!
 //! ```rust
 //! let rows = [(1,), (2,), (2,)];
 //! let answer: std::collections::BTreeSet<_> = cq_planners::order! {
-//!     arguments { elimination, fine };
+//!     arguments { elimination, variable_at_a_time };
 //!     pipeline {
 //!         mini_linq::passes::index_demands,
 //!         mini_linq::passes::lower,
@@ -64,13 +64,13 @@
 //!
 //! | Planner | Recorded valuation |
 //! | --- | --- |
-//! | Written | Written clause order; coarse uses full atoms, fine splits each atom in place |
-//! | Hypergraph | Written/coarse plus the full upward/downward Yannakakis reducer when acyclic |
-//! | Transfer | Coarse connected growth within written atom runs, with predicate/binding/block boundaries fixed; forward then backward semijoins rooted at the stream |
-//! | LE | Written outer/Rust chain, early bound-key lookups in GYO ear order, demand-delayed coarse expansions, PartialReducer reductions |
+//! | Written | Written clause order; atom-at-a-time uses full atoms, variable-at-a-time splits each atom in place |
+//! | Hypergraph | Written/atom-at-a-time plus the full upward/downward Yannakakis reducer when acyclic |
+//! | Transfer | AtomAtATime connected growth within written atom runs, with predicate/binding/block boundaries fixed; forward then backward semijoins rooted at the stream |
+//! | Lookup & Expand | Written outer/Rust chain, early bound-key lookups in GYO ear order, demand-delayed atom-at-a-time expansions, PartialReducer reductions |
 //! | Prefix connected | Ready connected atoms before disconnected atoms, then written position |
 //! | Prefix min_arity | Connected atoms, then smallest resulting heading arity, then written position |
-//! | Elimination | Coarse ranks atoms by elimination variables; fine enumerates the reversed elimination order so connecting variables precede leaf products |
+//! | Elimination | AtomAtATime ranks atoms by elimination variables; variable-at-a-time enumerates the reversed elimination order so connecting variables precede leaf products |
 //!
 //! All planners use elaboration's relational selection pushdown. Hypergraph
 //! places tree reductions before the first atom only in acyclic scopes, but
@@ -100,7 +100,7 @@
 //! reference returns, a target must return the same set without panic. A panicking
 //! reference admits either target outcome. Rust lets, generators and guards stay
 //! opaque and retain their relative order, free-variable binders and written
-//! relational predecessors. LE completes prior expansions before each Rust step
+//! relational predecessors. Lookup & Expand completes prior expansions before each Rust step
 //! and leaves generated columns owned by their pattern bindings.
 //! Equality assumes Leibniz identity. Effects and evaluation counts lie outside
 //! this denotation.
@@ -116,10 +116,10 @@
 //! product of 576 rows becomes 24, with equal answer sets, and keeps the compiled
 //! 24-visit cost probe.
 //!
-//! `triangle`, `chain` (the public `oriented_chain` scenario), and `fine_triangle`
+//! `triangle`, `chain` (the public `oriented_chain` scenario), and `variable_at_a_time_triangle`
 //! have authored plans for every planner in `tests/fixtures/`. The two triangle
 //! CQ inputs are identical; each planner's split determines its VO. These plans
-//! remain checked inputs, not mandatory optimizer output text. LE additionally
+//! remain checked inputs, not mandatory optimizer output text. Lookup & Expand additionally
 //! captures H05, H09, D72-inner and a recursive fallback block. An intentional
 //! fixture change can be captured with `cargo run --example pin_plans` and reviewed;
 //! ordinary tests never regenerate fixtures.

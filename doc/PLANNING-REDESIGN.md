@@ -60,7 +60,7 @@ the dated acceptance below records exact gates and matched paired measurements.
    Until that cutover, contract 1's single-owner goal is not a claim that
    Datalog's pre-VO ordering and layout selection have already been removed.
 6. **Docs match code.** `R-PartialReducer` is the filter-gated, non-root reduction
-   policy, not the full Yannakakis pass; Plan-Le's composition matches the
+   policy, not the full Yannakakis pass; Plan-LookupExpand's composition matches the
    implementation.
 7. **One Rust expression; relational predicates have their own syntax**
    (decided 2026-10-28).
@@ -162,13 +162,13 @@ the dated acceptance below records exact gates and matched paired measurements.
 | Layer | Decision made there today | Disposition |
 |---|---|---|
 | `cq-syntax guard::term` (retired) | Rust recognition and field-path parameters | replaced by explicit `where` and query-closed `Term::Closed(syn::Expr)` (contract 7) |
-| `cq-order Written` | identity sequence, cross products kept | explicit reference retained; Connected/Coarse facade default done (contract 2) |
+| `cq-order Written` | identity sequence, cross products kept | explicit reference retained; Connected/AtomAtATime facade default done (contract 2) |
 | `cq-reduce PartialReducer` | reduce only filter-ranked subtrees, never the root | retained default policy (contract 2/6); P8 measured the full-reducer cost below: unconditional FullReducer loses overall; an evidence-only selective proposal remains unimplemented |
 | `cq-relational-lowering` (was `cq-elaborate`) | predicate binder choice (branch join topology deleted) | done: predicate placement recorded in VO as `restrict R@i where P;` by `cq-order` (O-Restrict, order-independent H-Local shared with H-FilterRank); reducers rank by recorded restrictions; lowering (RL-*) applies only recorded decisions; a hoisted block's finite domain is the VO prefix binding its free columns; RA rewrites live in `cq-ra-rewrites` |
 | CQ `normalize` | computed head becomes `Bind` | retain original Rust; placement uses free variables, not expression classification (contract 7) |
 | `cq-physical-lowering` | probe first / eager / Let vs Pipe | representation choices only; point and ordered demands and join keys are consumed from matched, checked IX requirements |
 | Sequence decomposition | preserves recorded relational construction | P3.3-lite removes automatic replanning; ordering belongs to VO |
-| `cq_planners::order(le)` | Lookup = dropped-column subatom, phase not recorded | fold into the default planner with recorded phases |
+| `cq_planners::order(lookup_expand)` | Lookup = dropped-column subatom, phase not recorded | fold into the default planner with recorded phases |
 | GPU emitter | tile defaults, virtual-range publication, retry protocol | representation; document |
 | Datalog `fork` | authored seminaive permutation reaches CQ as explicit order advice | done for authored order (contract 5); argument correspondence remains an open issue below |
 | printers/cq-syntax (closed by InternedStrings) | string-literal branches (`StringLiteral`, `relational_string_eq`, string bound forcing a scan) | deleted; one typed form, operands are A-Domain captures |
@@ -186,7 +186,7 @@ sit where a representation is introduced.**
 | Layer | Owns (decisions) | Semantics / laws | Contracts | State |
 |---|---|---|---|---|
 | CQ surface | atoms, `where` relational predicates, opaque total Rust `if/let/for` | set denotation; `where` = selection by representation Eq/Ord; Rust placed by free variables | 7 | implemented; expanded-Rust audit in progress |
-| CQ → VO → RA (planning) | join order, reductions, **Lookup/Expand order and Expand placement** (L&E §4), block placement | VO/RA refinement of the written order | 1, 2, 5 | order + Datalog advice done; Sequence replanning removed (P3.3-lite); GPU TPC-H and CPU TPC-H evidence done (P3.3e); per-round DOOP counts and CPU retained-prefix grading open |
+| CQ → VO → RA (planning) | join order, reductions, **Lookup/Expand order and Expand placement** (Lookup & Expand §4), block placement | VO/RA refinement of the written order | 1, 2, 5 | order + Datalog advice done; Sequence replanning removed (P3.3-lite); GPU TPC-H and CPU TPC-H evidence done (P3.3e); per-round DOOP counts and CPU retained-prefix grading open |
 | Structures (representation) | provider role (scan column vs index run), codec, summaries, grouped runs, copy vs read, join filters (exact / min-max / Bloom), positions | α abstraction laws: decode, enclosure, factorization, bounded-error directory, preserved ops | 8 (`doc/STORAGE.md`) | designed; type-blind provider dispatch partly implemented |
 | Sequence + grading (execution shape) | tiles aligned to vectors/blocks, deferred ranges from stored offsets, launch/scan/fold/sync facts, adaptive choose from evidence | positions and sizes; BE-* rules | translator-decides-nothing, 7 (representation facts) | launch facts done; storage-aware shape open |
 | Translators (pull, Rayon, CUDA, Metal) | nothing (target contract) | per-construct correctness | T-Pull/T-Tasks/T-Gpu | anchors registered in `DESIGN-ANCHORS.tsv`; recorded launch/realization cutover done, remaining recognition and runtime-policy violations open |
@@ -234,7 +234,7 @@ an evidence file.
 This checked document is the **only VO count/key input**. Without an explicit
 order, Plan-Prefix reads equality row counts for full input bindings and
 surviving key declarations through the recorded correspondence, applying the
-existing O-EvidenceLe root/L&E rule and its unchanged filter/written ties.
+existing O-EvidenceLookupExpand root/Lookup & Expand rule and its unchanged filter/written ties.
 Missing counts or keys select the defined default; no statistic is guessed
 from syntax. An explicit order bypasses statistical selection. VO no longer
 has inline `count`/`key` annotations or a `PlanOptions.evidence` field.
@@ -311,7 +311,7 @@ authored `h=m=1` reference policy is normalized row work, not hardware timing.
 Candidates are **valuations**, the object VO itself orders: a sequence of
 reads over the reorderable positive prefix, each naming an occurrence and the
 variables it retains. An occurrence takes exactly one of the three forms the
-production checkers admit (WF-VO-Subatoms, CK-Le):
+production checkers admit (WF-VO-Subatoms, CK-LookupExpand):
 
 - *expand*: one full read;
 - *lookup, expand*: one partial read retaining only variables already bound,
@@ -1701,7 +1701,7 @@ The greedy planning rank and every reused demand are printed.
 A hole whose incumbent or winner lacks an estimate retains the recorded
 incumbent. No runtime guard or pair of alternative plans is emitted.
 Existing partial-read/nested work without finite model certificates remains
-explicitly unknown rather than being replaced by an uncosted coarse plan.
+explicitly unknown rather than being replaced by an uncosted atom-at-a-time plan.
 
 **Filtered views.** O-Restrict records each H-Local predicate as `restrict
 R@i where P` on its target occurrence whatever the order, and RL-Restrict
@@ -2033,12 +2033,12 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
 - **P2 Merge remote** `origin/codex/all-answers` (RadixSplineRun, RadixSpline,
   MCCL, Mac work, provider-contract refactor), reconciling on the type-blind
   design.
-- **P3 Lookup/Expand (L&E) without a new IR** (revised 2026-10-29 after
+- **P3 Lookup & Expand without a new IR** (revised 2026-10-29 after
   reading Birler/Kemper/Neumann PVLDB'24 in full). The paper's result laws
   reduce to flat RA (`e(R→S) ≡ R⋈S`, `head(R→S) ≡ R⋉S`, lookup reordering is
-  semijoin reordering), so VO/RA already express L&E's meaning: a lookup is a
+  semijoin reordering), so VO/RA already express Lookup & Expand's meaning: a lookup is a
   subatom that binds nothing (RL-Check, `⋉`), an expand is the full subatom
-  (RL-Join, `⋈`); Plan-Le/CK-Le check it. What the paper adds is operational
+  (RL-Join, `⋈`); Plan-LookupExpand/CK-LookupExpand check it. What the paper adds is operational
   and lives where match sets are values: reuse of the lookup's match set for
   the expand (Structures ST-Share/STR-Witness; Sequence buckets, BE-Bind),
   iterators stored in builds (Fig. 4), and per-tuple smallest-side
@@ -2047,9 +2047,9 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   rules are α-cyclic; keys are heavily skewed; smallest-side intersection
   saves 4.8×/15.4× on generic AIPT_Store and 3.4×/2.4× on array load only if
   placed early; ~1× on virtual dispatch and Assign_Param.
-  - **P3.1 Checked advice for every L&E decision** at its owner layer:
+  - **P3.1 Checked advice for every Lookup & Expand decision** at its owner layer:
     step-level VO order advice (`R@k(b̄)` lookup, `R@k` expand, adjacent
-    fine subatoms as intersection points; WF-VO + CK-Le), k-way
+    variable-at-a-time subatoms as intersection points; WF-VO + CK-LookupExpand), k-way
     `smallest(...)` Physical advice, existing `retain_lookups`/`join_filter`
     Structures advice. Plus counters at each fused expansion (GPU
     `emit.rs` fused expansion, CPU pull printer) per rule/delta/stage.
@@ -2076,7 +2076,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
       are not where fixpoint time goes; per-hole time from the counters must
       choose targets.
     Diagnosis (2026-10-30): answers are exact in every variant; the
-    semantics (VO/RA meaning, L&E as subatom phases) hold. The losses are
+    semantics (VO/RA meaning, Lookup & Expand as subatom phases) hold. The losses are
     implementation: the retired `lookup_first` was an exact-semijoin adaptation of
     RPT (doc/formal/passes.tex, order(transfer)), not RPT's cheap Bloom
     pipeline. It materializes stored transfers, probes again, replicates
@@ -2090,10 +2090,10 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     including adaptive optional-filter advice/provenance and their formal rules.
     GPU automatic routes use decomposition plus existing grading; authored
     Sequence recipes, `choose` and key partitions remain.
-  - **P3.3** Default planner emits L&E phases from evidence; grading learns
+  - **P3.3** Default planner emits Lookup & Expand phases from evidence; grading learns
     R's schedule shapes (retained small prefixes, segmented fan-out) from
     recorded evidence; GPU match-set carrier follows P4. **Status
-    (2026-10-31):** slice A (O-EvidenceLe/CK-EvidenceLe: recorded counts and
+    (2026-10-31):** slice A (O-EvidenceLookupExpand/CK-EvidenceLookupExpand: recorded counts and
     TPC-H keys in the VO; a key-functional root replaces the written root only
     when it dominates it — count ≥, filter rank ≥, and no neighbour other
     than the written root filtered as strongly), slice B (GR-RetainPrefix,
@@ -2390,7 +2390,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   [`p4gpu-cached-smallest.results.json`](../benchmarks/gpu/compare/p4gpu-cached-smallest.results.json).
   Remaining: a faster smallest
   read (e.g. dense or cached candidate directories, measured) before any
-  default use, Retain/Expand (retained L&E witnesses need the GPU target's
+  default use, Retain/Expand (retained Lookup & Expand witnesses need the GPU target's
   witness support), and encoded FOR key packing (two P4 DECODE V sites).
   **Slice C implementation:** canonical references use the constrained
   full-row/unit-item `radix_set` token and ordinary resident `RadixLayout`.
@@ -2843,7 +2843,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   Masks versus Tree is closed with Masks retained; the selective proposal is
   not implemented. `delta=k` SRDatalog plans are in progress. Placement spine
   remains conditional on a branching machine.
-  **delta=k coarse-order revisit (2026-11-03): census and CPU experiment.**
+  **delta=k atom-at-a-time-order revisit (2026-11-03): census and CPU experiment.**
   `k` is the zero-based original body occurrence, not an IDB ordinal or
   reordered position. Default / field-flow source queries have 82 / 85 rules
   (88 / 91 single-head expansions); 20 / 22 rules contain at least two
@@ -2876,7 +2876,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   **Measurement stopped on user direction:** retained CPU samples are
   exploratory only, not a default/planning decision; no ratios are promoted
   here. Imported occurrence orders were measured before reviewing their
-  interaction with evidence roots, L&E phases, Masks, join filters, blocked
+  interaction with evidence roots, Lookup & Expand phases, Masks, join filters, blocked
   scans, provider selection and admission/canon. A legal checked permutation
   alone does not justify that experiment. Remaining exports had been moved
   to `/dev/shm`; interrupted samples are discarded. No GPU benchmarks ran.
@@ -2888,8 +2888,8 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   delaying an already-bound array-kind membership until after RSI expansion.
   P3.3e's DL-Fanout reaches every variant but only informs admission; CQ
   `Planning` transports neither that evidence nor per-round counts. A therefore
-  uses ordinary Prefix/Coarse, not evidence-driven root selection. Masks is
-  enabled but these holes have no qualifying Restrict; no optional L&E split,
+  uses ordinary Prefix/AtomAtATime, not evidence-driven root selection. Masks is
+  enabled but these holes have no qualifying Restrict; no optional Lookup & Expand split,
   P7 filter or P5 blocked-scan decision was active. Complete CPU expansions,
   Structures, serial Sequence (parallel prints Structures directly), and the
   selected GPU delta-2 realization review support the joint Datalog planner
@@ -3002,7 +3002,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   | `cycle4` | 406.7 | — | cyclic |
   | `existential` | 150.0 | 152.5 | 1.00793 [0.98042, 1.03091] |
   | `fact_star` | 404.5 | 623.1 | 1.54812 [1.52968, 1.57586] |
-  | `fine_triangle` | 250.8 | — | cyclic |
+  | `variable_at_a_time_triangle` | 250.8 | — | cyclic |
   | `intersection` | 140.0 | 214.2 | 1.53711 [1.52049, 1.55390] |
   | `loomis_whitney_4` | 459.4 | — | cyclic |
   | `oriented_chain` | 402.0 | 498.1 | 1.23592 [1.22223, 1.24759] |
@@ -3180,7 +3180,7 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
    Staging compares recorded additions with `decisions(source, ...)`
    (`passes/cq-staging/src/lib.rs:177-181`); CK-Transfer recompiles reductions
    and transfers them (`planning/planners/plan/src/lib.rs:425-435`);
-   CK-EvidenceLe calls `dominating`, which calls the ranked read planner
+   CK-EvidenceLookupExpand calls `dominating`, which calls the ranked read planner
    (`passes/cq-order/src/evidence.rs:285,199,130-167`); GPU Datalog
    `check_device` compares with `realize(restore(...))`
    (`backends/gpu/datalog/src/storage.rs:347`). Replace producer replay
@@ -3380,7 +3380,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   (`backends/gpu/datalog/facade/tests/heapalloc.rs`) routes.
 - Historical phase 2 used field-path parameters under superseded contract 3.
   Contract 7 instead stores arbitrary query-closed Rust expressions; default
-  order remains `Prefix(Connected)/Coarse`.
+  order remains `Prefix(Connected)/AtomAtATime`.
 - Phase 3 done for ordering; Masks remains the bottom-up Yannakakis pass
   restricted to filter-carrying inner subtrees, not a full reducer;
   `passes.tex`, `STATUS.md` and `cq-reduce` say so, and `Tree` remains the
@@ -3420,7 +3420,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
 - P3.3-lite removes automatic Sequence replanning rather than demoting its
   ordering authority. Contract 4 is superseded by contract 7; expression
   classification and Sequence join replanning must not return. Open: remeasure
-  the `delta=k` SRDatalog coarse-plan translation that regressed batik GPU,
+  the `delta=k` SRDatalog atom-at-a-time-plan translation that regressed batik GPU,
   under the current CQ/VO ordering authority (see P8).
 - M0 baseline (P3.3-lite + transitional P3c sort canon), 2026-10-30.
   Expanded gate vs `0072f5fb`: every target differs, 518 hunks, all in the
@@ -3433,7 +3433,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   realization. GPU H04 SF1 automatic 1.213 [1.169, 1.225] is accepted: the
   deleted `lookup_first` hid it; the preserved order materializes filtered
   Lineitem (dispatches 1 → 2). **Correction (P3.3, 2026-10-31):** recovering
-  it was a CQ → VO ordering decision (O-EvidenceLe streams Lineitem and reads
+  it was a CQ → VO ordering decision (O-EvidenceLookupExpand streams Lineitem and reads
   Orders through its key, one dispatch), not grading: H04 SF1 automatic is now 0.661
   of `c1b75718`, without a revived transfer. `cq_storage::dedup::sort` defers work to the first
   `next()`, so an undemanded result evaluates nothing.

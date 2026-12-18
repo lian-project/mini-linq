@@ -18,9 +18,9 @@ const FULL_REDUCER: Options = Options {
     semijoins: Reductions::FullReducer,
 };
 
-/// One full subatom per atom in written order: the coarse plan the reducer
+/// One full subatom per atom in written order: the atom-at-a-time plan the reducer
 /// extends.
-fn coarse(source: &cq::Program) -> valuation::Program {
+fn atom_at_a_time(source: &cq::Program) -> valuation::Program {
     let steps = source.query.body.iter().enumerate().map(|(clause, item)| {
         let cq::BodyItem::Positive { atom } = item else {
             if let cq::BodyItem::Equality(e) = item {
@@ -70,9 +70,9 @@ type ReductionsSchedule = Vec<(usize, usize)>;
 fn schedule(text: &str) -> (JoinTree, ReductionsSchedule) {
     let source: cq::Program = syn::parse_str(text).unwrap();
     let normal = cq::normal::normalize(&source).unwrap();
-    let plan = cq_reduce::compile(&normal, &coarse(&normal), &FULL_REDUCER)
+    let plan = cq_reduce::compile(&normal, &atom_at_a_time(&normal), &FULL_REDUCER)
         .expect("YA scheduling exercise must emit complete legal reductions");
-    cq_reduce::check(&normal, &coarse(&normal), &plan, &FULL_REDUCER).unwrap();
+    cq_reduce::check(&normal, &atom_at_a_time(&normal), &plan, &FULL_REDUCER).unwrap();
     let tree = Analysis::of(&normal)
         .join_tree
         .expect("every fixture is acyclic");
@@ -216,5 +216,5 @@ fn a_cyclic_query_has_no_schedule() {
         relation E(a:i32,b:i32);
         answer(x) :- E(x,y), E(y,z), E(z,x);
     };
-    assert!(cq_reduce::compile(&source, &coarse(&source), &FULL_REDUCER).is_err());
+    assert!(cq_reduce::compile(&source, &atom_at_a_time(&source), &FULL_REDUCER).is_err());
 }

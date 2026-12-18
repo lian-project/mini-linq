@@ -1,5 +1,5 @@
-//! GPU-Launch balance selection: formal rules GPU-FactorRoot, GPU-RootSelect,
-//! GPU-ExpansionShare, GPU-OutputSplit and GPU-LevelSplit.
+//! GPU-Launch balance selection: formal rules GPU-KeyFactorization, GPU-RootSelect,
+//! GPU-WorkSharing, GPU-BalanceOutput and GPU-BalanceLevels.
 //!
 //! How a dispatch's work is divided among blocks is selected here, once per
 //! dispatch and before any of its kernels is printed. The result is a launch
@@ -10,17 +10,17 @@
 use std::collections::BTreeSet;
 
 use cq_lang_gpu::publication::FlatRows;
-use cq_lang_gpu::{ChainBalance, Execution, FactorRoot, Partition, RootUnits, Share, Split, SplitList, Synchronization};
+use cq_lang_gpu::{ChainBalance, Execution, KeyFactorization, Partition, RootUnits, Share, Balance, BalanceList, Synchronization};
 use cq_lang_sequence::ResourceAllocation;
 
 use super::{Chain, Compiler, Operation, error, output_slots};
 
-/// GPU-OutputSplit: every nonempty unit, at most 2^18 listed. A unit written
+/// GPU-BalanceOutput: every nonempty unit, at most 2^18 listed. A unit written
 /// in place occupies one warp for its rows whatever their number, so listing
 /// small units too lets the split kernel fill every thread (DOOP -0.2..-0.8 %).
-const OUTPUT_LIST: SplitList = SplitList { tiny: 0, entries: 1 << 18 };
-/// GPU-LevelSplit: ranges of more than 32 children, at most 2^16 listed.
-const LEVEL_LIST: SplitList = SplitList { tiny: 32, entries: 1 << 16 };
+const OUTPUT_LIST: BalanceList = BalanceList { tiny: 0, entries: 1 << 18 };
+/// GPU-BalanceLevels: ranges of more than 32 children, at most 2^16 listed.
+const LEVEL_LIST: BalanceList = BalanceList { tiny: 32, entries: 1 << 16 };
 
 /// What the dispatch's publication fixes for the selection.
 pub(super) struct Published<'a> {
@@ -36,7 +36,7 @@ pub(super) struct Published<'a> {
     pub counters: bool,
 }
 
-/// Select every chain's root units and strip splits, and whether the
+/// Select every chain's root units and strip balances, and whether the
 /// recorded expansion pool is kept.
 pub(super) fn select(
     compiler: &Compiler<'_>,
@@ -52,61 +52,61 @@ pub(super) fn select(
         // Root units divide the dispatch's only chain, read from its source.
         let rooted = chains.len() == 1 && chain.stored.is_none();
         let mut factor = if rooted && !published.witness_cut {
-            factor_root(compiler, published, chain)?
+            key_factorization(compiler, published, chain)?
         } else {
             None
         };
         let select = rooted
             && matches!(execution.partition, Partition::Spread { .. })
             && selects(compiler, published, chain);
-        // GPU-ExpansionShare: one expansion over the original roots is
+        // GPU-WorkSharing: one expansion over the original roots is
         // distributed by the root tiles alone, without a pool of polling
         // helpers. A select can concentrate expensive ranges in a few tiles,
-        // and a cooperative witness schedule keeps its pool. An `unshared;`
+        // and a cooperative witness schedule keeps its pool. A `no_work_sharing;`
         // terminal drops the pool of any other expanding dispatch: its blocks
         // each expand their own root tile.
         if matches!(execution.share, Share::Expansions { .. })
             && !cooperative(chain)
-            && (compiler.unshared || (record.strips.len() == 2 && !select))
+            && (compiler.no_work_sharing || (record.strips.len() == 2 && !select))
         {
             pool = false;
         }
-        // GPU-OutputSplit: a product root lists its heavy products.
+        // GPU-BalanceOutput: a product root lists its heavy products.
         let product = factor.as_mut().is_some_and(|factor| {
-            factor.split = factor.group.is_some().then_some(OUTPUT_LIST);
-            factor.split.is_some()
+            factor.balance_output = factor.group.is_some().then_some(OUTPUT_LIST);
+            factor.balance_output.is_some()
         });
         listed |= product;
-        let mut splits = vec![Split::None; record.strips.len()];
+        let mut balances = vec![Balance::None; record.strips.len()];
         if !product {
             let single_head = chains.len() == 1 && execution.synchronization == [Synchronization::CallerOwned];
-            let (level, output) = split_expansions(compiler, published, index, chain, record, single_head, !listed)?;
+            let (level, output) = balanced_expansions(compiler, published, index, chain, record, single_head, !listed)?;
             if let Some(level) = level {
-                splits[level] = Split::Level(LEVEL_LIST);
+                balances[level] = Balance::Level(LEVEL_LIST);
             }
             if let Some(output) = output {
-                splits[output] = Split::Output(OUTPUT_LIST);
+                balances[output] = Balance::Output(OUTPUT_LIST);
                 listed = true;
             }
         }
-        selected.push(ChainBalance { roots: RootUnits { factor, select }, splits });
+        selected.push(ChainBalance { roots: RootUnits { factor, select }, balances });
     }
     cq_lang_gpu::select_balance(execution, selected, pool)
 }
 
-/// GPU-LevelSplit and GPU-OutputSplit eligibility of one chain: the strips
-/// of its level-split and output-split expansions.
+/// GPU-BalanceLevels and GPU-BalanceOutput eligibility of one chain: the strips
+/// of its level-balanced and output-balanced expansions.
 ///
-/// The terminal requests splits (`split;`). A split expansion is a keyed
+/// The terminal requests balancing (`balance_expansions;`). A balanced expansion is a keyed
 /// range read of a run or radix provider with nothing that needs a lane's
 /// own state: no witness, smallest probe, whole-relation read, fold, child
-/// slice, deferred range or in-place child count. The output split takes the
+/// slice, deferred range or in-place child count. The output balance takes the
 /// chain's last expansion when only flattens, tiles and maps that keep every
 /// row follow it (a dropped row would leave its reserved output row
-/// unwritten). The level split takes the first expansion of a caller-owned
+/// unwritten). The level balance takes the first expansion of a caller-owned
 /// single chain when another expansion follows and its parents carry no
 /// witness ordinal.
-fn split_expansions(
+fn balanced_expansions(
     compiler: &Compiler<'_>,
     published: &Published<'_>,
     index: usize,
@@ -122,7 +122,7 @@ fn split_expansions(
     let (Some(&first), Some(&last)) = (expansions.first(), expansions.last()) else {
         return Ok((None, None));
     };
-    if !compiler.output_split
+    if !compiler.balance_expansions
         || published.virtual_range.is_some()
         || published.counters
         || record.split_child.is_some()
@@ -186,18 +186,18 @@ fn selects(compiler: &Compiler<'_>, published: &Published<'_>, chain: &Chain) ->
         && (compiler.rows.has_radix_provider(provider) || compiler.rows.run_provider(provider))
 }
 
-/// GPU-FactorRoot eligibility, structural and per chain: the terminal's
+/// GPU-KeyFactorization eligibility, structural and per chain: the terminal's
 /// recorded request, a plain gathered terminal (no deferred range), a sorted
 /// run source whose physical fields `0..|J|` are exactly the root columns any
 /// operation reads and at least one other root column nothing but the output
 /// reads, with no store, fold, canonicalization or witness range read (the
 /// terminal is a set).
-fn factor_root(
+fn key_factorization(
     compiler: &Compiler<'_>,
     published: &Published<'_>,
     chain: &Chain,
-) -> syn::Result<Option<FactorRoot>> {
-    if !compiler.factor_roots || published.virtual_range.is_some() {
+) -> syn::Result<Option<KeyFactorization>> {
+    if !compiler.factorize_delta || published.virtual_range.is_some() {
         return Ok(None);
     }
     if chain.operations.iter().any(|operation| {
@@ -253,17 +253,17 @@ fn factor_root(
             .iter()
             .find(|(_, candidate)| **candidate == slot)
             .map(|(column, _)| column.clone())
-            .ok_or_else(|| error("GPU-FactorRoot: a root field has no device column"))
+            .ok_or_else(|| error("GPU-KeyFactorization: a root field has no device column"))
     };
     // Recorded in physical field order.
     let columns = |slots: &BTreeSet<usize>, fields: &[(usize, usize)]| {
         let mut pending = slots.clone();
         fields.iter().filter(|(slot, _)| pending.remove(slot)).map(|&(slot, _)| column(slot)).collect::<syn::Result<Vec<_>>>()
     };
-    Ok(Some(FactorRoot {
+    Ok(Some(KeyFactorization {
         keys: columns(&keys, &ordered[..split])?,
         payload: columns(&payload, &ordered[split..])?,
         group: group.map(column).transpose()?,
-        split: None,
+        balance_output: None,
     }))
 }

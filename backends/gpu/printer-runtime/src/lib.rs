@@ -35,7 +35,7 @@ pub fn launch_grid_for_kernel(
     Ok((parts.max(1) as u64).min(resident).min(u64::from(u32::MAX)) as u32)
 }
 
-/// Polled ExpansionShare grid: at most two blocks per SM, never above
+/// Polled work-sharing grid: at most two blocks per SM, never above
 /// residency (one-block probe preparation, as [`launch_grid_for_kernel`]).
 /// Kernels resident at two or fewer blocks per SM keep their full grid.
 pub fn polled_grid_for_kernel(
@@ -78,7 +78,7 @@ impl ProgramLaunch {
         self.config.grid_dim.0
     }
 
-    /// Polled ExpansionShare grid: at most two blocks per SM within the
+    /// Polled work-sharing grid: at most two blocks per SM within the
     /// envelope (fewer pollers); kernels resident at <= 2/SM are unchanged.
     pub fn polled_blocks(&self) -> u32 {
         self.resident_blocks().min(self.multiprocessors.saturating_mul(2))

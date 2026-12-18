@@ -49,7 +49,7 @@ fn vo(source: &cq::Program, steps: TokenStream) -> valuation::Program {
     )
     .unwrap()
 }
-fn coarse(source: &cq::Program) -> valuation::Program {
+fn atom_at_a_time(source: &cq::Program) -> valuation::Program {
     let steps = source
         .query
         .body
@@ -75,7 +75,7 @@ fn coarse(source: &cq::Program) -> valuation::Program {
     valuation::contract::check(source, &program).unwrap();
     program
 }
-/// The Written/Coarse order with its recorded O-Restrict restrictions.
+/// The Written/AtomAtATime order with its recorded O-Restrict restrictions.
 fn restricted(source: &cq::Program) -> valuation::Program {
     cq_order::compile(source, &cq_order::Options::default()).unwrap()
 }
@@ -131,7 +131,7 @@ fn generated_results_do_not_shadow_declared_relations() {
         struct Collision; relation r0(x: i32); relation r1(x: i32); relation r2(x: i32);
         r2(x) :- r0(x);
     });
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     assert_plan(
         &target,
         quote! {
@@ -141,9 +141,9 @@ fn generated_results_do_not_shadow_declared_relations() {
 }
 
 #[test]
-fn coarse_plans_elaborate_relation_at_a_time() {
+fn atom_at_a_time_plans_elaborate_relation_at_a_time() {
     let source = chain();
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     assert_plan(
         &target,
         quote! {
@@ -162,7 +162,7 @@ fn literals_are_relational_reads_and_repeats_are_relational_equalities() {
         answer(x, y) :- R(x, 5), S(x, x), if { *x > 0 }, let y: i32 = *x + 1;
     });
     let normal = cq::normal::normalize(&source).unwrap();
-    let target = compile(&normal, &coarse(&normal)).unwrap();
+    let target = compile(&normal, &atom_at_a_time(&normal)).unwrap();
     let selections: Vec<_> = target
         .plan
         .definitions
@@ -228,7 +228,7 @@ fn a_computed_head_is_a_final_bind_with_variable_output() {
         relation answer(value: i32); answer(*a + *c) :- R(a, b), S(b, c);
     });
     let normal = cq::normal::normalize(&source).unwrap();
-    let target = compile(&normal, &coarse(&normal)).unwrap();
+    let target = compile(&normal, &atom_at_a_time(&normal)).unwrap();
     assert_eq!(target.plan.output.head.variables().count(), 1);
     let final_bind = target
         .plan
@@ -242,7 +242,7 @@ fn a_computed_head_is_a_final_bind_with_variable_output() {
 #[test]
 fn normalized_cross_atom_equalities_become_shared_join_headings() {
     let normal = cq::normal::normalize(&chain()).unwrap();
-    let target = compile(&normal, &coarse(&normal)).unwrap();
+    let target = compile(&normal, &atom_at_a_time(&normal)).unwrap();
     let analysis = ra::contract::check(&target).unwrap();
     for definition in &target.plan.definitions {
         if let ra::Operator::NaturalJoin(join) = &definition.operator {
@@ -273,7 +273,7 @@ fn protected_and_blocked_equalities_never_hide_a_cartesian_join() {
         let normal = cq::normal::normalize(&source).unwrap();
         let options = cq_order::Options {
             heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            split: cq_order::Split::Coarse,
+            split: cq_order::Split::AtomAtATime,
         };
         let ordered = cq_order::compile(&normal, &options).unwrap();
         let target = compile(&normal, &ordered).unwrap();
@@ -293,7 +293,7 @@ fn protected_and_blocked_equalities_never_hide_a_cartesian_join() {
 }
 
 #[test]
-fn fine_plans_keep_existential_projection_and_semijoin_meaning() {
+fn variable_at_a_time_plans_keep_existential_projection_and_semijoin_meaning() {
     let source = cq(quote! {
         struct Q; relation R(a: i32, b: i32); relation S(b: i32, c: i32); relation T(a: i32, c: i32);
         answer(a, c) :- R(a, b), S(b, c), T(a, c);
@@ -390,7 +390,7 @@ fn reduced_prefix_guards_keep_independent_support_witnesses() {
 fn seed_997_reductions_match_equality_classes_before_rust() {
     let surface = syn::parse_str(include_str!("fixtures/fuzz_997.cq")).unwrap();
     let normal = cq::normal::normalize(&surface).unwrap();
-    let written = coarse(&normal);
+    let written = atom_at_a_time(&normal);
     let steps = &written.valuation.steps;
     // The full upward/downward tree schedule from fuzz seed 997. Both v3
     // and v4 occur in opaque Rust, so alias solving must preserve their names.
@@ -467,7 +467,7 @@ fn reductions_match_every_protected_column_in_an_equality_class() {
     for (form_cq, form) in equality_forms(&source, &plan) {
         assert_eq!(compile(&form_cq, &form).unwrap(), target);
     }
-    let reference = lowered(&source, &coarse(&source)).unwrap();
+    let reference = lowered(&source, &atom_at_a_time(&source)).unwrap();
     ra::check_rewrite(&reference, &target).unwrap();
 }
 
@@ -483,7 +483,7 @@ fn independent_relations_commute_across_rust() {
         j = natural_join r with s; g = guard j if (10 / *x > 0);
         output g as answer(x,w);
     }};
-    refines(&source, &coarse(&source), &target).unwrap();
+    refines(&source, &atom_at_a_time(&source), &target).unwrap();
     let later_source = cq(quote! {
         struct Q; relation R(a: i32); relation S(b: i32);
         answer(x, w) :- R(x), S(w), if 10 / *x > 0;
@@ -495,7 +495,7 @@ fn independent_relations_commute_across_rust() {
         output j as answer(x,w);
     }};
     ra::contract::check(&late).unwrap();
-    refines(&later_source, &coarse(&later_source), &late).unwrap();
+    refines(&later_source, &atom_at_a_time(&later_source), &late).unwrap();
 }
 
 #[test]
@@ -509,8 +509,8 @@ fn rust_reordering_is_accepted_but_payload_mutations_are_rejected() {
         output g as answer(x,y);
     }};
     ra::contract::check(&target).unwrap();
-    refines(&source, &coarse(&source), &target).unwrap();
-    let mut changed = compile(&source, &coarse(&source)).unwrap();
+    refines(&source, &atom_at_a_time(&source), &target).unwrap();
+    let mut changed = compile(&source, &atom_at_a_time(&source)).unwrap();
     let node = changed
         .plan
         .definitions
@@ -521,7 +521,7 @@ fn rust_reordering_is_accepted_but_payload_mutations_are_rejected() {
         unreachable!()
     };
     guard.condition = syn::parse_quote!(*x != 1);
-    assert!(check(&source, &coarse(&source), &changed).is_err());
+    assert!(check(&source, &atom_at_a_time(&source), &changed).is_err());
 }
 
 #[test]
@@ -530,7 +530,7 @@ fn elaboration_retains_the_recorded_rust_placement() {
         struct Q; relation R(a:i32); relation S(b:i32);
         answer(x,y) :- R(x), S(w), if { *x != 0 && *w > 1 }, let y:i32 = 10 / *x;
     });
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     let chain: Vec<_> = target
         .plan
         .definitions
@@ -557,7 +557,7 @@ fn projection_cannot_discard_a_join_correlation() {
         o = project j keep {x,z}; output o as answer(x,z);
     }};
     ra::contract::check(&broken).unwrap();
-    assert!(check(&source, &coarse(&source), &broken).is_err());
+    assert!(check(&source, &atom_at_a_time(&source), &broken).is_err());
 }
 
 #[test]
@@ -571,7 +571,7 @@ fn relational_equality_commutes_with_total_rust() {
         output s as answer(x);
     }};
     ra::contract::check(&broken).unwrap();
-    refines(&source, &coarse(&source), &broken).unwrap();
+    refines(&source, &atom_at_a_time(&source), &broken).unwrap();
 }
 
 #[test]
@@ -628,7 +628,7 @@ fn written_reference_filters_literal_columns_before_dependent_expressions() {
         answer(x) :- R(x, 10 / *x, 5);
     });
     let normal = cq::normal::normalize(&surface).unwrap();
-    let source = coarse(&normal);
+    let source = atom_at_a_time(&normal);
     let written = lowered(&normal, &source).unwrap();
     check(&normal, &source, &written).unwrap();
     for target in [written, compile(&normal, &source).unwrap()] {
@@ -656,7 +656,7 @@ fn correspondence_accepts_independent_relational_placement() {
         struct Q; relation R(x:i32); relation S(w:i32);
         answer(x,w) :- R(x), if 10 / *x > 1, S(w);
     });
-    let written = coarse(&source);
+    let written = atom_at_a_time(&source);
     let hoisted = vo(&source, quote! { S@2(w); R@0(x); if 10 / *x > 1; });
     valuation::contract::check(&source, &hoisted).unwrap();
     let later = lowered(&source, &written).unwrap();
@@ -675,7 +675,7 @@ fn leibniz_equality_class_can_use_either_generator_binding() {
         answer(y) :- R(x,z), S(x), let y:bool = x.flag;
     });
     let normal = cq::normal::normalize(&surface).unwrap();
-    let source = coarse(&normal);
+    let source = atom_at_a_time(&normal);
     let target = compile(&normal, &source).unwrap();
     let first = &target.plan.definitions[0];
     let ra::Operator::Rename(rename) = &first.operator else {
@@ -707,7 +707,7 @@ fn projection_before_rust_can_discard_variables_outside_its_free_variables() {
         output out as answer(y);
     }};
     ra::contract::check(&target).unwrap();
-    refines(&source, &coarse(&source), &target).unwrap();
+    refines(&source, &atom_at_a_time(&source), &target).unwrap();
 }
 
 #[test]
@@ -773,7 +773,7 @@ fn relational_conjuncts_keep_their_independent_selection_domains() {
         struct Q; relation R(a:i32,b:i32,c:i32);
         answer(x,y,z) :- R(x,y,z), where x < y && y < z;
     });
-    let vo = coarse(&source);
+    let vo = atom_at_a_time(&source);
     let target = compile(&source, &vo).unwrap();
     let conditions: Vec<_> = target
         .plan
@@ -903,7 +903,7 @@ fn opaque_method_and_function_guards_keep_their_earliest_prefix() {
         let source: cq::Program = syn::parse_str(&format!(
             "struct Q; relation R(a:i32); relation P(k:i32,n:i64); answer(x,name) :- R(x), P(x,name), {guard};"
         )).unwrap();
-        let vo = coarse(&source);
+        let vo = atom_at_a_time(&source);
         let target = compile(&source, &vo).unwrap();
         let guard = target
             .plan
@@ -938,7 +938,7 @@ fn opaque_method_and_function_guards_keep_their_earliest_prefix() {
         struct Q; relation R(a:i32); relation S(b:i32);
         answer(x,y) :- R(x), S(y), if 10 / *x > 1;
     });
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     let guard = target
         .plan
         .definitions
@@ -966,7 +966,7 @@ fn opaque_method_and_function_guards_keep_their_earliest_prefix() {
     step.operator = syn::parse_quote!(select #input if (x > 1));
     ra::contract::check(&forged).unwrap();
     assert!(
-        check(&source, &coarse(&source), &forged).is_err(),
+        check(&source, &atom_at_a_time(&source), &forged).is_err(),
         "a target cannot replace an opaque Rust guard with a relational predicate"
     );
 }
@@ -981,7 +981,7 @@ fn opaque_multi_atom_guard_runs_once_its_free_variables_are_available() {
         &source,
         &cq_order::Options {
             heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            split: cq_order::Split::Coarse,
+            split: cq_order::Split::AtomAtATime,
         },
     )
     .unwrap();
@@ -1014,7 +1014,7 @@ fn generator_elaboration_round_trips_and_certifies_set_valued_binding() {
         struct Q; relation R(a: i32); relation answer(b: i32);
         answer(b) :- R(a), for b: i32 in 0..a, let c = b;
     });
-    let source = coarse(&normal);
+    let source = atom_at_a_time(&normal);
     let target = compile(&normal, &source).unwrap();
     lowered(&normal, &source).unwrap();
     assert_eq!(
@@ -1058,7 +1058,7 @@ fn literal_occurrences_drop_exact_source_positions_and_reject_changed_values() {
         });
         let normal = cq::normal::normalize(&source).unwrap();
         assert_eq!(normal, source);
-        let planned = coarse(&normal);
+        let planned = atom_at_a_time(&normal);
         let target = compile(&normal, &planned).unwrap();
         let rename = target
             .plan
@@ -1102,7 +1102,7 @@ fn literal_occurrences_drop_exact_source_positions_and_reject_changed_values() {
         answer(1) :- R(-7,true,"fixed");
     });
     let normal = cq::normal::normalize(&source).unwrap();
-    let target = compile(&normal, &coarse(&normal)).unwrap();
+    let target = compile(&normal, &atom_at_a_time(&normal)).unwrap();
     let rows = ra::contract::check(&target).unwrap();
     let occurrence = target
         .plan
@@ -1119,7 +1119,7 @@ fn negation_elaborates_direct_host_keys_without_redundant_projection() {
         struct Negative; relation R(a:i32,b:i32); relation K(a:i32,b:i32);
         answer(x,y) :- R(x,y), !K(x,y);
     });
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     assert_plan(
         &target,
         quote! {
@@ -1140,7 +1140,7 @@ fn negative_constants_repeats_and_wildcards_match_reference_semantics() {
              answer(x) :- R(x), !K({args});"
         ))
         .unwrap();
-        let written = coarse(&source);
+        let written = atom_at_a_time(&source);
         let target = compile(&source, &written).unwrap();
         let reference = lowered(&source, &written).unwrap();
         let anti = target
@@ -1213,7 +1213,7 @@ fn raw_negation_names_match_reference_semantics() {
                     &normal,
                     &cq_order::Options {
                         heuristic: cq_order::Heuristic::Written,
-                        split: cq_order::Split::Coarse,
+                        split: cq_order::Split::AtomAtATime,
                     },
                 )
                 .unwrap();
@@ -1246,7 +1246,7 @@ fn parameter_negation_selects_a_capture_without_binding_it() {
         struct Negative; relation R(a:i32); relation K(a:i32,b:i32);
         answer(x) :- R(x), !K(x, cutoff);
     });
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     let selection = target
         .plan
         .definitions
@@ -1268,7 +1268,7 @@ fn all_wildcard_negation_can_seed_an_empty_heading() {
         struct Empty; relation K(a:i32,b:i32); relation Seed(x:i32);
         answer(x) :- !K(_,_), Seed(x);
     });
-    let target = compile(&source, &coarse(&source)).unwrap();
+    let target = compile(&source, &atom_at_a_time(&source)).unwrap();
     for rows in [std::collections::BTreeSet::new(), [vec![1, 2]].into()] {
         let database: oracle::Database =
             [("K".into(), rows), ("Seed".into(), [vec![1]].into())].into();
@@ -1285,7 +1285,7 @@ fn native_anti_obligations_reject_changed_keys_inputs_filters_and_polarity() {
         struct Negative; relation R(a:i32); relation K(a:i32,b:i32); relation Other(a:i32,b:i32);
         answer(x) :- R(x), !K(x,1);
     });
-    let written = coarse(&source);
+    let written = atom_at_a_time(&source);
     let target = compile(&source, &written).unwrap();
     for mutation in 0..5 {
         let mut changed = target.clone();
@@ -1378,7 +1378,7 @@ fn native_anti_proof_allows_positive_join_and_total_rust_reordering() {
         struct Negative; relation R(a:i32); relation S(b:i32); relation K(a:i32);
         answer(x,y) :- R(x), S(y), !K(x), if opaque(x);
     });
-    let written = coarse(&source);
+    let written = atom_at_a_time(&source);
     let reordered = vo(
         &source,
         quote! {

@@ -35,7 +35,7 @@ fn file_statistics_stream_the_key_functional_root() {
     );
     let ordering = Options {
         heuristic: Heuristic::Prefix(Ranking::Connected),
-        split: Split::Coarse,
+        split: Split::AtomAtATime,
     };
     let written = cq_order::compile(&normal, &ordering).unwrap();
     assert!(cq_order::evidence::check_evidence(&normal, &written, &ordering).is_err());

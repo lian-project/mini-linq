@@ -6,7 +6,7 @@ pub const ASIA: i32 = 2;
 pub type Answer = (u32, u32, u32);
 pub type QueryResult<'a> = Result<DeviceColumns<'a, Answer>, Box<dyn std::error::Error>>;
 
-// A and B retain the LE planner's ASIA-filtered Region r1 and reduced
+// A and B retain the Lookup & Expand planner's ASIA-filtered Region r1 and reduced
 // Nation r2 membership runs. The recorded Sequence store publishes the semijoin
 // on device; the explicit Structures choice records r2's [nation] capability.
 // R2 must already be stored when the source contract checks lookup r2: an
@@ -58,7 +58,7 @@ macro_rules! execute {
     };
 }
 
-macro_rules! compiled_le {
+macro_rules! compiled_lookup_expand {
     ($schedule:ident; $data:ident; physical { $($physical:tt)* }
         structures { $($structures:tt)* } sequence { $($sequence:tt)* }) => {
         execute! {
@@ -112,9 +112,9 @@ macro_rules! compiled_le {
     };
 }
 
-macro_rules! le_a {
+macro_rules! lookup_expand_a {
     ($data:ident, $schedule:ident) => {
-        compiled_le! {
+        compiled_lookup_expand! {
             $schedule; $data;
             physical {
                 lo = pipe probe first [order] lineitem,orders;
@@ -144,9 +144,9 @@ macro_rules! le_a {
     };
 }
 
-macro_rules! le_b {
+macro_rules! lookup_expand_b {
     ($data:ident, $schedule:ident) => {
-        compiled_le! {
+        compiled_lookup_expand! {
             $schedule; $data;
             physical {
                 asia = pipe semi eager [nation] customer,r2;
@@ -255,11 +255,11 @@ macro_rules! reference {
 }
 
 pub fn plan_a<'a>(data: &'a Rows) -> QueryResult<'a> {
-    Ok(le_a!(data, authored))
+    Ok(lookup_expand_a!(data, authored))
 }
 
 pub fn plan_b<'a>(data: &'a Rows) -> QueryResult<'a> {
-    Ok(le_b!(data, authored))
+    Ok(lookup_expand_b!(data, authored))
 }
 
 pub fn plan_r<'a>(data: &'a Rows) -> QueryResult<'a> {
@@ -267,11 +267,11 @@ pub fn plan_r<'a>(data: &'a Rows) -> QueryResult<'a> {
 }
 
 pub fn planned_a<'a>(data: &'a Rows) -> QueryResult<'a> {
-    Ok(le_a!(data, planned))
+    Ok(lookup_expand_a!(data, planned))
 }
 
 pub fn planned_b<'a>(data: &'a Rows) -> QueryResult<'a> {
-    Ok(le_b!(data, planned))
+    Ok(lookup_expand_b!(data, planned))
 }
 
 pub fn planned_r<'a>(data: &'a Rows) -> QueryResult<'a> {

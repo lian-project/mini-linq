@@ -131,7 +131,7 @@
 //! (written-order ties), and tests membership in every other provider. It uses
 //! stack-local scalar choices and iterator chains, not a per-row allocation.
 //!
-//! The generated generic-fine triangle and the corpus `fine_triangle` both get
+//! The generated generic variable-at-a-time triangle and the corpus `variable_at_a_time_triangle` both get
 //! an active smallest choice. For example:
 //!
 //! ```rust
@@ -140,7 +140,7 @@
 //! let t = [(1, 100)];
 //! let answer: Vec<_> = mini_linq::compile! {
 //!     pipeline {
-//!         plan = cq_planners::order(written, fine);
+//!         plan = cq_planners::order(written, variable_at_a_time);
 //!         physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
 //!     }
 //!     struct Triangle;
@@ -263,7 +263,7 @@
 //! Counts are outside the denotation: rewrites retain Kleisli bottom + Set,
 //! written-order refinement, opaque Rust steps, and Leibniz equality.
 //!
-//! The mandatory `generated` regression uses `cq_planners::order(written, fine)`
+//! The mandatory `generated` regression uses `cq_planners::order(written, variable_at_a_time)`
 //! through the public macro pipeline, captures its selected Physical program,
 //! and checks its active smallest intersection, both contracts, and public
 //! correspondence. Executed triangle and fan answers, set inputs, and empty inputs
@@ -273,7 +273,7 @@
 //! `growth` regression uses the workload's symmetric fan with linear input size
 //! and a planted triangle at scales 24, 48, and 96:
 //!
-//! | Scale | Binary enumerated rows | Generic-fine + both rewrites |
+//! | Scale | Binary enumerated rows | Generic-variable-at-a-time + both rewrites |
 //! |---|---:|---:|
 //! | 24 | 770 | 422 |
 //! | 48 | 2,666 | 806 |
@@ -281,8 +281,8 @@
 //!
 //! Both plans' answers match the independent CQ oracle at every scale. The test
 //! requires at least 3x row growth per doubling for binary and at most 2.5x for
-//! generic-fine plus both rewrites. Observed ratios are 3.462/3.719 for binary
-//! and 1.910/1.953 for generic-fine. The optimized plan builds five indexes at
+//! generic variable-at-a-time plus both rewrites. Observed ratios are 3.462/3.719 for binary
+//! and 1.910/1.953 for generic variable-at-a-time. The optimized plan builds five indexes at
 //! each scale, versus two for binary. These finite measurements validate the
 //! specified growth regression; they do not establish a general complexity bound.
 //!

@@ -607,7 +607,7 @@ typed model reference; `fuzz` and `differential` default to quick. `--duckdb`
 decomposition, grading and final Rust; it does not execute the query.
 `certify` observes the `cq` and `relational_plan` boundaries of each case's
 real compile (the authored pipeline; each `--planner` replaces `plan`, e.g.
-`--planner 'cq_planners::order(le)'`), normalises the CQ with cq::normal and
+`--planner 'cq_planners::order(lookup_expand)'`), normalises the CQ with cq::normal and
 runs the Rocq-verified `certify ra-validate` (60 s bound) on the CQ_NF and the
 RA′ plan. Verdicts per case: accept, reject, out-of-fragment,
 observation-failure, timeout, malformed; written to

@@ -88,7 +88,7 @@ See [Mac implementation and build commands](doc/MAC-IMPLEMENTATION.md).
 
 Select macro paths in named phases; omitted phases use the defaults. Pass
 arguments belong to the selected pass, and rewrite phases accept ordered lists.
-The default planner uses left-deep connected growth (Connected/Coarse), not
+The default planner uses left-deep connected growth (Connected/AtomAtATime), not
 written order: the first scheduled clause of each scope streams and later
 clauses are indexed and probed. Before the stream starts, each indexed clause
 is reduced by its filtered subtrees of the

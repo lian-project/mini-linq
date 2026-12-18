@@ -551,7 +551,7 @@ Provider choices are recorded upstream, never by type name.
   radix smallest is no default anywhere (1.54× slower than the Range
   `probe first` triangle on DBLP).
 - **Not yet.** Retain/Expand supports are not declared: the GPU target
-  rejects witnesses and staging, so retained smallest witnesses (L&E) wait
+  rejects witnesses and staging, so retained smallest witnesses (Lookup & Expand) wait
   for that target feature. The generic occurrence provider does not claim
   Distinct; the constrained full-key set construction does. Arity
   above 12 item columns has no `DeviceItemColumns` implementation; builds
@@ -614,7 +614,7 @@ cases cover ties, all-empty probes and an empty side.
 Grouping stores the relation `R(k, v)` as `⋃_k {k} × V_k`: each distinct key
 once, its payloads contiguous. α is the expansion
 `α(keys, offsets, items) = {(keys[g], items[j]) | offsets[g] ≤ j < offsets[g+1]}`
-(a factorized representation in the d-representation sense; L&E §3.3 notes
+(a factorized representation in the d-representation sense; Lookup & Expand §3.3 notes
 hash tables already factorize the build side on the join key). The directory
 is an access summary on top of it. `RunRows.offsets` now uses four bytes per
 group whenever the terminal position fits `u32`, widening only when needed.
@@ -645,7 +645,7 @@ reason to write a new layout (a fifth copy reason, alongside §2's four).
 | Lesson (source) | Applied to a grouped run | Compiler fact |
 |---|---|---|
 | Evaluate a predicate once per run/dictionary entry, not per row (K `rle.cpp:561-625`, `dict_fsst.cpp:177-235`) | `where k op c` on the key becomes a contiguous **group range** via two directory lookups; no per-row test. A predicate on `k` tested per distinct key, not per payload | access decision `key-range` on the run (like today's Range read) |
-| Expand late / emit dictionary-constant vectors instead of expanding (K dictionary vectors; L&E) | consumers that need only `k`, membership or a count use `(group, offsets)` without touching `items` (semijoin, exists, count = offset difference); expansion only where payload columns are read | Sequence keeps the range unexpanded (`lookup` without `flatten`, or `fold count` over offsets) |
+| Expand late / emit dictionary-constant vectors instead of expanding (K dictionary vectors; Lookup & Expand) | consumers that need only `k`, membership or a count use `(group, offsets)` without touching `items` (semijoin, exists, count = offset difference); expansion only where payload columns are read | Sequence keeps the range unexpanded (`lookup` without `flatten`, or `fold count` over offsets) |
 | Byte-addressable narrowing, not bit-packing, for point access (D §3, §3.3) | offsets as u32 when rows < 2³², keys/items truncated to 1/2/4 bytes relative to the run minimum when measured to pay; never sub-byte | per-component width facts in representation (contract 7: widths from representation, not types) |
 | Late materialization by column (K `row_group.cpp:1035-1088`; D §3.4) | store `items` columnar (one array per payload column) so expansion reads only needed columns | payload column layout recorded per run |
 | Zone maps on non-key columns (K `CheckZonemap`; M §3) | per-block min/max over each payload column, so `where v op c` after a lookup skips blocks inside large groups (duplicate-heavy keys) | summary entries on payload columns, used only when groups are large |

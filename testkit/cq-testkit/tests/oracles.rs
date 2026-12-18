@@ -178,7 +178,7 @@ fn ra_occurrence_constants_use_source_names_and_drop_literal_headings() {
 }
 
 #[test]
-fn vo_literals_filter_before_fine_projections_and_reductions() {
+fn vo_literals_filter_before_variable_at_a_time_projections_and_reductions() {
     use cq_testkit::{Database, Rows};
     let cq = syn::parse_quote! {
         struct Q;

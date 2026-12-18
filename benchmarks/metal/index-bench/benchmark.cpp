@@ -1,6 +1,6 @@
 // Single-thread CPU benchmark. Payload enumeration uses a count/checksum sink,
 // not output-tuple materialization. Input generation and correctness are untimed.
-// LE-style here means one lookup-retain-expand kernel, not a full multiway
+// Lookup & Expand-style here means one lookup-retain-expand kernel, not a full multiway
 // semijoin plan. Every measured query mode has one identical untimed warmup.
 #include "indexes.hpp"
 #include "target/artifacts/unordered_dense/include/ankerl/unordered_dense.h"

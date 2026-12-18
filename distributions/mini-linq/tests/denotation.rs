@@ -27,7 +27,10 @@ fn every_planner_preserves_total_rust_and_relational_selection() {
             cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
-            for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+            for split in [
+                cq_order::Split::AtomAtATime,
+                cq_order::Split::VariableAtATime,
+            ] {
                 let options = cq_order::Options { heuristic, split };
                 let ordered = cq_order::compile(&source, &options).unwrap();
                 cq_order::check(&source, &ordered, &options).unwrap();

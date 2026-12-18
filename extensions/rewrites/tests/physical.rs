@@ -19,9 +19,9 @@ fn cartesian_let_operands_use_whole_relation_reads() {
     }
     .collect();
     assert_eq!(cq_storage::counters::snapshot().index_builds, 0);
-    let fine: HashSet<_> = ::mini_linq::compile! {
-        pipeline { plan = ::cq_planners::order(written, fine); }
-        struct FineCartesian;
+    let variable_at_a_time: HashSet<_> = ::mini_linq::compile! {
+        pipeline { plan = ::cq_planners::order(written, variable_at_a_time); }
+        struct VariableAtATimeCartesian;
         relation r0(c0: i32); relation r1(c0: i32, c1: i32);
         relation answer(c0: i32, c1: i32);
         answer(v0, v2) :- r0(v0), r1(v1, v2);
@@ -29,8 +29,8 @@ fn cartesian_let_operands_use_whole_relation_reads() {
     .collect();
     let expected = HashSet::from([(&1, &4), (&1, &6), (&2, &4), (&2, &6)]);
     assert_eq!(built, expected);
-    assert_eq!(fine, expected);
-    // Fine splitting may rejoin on v1; only zero-column indexes are forbidden.
+    assert_eq!(variable_at_a_time, expected);
+    // VariableAtATime splitting may rejoin on v1; only zero-column indexes are forbidden.
     assert!(cq_storage::counters::operators().iter().all(|operator| {
         operator.label.kind != "INDEX_BUILD" || !operator.label.key.is_empty()
     }));
@@ -160,7 +160,9 @@ fn merge_output_is_pinned_and_named_selection_is_exact() {
     ] {
         assert!(merge_joins(&source, args).is_err());
     }
-    let source = scenario("fine_triangle").parse_physical().unwrap();
+    let source = scenario("variable_at_a_time_triangle")
+        .parse_physical()
+        .unwrap();
     assert_eq!(merge_joins(&source, quote!(all)).unwrap(), source);
     assert!(merge_joins(&source, quote!(r2)).is_err());
 }
@@ -192,9 +194,16 @@ fn merge_preserves_retention_and_allows_same_key_stream_chains() {
 
 #[test]
 fn eager_distinct_output_is_pinned_and_existing_boundaries_are_preserved() {
-    let source = scenario("fine_triangle").parse_physical().unwrap();
+    let source = scenario("variable_at_a_time_triangle")
+        .parse_physical()
+        .unwrap();
     let expected = include_str!("fixtures/eager_distinct.physical");
-    conform(source.clone(), expected, eager_distinct, "fine_triangle");
+    conform(
+        source.clone(),
+        expected,
+        eager_distinct,
+        "variable_at_a_time_triangle",
+    );
     assert_eq!(
         eager_distinct(&source, quote!(r1)).unwrap(),
         syn::parse_str::<ir::Program>(expected).unwrap()
@@ -269,20 +278,22 @@ fn smallest_output_is_pinned_for_adjacent_and_hoisted_corpus_pairs() {
         source.clone(),
         include_str!("fixtures/smallest.physical"),
         smallest_intersections,
-        "fine_triangle",
+        "variable_at_a_time_triangle",
     );
     let expected = smallest_intersections(&source, quote!(r4)).unwrap();
     assert_eq!(
         expected,
         smallest_intersections(&source, quote!(all)).unwrap()
     );
-    let source = scenario("fine_triangle").parse_physical().unwrap();
+    let source = scenario("variable_at_a_time_triangle")
+        .parse_physical()
+        .unwrap();
     let expected = include_str!("fixtures/smallest_hoisted.physical");
     conform(
         source.clone(),
         expected,
         smallest_intersections,
-        "fine_triangle",
+        "variable_at_a_time_triangle",
     );
     let target = syn::parse_str::<ir::Program>(expected).unwrap();
     for args in [quote!(), quote!(all), quote!(r4), quote!(r#r4)] {

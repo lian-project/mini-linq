@@ -24,7 +24,7 @@ fn exclusive_and_inclusive_ranges_match_written_rust() {
         },
         || {
             mini_linq::compile! {
-                pipeline { plan = cq_planners::order(written, coarse); }
+                pipeline { plan = cq_planners::order(written, atom_at_a_time); }
                 struct Ranges;
                 relation Seed(unit: i32);
                 relation answer(x: i32, y: i32);
@@ -54,7 +54,7 @@ fn vec_patterns_duplicates_and_empty_iterables_have_set_semantics() {
             },
             || {
                 mini_linq::compile! {
-                    pipeline { plan = cq_planners::order(written, coarse); }
+                    pipeline { plan = cq_planners::order(written, atom_at_a_time); }
                     struct Values;
                     relation Seed(unit: i32);
                     relation answer(x: i32);
@@ -116,7 +116,7 @@ fn captures_scalar_bindings_joins_and_nested_generators_match_written_rust() {
         reference(),
         BTreeSet::from([(1, 2, 20), (1, 3, 30), (2, 3, 30)])
     );
-    compare!(written, coarse);
+    compare!(written, atom_at_a_time);
     compare!(hypergraph);
-    compare!(elimination, fine);
+    compare!(elimination, variable_at_a_time);
 }

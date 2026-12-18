@@ -149,7 +149,7 @@ These one-run checks validate answers, not stable performance rankings.
 
 The 26-query GPU comparison suite excludes H14. H14 is additionally checked
 here because it remains a standalone CPU catalog query and uses the same macro.
-No LE or le_runs configuration was rejected by the planner.
+No Lookup & Expand or le_runs configuration was rejected by the planner.
 
 | Query | default | no-reduce | le | le_runs | advised |
 |---|---|---|---|---|---|

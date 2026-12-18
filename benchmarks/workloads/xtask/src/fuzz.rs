@@ -152,9 +152,9 @@ fn route_configuration(route: &str) -> String {
         ),
         "no-reduce" | "advised" => ("plan = ::mini_linq::passes::plan(no_reduce);", "", "", ""),
         "transfer" => ("plan = ::cq_planners::order(transfer);", "", "", ""),
-        "le" => ("plan = ::cq_planners::order(le);", "", "", ""),
+        "le" => ("plan = ::cq_planners::order(lookup_expand);", "", "", ""),
         "le_runs" => (
-            "plan = ::cq_planners::order(le);",
+            "plan = ::cq_planners::order(lookup_expand);",
             "",
             "::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups,",
             "",

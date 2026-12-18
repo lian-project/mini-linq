@@ -213,7 +213,7 @@ pub fn prefix_valuation(
     let args = remapped.as_ref().unwrap_or(args);
     let ordering = Options {
         heuristic: Heuristic::Prefix(Ranking::Connected),
-        split: Split::Coarse,
+        split: Split::AtomAtATime,
     };
     let mut plan = if let Some(relations) = &args.order {
         let plan = cq_order::compile_explicit(&normal, relations)?;
@@ -311,7 +311,7 @@ fn advise_prefix(
 }
 
 /// CQ → RA′ through the same checked composition used by the facade.
-/// Formal rule Plan-Prefix: Normalize, use explicit order or checked source-document statistics or Prefix(Connected)/Coarse, reduce by PartialReducer unless disabled, apply advice, and elaborate.
+/// Formal rule Plan-Prefix: Normalize, use explicit order or checked source-document statistics or Prefix(Connected)/AtomAtATime, reduce by PartialReducer unless disabled, apply advice, and elaborate.
 pub fn compile_prefix(source: &cq::Program, options: &PlanOptions) -> syn::Result<ra::Program> {
     let (normal, reduced) = prefix_valuation(source, options)?;
     let (target, steps) = cq_relational_lowering::compile(&normal, &reduced)?;

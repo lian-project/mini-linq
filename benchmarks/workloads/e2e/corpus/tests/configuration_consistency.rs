@@ -7,17 +7,17 @@ use std::collections::BTreeSet;
 // Numeric order is the nine-axis contract in matrix.rs, not macro-arm order.
 const AXES: [&[&str]; 9] = [
     &[
-        "written_coarse",
-        "written_fine",
+        "written_atom_at_a_time",
+        "written_variable_at_a_time",
         "hypergraph",
-        "prefix_connected_coarse",
-        "prefix_connected_fine",
-        "prefix_min_arity_coarse",
-        "prefix_min_arity_fine",
-        "elimination_coarse",
-        "elimination_fine",
-        "le",
-        "le_runs",
+        "prefix_connected_atom_at_a_time",
+        "prefix_connected_variable_at_a_time",
+        "prefix_min_arity_atom_at_a_time",
+        "prefix_min_arity_variable_at_a_time",
+        "elimination_atom_at_a_time",
+        "elimination_variable_at_a_time",
+        "lookup_expand",
+        "lookup_expand_runs",
     ],
     &["probe", "merge"],
     &["keep", "canon"],
@@ -30,17 +30,17 @@ const AXES: [&[&str]; 9] = [
 ];
 
 const PLANNERS: [&str; 11] = [
-    "written, coarse",
-    "written, fine",
+    "written, atom_at_a_time",
+    "written, variable_at_a_time",
     "hypergraph",
-    "prefix connected, coarse",
-    "prefix connected, fine",
-    "prefix min_arity, coarse",
-    "prefix min_arity, fine",
-    "elimination, coarse",
-    "elimination, fine",
-    "le",
-    "le_runs",
+    "prefix connected, atom_at_a_time",
+    "prefix connected, variable_at_a_time",
+    "prefix min_arity, atom_at_a_time",
+    "prefix min_arity, variable_at_a_time",
+    "elimination, atom_at_a_time",
+    "elimination, variable_at_a_time",
+    "lookup_expand",
+    "lookup_expand_runs",
 ];
 
 fn decode_name(name: &str) -> [usize; 9] {
@@ -186,12 +186,12 @@ fn configuration_names_rows_and_pipeline_tokens_agree() {
     );
     assert_eq!(
         check_configurations(
-            include_str!("support/le_configurations.rs"),
-            "le_configuration",
+            include_str!("support/lookup_expand_configurations.rs"),
+            "lookup_expand_configuration",
             18
         ),
         [9, 10].into_iter().collect(),
-        "both LE planners must have independent configuration witnesses",
+        "both Lookup & Expand planners must have independent configuration witnesses",
     );
 }
 
@@ -204,8 +204,8 @@ mod eligibility {
         ($($tokens:tt)*) => {};
     }
     #[macro_use]
-    mod le_configurations {
-        include!("support/le_configurations.rs");
+    mod lookup_expand_configurations {
+        include!("support/lookup_expand_configurations.rs");
     }
     #[macro_use]
     mod configurations {
@@ -228,7 +228,7 @@ mod eligibility {
                     let source = case.module().unwrap();
                     for row in rows {
                         let pipeline = Pipeline {
-                            // LE and LE-with-sorted-runs share the physical plan.
+                            // Lookup & Expand with and without sorted runs share the physical plan.
                             plan: [0, 1, 2, 5, 6, 7, 8, 9, 10, 4, 4][row[0]],
                             merge: row[1] != 0,
                             canon: row[2] != 0,

@@ -931,7 +931,7 @@ fn split_views_preserve_correlations_not_join_association() {
     assert!(ra::check_rewrite(&correlated, &source).is_err());
 }
 
-/// Fine plans of `union_project`: inside a correlated union branch, a Rust
+/// VariableAtATime plans of `union_project`: inside a correlated union branch, a Rust
 /// bind of a projected read precedes the join back to that read's own
 /// restricted row. `rejoin` names the row joined back (`s` restricted, `a`
 /// unrestricted); `None` is the written, unsplit branch.

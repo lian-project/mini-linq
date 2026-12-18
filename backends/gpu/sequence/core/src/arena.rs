@@ -53,12 +53,12 @@ pub fn translate_arena_head(
 }
 
 /// Translate the selected publication ABI with its caller's placement contract.
-/// `factor_roots` is the terminal's recorded GPU-FactorRoot argument: the
+/// `factorize_delta` is the terminal's recorded GPU-KeyFactorization argument: the
 /// hole's plan factors its delta root, so an eligible root chain is emitted
-/// factored. `output_split` is its recorded `split;` argument: eligible
-/// first-level and terminal expansions get GPU-LevelSplit / GPU-OutputSplit.
-/// `unshared` is its recorded `unshared;` argument: the dispatch keeps no
-/// expansion pool (GPU-ExpansionShare records `Share::None`).
+/// factored. `balance_expansions` is its recorded `balance_expansions;` argument: eligible
+/// first-level and terminal expansions get GPU-BalanceLevels / GPU-BalanceOutput.
+/// `no_work_sharing` is its recorded `no_work_sharing;` argument: the dispatch keeps no
+/// expansion pool (GPU-WorkSharing records `Share::None`).
 pub fn translate_arena_mode(
     physical: &cq_lang_structures::physical::Program,
     structures: &cq_lang_structures::Program,
@@ -67,9 +67,9 @@ pub fn translate_arena_mode(
     arena: &syn::Expr,
     mode: ArenaMode,
     rule: Option<&crate::DatalogRule>,
-    factor_roots: bool,
-    output_split: bool,
-    unshared: bool,
+    factorize_delta: bool,
+    balance_expansions: bool,
+    no_work_sharing: bool,
 ) -> syn::Result<syn::Expr> {
     // Refine the selected publication ABI before checking its realization.
     let counters = std::env::var_os("CQ_EXPANSION_COUNTERS").is_some();
@@ -77,8 +77,8 @@ pub fn translate_arena_mode(
         && cq_lang_gpu::request_caller_owned(program, &mut analysis)?;
     let terminal = if mode == ArenaMode::Private { Terminal::Private(arena) } else { Terminal::Arena(arena) };
     let expression = crate::emit::translate_with_metadata(
-        physical, structures, program, &analysis, terminal, counters, &Default::default(), None, rule, factor_roots,
-        output_split, unshared,
+        physical, structures, program, &analysis, terminal, counters, &Default::default(), None, rule, factorize_delta,
+        balance_expansions, no_work_sharing,
     )?;
     if mode != ArenaMode::Head || append {
         Ok(expression)

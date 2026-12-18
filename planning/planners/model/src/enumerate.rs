@@ -1519,7 +1519,7 @@ fn incumbent(
         });
     }
     // Restrict may have absorbed predicates. Keep their reference meaning in
-    // coarse candidates; the actual physical record is still owned by Hole.
+    // atom-at-a-time candidates; the actual physical record is still owned by Hole.
     Ok(problem.candidate(steps, true))
 }
 

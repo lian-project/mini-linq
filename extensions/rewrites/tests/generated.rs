@@ -9,7 +9,7 @@ fn captured(rewritten: bool) -> (physical::Program, structures::Program) {
     let text = if rewritten {
         triangle! {
             r,s,t;
-            plan = cq_planners::order(written, fine);
+            plan = cq_planners::order(written, variable_at_a_time);
             physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
@@ -17,7 +17,7 @@ fn captured(rewritten: bool) -> (physical::Program, structures::Program) {
     } else {
         triangle! {
             r,s,t;
-            plan = cq_planners::order(written, fine);
+            plan = cq_planners::order(written, variable_at_a_time);
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }
@@ -26,7 +26,7 @@ fn captured(rewritten: bool) -> (physical::Program, structures::Program) {
 }
 
 #[test]
-fn generated_fine_triangle_and_fan_have_active_smallest_intersections() {
+fn generated_variable_at_a_time_triangle_and_fan_have_active_smallest_intersections() {
     let source = captured(false);
     let target = captured(true);
     physical::contract::check(&source.0).unwrap();
@@ -46,7 +46,7 @@ fn generated_fine_triangle_and_fan_have_active_smallest_intersections() {
     assert_eq!(
         smallest.len(),
         1,
-        "generated fine plan needs an active choice"
+        "generated variable_at_a_time plan needs an active choice"
     );
     let facts = physical::contract::check(&target.0).unwrap();
     for pair in smallest {
@@ -175,7 +175,7 @@ macro_rules! partial_triangle {
 fn partial_reference(inputs: &Inputs) -> Rows {
     partial_triangle! {
         inputs;
-        plan = cq_planners::order(written, coarse);
+        plan = cq_planners::order(written, atom_at_a_time);
     }
     .map(|(a, b, c, quotient)| vec![*a, *b, *c, quotient])
     .collect()
@@ -184,7 +184,7 @@ fn partial_reference(inputs: &Inputs) -> Rows {
 fn partial_target(inputs: &Inputs) -> Rows {
     partial_triangle! {
         inputs;
-        plan = cq_planners::order(written, fine);
+        plan = cq_planners::order(written, variable_at_a_time);
         physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
     }
     .map(|(a, b, c, quotient)| vec![*a, *b, *c, quotient])
@@ -195,7 +195,7 @@ fn captured_partial(rewritten: bool) -> (physical::Program, structures::Program)
     let text = if rewritten {
         partial_triangle! {
             inputs;
-            plan = cq_planners::order(written, fine);
+            plan = cq_planners::order(written, variable_at_a_time);
             physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
@@ -203,7 +203,7 @@ fn captured_partial(rewritten: bool) -> (physical::Program, structures::Program)
     } else {
         partial_triangle! {
             inputs;
-            plan = cq_planners::order(written, fine);
+            plan = cq_planners::order(written, variable_at_a_time);
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }

@@ -486,7 +486,7 @@ fn authored_ra_fixtures_remain_valid_for_each_planner() {
     for (fixture, scenario_name) in [
         ("triangle", "triangle"),
         ("chain", "oriented_chain"),
-        ("triangle", "fine_triangle"),
+        ("triangle", "variable_at_a_time_triangle"),
     ] {
         let source = SCENARIOS
             .iter()
@@ -515,7 +515,7 @@ fn authored_ra_fixtures_remain_valid_for_each_planner() {
 }
 
 #[test]
-fn le_omits_redundant_zero_checks_in_the_census_schedules() {
+fn lookup_expand_omits_redundant_zero_checks_in_the_census_schedules() {
     for (name, expected) in [
         ("cartesian", vec!["R @ 0 (x) ;", "S @ 1 (y) ;"]),
         ("existential", vec!["R @ 0 (x) ;", "S @ 1 (y , z) ;"]),
@@ -549,7 +549,7 @@ fn le_omits_redundant_zero_checks_in_the_census_schedules() {
             .unwrap()
             .parse_cq()
             .unwrap();
-        let (normal, target) = compile_valuation(&source, Planner::Le).unwrap();
+        let (normal, target) = compile_valuation(&source, Planner::LookupExpand).unwrap();
         let actual: Vec<_> = target
             .valuation
             .steps
@@ -562,7 +562,7 @@ fn le_omits_redundant_zero_checks_in_the_census_schedules() {
             .map(|step| syn::parse_str(step).unwrap())
             .collect();
         assert_eq!(actual, expected, "{name}");
-        check_valuation(&source, &target, Planner::Le).unwrap();
+        check_valuation(&source, &target, Planner::LookupExpand).unwrap();
         if name != "barbell" {
             assert!(target.valuation.steps.iter().all(
                 |step| !matches!(step, vo::Step::Atom(atom, _) if atom.variables().next().is_none())
@@ -607,20 +607,20 @@ fn le_omits_redundant_zero_checks_in_the_census_schedules() {
         let step = late.valuation.steps.remove(atom_positions[check]);
         late.valuation.steps.push(step);
         assert!(
-            check_valuation(&source, &late, Planner::Le).is_err(),
+            check_valuation(&source, &late, Planner::LookupExpand).is_err(),
             "{name}"
         );
     }
 }
 
 #[test]
-fn le_root_guard_does_not_replace_the_written_outer_stream() {
+fn lookup_expand_root_guard_does_not_replace_the_written_outer_stream() {
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation R(x:i32); relation Gate(value:i32); relation S(y:i32);
         answer(x,y) :- R(x), Gate(7), S(y);
     };
-    let (normal, valuation) = compile_valuation(&source, Planner::Le).unwrap();
-    check_valuation(&source, &valuation, Planner::Le).unwrap();
+    let (normal, valuation) = compile_valuation(&source, Planner::LookupExpand).unwrap();
+    check_valuation(&source, &valuation, Planner::LookupExpand).unwrap();
     assert!(
         matches!(&valuation.valuation.steps[0], vo::Step::Atom(atom, _)
         if atom.relation == "Gate" && atom.variables().next().is_none())
@@ -637,7 +637,7 @@ fn le_root_guard_does_not_replace_the_written_outer_stream() {
         })
         .collect();
     assert_eq!(introducers, ["R", "S"]);
-    let algebra = compile(&source, Planner::Le).unwrap();
+    let algebra = compile(&source, Planner::LookupExpand).unwrap();
     for rows in [
         vec![],
         vec![vec![6]],
@@ -665,14 +665,14 @@ fn le_root_guard_does_not_replace_the_written_outer_stream() {
 }
 
 #[test]
-fn le_retail_and_block_algebra_fixtures() {
+fn lookup_expand_retail_and_block_algebra_fixtures() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     for fixture in ["retail_h05", "retail_h09", "retail_d72_inner", "block"] {
-        let stem = format!("le_{fixture}");
+        let stem = format!("lookup_expand_{fixture}");
         let source =
             syn::parse_str(&std::fs::read_to_string(root.join(format!("{stem}.cq"))).unwrap())
                 .unwrap();
-        let algebra = compile(&source, Planner::Le).unwrap();
+        let algebra = compile(&source, Planner::LookupExpand).unwrap();
         let expected_algebra: ra::Program =
             syn::parse_str(&std::fs::read_to_string(root.join(format!("{stem}.ra"))).unwrap())
                 .unwrap();
@@ -682,7 +682,7 @@ fn le_retail_and_block_algebra_fixtures() {
 }
 
 #[test]
-fn le_h05_plan_b_keeps_nation_as_an_existential_lookup() {
+fn lookup_expand_h05_plan_b_keeps_nation_as_an_existential_lookup() {
     let source: cq::Program = syn::parse_quote! {
         struct H05B;
         relation Customer(c_custkey:i64,c_nationkey:i64);
@@ -697,12 +697,12 @@ fn le_h05_plan_b_keeps_nation_as_an_existential_lookup() {
             where order_date in 8766..9131,
             Lineitem(order_key,supplier_key), Supplier(supplier_key,nation_key);
     };
-    let (normal, valuation) = compile_valuation(&source, Planner::Le).unwrap();
-    let target = compile(&source, Planner::Le).unwrap();
-    check_valuation(&source, &valuation, Planner::Le).unwrap();
+    let (normal, valuation) = compile_valuation(&source, Planner::LookupExpand).unwrap();
+    let target = compile(&source, Planner::LookupExpand).unwrap();
+    check_valuation(&source, &valuation, Planner::LookupExpand).unwrap();
     let (elaborated, steps) = cq_relational_lowering::compile(&normal, &valuation).unwrap();
     cq_relational_lowering::check(&normal, &valuation, &elaborated, &steps).unwrap();
-    // LE may independently eliminate a recorded lookup. Its rewrite proof,
+    // Lookup & Expand may independently eliminate a recorded lookup. Its rewrite proof,
     // not the mechanical VO->RA transport obligation, certifies that removal.
     ra::check_rewrite(&elaborated, &target).unwrap();
     check(&source, &target).unwrap();
@@ -730,12 +730,12 @@ fn le_h05_plan_b_keeps_nation_as_an_existential_lookup() {
 }
 
 #[test]
-fn le_checks_lookup_expansion_and_rust_dependencies_independently() {
+fn lookup_expand_checks_lookup_expansion_and_rust_dependencies_independently() {
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation R(a:i32); relation S(a:i32,b:i32); relation T(a:i32,c:i32);
         answer(a,b,c) :- R(a), S(a,b), T(a,c), if keep!(b,c);
     };
-    let (normal, target) = compile_valuation(&source, Planner::Le).unwrap();
+    let (normal, target) = compile_valuation(&source, Planner::LookupExpand).unwrap();
     let analysis = vo::contract::check(&normal, &target).unwrap();
     let phases: Vec<_> = target
         .valuation
@@ -751,16 +751,16 @@ fn le_checks_lookup_expansion_and_rust_dependencies_independently() {
     for position in [1, 3] {
         let mut missing = target.clone();
         missing.valuation.steps.remove(position);
-        assert!(check_valuation(&source, &missing, Planner::Le).is_err());
+        assert!(check_valuation(&source, &missing, Planner::LookupExpand).is_err());
     }
     let mut late = target.clone();
     let expansion = late.valuation.steps.remove(3);
     late.valuation.steps.push(expansion);
-    assert!(check_valuation(&source, &late, Planner::Le).is_err());
+    assert!(check_valuation(&source, &late, Planner::LookupExpand).is_err());
 }
 
 #[test]
-fn le_generators_keep_written_ownership_in_outer_and_recursive_scopes() {
+fn lookup_expand_generators_keep_written_ownership_in_outer_and_recursive_scopes() {
     for body in [
         quote!(for (x, y) in pairs(), R(x), S(x,y)),
         quote!(R(x), for y in values(x), S(x,y)),
@@ -774,22 +774,22 @@ fn le_generators_keep_written_ownership_in_outer_and_recursive_scopes() {
             answer(x,y) :- #body;
         })
         .unwrap();
-        let (_, target) = compile_valuation(&source, Planner::Le).unwrap();
-        check_valuation(&source, &target, Planner::Le).unwrap();
-        check(&source, &compile(&source, Planner::Le).unwrap()).unwrap();
+        let (_, target) = compile_valuation(&source, Planner::LookupExpand).unwrap();
+        check_valuation(&source, &target, Planner::LookupExpand).unwrap();
+        check(&source, &compile(&source, Planner::LookupExpand).unwrap()).unwrap();
     }
 }
 
 #[test]
-fn le_generator_reordering_preserves_dependencies_and_binders() {
+fn lookup_expand_generator_reordering_preserves_dependencies_and_binders() {
     let source: cq::Program = syn::parse_quote! {
         struct Q;
         relation R(x:i32); relation S(x:i32,y:i32); relation T(z:i32);
         relation answer(x:i32,y:i32,z:i32);
         answer(x,y,z) :- R(x), S(x,y), for z in values(x), T(z);
     };
-    let (normal, target) = compile_valuation(&source, Planner::Le).unwrap();
-    check_valuation(&source, &target, Planner::Le).unwrap();
+    let (normal, target) = compile_valuation(&source, Planner::LookupExpand).unwrap();
+    check_valuation(&source, &target, Planner::LookupExpand).unwrap();
     let generator = target
         .valuation
         .steps
@@ -819,13 +819,13 @@ fn le_generator_reordering_preserves_dependencies_and_binders() {
             .steps
             .insert(generator + usize::from(after), step);
         cq_order::drain_ready_checks(&normal, &mut reordered).unwrap();
-        check_valuation(&source, &reordered, Planner::Le).unwrap();
+        check_valuation(&source, &reordered, Planner::LookupExpand).unwrap();
     }
 
     let mut unbound = target.clone();
     let step = unbound.valuation.steps.remove(generator);
     unbound.valuation.steps.insert(0, step);
-    assert!(check_valuation(&source, &unbound, Planner::Le).is_err());
+    assert!(check_valuation(&source, &unbound, Planner::LookupExpand).is_err());
 
     // A relational occurrence cannot take ownership of the generator's z.
     let mut stolen = target.clone();
@@ -836,21 +836,21 @@ fn le_generator_reordering_preserves_dependencies_and_binders() {
         .rposition(|step| matches!(step, vo::Step::Atom(a, _) if a.clause() == 3))
         .unwrap();
     stolen.valuation.steps.swap(generator, generated_atom);
-    assert!(check_valuation(&source, &stolen, Planner::Le).is_err());
+    assert!(check_valuation(&source, &stolen, Planner::LookupExpand).is_err());
 
     let mut changed = target.clone();
     let vo::Step::For(binding, _) = &mut changed.valuation.steps[generator] else {
         unreachable!()
     };
     binding.expression = syn::parse_quote!(different_values(x));
-    assert!(check_valuation(&source, &changed, Planner::Le).is_err());
+    assert!(check_valuation(&source, &changed, Planner::LookupExpand).is_err());
 }
 
 #[test]
 fn argument_grammar_is_small_and_strict() {
     assert_eq!(
         syn::parse_str::<Planner>("").unwrap(),
-        Planner::WrittenCoarse
+        Planner::WrittenAtomAtATime
     );
     for planner in Planner::ALL {
         assert_eq!(
@@ -860,15 +860,15 @@ fn argument_grammar_is_small_and_strict() {
     }
     for arguments in [
         "written",
-        "written coarse",
+        "written atom_at_a_time",
         "written, wide",
-        "prefix, fine",
-        "prefix auto, fine",
-        "elimination, fine, extra",
-        "hypergraph, fine",
+        "prefix, variable_at_a_time",
+        "prefix auto, variable_at_a_time",
+        "elimination, variable_at_a_time, extra",
+        "hypergraph, variable_at_a_time",
         "hypergraph(extra)",
         "unknown",
-        "written, coarse;",
+        "written, atom_at_a_time;",
     ] {
         assert!(syn::parse_str::<Planner>(arguments).is_err(), "{arguments}");
     }
@@ -1014,11 +1014,11 @@ fn checks_admit_free_relational_rankings() {
     let (target, _) = cq_relational_lowering::compile(&normal, &alternative).unwrap();
     check(&simple, &target).unwrap();
     for planner in [
-        Planner::PrefixConnectedCoarse,
-        Planner::PrefixMinArityCoarse,
-        Planner::EliminationCoarse,
+        Planner::PrefixConnectedAtomAtATime,
+        Planner::PrefixMinArityAtomAtATime,
+        Planner::EliminationAtomAtATime,
     ] {
         check_valuation(&simple, &alternative, planner).unwrap();
     }
-    assert!(check_valuation(&simple, &alternative, Planner::WrittenCoarse).is_err());
+    assert!(check_valuation(&simple, &alternative, Planner::WrittenAtomAtATime).is_err());
 }

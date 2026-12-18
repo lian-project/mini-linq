@@ -138,10 +138,10 @@ fn fixed_routes() -> Vec<Route> {
     use cq_order::{Heuristic, Ranking, Split};
     use cq_reduce::Reductions;
     [
-        (Heuristic::Written, Split::Coarse, Reductions::None),
+        (Heuristic::Written, Split::AtomAtATime, Reductions::None),
         (
             Heuristic::Prefix(Ranking::MinArity),
-            Split::Fine,
+            Split::VariableAtATime,
             Reductions::PartialReducer,
         ),
     ]

@@ -124,11 +124,9 @@ impl Options {
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
                 "--all" if !all => all = true,
-                "--planner" => planners.push(
-                    arguments
-                        .next()
-                        .ok_or("`--planner` requires a pass, e.g. `cq_planners::order(le)`")?,
-                ),
+                "--planner" => planners.push(arguments.next().ok_or(
+                    "`--planner` requires a pass, e.g. `cq_planners::order(lookup_expand)`",
+                )?),
                 option if option.starts_with('-') => {
                     return Err(format!("unknown or repeated certify option `{option}`").into());
                 }
@@ -1052,12 +1050,16 @@ mod tests {
         let query = query(&path).unwrap();
         fs::remove_dir_all(&directory).unwrap();
         assert_eq!(query.pipeline.len(), 2);
-        let planner = Pipeline::parse(Some("::cq_planners::order(written, fine)")).unwrap();
-        assert_eq!(planner.directory, "cq_planners-order-written-fine");
+        let planner =
+            Pipeline::parse(Some("::cq_planners::order(written, variable_at_a_time)")).unwrap();
+        assert_eq!(
+            planner.directory,
+            "cq_planners-order-written-variable_at_a_time"
+        );
         let block = planner.block(&query).to_string().replace(' ', "");
         assert_eq!(
             block,
-            "pipeline{surface=[cq_ext_x::x];plan=::cq_planners::order(written,fine);}"
+            "pipeline{surface=[cq_ext_x::x];plan=::cq_planners::order(written,variable_at_a_time);}"
         );
         let mut roots = BTreeSet::new();
         crate_roots(planner.block(&query), &mut roots);
@@ -1081,10 +1083,10 @@ mod tests {
         let options = Options::parse(vec![
             "--all".into(),
             "--planner".into(),
-            "cq_planners::order(le)".into(),
+            "cq_planners::order(lookup_expand)".into(),
         ])
         .unwrap();
         assert!(options.cases.is_empty());
-        assert_eq!(options.planners, ["cq_planners::order(le)"]);
+        assert_eq!(options.planners, ["cq_planners::order(lookup_expand)"]);
     }
 }

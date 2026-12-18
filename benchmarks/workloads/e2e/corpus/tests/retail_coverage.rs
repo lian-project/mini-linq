@@ -1,7 +1,7 @@
 //! Catalog, shard union, and pair coverage without compiling any query pipeline.
 #[macro_use]
-#[path = "support/le_configurations.rs"]
-mod le_configurations;
+#[path = "support/lookup_expand_configurations.rs"]
+mod lookup_expand_configurations;
 
 // Retain configuration witnesses but do not instantiate their query consumers.
 macro_rules! pipeline_configuration {

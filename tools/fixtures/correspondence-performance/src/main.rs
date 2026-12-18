@@ -40,7 +40,7 @@ fn check_equivalence(written: &cq_lang_ra::Program, target: &cq_lang_ra::Program
 fn check(name: &str, source: &cq::Program, bounded: bool) {
     eprintln!("BEGIN {name}");
     let started = Instant::now();
-    let written = cq_planners_plan::compile(source, Planner::WrittenCoarse).unwrap();
+    let written = cq_planners_plan::compile(source, Planner::WrittenAtomAtATime).unwrap();
     let target = cq_planners_plan::compile(source, Planner::Hypergraph).unwrap();
     check_equivalence(&written, &target);
     let (normal, vo) = cq_planners_plan::compile_valuation(source, Planner::Hypergraph).unwrap();

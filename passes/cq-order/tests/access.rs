@@ -11,7 +11,7 @@ fn plan(source: cq::Program) -> (cq::Program, vo::Program) {
         &cq,
         &Options {
             heuristic: Heuristic::Prefix(Ranking::Connected),
-            split: Split::Coarse,
+            split: Split::AtomAtATime,
         },
     )
     .unwrap();

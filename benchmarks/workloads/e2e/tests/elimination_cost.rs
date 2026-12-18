@@ -1,4 +1,4 @@
-//! Minimal reproducer for disconnected private-column products in Elimination/Fine.
+//! Minimal reproducer for disconnected private-column products in Elimination/VariableAtATime.
 #[test]
 fn shared_keys_are_bound_before_disconnected_leaf_products() {
     let rows: Vec<_> = (0..24).map(|v| (v, v)).collect();
@@ -11,7 +11,7 @@ fn shared_keys_are_bound_before_disconnected_leaf_products() {
         true
     };
     let got: std::collections::BTreeSet<_> = ::mini_linq::compile! {
-        pipeline { plan = cq_planners::order(elimination, fine); }
+        pipeline { plan = cq_planners::order(elimination, variable_at_a_time); }
         struct LeafProducts;
         relation r(k: i32, a: i32); relation s(k: i32, b: i32); relation t(k: i32, c: i32);
         answer(k) :- r(k, a), s(k, b), t(k, c), if observe(b, c);

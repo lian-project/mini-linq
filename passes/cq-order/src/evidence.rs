@@ -23,12 +23,12 @@
 //! each step expands the ready keyed occurrence with the strongest filter
 //! (hypergraph filter rank, then written position); every other ready keyed
 //! occurrence that carries a filter is looked up first (a non-introducing
-//! read, L&E's `R@k(b̄)`), so filters reject rows before expansion work.
+//! read, Lookup & Expand's `R@k(b̄)`), so filters reject rows before expansion work.
 //! A lookup immediately followed by its own expansion is redundant and is
 //! not emitted.
 //!
 //! Evidence chooses, it does not justify: the produced VO is checked by WF-VO
-//! and CK-Le like authored step advice. Scopes without an equality count for every
+//! and CK-LookupExpand like authored step advice. Scopes without an equality count for every
 //! top-level occurrence, with top-level blocks, or without a dominating
 //! functional root keep the ordinary default order. Facts remain in the source's
 //! checked `DeclaredEvidence`; VO neither duplicates them nor accepts inline facts.
@@ -37,8 +37,8 @@ use cq_syntax::declared_evidence::EvidenceView;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    Advice, BodyItem, Clause, Normal, Options, check, clauses, cq, le, order_advised, ready, rust,
-    symbol_name, valuation,
+    Advice, BodyItem, Clause, Normal, Options, check, clauses, cq, lookup_expand, order_advised,
+    ready, rust, symbol_name, valuation,
 };
 
 struct Scope<'a> {
@@ -265,7 +265,7 @@ pub fn compile(source: &cq::Program, options: &Options) -> syn::Result<valuation
     Ok(order(normal, options))
 }
 
-/// Formal rule O-EvidenceLe: Read equality row counts and surviving key declarations through checked file-document bindings; stream the largest-count dominating functional root with unchanged filter/written ties, otherwise keep the default.
+/// Formal rule O-EvidenceLookupExpand: Read equality row counts and surviving key declarations through checked file-document bindings; stream the largest-count dominating functional root with unchanged filter/written ties, otherwise keep the default.
 pub fn order(source: Normal<'_>, options: &Options) -> valuation::Program {
     let default = super::order(source, options);
     let scope = Scope::of(source.program());
@@ -312,7 +312,7 @@ pub fn order(source: Normal<'_>, options: &Options) -> valuation::Program {
     }
 }
 
-/// Formal rule CK-EvidenceLe: Check the recorded root against the source's checked document counts/keys, keyed first reads, filtered lookups, WF-VO and CK-Le; unavailable statistics select CK-Order.
+/// Formal rule CK-EvidenceLookupExpand: Check the recorded root against the source's checked document counts/keys, keyed first reads, filtered lookups, WF-VO and CK-LookupExpand; unavailable statistics select CK-Order.
 pub fn check_evidence(
     source: &cq::Program,
     target: &valuation::Program,
@@ -365,6 +365,6 @@ pub fn check_evidence(
     if lookups.is_empty() {
         check(source, target, options)
     } else {
-        le::check_advice(source, target, &analysis, &lookups)
+        lookup_expand::check_advice(source, target, &analysis, &lookups)
     }
 }

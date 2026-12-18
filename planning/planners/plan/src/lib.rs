@@ -4,7 +4,7 @@
 //! Relational steps may move earlier across opaque Rust, which keeps its
 //! payload, relative order, free-variable binders and written Before sets.
 //! Column equality assumes Leibniz identity. No execution counts are preserved.
-//! All heuristics plan blocks recursively: Written retains position, Prefix ranks a block by connectivity and heading arity, Elimination/GYO use its hyperedge, and Fine plans reuse derived prefix indices.
+//! All heuristics plan blocks recursively: Written retains position, Prefix ranks a block by connectivity and heading arity, Elimination/GYO use its hyperedge, and VariableAtATime plans reuse derived prefix indices.
 //! Hypergraph semijoins retain negative originals.
 //!
 //! Core blocks denote `bottom + Set`: `{ B1 } | { B2 }` unions projected
@@ -28,7 +28,7 @@ use quote::{ToTokens, quote};
 use syn::parse::{Parse, ParseStream};
 use syn::{Ident, Token};
 
-mod le;
+mod lookup_expand;
 
 pub use cq_planning::{PlanOptions, compile_prefix, prefix_valuation};
 
@@ -37,70 +37,79 @@ pub use cq_planning::{PlanOptions, compile_prefix, prefix_valuation};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Planner {
     #[default]
-    WrittenCoarse,
-    WrittenFine,
+    WrittenAtomAtATime,
+    WrittenVariableAtATime,
     Hypergraph,
     /// Predicate transfer with connected growth within each written atom run.
     /// Predicate, binding and block boundaries stay fixed. Forward then
     /// backward semijoins precede the join phase.
     Transfer,
     /// Lookup early, expand full correlated rows at first demand, with PartialReducer.
-    Le,
-    PrefixConnectedCoarse,
-    PrefixConnectedFine,
-    PrefixMinArityCoarse,
-    PrefixMinArityFine,
-    EliminationCoarse,
-    EliminationFine,
+    LookupExpand,
+    PrefixConnectedAtomAtATime,
+    PrefixConnectedVariableAtATime,
+    PrefixMinArityAtomAtATime,
+    PrefixMinArityVariableAtATime,
+    EliminationAtomAtATime,
+    EliminationVariableAtATime,
 }
 
 impl Planner {
     pub const ALL: [Self; 11] = [
-        Self::WrittenCoarse,
-        Self::WrittenFine,
+        Self::WrittenAtomAtATime,
+        Self::WrittenVariableAtATime,
         Self::Hypergraph,
         Self::Transfer,
-        Self::Le,
-        Self::PrefixConnectedCoarse,
-        Self::PrefixConnectedFine,
-        Self::PrefixMinArityCoarse,
-        Self::PrefixMinArityFine,
-        Self::EliminationCoarse,
-        Self::EliminationFine,
+        Self::LookupExpand,
+        Self::PrefixConnectedAtomAtATime,
+        Self::PrefixConnectedVariableAtATime,
+        Self::PrefixMinArityAtomAtATime,
+        Self::PrefixMinArityVariableAtATime,
+        Self::EliminationAtomAtATime,
+        Self::EliminationVariableAtATime,
     ];
 
     pub const fn name(self) -> &'static str {
         match self {
-            Self::WrittenCoarse => "written_coarse",
-            Self::WrittenFine => "written_fine",
+            Self::WrittenAtomAtATime => "written_atom_at_a_time",
+            Self::WrittenVariableAtATime => "written_variable_at_a_time",
             Self::Hypergraph => "hypergraph",
             Self::Transfer => "transfer",
-            Self::Le => "le",
-            Self::PrefixConnectedCoarse => "prefix_connected_coarse",
-            Self::PrefixConnectedFine => "prefix_connected_fine",
-            Self::PrefixMinArityCoarse => "prefix_min_arity_coarse",
-            Self::PrefixMinArityFine => "prefix_min_arity_fine",
-            Self::EliminationCoarse => "elimination_coarse",
-            Self::EliminationFine => "elimination_fine",
+            Self::LookupExpand => "lookup_expand",
+            Self::PrefixConnectedAtomAtATime => "prefix_connected_atom_at_a_time",
+            Self::PrefixConnectedVariableAtATime => "prefix_connected_variable_at_a_time",
+            Self::PrefixMinArityAtomAtATime => "prefix_min_arity_atom_at_a_time",
+            Self::PrefixMinArityVariableAtATime => "prefix_min_arity_variable_at_a_time",
+            Self::EliminationAtomAtATime => "elimination_atom_at_a_time",
+            Self::EliminationVariableAtATime => "elimination_variable_at_a_time",
         }
     }
 
     fn ordering(self) -> Options {
-        // Formal rule Plan-Generic: Written/Fine records variable-at-a-time valuation steps.
+        // Formal rule Plan-Generic: Written/VariableAtATime records variable-at-a-time valuation steps.
         let (heuristic, split) = match self {
-            Self::WrittenCoarse | Self::Hypergraph | Self::Le => {
-                (Heuristic::Written, Split::Coarse)
+            Self::WrittenAtomAtATime | Self::Hypergraph | Self::LookupExpand => {
+                (Heuristic::Written, Split::AtomAtATime)
             }
-            Self::WrittenFine => (Heuristic::Written, Split::Fine),
+            Self::WrittenVariableAtATime => (Heuristic::Written, Split::VariableAtATime),
             // Preserve introducing-binding boundaries and same-boundary filter
             // preference; shared cq-order still enforces I1/I2/I3.
-            Self::Transfer => (Heuristic::WrittenConnected, Split::Coarse),
-            Self::PrefixConnectedCoarse => (Heuristic::Prefix(Ranking::Connected), Split::Coarse),
-            Self::PrefixConnectedFine => (Heuristic::Prefix(Ranking::Connected), Split::Fine),
-            Self::PrefixMinArityCoarse => (Heuristic::Prefix(Ranking::MinArity), Split::Coarse),
-            Self::PrefixMinArityFine => (Heuristic::Prefix(Ranking::MinArity), Split::Fine),
-            Self::EliminationCoarse => (Heuristic::Elimination, Split::Coarse),
-            Self::EliminationFine => (Heuristic::Elimination, Split::Fine),
+            Self::Transfer => (Heuristic::WrittenConnected, Split::AtomAtATime),
+            Self::PrefixConnectedAtomAtATime => {
+                (Heuristic::Prefix(Ranking::Connected), Split::AtomAtATime)
+            }
+            Self::PrefixConnectedVariableAtATime => (
+                Heuristic::Prefix(Ranking::Connected),
+                Split::VariableAtATime,
+            ),
+            Self::PrefixMinArityAtomAtATime => {
+                (Heuristic::Prefix(Ranking::MinArity), Split::AtomAtATime)
+            }
+            Self::PrefixMinArityVariableAtATime => {
+                (Heuristic::Prefix(Ranking::MinArity), Split::VariableAtATime)
+            }
+            Self::EliminationAtomAtATime => (Heuristic::Elimination, Split::AtomAtATime),
+            Self::EliminationVariableAtATime => (Heuristic::Elimination, Split::VariableAtATime),
         };
         Options { heuristic, split }
     }
@@ -118,7 +127,7 @@ impl Planner {
                 cq_reduce::Reductions::FilteredFullReducer
             } else if self == Self::Hypergraph && cq::hypergraph::Analysis::of(source).acyclic {
                 cq_reduce::Reductions::FullReducer
-            } else if matches!(self, Self::Transfer | Self::Le) {
+            } else if matches!(self, Self::Transfer | Self::LookupExpand) {
                 // The forward pass into the stream and the backward pass are
                 // added to the stream scope by `transfer`.
                 cq_reduce::Reductions::PartialReducer
@@ -141,8 +150,8 @@ impl Parse for Planner {
         if kind == "transfer" {
             return Ok(Self::Transfer);
         }
-        if kind == "le" {
-            return Ok(Self::Le);
+        if kind == "lookup_expand" {
+            return Ok(Self::LookupExpand);
         }
         let ranking = if kind == "prefix" {
             let ranking: Ident = input.parse()?;
@@ -161,44 +170,51 @@ impl Parse for Planner {
         } else {
             return Err(syn::Error::new_spanned(
                 kind,
-                "expected written, hypergraph, transfer, le, prefix, or elimination",
+                "expected written, hypergraph, transfer, lookup_expand, prefix, or elimination",
             ));
         };
         input.parse::<Token![,]>()?;
         let split: Ident = input.parse()?;
-        let fine = match split.to_string().as_str() {
-            "coarse" => false,
-            "fine" => true,
-            _ => return Err(syn::Error::new_spanned(split, "expected coarse or fine")),
+        let variable_at_a_time = match split.to_string().as_str() {
+            "atom_at_a_time" => false,
+            "variable_at_a_time" => true,
+            _ => {
+                return Err(syn::Error::new_spanned(
+                    split,
+                    "expected atom_at_a_time or variable_at_a_time",
+                ));
+            }
         };
-        Ok(match (kind.to_string().as_str(), ranking, fine) {
-            ("written", _, false) => Self::WrittenCoarse,
-            ("written", _, true) => Self::WrittenFine,
-            ("elimination", _, false) => Self::EliminationCoarse,
-            ("elimination", _, true) => Self::EliminationFine,
-            ("prefix", Some(false), false) => Self::PrefixConnectedCoarse,
-            ("prefix", Some(false), true) => Self::PrefixConnectedFine,
-            ("prefix", Some(true), false) => Self::PrefixMinArityCoarse,
-            ("prefix", Some(true), true) => Self::PrefixMinArityFine,
-            _ => unreachable!("validated planner grammar"),
-        })
+        Ok(
+            match (kind.to_string().as_str(), ranking, variable_at_a_time) {
+                ("written", _, false) => Self::WrittenAtomAtATime,
+                ("written", _, true) => Self::WrittenVariableAtATime,
+                ("elimination", _, false) => Self::EliminationAtomAtATime,
+                ("elimination", _, true) => Self::EliminationVariableAtATime,
+                ("prefix", Some(false), false) => Self::PrefixConnectedAtomAtATime,
+                ("prefix", Some(false), true) => Self::PrefixConnectedVariableAtATime,
+                ("prefix", Some(true), false) => Self::PrefixMinArityAtomAtATime,
+                ("prefix", Some(true), true) => Self::PrefixMinArityVariableAtATime,
+                _ => unreachable!("validated planner grammar"),
+            },
+        )
     }
 }
 
 impl ToTokens for Planner {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         tokens.extend(match self {
-            Self::WrittenCoarse => quote!(written, coarse),
-            Self::WrittenFine => quote!(written, fine),
+            Self::WrittenAtomAtATime => quote!(written, atom_at_a_time),
+            Self::WrittenVariableAtATime => quote!(written, variable_at_a_time),
             Self::Hypergraph => quote!(hypergraph),
             Self::Transfer => quote!(transfer),
-            Self::Le => quote!(le),
-            Self::PrefixConnectedCoarse => quote!(prefix connected, coarse),
-            Self::PrefixConnectedFine => quote!(prefix connected, fine),
-            Self::PrefixMinArityCoarse => quote!(prefix min_arity, coarse),
-            Self::PrefixMinArityFine => quote!(prefix min_arity, fine),
-            Self::EliminationCoarse => quote!(elimination, coarse),
-            Self::EliminationFine => quote!(elimination, fine),
+            Self::LookupExpand => quote!(lookup_expand),
+            Self::PrefixConnectedAtomAtATime => quote!(prefix connected, atom_at_a_time),
+            Self::PrefixConnectedVariableAtATime => quote!(prefix connected, variable_at_a_time),
+            Self::PrefixMinArityAtomAtATime => quote!(prefix min_arity, atom_at_a_time),
+            Self::PrefixMinArityVariableAtATime => quote!(prefix min_arity, variable_at_a_time),
+            Self::EliminationAtomAtATime => quote!(elimination, atom_at_a_time),
+            Self::EliminationVariableAtATime => quote!(elimination, variable_at_a_time),
         });
     }
 }
@@ -211,12 +227,12 @@ pub fn compile_valuation(
     cq::contract::check(source)?;
     let normal = cq::normal::normalize(source)?;
     let ordering = planner.ordering();
-    let ordered = if planner == Planner::Le {
-        // LE reschedules the prefix with every predicate at its prefix
+    let ordered = if planner == Planner::LookupExpand {
+        // Lookup & Expand reschedules the prefix with every predicate at its prefix
         // position; restrictions are recorded on its schedule.
         let unrestricted = cq_order::compile_unrestricted(&normal, &ordering)?;
         cq_order::check(&normal, &unrestricted, &ordering)?;
-        let mut scheduled = le::compile(&normal, &unrestricted)?;
+        let mut scheduled = lookup_expand::compile(&normal, &unrestricted)?;
         cq_order::restrict(&normal, &mut scheduled)?;
         scheduled
     } else {
@@ -329,14 +345,14 @@ fn transfer(source: &cq::Program, reduced: &vo::Program) -> syn::Result<vo::Prog
 /// predicate placement is recorded by ordering (O-Restrict) and applied by
 /// elaboration; opaque Rust always stays in its chain.
 /// Hypergraph and Transfer then apply the checked redundant-support absorption
-/// and LE the dead-expansion elimination of `cq-ra-rewrites`.
+/// and Lookup & Expand the dead-expansion elimination of `cq-ra-rewrites`.
 pub fn compile(source: &cq::Program, planner: Planner) -> syn::Result<ra::Program> {
     let (normal, valuation) = compile_valuation(source, planner)?;
     let (target, steps) = cq_relational_lowering::compile(&normal, &valuation)?;
     cq_relational_lowering::check(&normal, &valuation, &target, &steps)?;
     let target = match planner {
         Planner::Hypergraph | Planner::Transfer => cq_ra_rewrites::simplify_reductions(&target)?,
-        Planner::Le => cq_ra_rewrites::simplify_expansions(&target)?,
+        Planner::LookupExpand => cq_ra_rewrites::simplify_expansions(&target)?,
         _ => target,
     };
     check(source, &target)?;
@@ -360,7 +376,7 @@ pub fn compile_with_steps(
     cq_relational_lowering::check(&normal, &valuation, &lowered, &steps)?;
     let target = match planner {
         Planner::Hypergraph | Planner::Transfer => cq_ra_rewrites::simplify_reductions(&lowered)?,
-        Planner::Le => cq_ra_rewrites::simplify_expansions(&lowered)?,
+        Planner::LookupExpand => cq_ra_rewrites::simplify_expansions(&lowered)?,
         _ => lowered.clone(),
     };
     check(source, &target)?;
@@ -390,8 +406,8 @@ pub fn check_valuation(
         });
     }
     erase_reductions(&mut erased.valuation.steps);
-    if planner == Planner::Le {
-        cq_order::le::check(&normal, &erased)?;
+    if planner == Planner::LookupExpand {
+        cq_order::lookup_expand::check(&normal, &erased)?;
     } else {
         cq_order::check(&normal, &erased, &planner.ordering())?;
     }

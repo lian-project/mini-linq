@@ -25,4 +25,4 @@ prove() {
 prove const-pipe CP ConstPipe.v Access.v Check.v
 prove filter-view FV FilterView.v Check.v
 prove mask-fuse MF MaskCost.v MaskSearch.v Check.v
-prove le-semijoin LE LE.v Check.v LETree.v CheckTree.v
+prove lookup-expand-semijoin LookupExpand LookupExpand.v Check.v LookupExpandTree.v CheckTree.v

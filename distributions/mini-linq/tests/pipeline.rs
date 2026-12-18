@@ -35,7 +35,7 @@ fn defaults_and_surface_expansion_before_the_cq_contract_agree() {
 }
 
 #[test]
-fn hand_lookup_expand_and_fine_orders_preserve_default_answers() {
+fn hand_lookup_expand_and_variable_at_a_time_orders_preserve_default_answers() {
     let seed = [(1,), (2,), (3,)];
     let r = [(1, 10, 100), (1, 11, 101), (2, 20, 200)];
     let s = [(1, 10, 1000), (1, 12, 1200), (2, 20, 2000)];
@@ -52,7 +52,7 @@ fn hand_lookup_expand_and_fine_orders_preserve_default_answers() {
         relation seed(a:i32); relation r(a:i32,x:i32,y:i32); relation s(a:i32,x:i32,z:i32);
         answer(a,x,y,z) :- seed(a), r(a,x,y), s(a,x,z);
     }.map(|(a,x,y,z)| (*a,*x,*y,*z)).collect();
-    let fine: std::collections::BTreeSet<_> = mini_linq::compile! {
+    let variable_at_a_time: std::collections::BTreeSet<_> = mini_linq::compile! {
         pipeline { plan = mini_linq::passes::plan(no_reduce, order(seed, r@1(a,x), s@2(a,x), r@1, s@2)); }
         struct Q;
         relation seed(a:i32); relation r(a:i32,x:i32,y:i32); relation s(a:i32,x:i32,z:i32);
@@ -63,7 +63,7 @@ fn hand_lookup_expand_and_fine_orders_preserve_default_answers() {
         std::collections::BTreeSet::from([(1, 10, 100, 1000), (2, 20, 200, 2000)])
     );
     assert_eq!(lookup, default);
-    assert_eq!(fine, default);
+    assert_eq!(variable_at_a_time, default);
     // An advised schedule may root at a non-written occurrence; the written
     // outer `seed` is then a single bound read and `s` a lookup before its expansion.
     let rooted: std::collections::BTreeSet<_> = mini_linq::compile! {
@@ -266,7 +266,7 @@ fn default_omits_unfiltered_reductions_and_opt_out_preserves_relational_plan() {
         &normal,
         &cq_order::Options {
             heuristic: cq_order::Heuristic::Filtered,
-            split: cq_order::Split::Coarse,
+            split: cq_order::Split::AtomAtATime,
         },
     )
     .unwrap();
@@ -415,7 +415,7 @@ fn default_reduces_cyclic_block_scopes_and_preserves_answers() {
             let normal = cq_lang_cq::normal::normalize(&source).unwrap();
             let ordered = cq_order::compile(&normal, &cq_order::Options {
                 heuristic: cq_order::Heuristic::Written,
-                split: cq_order::Split::Coarse,
+                split: cq_order::Split::AtomAtATime,
             }).unwrap();
             let options = cq_reduce::Options {
                 semijoins: cq_reduce::Reductions::PartialReducer,

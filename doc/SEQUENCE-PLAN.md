@@ -703,7 +703,7 @@ Transfer with Dynamic Execution" (RPT+, VLDB 2026).
 
 What the sources say (read 2026-10-28; quote them, do not paraphrase from
 memory):
-- L&E: a Lookup finds the match iterator, the Expand walks *that* iterator
+- Lookup & Expand: a Lookup finds the match iterator, the Expand walks *that* iterator
   (§3.2); a binary hash join is a Lookup immediately followed by its Expand
   (Figure 2). Lookups are reordered; Expands go as late as possible (§4).
   The two-phase guarantee (all Lookups, then all Expands) is for α-acyclic
@@ -717,14 +717,14 @@ memory):
 What the retired Sequence replanner did (historical code and dumps):
 - `transfer` / forward steps are **exact semijoins** (`semi eager`); in `let`
   mode they lower to a stored `compact` plus a new `RangeProvider`. This is
-  neither L&E SIP nor RPT (`STATUS.md`: "not the paper's vectorized Bloom
+  neither Lookup & Expand SIP nor RPT (`STATUS.md`: "not the paper's vectorized Bloom
   pipeline").
 - A pushed Lookup is `compact … lookup P [k]` and its later Expand is a
   separate `flatten lookup P [k]`: the same provider is **probed twice**
   (five provider/key pairs in H05 automatic). Sequence can express the
   fused form `flatten lookup P [k]` (one probe); whether it can carry an
   unexpanded range across other Lookups is not verified.
-- The authored H05 plan R is **not** a two-phase L&E plan: every join is a
+- The authored H05 plan R is **not** a two-phase Lookup & Expand plan: every join is a
   fused `flatten lookup` (a binary probe) in Region→Nation→Customer→Orders→
   Lineitem order, plus a final Supplier membership `compact lookup`. H05 is
   not α-acyclic (order–customer–nation–supplier cycle), so no plan for it is

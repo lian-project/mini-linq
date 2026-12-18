@@ -39,7 +39,7 @@ fn three_independent_fields_include_hidden_input_and_preserve_duplicate_source_i
     let (q, p) = plan(
         syn::parse_quote! { struct Q; relation R(tag:i32,id:i32,ship:i32,qty:i32,cost:i32);
         answer(id) :- R(0,id,ship,qty,cost), where ship >= 3, where qty <= 9, where ship >= 3, where cost > 100; },
-        Split::Fine,
+        Split::VariableAtATime,
     );
     let fields = unary(&p);
     assert_eq!(
@@ -83,7 +83,7 @@ fn closed_restriction_and_correlated_read_have_distinct_sources() {
     let (_, p) = plan(
         syn::parse_quote! {struct Q; relation P(k:i32,cap:i32); relation R(k:i32,qty:i32,price:i32);
         answer(price) :- P(k,cap), R(k,qty,price), where qty > 0, where price < cap; },
-        Split::Coarse,
+        Split::AtomAtATime,
     );
     let local = unary(&p);
     assert_eq!(local[0].1.column, 1);
@@ -108,7 +108,7 @@ fn closed_restriction_and_correlated_read_have_distinct_sources() {
 fn non_window_conjunct_cannot_disappear_from_a_unary_filter() {
     let (_, p) = plan(
         syn::parse_quote! {struct Q; relation R(x:i32); answer(x) :- R(x), where x > 1, where x != 3;},
-        Split::Coarse,
+        Split::AtomAtATime,
     );
     assert!(unary(&p).is_empty());
 }

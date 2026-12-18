@@ -65,8 +65,8 @@ pub fn host_rows(scale: usize, seed: u64) -> Vec<Edge> {
     shuffled((0..size(scale)).map(|i| (i, i * 3)).collect(), seed)
 }
 
-/// Diagonal rows; Connected/Fine enumerates disconnected R/S prefixes before
-/// T's connecting columns, while Elimination/Fine binds through T. Both guards
+/// Diagonal rows; Connected/VariableAtATime enumerates disconnected R/S prefixes before
+/// T's connecting columns, while Elimination/VariableAtATime binds through T. Both guards
 /// wait for all written relational constraints and visit n complete valuations;
 /// storage enumeration exposes the quadratic versus linear order decision.
 #[derive(Debug, PartialEq, Eq)]

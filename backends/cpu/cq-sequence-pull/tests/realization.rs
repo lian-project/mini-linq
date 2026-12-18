@@ -1151,7 +1151,7 @@ fn complete_scenarios_compile_and_execute_against_authored_answers() {
         let physical = case.parse_physical().unwrap();
         let source = case.parse_structures(&physical).unwrap();
         let expression = sequence_rows(&physical, &source).unwrap();
-        let data_name = if case.name == "fine_triangle" {
+        let data_name = if case.name == "variable_at_a_time_triangle" {
             "triangle"
         } else {
             case.name.trim_end_matches("_reduced")

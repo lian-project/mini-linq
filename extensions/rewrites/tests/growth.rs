@@ -16,7 +16,7 @@ fn measured(run: Run, inputs: &Inputs, expected: &Rows) -> Snapshot {
 }
 
 #[test]
-fn generated_generic_fine_smallest_has_linear_fan_growth_against_binary() {
+fn generated_generic_variable_at_a_time_smallest_has_linear_fan_growth_against_binary() {
     let mut observations = Vec::new();
     for scale in [24, 48, 96] {
         let inputs = fan(scale);
@@ -40,7 +40,7 @@ fn generated_generic_fine_smallest_has_linear_fan_growth_against_binary() {
         );
         assert!(
             2 * large_generic.rows_enumerated <= 5 * small_generic.rows_enumerated,
-            "generic-fine + eager_distinct + smallest fan growth exceeds 2.5x: {:?} -> {:?}",
+            "generic variable-at-a-time + eager_distinct + smallest fan growth exceeds 2.5x: {:?} -> {:?}",
             pair[0],
             pair[1]
         );

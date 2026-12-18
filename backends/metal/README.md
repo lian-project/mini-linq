@@ -286,7 +286,7 @@ fanout. Fixed seeds keep data comparable across hit-rate configurations.
 | `sorted_*` | Corresponding mode over sorted probes; probe sorting reported separately and added once to `total_ms` |
 | `merge` | Sequential merge of sorted probes with sorted distinct keys, enumerating matching payload groups |
 
-`retained` isolates one LE-style lookup/expand kernel, not a full multiway LE or
+`retained` isolates one Lookup & Expand-style lookup/expand kernel, not a full multiway Lookup & Expand or
 Yannakakis plan: there is no intervening selective rule predicate. Repeated probe
 keys retain their full join multiplicity. Payload enumeration feeds a count and
 checksum sink; it is **not full output-tuple materialization**.
@@ -499,7 +499,7 @@ answer comparison and result destruction. No GPU participates.
 These are the repository's derived/canonical kernels, not a standard 22-query
 TPC-H score. The ordinary comparison preserves each query's default Physical
 plan: `radix` only changes eligible provider types; `radix_retained` additionally
-requests compatible lookup reuse. It does not select a different LE plan.
+requests compatible lookup reuse. It does not select a different Lookup & Expand plan.
 
 Across all 29 kernels, the geometric mean of Radix/default time is **1.122×**.
 Across the **15 kernels whose counted hash work changes**, it is **1.247×**.

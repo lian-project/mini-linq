@@ -103,7 +103,10 @@ fn every_ordering_preserves_pure_and_rust_block_interfaces() {
             cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
-            for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+            for split in [
+                cq_order::Split::AtomAtATime,
+                cq_order::Split::VariableAtATime,
+            ] {
                 let options = cq_order::Options { heuristic, split };
                 let ordered = cq_order::compile(&normal, &options)
                     .unwrap_or_else(|e| panic!("{options:?}: {e}"));
@@ -261,7 +264,7 @@ fn moved_rust_blocks_record_only_their_free_variable_scope() {
             &source,
             &cq_order::Options {
                 heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-                split: cq_order::Split::Coarse,
+                split: cq_order::Split::AtomAtATime,
             },
         )
         .unwrap();
@@ -543,7 +546,10 @@ fn negation_in_hoisted_arms_has_its_free_prefix_domain_before_early_checks() {
         ))
         .unwrap();
         let normal = cq::normal::normalize(&source).unwrap();
-        for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+        for split in [
+            cq_order::Split::AtomAtATime,
+            cq_order::Split::VariableAtATime,
+        ] {
             let ordered = cq_order::compile(
                 &normal,
                 &cq_order::Options {
@@ -668,7 +674,7 @@ fn block_placement_is_required_and_checked_before_elaboration() {
         &pure_cq,
         &cq_order::Options {
             heuristic: cq_order::Heuristic::Written,
-            split: cq_order::Split::Fine,
+            split: cq_order::Split::VariableAtATime,
         },
     )
     .unwrap();

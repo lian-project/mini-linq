@@ -833,7 +833,7 @@ fn smallest_shared_full_key_adapters_retain_one_seek_representation() {
 #[test]
 fn smallest_candidate_let_levels_keep_independent_mutation_checks() {
     // Author the physical premise directly: adjacent reads introduce then
-    // test one column. The fine-split source planner may choose other steps.
+    // test one column. The variable-at-a-time-split source planner may choose other steps.
     let source: physical::Program = syn::parse_quote! { physical {
         relation L(a: i32, b: i32);
         relation A(a: i32, c: i32); relation B(b: i32, c: i32);

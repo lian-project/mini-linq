@@ -64,15 +64,15 @@ fn prefix_let_domains_execute_once_and_preserve_all_planners() {
             assert_eq!(rows,std::collections::BTreeSet::from([1,2]));
         }};
     }
-    run!(written, coarse);
-    run!(written, fine);
+    run!(written, atom_at_a_time);
+    run!(written, variable_at_a_time);
     run!(hypergraph);
-    run!(prefix connected,coarse);
-    run!(prefix connected,fine);
-    run!(prefix min_arity,coarse);
-    run!(prefix min_arity,fine);
-    run!(elimination, coarse);
-    run!(elimination, fine);
+    run!(prefix connected,atom_at_a_time);
+    run!(prefix connected,variable_at_a_time);
+    run!(prefix min_arity,atom_at_a_time);
+    run!(prefix min_arity,variable_at_a_time);
+    run!(elimination, atom_at_a_time);
+    run!(elimination, variable_at_a_time);
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn fallback_test_block_uses_each_empty_prefix_row_with_native_hosts() {
     let r2 = std::collections::BTreeMap::from([((1_i32,), vec![(-3_i32, 2_i32)])]);
     let answers: std::collections::BTreeSet<_> = mini_linq::compile! {
         pipeline {
-            plan = cq_planners::order(elimination, coarse);
+            plan = cq_planners::order(elimination, atom_at_a_time);
             physical = [cq_rewrites::eager_distinct, cq_rewrites::lazy_semijoins, cq_rewrites::merge_joins];
             structures = [cq_workload_passes::sorted_payload];
         }

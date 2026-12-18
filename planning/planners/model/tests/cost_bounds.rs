@@ -1593,8 +1593,11 @@ fn a_lookup_caps_the_prefix_by_the_looked_up_support() {
         ],
         Origin::Cq {},
     );
-    let coarse = cost(&atoms_input, &atoms, &e);
-    assert_eq!(outputs(&coarse), [number(50), number(200), number(60)]);
+    let atom_at_a_time = cost(&atoms_input, &atoms, &e);
+    assert_eq!(
+        outputs(&atom_at_a_time),
+        [number(50), number(200), number(60)]
+    );
     let (input, lookup) = valuation(
         &e,
         &[
@@ -1623,7 +1626,7 @@ fn a_lookup_caps_the_prefix_by_the_looked_up_support() {
             .exact()
             .unwrap()
     };
-    assert!(total(&c) < total(&coarse));
+    assert!(total(&c) < total(&atom_at_a_time));
 }
 
 #[test]

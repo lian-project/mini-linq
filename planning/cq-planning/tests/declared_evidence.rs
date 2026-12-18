@@ -51,7 +51,7 @@ fn attachment_is_preserved_in_the_separate_normalized_source() {
         &plan,
         &cq_order::Options {
             heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            split: cq_order::Split::Coarse,
+            split: cq_order::Split::AtomAtATime,
         },
     )
     .unwrap();

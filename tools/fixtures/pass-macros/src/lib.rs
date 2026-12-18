@@ -48,44 +48,49 @@ macro_rules! planner {
 planner!(
     plan_generic,
     cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-    Fine,
+    VariableAtATime,
     false
 );
-planner!(plan_hypergraph, cq_order::Heuristic::Written, Coarse, true);
+planner!(
+    plan_hypergraph,
+    cq_order::Heuristic::Written,
+    AtomAtATime,
+    true
+);
 planner!(
     plan_prefix_connected,
     cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-    Coarse,
+    AtomAtATime,
     false
 );
 planner!(
-    plan_prefix_connected_fine,
+    plan_prefix_connected_variable_at_a_time,
     cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-    Fine,
+    VariableAtATime,
     false
 );
 planner!(
     plan_prefix_min_arity,
     cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
-    Coarse,
+    AtomAtATime,
     false
 );
 planner!(
-    plan_prefix_min_arity_fine,
+    plan_prefix_min_arity_variable_at_a_time,
     cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
-    Fine,
+    VariableAtATime,
     false
 );
 planner!(
     plan_elimination,
     cq_order::Heuristic::Elimination,
-    Coarse,
+    AtomAtATime,
     false
 );
 planner!(
-    plan_elimination_fine,
+    plan_elimination_variable_at_a_time,
     cq_order::Heuristic::Elimination,
-    Fine,
+    VariableAtATime,
     false
 );
 

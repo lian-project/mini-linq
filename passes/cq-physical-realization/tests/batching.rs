@@ -14,7 +14,7 @@ fn source_tokens(
 }
 
 #[test]
-fn only_coarse_total_scans_use_lookahead() {
+fn only_atom_at_a_time_total_scans_use_lookahead() {
     for (outer, guard, expected) in [
         ("l", "", true),
         ("g", "g = pipe guard l if (*k != 2);", false),

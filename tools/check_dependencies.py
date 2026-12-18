@@ -258,7 +258,7 @@ PLANNER_POLICIES = {
     },
     "cq-planning": {
         "public": ["prefix_valuation", "compile_prefix_with_steps", "first_reads"],
-        "fixed": "Explicit order, else declared-evidence functional root and lookup/expand, else Prefix(Connected)/Coarse. Masks unless no_reduce; explicit reduction advice after.",
+        "fixed": "Explicit order, else declared-evidence functional root and lookup/expand, else Prefix(Connected)/AtomAtATime. Masks unless no_reduce; explicit reduction advice after.",
     },
     "cq-order": {
         "public": ["compile_explicit", "check_advice", "compile_unrestricted", "restrict", "access::attach"],
@@ -318,7 +318,7 @@ PLANNER_POLICIES = {
     },
     "cq-planners-plan": {
         "public": ["Planner::ALL", "compile_valuation", "compile_with_steps", "check_valuation", "check"],
-        "fixed": "Closed optional planner grammar, default WrittenCoarse; Transfer/Hypergraph simplify reductions, LE simplifies expansions.",
+        "fixed": "Closed optional planner grammar, default WrittenAtomAtATime; Transfer/Hypergraph simplify reductions, LookupExpand simplifies expansions.",
     },
     "cq-rewrite-passes": {
         "public": ["physical_registry!", "structures_registry!", "invoke_physical", "invoke_structures"],

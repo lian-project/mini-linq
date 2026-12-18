@@ -8,7 +8,7 @@ fn transfer_connects_late_bridge_instead_of_expanding_leaf_product() {
         relation R(x:i32); relation S(y:i32); relation T(x:i32,y:i32);
         answer(x,y) :- R(x), S(y), T(x,y);
     };
-    let error = compile(&source, Planner::WrittenCoarse)
+    let error = compile(&source, Planner::WrittenAtomAtATime)
         .unwrap_err()
         .to_string();
     assert!(error.contains("I3"), "{error}");

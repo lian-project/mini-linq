@@ -19,14 +19,14 @@ macro_rules! triangle {
 pub fn binary(r: &[Edge], s: &[Edge], t: &[Edge]) -> Rows {
     collect(triangle! {
         r,s,t;
-        plan = cq_planners::order(written, coarse);
+        plan = cq_planners::order(written, atom_at_a_time);
     })
 }
 
 pub fn generic(r: &[Edge], s: &[Edge], t: &[Edge]) -> Rows {
     collect(triangle! {
         r,s,t;
-        plan = cq_planners::order(written, fine);
+        plan = cq_planners::order(written, variable_at_a_time);
         physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
     })
 }

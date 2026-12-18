@@ -245,7 +245,7 @@ fn rust_conjunction_stays_whole_and_moves_when_its_variables_are_bound() {
     let normal = cq::normal::normalize(&source).unwrap();
     let options = cq_order::Options {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     let vo = cq_order::compile(&normal, &options).unwrap();
     let rust_step = vo
@@ -296,7 +296,7 @@ fn rust_block_depends_on_free_variables_not_the_written_prefix() {
     let normal = cq::normal::normalize(&source).unwrap();
     let options = cq_order::Options {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     let original = cq_order::compile(&normal, &options).unwrap();
     let mut moved = original.clone();
@@ -452,7 +452,7 @@ fn hypergraph_reduced_prefix_tuple_survives_elaboration_checks() {
     let normal = cq::normal::normalize(&source).unwrap();
     let order = cq_order::Options {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     let written = cq_order::compile(&normal, &order).unwrap();
     cq_order::check(&normal, &written, &order).unwrap();
@@ -641,7 +641,7 @@ fn output_schemas_cannot_silently_discard_leaf_values() {
 }
 
 #[test]
-fn fine_full_reducer_reduced_filtered_split_read_passes_its_own_elaboration_check() {
+fn variable_at_a_time_full_reducer_reduced_filtered_split_read_passes_its_own_elaboration_check() {
     // Test-layer finding F1 (stage differential seeds 157/397/701/957).
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation r0(c0: i32, c1: i32); relation r2(c0: i32, c1: i32);
@@ -651,7 +651,7 @@ fn fine_full_reducer_reduced_filtered_split_read_passes_its_own_elaboration_chec
     let normal = cq::normal::normalize(&source).unwrap();
     let order = cq_order::Options {
         heuristic: cq_order::Heuristic::Elimination,
-        split: cq_order::Split::Fine,
+        split: cq_order::Split::VariableAtATime,
     };
     let ordered = cq_order::compile(&normal, &order).unwrap();
     cq_order::check(&normal, &ordered, &order).unwrap();
@@ -841,7 +841,10 @@ fn a_nested_domain_block_in_an_unseeded_hoisted_arm_follows_its_generator() {
         cq_order::Heuristic::Elimination,
         cq_order::Heuristic::Written,
     ] {
-        for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+        for split in [
+            cq_order::Split::AtomAtATime,
+            cq_order::Split::VariableAtATime,
+        ] {
             let order = cq_order::Options { heuristic, split };
             let ordered = cq_order::compile(&normal, &order)
                 .unwrap_or_else(|error| panic!("{heuristic:?}/{split:?}: {error}"));
@@ -873,7 +876,7 @@ fn a_nested_domain_block_in_an_unseeded_hoisted_arm_follows_its_generator() {
 
 #[test]
 fn a_nested_domain_block_waits_for_both_unseeded_columns() {
-    // Fine splitting must not emit the nested domain block after only one
+    // VariableAtATime splitting must not emit the nested domain block after only one
     // of its two prefix suppliers has provided a column.
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation R(x: i32, y: i32); relation S(x: i32);
@@ -890,7 +893,10 @@ fn a_nested_domain_block_waits_for_both_unseeded_columns() {
         cq_order::Heuristic::Elimination,
         cq_order::Heuristic::Written,
     ] {
-        for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+        for split in [
+            cq_order::Split::AtomAtATime,
+            cq_order::Split::VariableAtATime,
+        ] {
             let order = cq_order::Options { heuristic, split };
             let ordered = cq_order::compile(&normal, &order)
                 .unwrap_or_else(|error| panic!("{heuristic:?}/{split:?}: {error}"));
@@ -961,15 +967,15 @@ fn a_predicate_after_a_domain_needing_block_restricts_earlier_atoms() {
 }
 
 #[test]
-fn fine_full_reducer_repeated_occurrences_pass_their_own_elaboration_check() {
+fn variable_at_a_time_full_reducer_repeated_occurrences_pass_their_own_elaboration_check() {
     // Test-layer finding F6 (stage differential seeds 557/877/941, minimized).
     let elimination = cq_order::Options {
         heuristic: cq_order::Heuristic::Elimination,
-        split: cq_order::Split::Fine,
+        split: cq_order::Split::VariableAtATime,
     };
     let connected = cq_order::Options {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Fine,
+        split: cq_order::Split::VariableAtATime,
     };
     let cases: [(cq::Program, cq_order::Options); 3] = [
         (

@@ -26,8 +26,8 @@ refinement (ST-Refine), so planning rejects exactly the candidates without a
 GPU refinement and BE-Resource reads the refinement's range publications.
 The binding-requested head terminal (\code{head;}) and \code{resume\_passes(N);}
 are checked GPU-IR rewrites of the derived launch records
-(GPU-CallerOwned, GPU-ResumePasses); \code{factor;} is a recorded
-terminal argument (GPU-FactorRoot).
+(GPU-CallerOwned, GPU-ResumePasses); \code{factorize\_delta;} is a recorded
+terminal argument (GPU-KeyFactorization).
 BE-WitnessSchedule supplies the parent-position certificate $c$. GPU-Refine
 rejects a cooperative witness without one: electing a candidate must reduce
 back to exactly its own parent. A tile-local fold cannot group unresolved
@@ -158,7 +158,7 @@ nonempty and fits one tile, every resident block reads it and visits a disjoint
 interval of that level's children (GPU-ChildSlice). Larger domains keep the
 ordinary root-ticket loop; no expansion descriptors are allocated. A whole
 fold combines disjoint partials; a tile-local fold keeps its exact tile cover.
-A spread single-chain dispatch that expands also records an expansion share (GPU-ExpansionShare):
+A spread single-chain dispatch that expands also records an expansion share (GPU-WorkSharing):
 once some block waits with nothing to steal, a block running an expansion with
 more than $k$ batches left publishes that expansion's block state (parents,
 range begins, offsets and the run it reads) and its remaining batch range to
@@ -270,8 +270,8 @@ raw-candidate programs; checking accepts any legal recorded alternative.
  R'=S R\text{ (GPU-LAUNCH-OCCUPANCY)}}
  {d.\mathsf{partition}=\mathsf{Spread}(m)\quad
   \mathsf{tile}_i=\min(m,\max(1,\lceil|D_i|/R'\rceil))\quad
-  \mathsf{grid}=\min(\max(1,\max_i\lceil|D_i|/\mathsf{tile}_i\rceil),R')\text{, or }R'\text{ when shared (GPU-ExpansionShare)}}
-\Rule{GPU-ExpansionShare}{d.\mathsf{partition}=\mathsf{Spread}(m)\quad d\text{ has one chain and it expands}\quad
+  \mathsf{grid}=\min(\max(1,\max_i\lceil|D_i|/\mathsf{tile}_i\rceil),R')\text{, or }R'\text{ when shared (GPU-WorkSharing)}}
+\Rule{GPU-WorkSharing}{d.\mathsf{partition}=\mathsf{Spread}(m)\quad d\text{ has one chain and it expands}\quad
  1\le s\le 65536\quad
  \text{inputs immutable during the launch}}
  {\text{an expansion with more than }k\text{ batches left may publish that range to one of }s\text{ slots; each batch is claimed once by its owner or by a block that copied the published state; a slot is freed only after its claims fail and no block copies it; blocks stop when none is busy; the published multiset is unchanged}}

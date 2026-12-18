@@ -141,17 +141,17 @@ crate::tpch_runtime::configuration!(default, $, {}, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(generic_smallest, $,
-    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections]; }, {
+    { plan = ::cq_planners::order(written, variable_at_a_time); physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections]; }, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(transfer, $, { plan = ::cq_planners::order(transfer); }, {
     query_body!();
 });
-crate::tpch_runtime::configuration!(le, $, { plan = ::cq_planners::order(le); }, {
+crate::tpch_runtime::configuration!(le, $, { plan = ::cq_planners::order(lookup_expand); }, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(le_runs, $, {
-    plan = ::cq_planners::order(le);
+    plan = ::cq_planners::order(lookup_expand);
 }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], {
     query_body!();
 });

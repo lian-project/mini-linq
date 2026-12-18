@@ -34,7 +34,7 @@ use syn::LitInt;
 pub mod access;
 pub mod evidence;
 pub mod known;
-pub mod le;
+pub mod lookup_expand;
 mod restrict;
 
 pub use known::Known;
@@ -72,9 +72,9 @@ pub enum Ranking {
 pub enum Split {
     /// One full subatom per atom occurrence.
     #[default]
-    Coarse,
+    AtomAtATime,
     /// One new variable per subatom.
-    Fine,
+    VariableAtATime,
 }
 
 /// One normal-form body clause as the scheduler sees it.
@@ -502,8 +502,8 @@ fn subatom(clause: usize, atom: &cq::Atom, keep: impl Fn(&str) -> bool) -> valua
     )
 }
 
-/// Formal rule O-Coarse: Copy guards and lets; emit one full subatom per chosen atom.
-fn coarse(clauses: &[Clause<'_>], sequence: &[usize]) -> Vec<valuation::Step> {
+/// Formal rule O-AtomAtATime: Copy guards and lets; emit one full subatom per chosen atom.
+fn atom_at_a_time(clauses: &[Clause<'_>], sequence: &[usize]) -> Vec<valuation::Step> {
     sequence
         .iter()
         .map(|&clause| match clauses[clause].item {
@@ -527,9 +527,9 @@ fn coarse(clauses: &[Clause<'_>], sequence: &[usize]) -> Vec<valuation::Step> {
         .collect()
 }
 
-/// The steps of a fine plan under construction: guards and bindings are
+/// The steps of a variable-at-a-time plan under construction: guards and bindings are
 /// placed as soon as their variables are provided.
-struct Fine<'a> {
+struct VariableAtATime<'a> {
     clauses: &'a [Clause<'a>],
     bound: BTreeSet<String>,
     /// What the seed and the emitted steps provide; see [`schedule`].
@@ -539,7 +539,7 @@ struct Fine<'a> {
     steps: Vec<valuation::Step>,
 }
 
-impl Fine<'_> {
+impl VariableAtATime<'_> {
     fn place_ready(&mut self) {
         loop {
             let Some(clause) = self
@@ -618,9 +618,9 @@ impl Fine<'_> {
 /// CQ-WF makes some remaining variable eligible while any remains, and an
 /// eligible unbound variable has a ready holding atom by the filter itself
 /// (design-notes/m2c-total-report.md, C2 and C3).
-/// Formal rule O-Fine: Iterate variables with ready bindings and guards; introduce then check.
-/// Formal rule O-FineChoice: Prefer a connected ready holder then heuristic variable position; bind through a connected holder then fixed sequence position.
-fn fine(
+/// Formal rule O-VariableAtATime: Iterate variables with ready bindings and guards; introduce then check.
+/// Formal rule O-VariableAtATimeChoice: Prefer a connected ready holder then heuristic variable position; bind through a connected holder then fixed sequence position.
+fn variable_at_a_time(
     clauses: &[Clause<'_>],
     sequence: &[usize],
     variables: &[String],
@@ -637,7 +637,7 @@ fn fine(
         .filter(|c| c.rust || matches!(c.item, BodyItem::Let(_)))
         .flat_map(|c| &c.provides)
         .collect();
-    let mut plan = Fine {
+    let mut plan = VariableAtATime {
         clauses,
         bound: context.clone(),
         provided: seed.clone(),
@@ -723,8 +723,8 @@ fn fine(
 }
 
 /// Split Written atoms in place; the assembled schedule subsequently drains checks.
-/// Formal rule O-WrittenFine: Split each chosen occurrence in retained source-column order.
-fn written_fine(
+/// Formal rule O-WrittenVariableAtATime: Split each chosen occurrence in retained source-column order.
+fn written_variable_at_a_time(
     clauses: &[Clause<'_>],
     sequence: &[usize],
     context: &BTreeSet<String>,
@@ -749,7 +749,7 @@ fn written_fine(
                 }
             }
         } else {
-            steps.extend(coarse(clauses, &[clause]));
+            steps.extend(atom_at_a_time(clauses, &[clause]));
             bound.extend(facts.provides.iter().cloned());
         }
     }
@@ -909,7 +909,7 @@ pub fn compile_written(source: &cq::Program) -> syn::Result<valuation::Program> 
     Ok(order_written(Normal::check(source)?))
 }
 
-/// Record Written/Coarse with per-prefix block arms and earliest-ready checks.
+/// Record Written/AtomAtATime with per-prefix block arms and earliest-ready checks.
 /// It records no restriction: every predicate stays a prefix step.
 /// Formal rule O-WrittenBlocks: Written-reference construction records Correlated on every block recursively.
 pub fn order_written(source: Normal<'_>) -> valuation::Program {
@@ -1109,7 +1109,7 @@ pub fn resolve(source: Normal<'_>, selectors: &[OrderAtom]) -> syn::Result<Advic
 /// retain written priority after named atoms/blocks. Ready nonintroducing
 /// checks drain first. `R@i(cols)` retains exactly those columns: a
 /// bound-only partial read is a lookup, otherwise a partial read may
-/// introduce one variable (Fine). Named partial occurrences must be
+/// introduce one variable (VariableAtATime). Named partial occurrences must be
 /// explicitly completed by a full read; [`check_advice`] refuses schedules
 /// that violate WF-VO, VO-Order or the advised lookup phases.
 /// Front: check WF-NF, resolve the advice (O-AdviceResolve), then
@@ -1205,8 +1205,8 @@ pub fn order_advised(source: Normal<'_>, advice: &Advice) -> valuation::Program 
 }
 
 /// Check a schedule produced from step advice: WF-VO, VO-Order and the
-/// CK-Le phases of the advised lookups.
-/// Formal rule CK-StepAdvice: With L the occurrences whose first advised partial read introduces nothing in t, t passes WF-VO, VO-Order and CK-Le over L.
+/// CK-LookupExpand phases of the advised lookups.
+/// Formal rule CK-StepAdvice: With L the occurrences whose first advised partial read introduces nothing in t, t passes WF-VO, VO-Order and CK-LookupExpand over L.
 pub fn check_advice(
     source: &cq::Program,
     target: &valuation::Program,
@@ -1244,7 +1244,7 @@ pub fn check_advice(
         })
         .map(|(clause, _)| clause)
         .collect();
-    le::check_advice(source, target, &analysis, &lookups)
+    lookup_expand::check_advice(source, target, &analysis, &lookups)
 }
 
 /// Place ready unadvised clauses before the next advised step. Filters
@@ -1367,11 +1367,11 @@ fn compile_body(
             let sequence = schedule(
                 &clauses,
                 seed,
-                // Formal rule O-FineHoldingOrder: Fix Fine's auxiliary holding order without the whole-occurrence introduction component.
+                // Formal rule O-VariableAtATimeHoldingOrder: Fix VariableAtATime's auxiliary holding order without the whole-occurrence introduction component.
                 |clause, bound| {
                     let (introduces, atom, disconnected, arity, position) = rank(clause, bound);
                     (
-                        options.split == Split::Coarse && introduces,
+                        options.split == Split::AtomAtATime && introduces,
                         atom,
                         disconnected,
                         arity,
@@ -1387,16 +1387,16 @@ fn compile_body(
     };
     // Elimination removes leaves first. Enumerating in that direction joins
     // their independent projections before any connecting variable is bound.
-    // Reverse it for Fine; Coarse retains the earliest-variable atom ranking.
-    // Formal rule O-FineVariables: Use heuristic first-introduction order (MCS for Elimination), grouping aliases by first scheduled supplier.
-    if options.heuristic == Heuristic::Elimination && options.split == Split::Fine {
+    // Reverse it for VariableAtATime; AtomAtATime retains the earliest-variable atom ranking.
+    // Formal rule O-VariableAtATimeVariables: Use heuristic first-introduction order (MCS for Elimination), grouping aliases by first scheduled supplier.
+    if options.heuristic == Heuristic::Elimination && options.split == Split::VariableAtATime {
         variables.reverse();
     }
     let written_preference = matches!(
         options.heuristic,
         Heuristic::Written | Heuristic::WrittenConnected
     );
-    if options.split == Split::Fine && !written_preference {
+    if options.split == Split::VariableAtATime && !written_preference {
         // Enumerate every alias of a relational variable before the next
         // variable class. Normalization must not erase generic-join checks
         // against the other atoms holding that logical variable.
@@ -1423,9 +1423,13 @@ fn compile_body(
         variables = grouped;
     }
     let steps = match options.split {
-        Split::Coarse => coarse(&clauses, &sequence),
-        Split::Fine if written_preference => written_fine(&clauses, &sequence, context),
-        Split::Fine => fine(&clauses, &sequence, &variables, context, seed),
+        Split::AtomAtATime => atom_at_a_time(&clauses, &sequence),
+        Split::VariableAtATime if written_preference => {
+            written_variable_at_a_time(&clauses, &sequence, context)
+        }
+        Split::VariableAtATime => {
+            variable_at_a_time(&clauses, &sequence, &variables, context, seed)
+        }
     };
     let mut prefix = context.clone();
     let mut written_contexts = Vec::new();
@@ -1507,7 +1511,7 @@ pub fn check(
     )
 }
 
-/// Formal rule CK-OrderObligations: Per scope, no reductions, every atom read, Coarse/Fine split and Written introducing order, then CK-Restrict.
+/// Formal rule CK-OrderObligations: Per scope, no reductions, every atom read, AtomAtATime/VariableAtATime split and Written introducing order, then CK-Restrict.
 fn check_steps(
     source: &cq::Program,
     body: &cq::CommaList<BodyItem>,
@@ -1553,15 +1557,17 @@ fn check_steps(
                         format!("clause #{clause} (`{}`): {message}", a.relation),
                     )
                 };
-                if options.split == Split::Coarse
+                if options.split == Split::AtomAtATime
                     && (!first || a.variables().count() != a.columns.len())
                 {
                     return Err(fail(
-                        "Coarse requires exactly one full subatom per atom clause",
+                        "AtomAtATime requires exactly one full subatom per atom clause",
                     ));
                 }
-                if options.split == Split::Fine && introduced.len() > 1 {
-                    return Err(fail("Fine permits at most one new variable per subatom"));
+                if options.split == Split::VariableAtATime && introduced.len() > 1 {
+                    return Err(fail(
+                        "VariableAtATime permits at most one new variable per subatom",
+                    ));
                 }
                 // Written constrains introductions; I2 may move checks earlier.
                 if options.heuristic == Heuristic::Written && !introduced.is_empty() {

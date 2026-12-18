@@ -164,7 +164,7 @@ lock. CPU timing holds the exclusive lock only for the measurement itself.
 print the recorded plans (checked VO, Structures, Sequence, GPU realization)
 and read the expanded Rust of every kernel or rule the change touches, for both
 the baseline and the candidate. Write down what changed and why each change is
-right given the other planning decisions (evidence roots, L&E phases, PartialReducer,
+right given the other planning decisions (evidence roots, Lookup & Expand phases, PartialReducer,
 join filters, blocked scans, admission/canon, providers). Measure only after that
 review finds nothing wrong; a timing result on an unreviewed plan carries no
 information. Plan-level changes (join order, delta plans, reductions, filters)
@@ -336,8 +336,8 @@ for two 1,000-tuple samples. H13 validated 150,000 rows in 26.472 ms, then
 they are full-versus-sampled phase observations, not old/new query speedups.
 Worker evidence is under `benchmarks/workloads/target/bench/runs/sf-1/`.
 
-Fixture-cache admission was measured separately: `kernel_written_coarse` spent
-0.148373 s in 336 dataset parses; `sequence_conformance_kernel_written_coarse`
+Fixture-cache admission was measured separately: `kernel_written_atom_at_a_time` spent
+0.148373 s in 336 dataset parses; `sequence_conformance_kernel_written_atom_at_a_time`
 spent 0.065304 s in 156 parses. Extrapolating their means to 6,018 avoided
 parses gives **2.617 s of sequential parsing work**, below the approximately
 30 s gate-wall threshold. The OnceLock registry was therefore not implemented;

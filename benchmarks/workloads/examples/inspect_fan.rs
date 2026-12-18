@@ -15,10 +15,10 @@ fn main() -> syn::Result<()> {
         relation t(a: i32, c: i32);
         answer(a, b, c) :- r(a, b), s(b, c), t(a, c);
     };
-    // Written/fine planning exposes candidate probes. Canonicalize their
+    // Written/variable-at-a-time planning exposes candidate probes. Canonicalize their
     // prefixes before recording which candidate can drive each intersection.
     let pipeline = Pipeline {
-        plan: 1, // written, fine
+        plan: 1, // written, variable_at_a_time
         canon: true,
         smallest: true,
         ..Default::default()

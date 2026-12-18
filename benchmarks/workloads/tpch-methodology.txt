@@ -92,7 +92,7 @@ Every timed run must reproduce its warm answer. Two separate untimed counting ex
 
 Configurations
 Every retail query compiles the same authored clauses in these configurations:
-- default: the evidence/coarse CQ planner with PartialReducer reductions and default
+- default: the evidence/atom-at-a-time CQ planner with PartialReducer reductions and default
   recorded Physical decisions; this is already a reduced baseline;
 - no-reduce: the written planner with implicit semijoin reduction disabled;
 - par: the same authored query with Sequence Tasks decomposition, grading and
@@ -132,14 +132,14 @@ order to every rule. Transfer instead selects its planner for every CQ stage
 in the same runner, preserving preprocessing and materialization.
 The GPU importer unwraps this shared shell without applying the CPU pipeline.
 Kernel queries also retain their existing candidates:
-- hypergraph: written/coarse planning with tree reductions in eligible acyclic
+- hypergraph: written/atom-at-a-time planning with tree reductions in eligible acyclic
   scopes and block-aware reductions where applicable; it is not uniformly
   "default plus Yannakakis";
-- generic_smallest: fine variable-at-a-time planning, canonical projections and
+- generic_smallest: variable-at-a-time planning, canonical projections and
   smallest intersection driver on H05, H09, H21, D72, D85;
 - optional zone configurations.
 Full Q6/Q19 retain their separate candidates, including generic-smallest using
-that same Fine/canonical/smallest pipeline. All 29 registered CASES (27 retail-
+that same VariableAtATime/canonical/smallest pipeline. All 29 registered CASES (27 retail-
 derived and two full queries) offer default and transfer; this is not canonical
 Q1-Q22 coverage. Transfer does not change input projections or cached schemas.
 All hosts are typed Vecs loaded from the same projections. This is a small
@@ -179,7 +179,7 @@ across all 29 kernels). A partially advertised built pair is an error.
 It is mutually exclusive with --config and --reduction-comparison. Radix retains
 the default logical/Physical plan and adds only cq_rewrites::radix_spline_runs;
 radix_retained additionally requests checked lookup-witness reuse. The command
-does not select the LE planner.
+does not select the Lookup & Expand planner.
 
 The provider advice affects eligible explicitly built singleton integral payload
 indexes. It does not automatically change host fallback indexes, membership-only

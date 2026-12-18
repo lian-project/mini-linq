@@ -45,7 +45,7 @@ fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
     .collect();
     let scenario = SCENARIOS
         .iter()
-        .find(|s| s.name == "fine_triangle")
+        .find(|s| s.name == "variable_at_a_time_triangle")
         .unwrap();
     let expected = cq_semantics::evaluate_cq(&scenario.parse_cq().unwrap(), &database);
     assert_eq!(expected, (0..n).map(|b| vec![0, b, 0]).collect());
@@ -105,7 +105,7 @@ fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
 fn active_smallest_matches_authored_corpus_answers_and_empty_inputs() {
     let case = SCENARIOS
         .iter()
-        .find(|s| s.name == "fine_triangle")
+        .find(|s| s.name == "variable_at_a_time_triangle")
         .unwrap()
         .case()
         .unwrap();

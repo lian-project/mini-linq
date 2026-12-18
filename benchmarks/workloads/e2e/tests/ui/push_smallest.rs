@@ -5,7 +5,7 @@ fn main() {
     let T = [(3_i32, 1_i32)];
     let _ = mini_linq::compile! {
         pipeline {
-            plan = cq_planners::order(written, coarse);
+            plan = cq_planners::order(written, atom_at_a_time);
             physical = [cq_rewrites::smallest_intersections];
             print_input = structures;
             print = own_push::push;

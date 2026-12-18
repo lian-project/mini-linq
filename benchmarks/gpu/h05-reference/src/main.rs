@@ -1,7 +1,7 @@
 //! General hand-written H05 (TPC-H Q5 projection, SELECT DISTINCT) reference.
 //!
 //! It implements the program the compiler records for R N C O L S in written
-//! order (`order(written, coarse)`, default lowering), not hand-picked choices.
+//! order (`order(written, atom_at_a_time)`, default lowering), not hand-picked choices.
 //! Compression (`gpu-compress`, load, untimed): join keys as dense u32 IDs per
 //! domain (order-preserving), every stored column FOR bit-packed and resident.
 //! Timed, per iteration, from compressed resident base columns to the resident

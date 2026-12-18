@@ -107,7 +107,7 @@ fn assert_output_bounded(plan: &ra::Program, route: &str) {
 fn default_plan_is_output_bounded() {
     let options = cq_order::Options {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     let plan = default_plan(options, cq_reduce::Reductions::PartialReducer);
     assert_output_bounded(&plan, "plan");
@@ -121,7 +121,7 @@ fn explicit_written_order_rejects_the_disconnected_cross_product() {
     let normal = cq::normal::normalize(&source).unwrap();
     let options = cq_order::Options {
         heuristic: cq_order::Heuristic::Written,
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     let written = cq_order::compile(&normal, &options).unwrap();
     assert!(cq_order::check(&normal, &written, &options).is_err());

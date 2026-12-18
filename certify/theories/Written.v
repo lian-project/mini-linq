@@ -2,7 +2,7 @@
 
     [written p] states the CQ_NF body as an RA′ plan in written order, one
     definition per step, as the repository's written reference does
-    (doc/formal/denotation.tex:60-65: "Written/Coarse VO … lowered by
+    (doc/formal/denotation.tex:60-65: "Written/AtomAtATime VO … lowered by
     cq_relational_lowering::compile … no splitting, reordering, hoisted
     blocks or alias solving"; passes/cq-relational-lowering/src/structural.rs
     and block_contract.rs).  Starting from [unit]:

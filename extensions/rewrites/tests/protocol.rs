@@ -22,7 +22,7 @@ fn default_lower_can_start_at_corpus_ix_and_forward_named_arguments() {
 #[test]
 fn rewritten_corpus_physical_flows_into_the_default_selector() {
     let captured = corpus_physical! {
-        fine_triangle; pipeline {
+        variable_at_a_time_triangle; pipeline {
             cq_rewrites::eager_distinct(r1),
             mini_linq::passes::select,
             cq_rewrite_test_driver::capture_structures_stack

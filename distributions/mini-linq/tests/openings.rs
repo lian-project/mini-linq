@@ -248,7 +248,7 @@ mod fuzz_owned_merge_keys {
 fn repeated_plain_head_variables_preserve_positions_and_input_references() {
     // Differential seed 4: the CQ normal-form check rejected answer(x, x).
     let R = [(vec![1_i64],), (vec![2_i64],)];
-    let mut rows: Vec<_> = ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_prefix_connected_fine; }
+    let mut rows: Vec<_> = ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_prefix_connected_variable_at_a_time; }
         struct RepeatedHead;
         relation R(value: Vec<i64>);
         answer(x, x) :- R(x);
@@ -261,12 +261,12 @@ fn repeated_plain_head_variables_preserve_positions_and_input_references() {
 }
 
 #[test]
-fn fine_plan_probes_a_nonleading_literal_key() {
-    // The fine-plan case found beside differential seed 5's computed keys.
+fn variable_at_a_time_plan_probes_a_nonleading_literal_key() {
+    // The variable-at-a-time-plan case found beside differential seed 5's computed keys.
     let R = [(1, -3, 4), (2, -3, 5), (4, -3, 5), (3, 7, 8)];
     let mut rows: Vec<_> =
-        ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_prefix_min_arity_fine; }
-            struct FineLiteral;
+        ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_prefix_min_arity_variable_at_a_time; }
+            struct VariableAtATimeLiteral;
             relation R(witness: i32, tag: i32, value: i32);
             answer(x) :- R(_, -3, x);
         }

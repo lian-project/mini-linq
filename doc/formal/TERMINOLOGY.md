@@ -119,9 +119,9 @@ name; its definition here is the authoritative one.
 | `G-Private`, `G-Absorb` | The two GYO reduction rules: delete a variable occurring in one edge; delete an edge contained in another | Graham 1979; Yu and Özsoyoğlu 1979 |
 | `Ranking::Connected` | Left-deep enumeration that avoids cross products | Ono and Lohman 1990 |
 | `Ranking::MinArity` | Greedy choice of the next atom by the logical arity of the joined result. No width guarantee | |
-| `Split::Coarse` / `Split::Fine` | Atom-at-a-time (binary-join style) versus variable-at-a-time (Generic Join) binding | Ngo, Ré and Rudra 2013; Veldhuizen 2014 |
+| `Split::AtomAtATime` / `Split::VariableAtATime` | Atom-at-a-time (binary-join style) versus variable-at-a-time (Generic Join) binding | Ngo, Ré and Rudra 2013; Veldhuizen 2014 |
 | planner `Transfer` | Predicate transfer with exact semijoins, forward then backward, before the join phase. No Bloom filters | Yang et al. 2024 |
-| planner `Le`, `Plan-Le`, `O-Le*` | Lookup and Expand: probe early, expand the matching rows at first demand | Birler, Kemper and Neumann 2024 |
+| planner `LookupExpand`, `Plan-LookupExpand`, `O-LookupExpand*`, `CK-LookupExpand`, config keys `le`, `le_runs` | Lookup and Expand: probe early, expand the matching rows at first demand | Birler, Kemper and Neumann 2024 |
 | `restrict`, `O-Restrict` | Selection pushdown | |
 | `known(at(level k))` | Placement of an anti-join probe at level `k` of the plan | |
 
@@ -155,6 +155,10 @@ name; its definition here is the authoritative one.
 | `Sketch` | HyperLogLog distinct-count sketch | Flajolet et al. 2007; Ertl 2017 |
 | `GroupProvider` | Group-by aggregation by direct addressing on a dense key domain, otherwise by sorted segments | |
 | `Share::ResumePasses`, `resume_passes(n)` | Multi-pass work list: `n` launches of one dispatch, each resuming the expansions the previous launch saved. Unrelated to a search or semi-naive frontier | |
+| `balance_expansions;`, `GPU-BalanceOutput` | Load-balanced search: heavy expansions are listed with a prefix sum of their output rows, and every block takes an equal slice of output positions and finds its entry by binary search | Davidson et al. 2014 |
+| `balance_expansions;`, `GPU-BalanceLevels` | Work list for the first expansion level: ranges with many children are listed and handed out in batch-sized chunks. The one keyword requests both balancing mechanisms | Merrill et al. 2012 |
+| `work_sharing(...)`, `no_work_sharing;`, `GPU-WorkSharing` | Work sharing: a busy block publishes the rest of an expansion to one common pool, and idle blocks claim parts of it. There is no per-block deque, so it is not work stealing | Blumofe and Leiserson 1999 |
+| `factorize_delta;`, `GPU-KeyFactorization` | Key-payload factorization of the outermost relation: the join runs once per distinct key and the payload rows are attached afterwards | Olteanu and Závodný 2015 |
 | `Cuts.span` | Sum over phases of the largest indivisible unit, the additive term of the bound `W / P + span` | Graham 1969; Brent 1974 |
 | `skew::frontier`, `frontier_row` | *Project term.* Rows the last level writes below a phase cut. Not a search frontier | |
 | `TopKCoverage` | Bounds on the target work covered by the source profile's top-`k` keys | |

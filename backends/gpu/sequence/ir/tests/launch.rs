@@ -115,11 +115,11 @@ fn launch_fixture(deferred: bool) -> (Stack, Analysis) {
     grade(&mut p, quote!(a at device;));
     let mut analysis = graded(&p, &device());
     assert_eq!(analysis.dispatches.len(), 1);
-    let source = cq_lang_gpu::Strip { rows: None, items: 3, nested: vec![], fold: None, split: cq_lang_gpu::Split::None };
+    let source = cq_lang_gpu::Strip { rows: None, items: 3, nested: vec![], fold: None, balance: cq_lang_gpu::Balance::None };
     let mut strips = vec![source];
     if !deferred {
         strips.push(cq_lang_gpu::Strip {
-            rows: Some(17), items: 2, nested: vec![], fold: None, split: cq_lang_gpu::Split::None,
+            rows: Some(17), items: 2, nested: vec![], fold: None, balance: cq_lang_gpu::Balance::None,
         });
     }
     // Supply launch facts directly: checking must not reproduce the producer's
@@ -755,17 +755,17 @@ fn balance_is_selected_into_a_checked_launch_record() {
     analysis.launches[0].partition = cq_lang_gpu::Partition::Spread { max_rows: 5 };
     analysis.launches[0].share = cq_lang_gpu::Share::Expansions { slots: 7, min_chunks: 2 };
     let execution = analysis.launches[0].clone();
-    let list = cq_lang_gpu::SplitList { tiny: 32, entries: 1 << 18 };
-    let factor = |keys: &[&str], payload: &[&str], group: Option<&str>| cq_lang_gpu::FactorRoot {
+    let list = cq_lang_gpu::BalanceList { tiny: 32, entries: 1 << 18 };
+    let factor = |keys: &[&str], payload: &[&str], group: Option<&str>| cq_lang_gpu::KeyFactorization {
         keys: keys.iter().map(|column| column.to_string()).collect(),
         payload: payload.iter().map(|column| column.to_string()).collect(),
         group: group.map(str::to_owned),
-        split: group.map(|_| list),
+        balance_output: group.map(|_| list),
     };
-    let splits = |split| vec![cq_lang_gpu::Split::None, split];
+    let balances = |split| vec![cq_lang_gpu::Balance::None, split];
     let units = |factor, select| vec![cq_lang_gpu::ChainBalance {
         roots: cq_lang_gpu::RootUnits { factor, select },
-        splits: splits(cq_lang_gpu::Split::None),
+        balances: balances(cq_lang_gpu::Balance::None),
     }];
     // A dropped pool is recorded as no share; a kept one is the record's own.
     let direct = cq_lang_gpu::select_balance(&execution, units(None, false), false).unwrap();
@@ -797,34 +797,34 @@ fn balance_is_selected_into_a_checked_launch_record() {
     }
     // Exactly a product root lists its heavy products.
     for forged in [
-        cq_lang_gpu::FactorRoot { split: None, ..factor(&["a"], &["b"], Some("b")) },
-        cq_lang_gpu::FactorRoot { split: Some(list), ..factor(&["a"], &["b"], None) },
-        cq_lang_gpu::FactorRoot {
-            split: Some(cq_lang_gpu::SplitList { tiny: 32, entries: 0 }),
+        cq_lang_gpu::KeyFactorization { balance_output: None, ..factor(&["a"], &["b"], Some("b")) },
+        cq_lang_gpu::KeyFactorization { balance_output: Some(list), ..factor(&["a"], &["b"], None) },
+        cq_lang_gpu::KeyFactorization {
+            balance_output: Some(cq_lang_gpu::BalanceList { tiny: 32, entries: 0 }),
             ..factor(&["a"], &["b"], Some("b"))
         },
     ] {
         assert!(cq_lang_gpu::select_balance(&execution, units(Some(forged), false), true).is_err());
     }
-    // An output split takes the chain's last expansion and prints back equal;
+    // An output balance takes the chain's last expansion and prints back equal;
     // the source strip expands nothing, and a launch fills one output list.
-    let split = |roots: cq_lang_gpu::RootUnits, splits: Vec<cq_lang_gpu::Split>| {
-        cq_lang_gpu::select_balance(&execution, vec![cq_lang_gpu::ChainBalance { roots, splits }], true)
+    let split = |roots: cq_lang_gpu::RootUnits, balances: Vec<cq_lang_gpu::Balance>| {
+        cq_lang_gpu::select_balance(&execution, vec![cq_lang_gpu::ChainBalance { roots, balances }], true)
     };
     let plain = cq_lang_gpu::RootUnits::default;
-    let output = split(plain(), splits(cq_lang_gpu::Split::Output(list))).unwrap();
-    assert_eq!(output.chains[0].strips[1].split, cq_lang_gpu::Split::Output(list));
+    let output = split(plain(), balances(cq_lang_gpu::Balance::Output(list))).unwrap();
+    assert_eq!(output.chains[0].strips[1].balance, cq_lang_gpu::Balance::Output(list));
     analysis.launches[0] = output;
     cq_lang_gpu::check(&p, &analysis).unwrap();
     let records = analysis.records();
     let parsed: cq_lang_gpu::Records = syn::parse2(records.to_token_stream()).unwrap();
     assert_eq!(parsed.launches, records.launches);
-    assert!(split(plain(), vec![cq_lang_gpu::Split::Output(list), cq_lang_gpu::Split::None]).is_err());
-    assert!(split(plain(), vec![cq_lang_gpu::Split::None]).is_err());
+    assert!(split(plain(), vec![cq_lang_gpu::Balance::Output(list), cq_lang_gpu::Balance::None]).is_err());
+    assert!(split(plain(), vec![cq_lang_gpu::Balance::None]).is_err());
     let product = cq_lang_gpu::RootUnits { factor: Some(factor(&["a"], &["b"], Some("b"))), select: false };
-    assert!(split(product, splits(cq_lang_gpu::Split::Output(list))).is_err());
-    // A level split needs a later expansion of a caller-owned single chain.
-    assert!(split(plain(), splits(cq_lang_gpu::Split::Level(list))).is_err());
+    assert!(split(product, balances(cq_lang_gpu::Balance::Output(list))).is_err());
+    // A level balance needs a later expansion of a caller-owned single chain.
+    assert!(split(plain(), balances(cq_lang_gpu::Balance::Level(list))).is_err());
     // Resume passes keep their descriptor pools.
     let mut resume_passes = execution.clone();
     resume_passes.share = cq_lang_gpu::Share::ResumePasses { slots: 1024, min_chunks: 2, passes: 3 };

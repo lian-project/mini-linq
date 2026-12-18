@@ -368,9 +368,9 @@ mutual CQ containment, which is sound for sets.
     `fold`.
 * **Q9. DIA-Zero is violated inside core Sequence.**
   * `Machine.gpu`, `Dispatch.gpu`, `Analysis.gpu_bindings`,
-    `gpu_publications`, `factor_roots` and the `gpu` module (`lib.rs:36,298-313,463-477,558-574`;
+    `gpu_publications`, `factorize_delta` and the `gpu` module (`lib.rs:36,298-313,463-477,558-574`;
     `gpu.rs`, `gpu/*.rs`) belong to GPU CQ.
-  * The `HeadCursor` / `request_factor_roots` / `request_resume_passes` Datalog-hole
+  * The `HeadCursor` / `request_factorize_delta` / `request_resume_passes` Datalog-hole
     protocols belong to GPU Datalog.
   * `task_execution` (`task_execution.rs:1-34`) is consumed by Tasks.
   * Already recorded as failing in `doc/formal/conformance/separation.md:31-33`
@@ -496,7 +496,7 @@ target-free: it reads only `Term`, `(P,S)` and the head.
 | `Term` constructors, contract `term`/`provider`, `lookup_semantics`, L-Sequence | core `cq-lang-sequence`, `cq-sequence-lowering` | none | core | yes |
 | Grading (BE-Scope … BE-Abort), `Machine`/`LevelNode`, dispatch derivation | `grading.rs`, `lib.rs:296-328,461-477` | parameterized by the machine | core (machine is data) | no |
 | `Machine.gpu`, `Dispatch.gpu`, `gpu.rs`, `gpu/{bindings,publication,realization}.rs`, GPU-* rules (`backend_ir.tex:1377-2093,2161-2175`) | core crate | GPU | GPU CQ (`backends/gpu/sequence`) | no |
-| `HeadCursor`, `request_factor_roots`, `request_resume_passes`, `factor_roots`, arena `reserve_previous` | `gpu.rs:705-751`, `lib.rs:449-450,571-574` | GPU | GPU Datalog | no (`reserve_previous` ≡ count, GPU-ReservePrevious) |
+| `HeadCursor`, `request_factorize_delta`, `request_resume_passes`, `factorize_delta`, arena `reserve_previous` | `gpu.rs:705-751`, `lib.rs:449-450,571-574` | GPU | GPU Datalog | no (`reserve_previous` ≡ count, GPU-ReservePrevious) |
 | `task_execution` (BE-TaskProducer, BE-CarrierPublication), worker guards | `task_execution.rs`, `lib.rs:276-277` | Tasks | `backends/sequence-tasks` | no (Choose arms are erasure-equal) |
 | `representation.blocks`, BE-Blocks; Structures `encoded`/`blocks` | `blocks.rs`; `cq-lang-structures/src/encoded.rs`, `blocks.rs` | CPU blocked scans | core today (`backend_ir.tex:1301-1376`); question D9 | no, but codec premises yes |
 | Structures native ABI (`range`, `radix_relation`, `columns`, `radix`), `RadixAdvice`, `RadixDirectoryRun` laws | `cq-lang-structures/src/provider.rs:170-190`; `ir_structures.tex:677-734` | GPU | GPU CQ | no (premises only) |

@@ -14,11 +14,11 @@ inventory::collect!(Entry);
 // Consume precisely the same configuration invocations as the executable corpus.
 // Host choice is preserved; the terminal and its input language are replaced together.
 macro_rules! pipeline_configuration {
-    ($case:ident, $name:ident; planner: [le_runs]; merge: $merge:tt;
+    ($case:ident, $name:ident; planner: [lookup_expand_runs]; merge: $merge:tt;
      canon: $canon:tt; intersection: $intersection:tt;
      host: $host:tt $view:ident $advice:tt;
      payload: [$($payload:tt)*]; membership: $membership:tt; $(print_input: $print_input:ident;)? printer: $printer:path;) => {
-        pipeline_configuration! { $case, $name; planner: [le]; merge: $merge;
+        pipeline_configuration! { $case, $name; planner: [lookup_expand]; merge: $merge;
             canon: $canon; intersection: $intersection; host: $host $view $advice;
             payload: [cq_rewrites::sorted_runs, $($payload)*];
             membership: $membership; $(print_input: $print_input;)? printer: $printer;

@@ -63,7 +63,10 @@ fn admissible_values_and_literal_reads_refine_the_written_order() {
         cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
         cq_order::Heuristic::Elimination,
     ] {
-        for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+        for split in [
+            cq_order::Split::AtomAtATime,
+            cq_order::Split::VariableAtATime,
+        ] {
             for decisions in ["probe keep", "probe canon", "merge keep", "merge canon"] {
                 let label = format!("{heuristic:?}/{split:?}/{decisions}");
                 // A slice has no native OrderedRead. Merge fixtures group on
@@ -210,7 +213,7 @@ fn hypergraph_programs(
 ) {
     let ordering = cq_order::Options {
         heuristic: cq_order::Heuristic::Written,
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     let written_vo = cq_order::compile(normal, &ordering).unwrap();
     cq_order::check(normal, &written_vo, &ordering).unwrap();
@@ -374,7 +377,10 @@ fn total_generators_preserve_answers_across_plans() {
             cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
-            for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
+            for split in [
+                cq_order::Split::AtomAtATime,
+                cq_order::Split::VariableAtATime,
+            ] {
                 let optimized = expression(
                     source,
                     cq_order::Options { heuristic, split },
@@ -411,7 +417,7 @@ fn total_generators_preserve_answers_across_plans() {
 #[test]
 fn seed_105_positional_join_filters_accept_custom_single_level_providers() {
     // Permanent seed 105 corpus input, including every opaque Rust expression.
-    // External hypergraph = WrittenCoarse + FullReducer + simplify_reductions.
+    // External hypergraph = WrittenAtomAtATime + FullReducer + simplify_reductions.
     let source = r#"
 struct Fuzz;
 relation r0(c0: i32);

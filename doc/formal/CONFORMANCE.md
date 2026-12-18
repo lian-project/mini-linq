@@ -107,7 +107,7 @@ verified by reading the code in this audit.
 
 ## Doc drift corrected in this audit
 
-- `doc/formal/rules.tsv` Plan-Prefix summary said Written/Coarse; now Prefix(Connected)/Coarse.
+- `doc/formal/rules.tsv` Plan-Prefix summary said Written/AtomAtATime; now Prefix(Connected)/AtomAtATime.
 - `doc/formal/passes.tex` `plan(no_reduce)` "retaining written order" → keeps the default order.
-- `doc/SEQUENCE-PLAN.md` [6] grid claim and §11 L&E/RPT/two-phase/opt-in claims (see that file).
+- `doc/SEQUENCE-PLAN.md` [6] grid claim and §11 Lookup & Expand/RPT/two-phase/opt-in claims (see that file).
 - `doc/PLANNING-REDESIGN.md`, `CHANGELOG.md`: unverified DOOP slowdown attribution removed.

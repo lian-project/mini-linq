@@ -1,4 +1,4 @@
-//! Formal rule GPU-ExpansionShare: a pool of published expansions.
+//! Formal rule GPU-WorkSharing: a pool of published expansions.
 //!
 //! The pool's metadata starts with two words (the number of published slots
 //! and a pad), then one four-word header per slot: the claim word (`u64`,

@@ -1453,7 +1453,7 @@ impl Rows {
         Ok(view.clone())
     }
 
-    /// GPU-FactorRoot: a sorted run source's `(slot, physical field)` reads,
+    /// GPU-KeyFactorization: a sorted run source's `(slot, physical field)` reads,
     /// every field of its supplied layout; `None` for any other source.
     pub(crate) fn run_source_fields(&self, name: &str) -> Option<&[(usize, usize)]> {
         self.run_sources.get(name).map(|source| source.reads.as_slice())

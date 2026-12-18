@@ -60,7 +60,7 @@ impl Scenario {
         let name = match self.name {
             "block_union" => "union_overlap",
             "block_fallback" => "fallback_per_free_row",
-            "fine_triangle" => "triangle",
+            "variable_at_a_time_triangle" => "triangle",
             "ya_composite_reduced" => "ya_composite",
             "ya_deep_reduced" => "ya_deep",
             "ya_delivery_reduced" => "ya_delivery",
@@ -113,7 +113,7 @@ pub const SCENARIOS: &[Scenario] = &[
     scenario!("cycle4"),
     scenario!("existential"),
     scenario!("fact_star"),
-    scenario!("fine_triangle"),
+    scenario!("variable_at_a_time_triangle"),
     scenario!("intersection"),
     scenario!("loomis_whitney_4"),
     scenario!("oriented_chain"),

@@ -1,8 +1,8 @@
 // Full supported triangle product, split by planner to bound rustc memory.
 // Push has only probe/first; merge and smallest are public UI rejection cases.
-// Coarse/hypergraph/LE merge reads native leading keys, so it needs a BTreeMap.
-// Fine planners retain ordered structures and allow every host representation.
-// Seven planners have 112 rows; four fine planners have 160: 1,424 total.
+// AtomAtATime/hypergraph/Lookup & Expand merge reads native leading keys, so it needs a BTreeMap.
+// VariableAtATime planners retain ordered structures and allow every host representation.
+// Seven planners have 112 rows; four variable-at-a-time planners have 160: 1,424 total.
 macro_rules! matrix_branch {
     ($case:ident; [$($chosen:tt)*]; [$($next:tt)*]; $rest:tt) => {
         matrix_product!($case; [$($chosen)* $($next)*]; $rest);

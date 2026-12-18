@@ -1,7 +1,7 @@
 //! Checked RA′ → RA′ rewrites that remove planned semijoins and expansions
 //! already witnessed by exact named-result lineage. They are not part of VO →
 //! RA′ lowering: lowering realizes every recorded reduction and expansion, and
-//! only planners that opt in (Hypergraph, Transfer, LE) apply these rewrites
+//! only planners that opt in (Hypergraph, Transfer, Lookup & Expand) apply these rewrites
 //! afterwards. Every rewrite is checked with [`ra::check_rewrite`].
 
 use cq_lang_ra as ra;
@@ -38,7 +38,7 @@ pub fn simplify_reductions(source: &ra::Program) -> syn::Result<ra::Program> {
 /// no observer is replaced by a semijoin. Under canon this preserves answers,
 /// not intermediate bag multiplicities. Exact named-result lineage can then
 /// remove a semijoin whose support is already witnessed by its left input.
-/// This explicit pass is used by LE, not by the default or Hypergraph pipeline.
+/// This explicit pass is used by Lookup & Expand, not by the default or Hypergraph pipeline.
 ///
 /// The identity does not cross Rust, negative, or block boundaries. Only
 /// definitions made unreachable by checked identities are pruned. Each local

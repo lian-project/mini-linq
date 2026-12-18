@@ -5,7 +5,7 @@ checked domain, its check, and the refinement it supports. Every
 constructor checks its target contract. A check $\mathsf{check}_f(s,t,\chi)$
 requires both local contracts and compares the ASTs the code compares.
 Independent checking is the target; CK-Transfer and the functional-root test
-in CK-EvidenceLe currently reuse producer logic, as qualified below.
+in CK-EvidenceLookupExpand currently reuse producer logic, as qualified below.
 Checks are sufficient structural conditions under the
 premises of Section~\ref{sec:premises}: they reject some equal plans and decide
 no equivalence.
@@ -248,13 +248,13 @@ equality class (A-Alias declined) is not a realizable join key.
 Let $a_i=[O_i\not\subseteq B]$. The scheduler first minimizes $a_i$,
 then the structural rank below, so ready nonintroducing work precedes
 introducing lets as well as introducing atoms. A final stable drainage
-applies the same I2 obligation to assembled Fine and authored schedules
+applies the same I2 obligation to assembled VariableAtATime and authored schedules
 without changing projected subatoms or introducing choices.
 
 \emph{Totality.} Ordering is a total function of a WF-NF query and resolved
 advice; it never checks its output. User-authored inputs are resolved at the
 front (O-AdviceResolve, O-KnownResolve and checked declared-evidence correspondence), and the pipeline checks
-the produced schedule once (CK-Order, CK-StepAdvice or CK-EvidenceLe, each
+the produced schedule once (CK-Order, CK-StepAdvice or CK-EvidenceLookupExpand, each
 including WF-VO and VO-Order). The ready set is never empty while clauses
 remain. In a seeded scope, the written-earliest pending clause $c$ is ready:
 CQ-Where, CQ-Neg and IF-Environment bound every predicate, negation and Rust
@@ -264,7 +264,7 @@ clause), and every earlier clause is placed. A hoisted arm without a finite
 domain starts from no seed, and O-BlockPlacement hoists such a block only when
 every arm is $\mathsf{Placeable}_\varnothing$. Placeability is the least
 fixpoint of C-Ready, $P_{n+1}=\{i\mid R_i\subseteq S\cup\bigcup_{j\in P_n}O_j\}$,
-which no ranking changes, so every ranked schedule places every clause. Fine
+which no ranking changes, so every ranked schedule places every clause. VariableAtATime
 binds an eligible variable at every step for the same reason, and its binder
 exists by the eligibility filter. Elimination ranks an atom by the numbered
 variables it provides (S-Elimination); a free column of a nested block that
@@ -310,22 +310,22 @@ the scope analysis does not number contributes nothing, so the rank is total.
  \text{ and interface }I_c}
  {\bar X_c=\mathsf{sort}_{lex}(F_c)\concat\mathsf{sort}_{lex}(I_c)}
 
-\Rule{O-Coarse}{\mathit{seq}\text{ chosen}}
- {\mathsf{coarse}(\mathit{seq})=[\mathsf{fullSubatom}(i)\text{ or the copied central/Rust step}\mid i\in\mathit{seq}]}
+\Rule{O-AtomAtATime}{\mathit{seq}\text{ chosen}}
+ {\mathsf{atomAtATime}(\mathit{seq})=[\mathsf{fullSubatom}(i)\text{ or the copied central/Rust step}\mid i\in\mathit{seq}]}
 
-\Rule{O-Fine}{(G_0,B_0)=\mathsf{flush}(B)\quad v\text{ first eligible remaining variable}\\
+\Rule{O-VariableAtATime}{(G_0,B_0)=\mathsf{flush}(B)\quad v\text{ first eligible remaining variable}\\
  (a,G_1,B_1,J)=\mathsf{introduce}(v,B_0)}
- {\mathsf{fineStep}(v,B)=G_0\concat a\concat G_1
+ {\mathsf{variableAtATimeStep}(v,B)=G_0\concat a\concat G_1
    \concat[\mathsf{subatom}(j,B_1)]_{j\in J}}
 
-\Rule{O-FineHoldingOrder}{h=Prefix(r)\quad split=Fine\quad
+\Rule{O-VariableAtATimeHoldingOrder}{h=Prefix(r)\quad split=VariableAtATime\quad
  \mathsf{rank}_r(i,P)=(a_i,b_i,c_i,d_i,i)\quad
  \pi(a,b,c,d,i)=(b,c,d,i)}
  {\sigma_{\rm hold}=\mathsf{schedule}_{C\text{-}Ready}
    (q,\pi\circ\mathsf{rank}_r)\quad
-  \mathsf{sequence}_{h,Fine}(q)=\sigma_{\rm hold}}
+  \mathsf{sequence}_{h,VariableAtATime}(q)=\sigma_{\rm hold}}
 
-\Rule{O-FineVariables}{\sigma=\mathsf{sequence}_{h,Fine}(q)\quad
+\Rule{O-VariableAtATimeVariables}{\sigma=\mathsf{sequence}_{h,VariableAtATime}(q)\quad
  V_0=\begin{cases}
  \mathsf{reverse}(\mathsf{eliminationOrder}(q))&h=Elimination\\
  \mathsf{firstOccurrences}([\bar O_i]_{i\in\sigma})&\text{otherwise}
@@ -334,7 +334,7 @@ the scope analysis does not number contributes nothing, so the rank is total.
        ([x'\in V_0\mid x'\sim x])}
  {V=\mathsf{firstOccurrences}([A(x)]_{x\in V_0})}
 
-\Rule{O-FineChoice}{V\text{ from O-FineVariables}\quad
+\Rule{O-VariableAtATimeChoice}{V\text{ from O-VariableAtATimeVariables}\quad
  H_x=\{i\in\sigma\mid \mathsf{isOccurrence}(c_i),\
        x\in O_i,\ R_i\subseteq P\}\\
  E=\{x\in V_{\rm remaining}\mid x\in B\lor
@@ -344,7 +344,7 @@ the scope analysis does not number contributes nothing, so the rank is total.
  {\mathsf{binder}(x)=\arg\min_{i\in H_x}
    ([O_i\cap P=\emptyset],\operatorname{pos}_\sigma(i))}
 
-\Rule{O-WrittenFine}{i\in\sigma\quad\mathsf{isOccurrence}(c_i)\quad
+\Rule{O-WrittenVariableAtATime}{i\in\sigma\quad\mathsf{isOccurrence}(c_i)\quad
  [x_1,\ldots,x_l]=[x\in\bar O_i\mid x\notin B]\quad l>0}
  {\mathsf{splitInPlace}(i,B)=
    [\mathsf{subatom}(i,B\cup\{x_1,\ldots,x_j\})]_{j=1}^{l}}
@@ -361,7 +361,7 @@ the scope analysis does not number contributes nothing, so the rank is total.
  (\neg\mathsf{domain}(b)\land\exists j.\ \neg\mathsf{Placeable}_{\varnothing}(\mathsf{clauses}_F(b_j)))\\
  \mathsf{hoisted}&\text{otherwise}\end{cases}}}
 
-\Rule{O-WrittenBlocks}{t=\mathsf{WrittenCoarse}(s)}
+\Rule{O-WrittenBlocks}{t=\mathsf{WrittenAtomAtATime}(s)}
  {\mathsf{compileWritten}_{order}(s)=
  t[\forall b\text{ recursively}.\ b.placement:=\mathsf{correlated}]}
 
@@ -377,12 +377,12 @@ the scope analysis does not number contributes nothing, so the rank is total.
 \Rule{CK-StepAdvice}{A=\mathsf{resolve}(n,\bar a)\quad\mathsf{WF}_{VO}(t)\quad\mathsf{VOOrder}(t)\\
  L=\{c\mid (c,K)\text{ the first partial read of }c\text{ in }A,\
  K=\varnothing\lor\mathsf{introduces}_t(\mathsf{firstRead}_t(c,K))=\varnothing\}\quad
- \mathsf{CK\text{-}Le}(n,t,L)}
+ \mathsf{CK\text{-}LookupExpand}(n,t,L)}
  {\mathsf{checkAdvice}(n,\bar a,t)\Downarrow\ok}
 % Resolution checks the selector reference set; CK-StepAdvice, not the
 % planning walk, diagnoses dependency, subatom, and occurrence-phase errors.
 
-\Rule{O-EvidenceLe}{n=N(q)\quad \mathcal{E}=n.\mathit{declared\_evidence}\\
+\Rule{O-EvidenceLookupExpand}{n=N(q)\quad \mathcal{E}=n.\mathit{declared\_evidence}\\
  \forall i\in\mathsf{occ}(n).\ \mathsf{count}_{\mathcal{E}}(i)\text{ defined}\\
  F=\{r\mid \mathsf{functional}_{\mathcal{E}}(n,r)\wedge\mathsf{dom}_{\mathcal{E}}(n,r)\}\ne\varnothing\quad
  r=\arg\max_{r\in F}(\mathsf{count}_{\mathcal{E}}(r),-r)\\
@@ -399,13 +399,13 @@ the scope analysis does not number contributes nothing, so the rank is total.
  \mathsf{keyedReads}_{\mathcal E}(n,r)=\mathsf{fullReads}(d)\right)}
  {\mathsf{order}^{\mathcal E}_{\chi}(n)=d}
 
-\Rule{CK-EvidenceLe}{\mathcal{E}=n.\mathit{declared\_evidence}\quad \mathsf{WF}_{VO}(n,t)\\
+\Rule{CK-EvidenceLookupExpand}{\mathcal{E}=n.\mathit{declared\_evidence}\quad \mathsf{WF}_{VO}(n,t)\\
  F=\{r\mid \mathsf{functional}_{\mathcal{E}}(n,r)\wedge\mathsf{dom}_{\mathcal{E}}(n,r)\}\ne\varnothing\\
  \mathsf{first}(t)\in F\quad
  \mathsf{count}_{\mathcal{E}}(\mathsf{first}(t))=\max_{r\in F}\mathsf{count}_{\mathcal{E}}(r)\\
  \forall i\ne\mathsf{first}(t).\ \mathsf{keyBound}_{\mathcal{E}}(i,\mathsf{boundBefore}(\mathsf{firstRead}(i)))\\
  L=\{i\mid\mathsf{firstRead}(i)\text{ introduces nothing}\}\quad
- \forall i\in L.\ f_i<3\quad \mathsf{CK\text{-}Le}(n,t,L)}
+ \forall i\in L.\ f_i<3\quad \mathsf{CK\text{-}LookupExpand}(n,t,L)}
  {\mathsf{check}^{\mathcal{E}}(n,t)\Downarrow\ok}
 
 \Rule{R-TpchEvidence}{\text{route}\in\{\mathsf{default},\mathsf{par}\}\quad
@@ -453,15 +453,15 @@ occurrence with $f_i<3$ (a non-introducing read of its bound columns). This is
 RPT's LargestRoot restricted to key-functional trees: expansions never fan out,
 filters reject before payload is read. Without a count for every occurrence,
 with top-level blocks, or without a dominating functional root, $\mathsf{order}^{\mathcal{E}}$
-is $O_{Prefix(Connected),Coarse}$ and CK-EvidenceLe reduces to CK-Order; when the
+is $O_{Prefix(Connected),AtomAtATime}$ and CK-EvidenceLookupExpand reduces to CK-Order; when the
 keyed order equals that order without lookups, the default plan is kept.
-The current CK-EvidenceLe implementation computes functional roots by calling
+The current CK-EvidenceLookupExpand implementation computes functional roots by calling
 the producer's ranked $\mathsf{keyedReads}$ planner for each candidate root
 and testing whether it succeeds. It then checks the recorded root, keyed
 first reads and filtered lookups directly; it does not require equality with
 the producer's complete read schedule. Thus this root-feasibility check is
 producer replay, not an independent proof of functional reachability.
-Evidence chooses only: every result is a plan WF-VO and CK-Le accept on their own,
+Evidence chooses only: every result is a plan WF-VO and CK-LookupExpand accept on their own,
 so a false count or key changes speed, never answers. O-KnownAt validates the
 requested admission level and its binding prerequisites, then applies I2:
 a requested late anti-join drains to its earliest ready boundary. It is
@@ -483,34 +483,34 @@ eagerly hoist an introducing let just because its inputs are ready.
 Elimination uses reverse maximum-cardinality search on the
 primal graph. H-MCSTie starts with no numbered vertex, so the first vertex
 and every score tie use the first written occurrence (column order, then
-lexical equality aliases at that occurrence). Fine reverses the elimination
+lexical equality aliases at that occurrence). VariableAtATime reverses the elimination
 order back to MCS order, then groups aliases by earliest scheduled supplier
-(O-FineVariables).
-Written/Fine and WrittenConnected/Fine split each chosen atom in column order
-(O-WrittenFine), then drain ready checks. $\mathsf{flush}$ emits ready waiting
-steps (constraints and negations first). In O-FineChoice, $B$ is the visible
+(O-VariableAtATimeVariables).
+Written/VariableAtATime and WrittenConnected/VariableAtATime split each chosen atom in column order
+(O-WrittenVariableAtATime), then drain ready checks. $\mathsf{flush}$ emits ready waiting
+steps (constraints and negations first). In O-VariableAtATimeChoice, $B$ is the visible
 bound set, $P$ the supplied set and $T$ the Rust-supplied names. Eligible
 variables with a connected ready holder precede the others; ties use $V$.
 For an already bound variable there is no binder. Otherwise the first
 connected ready holding atom in the fixed heuristic sequence binds it,
 or the first ready holder if none is connected. The other holding atoms
 are checked in that sequence, deferring unready reads.
-For Prefix/Fine, O-FineHoldingOrder constructs this auxiliary holding
+For Prefix/VariableAtATime, O-VariableAtATimeHoldingOrder constructs this auxiliary holding
 sequence without the whole-occurrence introduction component $a_i$.
-It is a tie-break for the split reads, not the executable coarse schedule:
+It is a tie-break for the split reads, not the executable atom-at-a-time schedule:
 membership of each split read is derived at its own boundary. S-Connected
-and S-MinArity retain $a_i$ for coarse scheduling; Fine still drains ready
+and S-MinArity retain $a_i$ for atom-at-a-time scheduling; VariableAtATime still drains ready
 nonintroducing reads under I2, preserving their holding-sequence ties.
 Every atom's full correlated row must eventually be checked.
 Literal-only occurrences have an empty variable heading and
-are placed as complete zero-column reads before the fine variable loop.
-The production facade uses Prefix(Connected)/Coarse: the written root, then
+are placed as complete zero-column reads before the variable-at-a-time variable loop.
+The production facade uses Prefix(Connected)/AtomAtATime: the written root, then
 at each step a ready atom sharing a bound name before a disconnected
 one (earliest clause first), with ready relational predicates placed where
-their variables are bound. Written/Coarse with O-WrittenBlocks retains
+their variables are bound. Written/AtomAtATime with O-WrittenBlocks retains
 introducing-atom order and correlated blocks, but drains I2 checks and rejects
-I1/I3 violations; it is not an exemption from VO-Order. Ordinary Written/Coarse
-retains O-BlockPlacement and is the `plan(order(..))` fallback. Filtered/Coarse serves external planners
+I1/I3 violations; it is not an exemption from VO-Order. Ordinary Written/AtomAtATime
+retains O-BlockPlacement and is the `plan(order(..))` fallback. Filtered/AtomAtATime serves external planners
 and R-PartialReducer' sibling order. Under H-FilterRank, $f_i$ is
 $0$ for an occurrence containing a literal or a local constant equality, $1$ for a local constant range,
 $2$ for a derived domain, relational predicate or finite relational block,
@@ -526,17 +526,17 @@ estimate. Written remains available to explicit planner clients.
 Step advice extends the occurrence selectors with \code{R@i(cols)}: the listed
 query variables are the exact retained columns, including every already-bound
 column of that occurrence. A bare \code{R@i} reads the full correlated row.
-Partial reads introducing a variable are Fine steps (at most one new variable);
+Partial reads introducing a variable are VariableAtATime steps (at most one new variable);
 adjacent reads of different occurrences on that variable expose intersection
 points, without choosing a Physical implementation. A non-introducing explicit
-partial read before any Fine read of that occurrence selects it into $L$, the checked
+partial read before any VariableAtATime read of that occurrence selects it into $L$, the checked
 lookup/expand set. Each selected occurrence must then have exactly one later
 full expansion with written ownership. An unbound listed variable denotes
-a Fine introduction, not an unchecked lookup. Duplicate/foreign columns,
+a VariableAtATime introduction, not an unchecked lookup. Duplicate/foreign columns,
 reads after expansion, incomplete rows and unsatisfied dependencies reject.
 Ready nonatoms are placed by free-variable readiness, constraints first;
 unnamed occurrences follow in written priority, while named partial occurrences
-must be completed explicitly. Without step advice, ordinary coarse advice
+must be completed explicitly. Without step advice, ordinary atom-at-a-time advice
 and the default planner remain unchanged.
 \[
 \Rule{H-Local}{P\text{ a top-level }\mathsf{where}\text{ predicate or literal equality at clause }k,
@@ -589,9 +589,9 @@ determines written provenance.
 
 \Rule{CK-OrderObligations}{\forall\sigma\in\mathsf{scopes}(t).\ \forall k<|\sigma|.\ \sigma_k\notin\mathsf{Reduce}\\
  \forall\sigma.\ \forall i\in\mathsf{atoms}(\sigma).\ \exists k.\ \mathsf{clause}(\sigma_k)=i\\
- \chi.split=\mathsf{Coarse}\Rightarrow\forall\sigma,i.\
+ \chi.split=\mathsf{AtomAtATime}\Rightarrow\forall\sigma,i.\
   |\{k\mid\mathsf{clause}(\sigma_k)=i\}|=1\land\forall k.\ \mathsf{clause}(\sigma_k)=i\Rightarrow\mathsf{cols}(\sigma_k)=\vars(c_i)\\
- \chi.split=\mathsf{Fine}\Rightarrow\forall\sigma,k.\ |\mathsf{intro}(\sigma_k)|\le1\\
+ \chi.split=\mathsf{VariableAtATime}\Rightarrow\forall\sigma,k.\ |\mathsf{intro}(\sigma_k)|\le1\\
  \chi.order=\mathsf{Written}\Rightarrow\forall\sigma.\ \forall k<l.\
   \mathsf{intro}(\sigma_k)\ne\emptyset\ne\mathsf{intro}(\sigma_l)\Rightarrow\mathsf{clause}(\sigma_k)\le\mathsf{clause}(\sigma_l)\\
  \mathsf{restrictionsConsistent}(s,t)}
@@ -604,9 +604,9 @@ O-Restrict records where every relational predicate runs. Each H-Local target
 becomes a restriction \code{restrict R@i where P;} at the head of its scope,
 in H-Local order; implied domains exist only as restrictions. A written
 predicate keeps its prefix \code{where} step unless every written instance of
-it has a target. Every ordering producer (plain, advised, evidence, LE and the
+it has a target. Every ordering producer (plain, advised, evidence, Lookup \& Expand and the
 planners' transfer route) records restrictions this way; a rescheduling
-producer (LE, advised lookups) restricts its own schedule, so prefix
+producer (Lookup \& Expand, advised lookups) restricts its own schedule, so prefix
 predicates still constrain its choices. The written
 reference (\code{compile_written}) records none, but still obeys VO-Order.
 Within each source clause, H-Local lists the written predicate first, then
@@ -623,7 +623,7 @@ $\mathsf{intro}(\sigma_k)$ the variables it introduces (WF-VO analysis) and
 $\mathsf{atoms}(\sigma)$ the positive atom clauses of the scope. A predicate
 placed only by restrictions has no position. VO-Order independently checks
 readiness, earliest-filter placement and connectivity on every executable VO.
-Filtered/Coarse no longer replays its producer's ranking. CK-Restrict
+Filtered/AtomAtATime no longer replays its producer's ranking. CK-Restrict
 requires a predicate to drop the prefix steps of all its written instances or
 none; WF-Restrict checks each restriction's legality, without rerunning the
 producer. Other ranks remain construction choices.
@@ -752,7 +752,7 @@ arm's own reduction graph and $\chi_{b,a}=\chi$ made effective for a cyclic arm.
 The checker traverses each cut component independently and checks actual
 support-version provenance; it never runs the reducer.
 
-The default plan is left-deep in Prefix(Connected)/Coarse order: the left
+The default plan is left-deep in Prefix(Connected)/AtomAtATime order: the left
 natural-join operand streams and the right builds. Elaboration preserves that
 recorded operand order. Its reductions
 (PartialReducer) follow a reduction tree. H-SpanningCore defines it on every scope: the
@@ -1074,7 +1074,7 @@ permitted(k,*z), V(w);} the relational predicate may select $R$ early.
 not the preceding independent binding of $q$. Both Rust expressions remain
 unchanged. A Rust spelling \code{if *x > 0} would not produce a range read.
 
-\paragraph{Abstract laws.} A ghost join tree witnesses coarse assembly, and
+\paragraph{Abstract laws.} A ghost join tree witnesses atom-at-a-time assembly, and
 retention justifies projection before a join:
 \begin{mathpar}
 \Rule{O-Leaf}{i\in O}{i:\{i\}}
@@ -1555,9 +1555,9 @@ to $N(q)$. Apply $\rho$ to qualified order, reduction and skip selectors before
 passing them to the normal-IR ordering API; unqualified selectors are unchanged.
 \begin{mathpar}
 \Rule{Plan-Prefix}{p=\rho(\mathsf{parsePlanOptions}(args))\quad n=N(q)\quad
- v_0={\begin{cases}O_{explicit(p.order),Coarse}(n)&p.order\text{ present}\\
- \mathsf{order}^{n.declared\_evidence}(n)\ \text{checked by CK-EvidenceLe}&n.declared\_evidence\text{ present}\\
- O_{Prefix(Connected),Coarse}(n)&\text{otherwise}\end{cases}}\\
+ v_0={\begin{cases}O_{explicit(p.order),AtomAtATime}(n)&p.order\text{ present}\\
+ \mathsf{order}^{n.declared\_evidence}(n)\ \text{checked by CK-EvidenceLookupExpand}&n.declared\_evidence\text{ present}\\
+ O_{Prefix(Connected),AtomAtATime}(n)&\text{otherwise}\end{cases}}\\
  v=\mathsf{known}(p.known)(v_0[ordering:=p.ordering])\quad
  r=\text{None if }p.no\_reduce,\text{ otherwise PartialReducer}\\
  w=\mathsf{advise}(R_{None,r}(v),p)\quad \mathsf{known}(p.known)\text{ re-checked on }w\quad a=E(w)}
@@ -1569,15 +1569,15 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  {\mathsf{advise}(w)=w\setminus\{\mathsf{red}(T,S)\mid\mathsf{skip}\}
   \ ;\ \{\mathsf{red}(T,S)\mid\mathsf{reduce}\}\ \text{before the stream}}
 
-\Rule{Plan-Generic}{n=N(q)\quad v=O_{Written,Fine}(n)\quad a=E(v)}
- {\code{cq_planners::order(written, fine)}(q)=a}
+\Rule{Plan-Generic}{n=N(q)\quad v=O_{Written,VariableAtATime}(n)\quad a=E(v)}
+ {\code{cq_planners::order(written, variable_at_a_time)}(q)=a}
 
-\Rule{Plan-Graph}{n=N(q)\quad v=O_{Written,Coarse}(n)\\
+\Rule{Plan-Graph}{n=N(q)\quad v=O_{Written,AtomAtATime}(n)\\
  r=\text{FilteredFullReducer if blocks; otherwise FullReducer if acyclic, else None}\\
  w=R_{None,r}(v)\quad a=S(E(w))}
  {\code{cq_planners::order(hypergraph)}(q)=a}
 
-\Rule{Plan-Transfer}{n=N(q)\quad v=O_{WrittenConnected,Coarse}(n)\quad w=R_{None,PartialReducer}(v)\\
+\Rule{Plan-Transfer}{n=N(q)\quad v=O_{WrittenConnected,AtomAtATime}(n)\quad w=R_{None,PartialReducer}(v)\\
  r=\mathsf{outer}(w)\quad T=\mathsf{reductionTree}(q)\ \text{rooted at}\ r\\
  F=\{\mathsf{red}(r,c)\mid c\in\mathsf{children}(r),\ \mathsf{filteredSubtree}(c)\}\\
  B=\{\mathsf{red}(c,p)\mid p=\mathsf{parent}(c),\ \exists\ \text{filter outside}\ \mathsf{subtree}(c)\}\ \text{parents first}}
@@ -1587,20 +1587,20 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  {\mathsf{check}^{Transfer}(q,t)\Downarrow\ok}
 % CK-Transfer currently specifies producer replay, not independent checking.
 
-\Rule{Plan-Le}{n=N(q)\quad v=O^{unrestricted}_{Written,Coarse}(n)\\
- \text{for each inner occurrence }R\text{ in O-LeEarOrder:}\\
+\Rule{Plan-LookupExpand}{n=N(q)\quad v=O^{unrestricted}_{Written,AtomAtATime}(n)\\
+ \text{for each inner occurrence }R\text{ in O-LookupExpandEarOrder:}\\
  \mathsf{lookup}(R)=R(\bar b,\_)\ \text{at the first point its bound key }\bar b\text{ is available}\\
  \mathsf{expand}(R)=R(\bar b,\bar y)\ \text{before first use or scope exit,}\\
  \text{finishing ready connected expansions before any disconnected expansion}\\
- \mathsf{CK\text{-}Le}(n,\mathsf{le}(v),L)\quad w=R_{None,PartialReducer}(\mathsf{restrict}(\mathsf{le}(v)))}
- {\code{cq_planners::order(le)}(q)=\mathsf{simplify}(E(w))}
+ \mathsf{CK\text{-}LookupExpand}(n,\mathsf{lookupExpand}(v),L)\quad w=R_{None,PartialReducer}(\mathsf{restrict}(\mathsf{lookupExpand}(v)))}
+ {\code{cq_planners::order(lookup_expand)}(q)=\mathsf{simplify}(E(w))}
 
-\Rule{O-LeEarOrder}{A\text{ the inner atom occurrences}\quad
+\Rule{O-LookupExpandEarOrder}{A\text{ the inner atom occurrences}\quad
  G=[c\mid\mathsf{Absorb}(c,p)\in\mathsf{gyoSteps}(q),\ c\in A]}
  {\mathsf{earOrder}=\mathsf{firstOccurrences}(G)\concat
        \mathsf{sort}_{written}(A\setminus\set(G))}
 
-\Rule{O-LeDemand}{v=O^{unrestricted}_{Written,Coarse}(n)\quad
+\Rule{O-LookupExpandDemand}{v=O^{unrestricted}_{Written,AtomAtATime}(n)\quad
  Y_i=\mathsf{intro}_v(i)\quad K_i=\vars(i)\cap B^v_i\\
  D(s)=\begin{cases}
  K_i&s\text{ reads inner atom }i\\
@@ -1614,10 +1614,10 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  {\mathsf{before}(s)=
        [\mathsf{expand}(i)\text{ recursively demanding }K_i]_{i\in A_D}}
 
-\Rule{O-LeExit}{A'=\{i\text{ inner}\mid\neg\mathsf{expanded}(i)\}}
+\Rule{O-LookupExpandExit}{A'=\{i\text{ inner}\mid\neg\mathsf{expanded}(i)\}}
  {\mathsf{finishScope}=[\mathsf{expand}(i)]_{i\in\mathsf{sort}_{written}(A')}}
 
-\Rule{CK-Le}{\mathsf{erase}(t)=n\quad
+\Rule{CK-LookupExpand}{\mathsf{erase}(t)=n\quad
  \forall R\in L.\ (\mathsf{lookup}(R)<\mathsf{expand}(R)\ \text{exactly once each})
  \ \lor\ (\bar b=\emptyset\land\bar y\ne\emptyset\land
  \mathsf{expand}(R)\text{ exactly once, no lookup})\\
@@ -1625,9 +1625,9 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  \land\mathsf{outer}(t)=\mathsf{outer}(w)\\
  \mathsf{advised}\Longrightarrow\mathsf{outer}(t)=\mathsf{first}(t)\quad
  \text{WF-VO}(t)}
- {\mathsf{check}^{Le}(q,t,L)\Downarrow\ok}
+ {\mathsf{check}^{LookupExpand}(q,t,L)\Downarrow\ok}
 \end{mathpar}
-Automatic Plan-Le keeps the written outer stream and written column
+Automatic Plan-LookupExpand keeps the written outer stream and written column
 ownership. An advised schedule chooses its root: its outer stream is its
 first read, which is expanded once, and WF-VO alone fixes which columns each
 expansion introduces; lookups still introduce nothing. A zero-column lookup
@@ -1638,12 +1638,12 @@ ready nonintroducing steps without adding any role or history annotation.
 Membership is exactly $\mathsf{intro}(k)=\emptyset$; a stationary read
 following a moved read receives no special treatment. In particular there is
 no separator-following check rule. RA and Physical receive no VO check marker.
-O-LeDemand walks $v$ in schedule order before O-Restrict removes prefix
+O-LookupExpandDemand walks $v$ in schedule order before O-Restrict removes prefix
 predicates: even a predicate later restricted to its occurrence demands its
 columns here. Inner occurrences demand their incoming written-chain keys,
 so an inner consumer can trigger its owner's expansion. Expansion recursively
-demands its key, skips already expanded occurrences, and still obeys Plan-Le's
-connected-growth premise. O-LeExit invokes the same expansion operation in
+demands its key, skips already expanded occurrences, and still obeys Plan-LookupExpand's
+connected-growth premise. O-LookupExpandExit invokes the same expansion operation in
 written order. A zero-heading projection of an occurrence remains a read.
 Demand-driven expansion obeys I3 even when an unrelated aggregate guard
 demands a disconnected occurrence first.
@@ -1680,26 +1680,26 @@ ordering, reruns PartialReducer construction and the transfer producer, and requ
 exact equality with the target. The rule above describes that implementation;
 it is not an independent check of the transfer premises.
 
-\code{order(le)} is the Lookup \& Expand decomposition of Birler, Kemper and
+\code{order(lookup_expand)} is the Lookup \& Expand decomposition of Birler, Kemper and
 Neumann (VLDB'24) as a VO construction: a lookup is a partial subatom that
 introduces no names (a semijoin of the stream prefix), an expansion is the
 later full subatom of the same occurrence. Lookups are placed in GYO ear order
 as soon as their bound key is available, expansions as late as column demand
 or scope exit permits, so acyclic scopes form two-phase plans.
-Expansions are coarse full rows under an explicit CK-Le obligation, not Fine
+Expansions are atom-at-a-time full rows under an explicit CK-LookupExpand obligation, not VariableAtATime
 subatoms. Whether a later probe reuses the lookup's cursor is a Structures
 representation decision, not part of this plan.
 The phase checker is shared by \code{cq_order} and the external planner, rather
-than reimplemented by the facade. For Plan-Le, $L$ is every inner occurrence
+than reimplemented by the facade. For Plan-LookupExpand, $L$ is every inner occurrence
 in each scope, the outer has one full read with written ownership, and the
 caller additionally checks PartialReducer reductions. For step advice, $L$ is only the
-explicit lookup occurrences at the top level; unselected Fine/coarse reads and
+explicit lookup occurrences at the top level; unselected VariableAtATime/atom-at-a-time reads and
 unchanged nested scopes retain WF-VO obligations, and the advised outer stream
 is the schedule's first read (not necessarily the written one). The phase check
 runs before PartialReducer and before optional reduction advice; checked expansion
 simplification follows elaboration.
 
-\code{plan} is left-deep in Prefix(Connected)/Coarse order by default, with
+\code{plan} is left-deep in Prefix(Connected)/AtomAtATime order by default, with
 explicit or evidence-based order available, and defaults to checked PartialReducer
 reduction: every scope, acyclic or cyclic, reduces its inner clauses along the
 outer-rooted reduction tree (R-PartialReducer) and by exact atom-to-block cuts; every
@@ -1766,7 +1766,7 @@ general linear-path legality above; the producer selects only the direct rule.
 }
 \end{mathpar}
 
-For LE's checked RA \code{cq_ra_rewrites::simplify_expansions} pass, let $H_L,H_R$ be the
+For Lookup \& Expand's checked RA \code{cq_ra_rewrites::simplify_expansions} pass, let $H_L,H_R$ be the
 source operand headings, $K=H_L\cap H_R$, and $D_s(r)$ the demanded columns of source result
 $r$. Under set canonicalization the additional local laws are
 \[

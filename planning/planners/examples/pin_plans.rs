@@ -34,15 +34,18 @@ fn main() {
         }
     }
     for fixture in ["retail_h05", "retail_h09", "retail_d72_inner", "block"] {
-        if selected.as_ref().is_some_and(|name| name != "le") {
+        if selected
+            .as_ref()
+            .is_some_and(|name| name != "lookup_expand")
+        {
             continue;
         }
-        let stem = format!("le_{fixture}");
+        let stem = format!("lookup_expand_{fixture}");
         let source =
             syn::parse_str(&std::fs::read_to_string(root.join(format!("{stem}.cq"))).unwrap())
                 .unwrap();
-        let (_, valuation) = compile_valuation(&source, Planner::Le).unwrap();
-        let algebra = compile(&source, Planner::Le).unwrap();
+        let (_, valuation) = compile_valuation(&source, Planner::LookupExpand).unwrap();
+        let algebra = compile(&source, Planner::LookupExpand).unwrap();
         std::fs::write(
             root.join(format!("{stem}.vo")),
             format!("{}\n", valuation.to_token_stream()),

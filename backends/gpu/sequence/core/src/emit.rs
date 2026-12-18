@@ -9,7 +9,7 @@ use cq_lang_gpu::realization::{
     Granularity, GroupCompletion, GroupInput, HostEvaluation, HostOutput, Step, TransferSource,
     UnionArm, Launch,
 };
-use cq_lang_gpu::{FoldScope, Grid, Share, Split, SplitList, Strip};
+use cq_lang_gpu::{FoldScope, Grid, Share, Balance, BalanceList, Strip};
 use cq_lang_gpu::Analysis;
 use cq_lang_sequence::{Guard, Len, Monoid, Program, Term};
 use cq_lang_structures::Capability;
@@ -673,16 +673,16 @@ struct Compiler<'a> {
     rows: Rows,
     stored: Vec<Stored>,
     definitions: BTreeMap<String, &'a Term>,
-    /// GPU-FactorRoot: the arena terminal's recorded `factor;` argument.
-    factor_roots: bool,
-    /// GPU-OutputSplit / GPU-LevelSplit: the arena terminal's recorded
-    /// `split;` argument (an authored rule list until the planner decides).
-    output_split: bool,
-    /// GPU-ExpansionShare: the arena terminal's recorded `unshared;`
+    /// GPU-KeyFactorization: the arena terminal's recorded `factorize_delta;` argument.
+    factorize_delta: bool,
+    /// GPU-BalanceOutput / GPU-BalanceLevels: the arena terminal's recorded
+    /// `balance_expansions;` argument (an authored rule list until the planner decides).
+    balance_expansions: bool,
+    /// GPU-WorkSharing: the arena terminal's recorded `no_work_sharing;`
     /// argument. The recorded expansion pool is dropped: each block expands
     /// the descendants of its own root tile (an authored rule list until
     /// degree evidence decides).
-    unshared: bool,
+    no_work_sharing: bool,
 }
 
 impl<'a> Compiler<'a> {
@@ -1914,39 +1914,39 @@ struct Kernel<'c, 'p> {
     /// The current chain's recorded BE-Resource payload parents
     /// (`ResourceAllocation::Payload`), consumed in pre-order per expansion.
     parents: std::collections::VecDeque<(Vec<String>, bool)>,
-    /// GPU-ExpansionShare: the chain's published-expansion pool, when shared.
+    /// GPU-WorkSharing: the chain's published-expansion pool, when shared.
     share: Option<ShareSites>,
     /// Unconsumed strips after the expansion selected by GPU-ChildSlice.
     split_remaining: Option<usize>,
-    /// GPU-FactorRoot (D1): the current chain's key-factored root, if any.
-    factor: Option<FactorRoot>,
-    /// GPU-OutputSplit: the split list's entry row, once emitted.
-    split: Option<OutputSplit>,
-    /// GPU-LevelSplit: the first expansion's descriptor list and split kernel body.
-    level: Option<LevelSplit>,
+    /// GPU-KeyFactorization (D1): the current chain's key-factored root, if any.
+    factor: Option<KeyFactorization>,
+    /// GPU-BalanceOutput: the split list's entry row, once emitted.
+    balance_output: Option<BalanceOutput>,
+    /// GPU-BalanceLevels: the first expansion's descriptor list and split kernel body.
+    balance_levels: Option<BalanceLevels>,
 }
 
-/// The device slots of a chain's recorded GPU-FactorRoot
-/// ([`cq_lang_gpu::FactorRoot`]): the root source's physical field order
+/// The device slots of a chain's recorded GPU-KeyFactorization
+/// ([`cq_lang_gpu::KeyFactorization`]): the root source's physical field order
 /// begins with the key columns (J) and ends with the payload columns (P). Root
 /// lanes live only on the first row of each J group. In product mode the
 /// group's row interval travels packed `(begin << 32) | end` in the `group`
 /// slot, so the suffix runs once per group and the terminal writes the product
 /// of each leaf row with the group's rows. In distinct mode (`group == None`,
-/// DL-FanBack roots) the root is the distinct J projection under the set
+/// DL-RejoinPayload roots) the root is the distinct J projection under the set
 /// terminal and the ordinary terminal writes.
 #[derive(Clone)]
-struct FactorRoot {
+struct KeyFactorization {
     source: String,
     keys: BTreeSet<usize>,
     payload: BTreeSet<usize>,
     group: Option<usize>,
-    /// GPU-OutputSplit: the recorded list of a product's heavy units.
-    split: Option<SplitList>,
+    /// GPU-BalanceOutput: the recorded list of a product's heavy units.
+    balance_output: Option<BalanceList>,
 }
 
-/// GPU-OutputSplit: the output-space split of a terminal expansion. Two
-/// shapes are split: a GPU-FactorRoot product (a leaf row times its root
+/// GPU-BalanceOutput: the output-space split of a terminal expansion. Two
+/// shapes are split: a GPU-KeyFactorization product (a leaf row times its root
 /// group) and a terminal range expansion (a parent lane's provider range
 /// whose children are written straight to the output). A unit of more than
 /// the recorded list's `tiny` rows is not written by its block: its lane appends one list
@@ -1961,7 +1961,7 @@ struct FactorRoot {
 /// An append past the list's `entries` keeps the ordinary write; the reader ends
 /// the list at the last stored entry. The list is a per-attempt allocation
 /// behind a zeroed counter: no grid barrier, no reset.
-struct OutputSplit {
+struct BalanceOutput {
     /// Output slots every row of a unit shares: one `u64` column per entry each.
     leaves: Vec<usize>,
     /// One output row from `__fk_at` (interval position), `__entry`,
@@ -1972,10 +1972,10 @@ struct OutputSplit {
     /// A range entry's `u32` run column follows the leaf columns.
     run: bool,
     /// The recorded list geometry.
-    list: SplitList,
+    list: BalanceList,
 }
 
-/// GPU-LevelSplit: a level-synchronous split of the first range expansion.
+/// GPU-BalanceLevels: a level-synchronous split of the first range expansion.
 /// A lane whose range (children in the current run) is longer than
 /// the recorded list's `tiny` appends a descriptor (first child in the list's concatenated
 /// child space, run, packed `(begin << 32) | end` interval, the payload
@@ -1985,10 +1985,10 @@ struct OutputSplit {
 /// launched after the dispatch's passes, hands out batch-sized chunks of the
 /// stored descriptors' children by an atomic ticket, and every chunk runs the
 /// rest of the plan (the same tokens as the dispatch's batches, its terminal
-/// GPU-OutputSplit appends included) before the terminal split kernel. An
+/// GPU-BalanceOutput appends included) before the terminal split kernel. An
 /// append past the list's `entries` stays inline; the reader ends the list at the
 /// last stored entry. Its failure word is forwarded to the head's result.
-struct LevelSplit {
+struct BalanceLevels {
     /// Payload parent columns: one `u64` column per descriptor each.
     parents: usize,
     /// One chunk `__partition_begin..__partition_end` of the list's children.
@@ -2000,7 +2000,7 @@ struct LevelSplit {
     /// Children per ticket: one batch of the level's strip.
     chunk: u64,
     /// The recorded list geometry.
-    list: SplitList,
+    list: BalanceList,
 }
 
 /// First word of a split list's `u64` column `column`: a list of `entries`
@@ -2009,7 +2009,7 @@ fn list_column(entries: usize, column: usize) -> usize {
     entries * (4 + 2 * column)
 }
 
-impl LevelSplit {
+impl BalanceLevels {
     /// List words: first children and runs (`u32`), then the intervals and
     /// each payload parent column (`u64`).
     fn words(&self) -> usize {
@@ -2017,7 +2017,7 @@ impl LevelSplit {
     }
 }
 
-impl OutputSplit {
+impl BalanceOutput {
     /// List words: first rows and destinations (`u32`), then the intervals
     /// and each leaf column (`u64`), then a range's runs (`u32`).
     fn words(&self) -> usize {
@@ -2025,7 +2025,7 @@ impl OutputSplit {
     }
 }
 
-/// GPU-ExpansionShare: the dispatch's pool words and the expansion sites.
+/// GPU-WorkSharing: the dispatch's pool words and the expansion sites.
 struct ShareSites {
     /// Metadata word counting blocks busy with a root tile or claimed batch.
     busy: usize,
@@ -2224,7 +2224,7 @@ impl Kernel<'_, '_> {
             }
             let write = gathered.rewrite(self.output_write()?)?;
             if let Some(factor) = self.factor.clone().filter(|factor| factor.group.is_some()) {
-                // GPU-FactorRoot: a leaf row stands for every row of its root
+                // GPU-KeyFactorization: a leaf row stands for every row of its root
                 // group; it reserves their count and writes one row per group
                 // row, reading only P from the sorted root. Past capacity it
                 // skips the products, so a short attempt costs O(leaf rows).
@@ -2262,7 +2262,7 @@ impl Kernel<'_, '_> {
                     }
                 }
                 // Only output-read P are decoded; unread P (wildcards) stay dead.
-                // GPU-OutputSplit: the split kernel writes the same row from
+                // GPU-BalanceOutput: the split kernel writes the same row from
                 // the same tokens, so their planner uses are recorded apart.
                 let outer_uses = self.compiler.rows.abi_uses();
                 self.compiler.rows.begin_abi_uses();
@@ -2276,9 +2276,9 @@ impl Kernel<'_, '_> {
                 }
                 let leaves: Vec<usize> = self.output_slots()?.into_iter()
                     .filter(|slot| !factor.payload.contains(slot)).collect();
-                // GPU-OutputSplit: the recorded list's entry columns (see `OutputSplit::words`).
-                let list = factor.split
-                    .ok_or_else(|| error("GPU-OutputSplit: a product root lacks its recorded list"))?;
+                // GPU-BalanceOutput: the recorded list's entry columns (see `BalanceOutput::words`).
+                let list = factor.balance_output
+                    .ok_or_else(|| error("GPU-BalanceOutput: a product root lacks its recorded list"))?;
                 let entries = list.entries;
                 let store_leaves: Vec<TokenStream> = leaves.iter().enumerate().map(|(column, slot)| {
                     let found = format_ident!("__found_code_{slot}");
@@ -2288,7 +2288,7 @@ impl Kernel<'_, '_> {
                 let tiny = list.tiny;
                 let (destinations, groups) = (entries, 2 * entries);
                 let entries = entries as u32;
-                self.split.get_or_insert(OutputSplit {
+                self.balance_output.get_or_insert(BalanceOutput {
                     leaves,
                     row: quote!(#declare #decode #write),
                     uses: row_uses,
@@ -2305,7 +2305,7 @@ impl Kernel<'_, '_> {
                         while __item < #items {
                             let __fk_mine = if __found[__item] { #found_group[__item] as u64 } else { 0u64 };
                             let __fk_rows = ((__fk_mine & 0xffff_ffff) - (__fk_mine >> 32)) as u32;
-                            // GPU-OutputSplit: heavy products go to the split list.
+                            // GPU-BalanceOutput: heavy products go to the split list.
                             let __fs_heavy = __fk_rows > #tiny && __fk_next < __capacity;
                             let __fs_mask = ::cuda_device::warp::ballot_sync(u32::MAX, __fs_heavy);
                             let mut __fs_listed = false;
@@ -2392,7 +2392,7 @@ impl Kernel<'_, '_> {
         }
         let body = self.scalar_operations(operations, &row)?;
         self.sink = previous_sink;
-        // GPU-ExpansionShare: a block resuming a published expansion passes
+        // GPU-WorkSharing: a block resuming a published expansion passes
         // through the enclosing levels once, with every lane dead, to reach it.
         let (resuming_items, resuming_lanes) = if self.share.is_some() {
             (
@@ -2452,7 +2452,7 @@ impl Kernel<'_, '_> {
         for key in keys {
             live.insert(self.compiler.slot(key)?);
         }
-        // GPU-FactorRoot: only a group's first row is selected.
+        // GPU-KeyFactorization: only a group's first row is selected.
         if let Some(factor) = &self.factor {
             live.extend(factor.keys.iter().copied());
         }
@@ -2472,7 +2472,7 @@ impl Kernel<'_, '_> {
                 #lookup
             });
         };
-        // GPU-FactorRoot: the first-row test runs before the membership search, which only a group's
+        // GPU-KeyFactorization: the first-row test runs before the membership search, which only a group's
         // first row needs (the others are discarded whatever it finds). The previous row of lane L > 0
         // is lane L - 1's row (warp positions are consecutive), so its J values come by shuffle; lane 0
         // decodes `__position - 1`.
@@ -2501,34 +2501,34 @@ impl Kernel<'_, '_> {
         })
     }
 
-    /// The device slots of the chain's recorded GPU-FactorRoot. The record's
+    /// The device slots of the chain's recorded GPU-KeyFactorization. The record's
     /// keys must be the leading physical fields of the run source it factors.
-    fn factor_slots(&self, record: &cq_lang_gpu::FactorRoot, source: &str) -> syn::Result<FactorRoot> {
+    fn factor_slots(&self, record: &cq_lang_gpu::KeyFactorization, source: &str) -> syn::Result<KeyFactorization> {
         let slots = |columns: &[String]| {
             columns.iter().map(|column| self.compiler.slot(column)).collect::<syn::Result<BTreeSet<usize>>>()
         };
         let (keys, payload) = (slots(&record.keys)?, slots(&record.payload)?);
         let mut fields = self.compiler.rows.run_source_fields(source)
-            .ok_or_else(|| error("GPU-FactorRoot: the recorded root is not a sorted run source"))?
+            .ok_or_else(|| error("GPU-KeyFactorization: the recorded root is not a sorted run source"))?
             .to_vec();
         fields.sort_by_key(|&(_, field)| field);
         let leading = fields.iter().take_while(|(slot, _)| keys.contains(slot)).count();
         if fields[..leading].iter().map(|&(slot, _)| slot).collect::<BTreeSet<usize>>() != keys
             || fields[leading..].iter().any(|(slot, _)| !payload.contains(slot))
         {
-            return Err(error("GPU-FactorRoot: the recorded keys are not the root source's leading fields"));
+            return Err(error("GPU-KeyFactorization: the recorded keys are not the root source's leading fields"));
         }
-        Ok(FactorRoot {
+        Ok(KeyFactorization {
             source: source.to_owned(),
             keys,
             payload,
             group: record.group.as_deref().map(|column| self.compiler.slot(column)).transpose()?,
-            split: record.split,
+            balance_output: record.balance_output,
         })
     }
 
     /// Whether the root row at `position` has the current row's J values.
-    fn factor_same(&self, factor: &FactorRoot, position: TokenStream) -> syn::Result<TokenStream> {
+    fn factor_same(&self, factor: &KeyFactorization, position: TokenStream) -> syn::Result<TokenStream> {
         let mut other = DeviceRow::default();
         let mut declare = TokenStream::new();
         let mut equal = Vec::new();
@@ -2546,7 +2546,7 @@ impl Kernel<'_, '_> {
     /// The factored root's row load: J, the first-row test, and the group's
     /// end by galloping then binary search over the sorted run (O(log |group|)
     /// key decodes), packed into the group slot.
-    fn factor_load(&self, factor: &FactorRoot) -> syn::Result<TokenStream> {
+    fn factor_load(&self, factor: &KeyFactorization) -> syn::Result<TokenStream> {
         let load = self.compiler.rows.source_columns(
             &factor.source, quote!(__position), quote!(__row), Some(&factor.keys))?;
         let previous = self.factor_same(factor, quote!(__position - 1))?;
@@ -2583,7 +2583,7 @@ impl Kernel<'_, '_> {
         })
     }
 
-    /// GPU-OutputSplit, terminal range expansion, as recorded: the append
+    /// GPU-BalanceOutput, terminal range expansion, as recorded: the append
     /// that follows the level's lookup (every lane holds `__begin..__end` of
     /// the current run for its parent `row`), and the split kernel's row: the
     /// provider payload, the level's maps (`rest`), the write. A listed range
@@ -2591,7 +2591,7 @@ impl Kernel<'_, '_> {
     /// (`__end = __begin`). A record contradicts its chain when a map can
     /// drop a row (its reserved rows would stay unwritten) or a column the
     /// row reads is neither produced here nor a parent value.
-    fn terminal_split(&mut self, list: SplitList, provider: &str, keys: &[String], rest: &[Operation], row: &DeviceRow)
+    fn balance_terminal(&mut self, list: BalanceList, provider: &str, keys: &[String], rest: &[Operation], row: &DeviceRow)
         -> syn::Result<TokenStream> {
         let outer_uses = self.compiler.rows.abi_uses();
         self.compiler.rows.begin_abi_uses();
@@ -2609,7 +2609,7 @@ impl Kernel<'_, '_> {
         }
         let (payload, maps, write) = generated?;
         if maps.iter().any(|map| map.to_string().contains("__live =")) {
-            return Err(error("GPU-OutputSplit: a map below the recorded split can drop a row"));
+            return Err(error("GPU-BalanceOutput: a map below the recorded split can drop a row"));
         }
         let mut produced = DeviceRow::writes(payload.clone())?;
         let mut read = DeviceRow::uses(write.clone())?;
@@ -2628,7 +2628,7 @@ impl Kernel<'_, '_> {
         let mut values = Vec::new();
         for slot in read.difference(&produced) {
             let Some(value) = row.0.get(slot) else {
-                return Err(error("GPU-OutputSplit: the recorded split's row reads a column that is not a parent value"));
+                return Err(error("GPU-BalanceOutput: the recorded split's row reads a column that is not a parent value"));
             };
             let id = format_ident!("__fk_leaf_{slot}");
             split_row.0.insert(*slot, quote!(#id));
@@ -2647,7 +2647,7 @@ impl Kernel<'_, '_> {
         let tiny = list.tiny;
         let (destinations, intervals) = (list.entries, 2 * list.entries);
         let entries = list.entries as u32;
-        self.split = Some(OutputSplit {
+        self.balance_output = Some(BalanceOutput {
             leaves,
             row: quote! {
                 let __child_position = __fk_at;
@@ -2723,7 +2723,7 @@ impl Kernel<'_, '_> {
         })
     }
 
-    /// GPU-LevelSplit: the descriptor append that follows the first
+    /// GPU-BalanceLevels: the descriptor append that follows the first
     /// expansion's lookup (every lane holds `__begin..__end` of the current run
     /// for its parent `row`), and the level kernel's chunk body: this level's
     /// batches with each child's descriptor (binary search over first children
@@ -2731,7 +2731,7 @@ impl Kernel<'_, '_> {
     /// block's shared parent tile. The body is generated from this level's
     /// strips, parents and shared layout, restored afterwards for the
     /// dispatch's own copy; it never shares (the level kernel has no pool).
-    fn split_level(&mut self, list: SplitList, provider: &str, keys: &[String], rest: &[Operation], row: &DeviceRow,
+    fn balance_level(&mut self, list: BalanceList, provider: &str, keys: &[String], rest: &[Operation], row: &DeviceRow,
         parents: &BTreeSet<usize>, strip: &Strip) -> syn::Result<TokenStream> {
         let run = format_ident!("__cq_run_{provider}");
         let (runs, intervals) = (list.entries, 2 * list.entries);
@@ -2787,7 +2787,7 @@ impl Kernel<'_, '_> {
         for name in &outer_uses {
             self.compiler.rows.use_parameter(&format_ident!("{name}"));
         }
-        self.level = Some(LevelSplit {
+        self.balance_levels = Some(BalanceLevels {
             parents: parents.len(),
             partition: generated?,
             uses,
@@ -2934,14 +2934,14 @@ impl Kernel<'_, '_> {
                         "range lookup must be flattened or published as offsets",
                     ));
                 }
-                // GPU-OutputSplit / GPU-LevelSplit: this expansion's recorded
-                // split; its strip is the next unconsumed one.
-                let recorded = self.strips.front().map_or(Split::None, |strip| strip.split);
+                // GPU-BalanceOutput / GPU-BalanceLevels: this expansion's recorded
+                // balance; its strip is the next unconsumed one.
+                let recorded = self.strips.front().map_or(Balance::None, |strip| strip.balance);
                 // A terminal expansion lists its heavy ranges instead of
                 // batching them. The dispatch and the level kernel append to
                 // the one list.
                 let split_append = match recorded {
-                    Split::Output(list) => Some(self.terminal_split(list, provider, keys, rest, row)?),
+                    Balance::Output(list) => Some(self.balance_terminal(list, provider, keys, rest, row)?),
                     _ => None,
                 };
                 let (begin_offset, offsets_offset) = self.shared.payload()?;
@@ -3001,7 +3001,7 @@ impl Kernel<'_, '_> {
                     Some(quote!(*#id.add(#owner)))
                 } else { None };
                 let strip = self.next_strip()?;
-                // GPU-ExpansionShare: every expansion is a site, numbered in
+                // GPU-WorkSharing: every expansion is a site, numbered in
                 // pre-order, so a site's enclosing sites have smaller numbers.
                 let site = self.share.as_mut().map(|share| {
                     share.sites += 1;
@@ -3069,11 +3069,11 @@ impl Kernel<'_, '_> {
                     (_, Some(probe), _) => self.compiler.smallest_payload(probe, quote!(__child_position))?,
                     _ => self.compiler.payload(provider, keys, quote!(__child_position))?,
                 };
-                // GPU-LevelSplit: the level kernel runs this level's rest of
+                // GPU-BalanceLevels: the level kernel runs this level's rest of
                 // the plan from the descriptor list, generated before the
                 // dispatch's own copy (same strips, parents and shared layout).
                 let level_append = match recorded {
-                    Split::Level(list) => Some(self.split_level(list, provider, keys, rest, row, &parents, &strip)?),
+                    Balance::Level(list) => Some(self.balance_level(list, provider, keys, rest, row, &parents, &strip)?),
                     _ => None,
                 };
                 let (_, partition, _, _) = self.partition_rows(rest, &strip, StripeInput {
@@ -3493,7 +3493,7 @@ impl Kernel<'_, '_> {
             return Ok(sink.clone());
         }
         if self.factor.as_ref().is_some_and(|factor| factor.group.is_some()) {
-            return Err(error("GPU-FactorRoot: a factored root's product needs the gathered terminal"));
+            return Err(error("GPU-KeyFactorization: a factored root's product needs the gathered terminal"));
         }
         let write = self.output_write()?;
         Ok(Self::reserve(
@@ -3842,9 +3842,9 @@ pub(crate) fn translate_with_metadata(
     computed_inputs: &BTreeSet<(String, usize)>,
     device_captures: Option<&crate::DeviceCaptureBindings>,
     rule: Option<&crate::DatalogRule>,
-    factor_roots: bool,
-    output_split: bool,
-    unshared: bool,
+    factorize_delta: bool,
+    balance_expansions: bool,
+    no_work_sharing: bool,
 ) -> syn::Result<syn::Expr> {
     let (arena, private) = match terminal {
         Terminal::Columns => (None, false),
@@ -3918,9 +3918,9 @@ pub(crate) fn translate_with_metadata(
             .iter()
             .map(|d| (symbol_name(&d.name), &d.term))
             .collect(),
-        factor_roots,
-        output_split,
-        unshared,
+        factorize_delta,
+        balance_expansions,
+        no_work_sharing,
     };
     let mut kernels = Vec::new();
     // The launch record of each dispatch with its selected balance.
@@ -4940,8 +4940,8 @@ pub(crate) fn translate_with_metadata(
             share: None,
             split_remaining: None,
             factor: None,
-            split: None,
-            level: None,
+            balance_output: None,
+            balance_levels: None,
         };
         let mut bodies = Vec::new();
         let mut host_domains = Vec::new();
@@ -5108,7 +5108,7 @@ pub(crate) fn translate_with_metadata(
                     quote!(#(#copy)*)
                 }
             } else {
-                // GPU-FactorRoot: the recorded root, resolved before the
+                // GPU-KeyFactorization: the recorded root, resolved before the
                 // select test, which then keeps only each group's first row.
                 generator.factor = execution.chains[chain_index].roots.factor.as_ref()
                     .map(|factor| generator.factor_slots(factor, &chain.source))
@@ -5116,7 +5116,7 @@ pub(crate) fn translate_with_metadata(
                 match generator.factor.clone() {
                     Some(factor) => {
                         // Diagnostic record of each factored dispatch (build time).
-                        if let Some(path) = std::env::var_os("CQ_FACTOR_ROOTS_LOG") {
+                        if let Some(path) = std::env::var_os("CQ_FACTORIZE_DELTAS_LOG") {
                             use std::io::Write;
                             let names = |slots: &BTreeSet<usize>| slots.iter()
                                 .filter_map(|slot| compiler.rows.columns.iter().find(|(_, s)| *s == slot).map(|(c, _)| c.clone()))
@@ -5234,7 +5234,7 @@ pub(crate) fn translate_with_metadata(
                     quote!(#tile)
                 }
             };
-            // GPU-ExpansionShare: the busy and hungry words follow the
+            // GPU-WorkSharing: the busy and hungry words follow the
             // dispatch's cursor words; the pool starts at the next even word.
             // The record holds a pool only where the selection kept one.
             if let Share::Expansions { slots, min_chunks } | Share::ResumePasses { slots, min_chunks, .. } = execution.share {
@@ -5291,7 +5291,7 @@ pub(crate) fn translate_with_metadata(
             }
             let share = generator.share.take();
             if share.as_ref().is_some_and(|share| share.sites == 0) {
-                return Err(error("GPU-ExpansionShare: the shared chain has no expansion"));
+                return Err(error("GPU-WorkSharing: the shared chain has no expansion"));
             }
             if whole {
                 let combine = generator.combine.take().expect("whole-fold combine");
@@ -5374,7 +5374,7 @@ pub(crate) fn translate_with_metadata(
                     }
                 }
             } else if let Some(sites) = &share {
-                // GPU-ExpansionShare: one loop takes a root tile while any is
+                // GPU-WorkSharing: one loop takes a root tile while any is
                 // left, then a published expansion range, and runs the chain's
                 // single copy: a resumed range passes through the enclosing
                 // levels with dead lanes (`__resume` names its site). A block is
@@ -5523,7 +5523,7 @@ pub(crate) fn translate_with_metadata(
             let chunk_domain = chunkable.then(|| quote! {
                 let #domain = #domain.min(__cq_chunk_last).saturating_sub(__cq_chunk_first);
             });
-            // GPU-FactorRoot: group ends search the root's own (absolute,
+            // GPU-KeyFactorization: group ends search the root's own (absolute,
             // unchunked) rows, not a selected count or a chunk domain. A
             // fixed-prefix root's own rows are its prefix's rows.
             let factor_rows = generator.factor.take().map(|_| quote!(let __cq_factor_rows: u64 = #domain as u64;));
@@ -5543,20 +5543,20 @@ pub(crate) fn translate_with_metadata(
             });
             dispatch_share = share;
         }
-        // GPU-OutputSplit: the split list's counter and entries, allocated
+        // GPU-BalanceOutput: the split list's counter and entries, allocated
         // per attempt by the launcher (`launch_passes`).
-        let output_split = generator.split.take();
-        if output_split.is_some() {
+        let balance_output = generator.balance_output.take();
+        if balance_output.is_some() {
             for (name, ty) in [("__cq_fsplit_head", syn::parse_quote!(*mut u64)), ("__cq_fsplit", syn::parse_quote!(*mut u32))] {
                 let id = format_ident!("{name}");
                 parameters.push(abi_parameter(id.clone(), ty));
                 arguments.push(abi_argument(id.clone(), quote!(#id.ptr())));
             }
         }
-        // GPU-LevelSplit: the descriptor list's header (counter, ticket, the
+        // GPU-BalanceLevels: the descriptor list's header (counter, ticket, the
         // level kernel's own failure words) and entries, per attempt.
-        let level_split = generator.level.take();
-        if level_split.is_some() {
+        let balance_levels = generator.balance_levels.take();
+        if balance_levels.is_some() {
             for name in ["__cq_lsplit_head", "__cq_lsplit"] {
                 let id = format_ident!("{name}");
                 parameters.push(abi_parameter(id.clone(), syn::parse_quote!(*mut u32)));
@@ -5734,7 +5734,7 @@ pub(crate) fn translate_with_metadata(
             Some(quote!(let __output_cursor = __meta;))
         };
         dispatch_parameters.extend(tail.clone());
-        // GPU-ExpansionShare: the claim broadcast word, the descriptor stride
+        // GPU-WorkSharing: the claim broadcast word, the descriptor stride
         // and the block-uniform resume state (`__resume` names the site a
         // stolen range resumes, `u32::MAX` while running the kernel's own
         // path; the stolen slot and batch range are read there).
@@ -5782,7 +5782,7 @@ pub(crate) fn translate_with_metadata(
                 if ::cuda_device::thread::blockIdx_x() >= __blocks { return; }
             }
         });
-        // GPU-ExpansionShare: a stealing block tests the abort word after a
+        // GPU-WorkSharing: a stealing block tests the abort word after a
         // range it did not expand itself, so the word starts at zero.
         let share_abort = dispatch_share.as_ref().map(|_| {
             quote! {
@@ -5845,12 +5845,12 @@ pub(crate) fn translate_with_metadata(
             let __cq_chunk_first = 0u32;
             let __cq_chunk_last = u32::MAX;
         });
-        // GPU-OutputSplit: the split kernel expands the dispatch's list over
+        // GPU-BalanceOutput: the split kernel expands the dispatch's list over
         // the output space. Every block takes one equal contiguous slice of
         // the stored entries' rows; a row's entry is the last one whose first
         // row is not after it (first rows are monotone in the entry index).
         // Destinations were reserved by the dispatch: no counter changes here.
-        let split_abi = output_split.as_ref().map(|split| -> syn::Result<CheckedKernel> {
+        let split_abi = balance_output.as_ref().map(|split| -> syn::Result<CheckedKernel> {
             let name = format_ident!("__cq_sequence_split_{index}_{module_name}");
             let mut split_uses = split.uses.clone();
             split_uses.extend(["__cq_fsplit_head", "__cq_fsplit", "__capacity"].map(str::to_owned));
@@ -5941,16 +5941,16 @@ pub(crate) fn translate_with_metadata(
             kernels.push(abi.definition());
             Ok(abi)
         }).transpose()?;
-        // GPU-LevelSplit: the level kernel. Blocks take batch-sized chunks of
+        // GPU-BalanceLevels: the level kernel. Blocks take batch-sized chunks of
         // the stored descriptors' children by ticket until none is left; a
         // chunk runs the dispatch's batch body for that level (its reservations
         // go to the head cursor). Its failure words are its own (`__meta`), and
         // a block that sees one flags the head's result word.
-        let level_abi = level_split.as_ref().map(|level| -> syn::Result<(CheckedKernel, u32)> {
+        let level_abi = balance_levels.as_ref().map(|level| -> syn::Result<(CheckedKernel, u32)> {
             let name = format_ident!("__cq_sequence_level_{index}_{module_name}");
             let mut level_uses = level.uses.clone();
             level_uses.extend(["__cq_lsplit_head", "__cq_lsplit", "__capacity", "__output_cursor"].map(str::to_owned));
-            if output_split.is_some() {
+            if balance_output.is_some() {
                 level_uses.extend(["__cq_fsplit_head", "__cq_fsplit"].map(str::to_owned));
             }
             if generator.arena_packing.is_some() || packed_columns.is_some() {
@@ -6232,7 +6232,7 @@ pub(crate) fn translate_with_metadata(
                     quote!((#domain as usize).div_ceil(#tile as usize))
                 });
                 match &dispatch_share {
-                    // GPU-ExpansionShare: every resident block may resume a
+                    // GPU-WorkSharing: every resident block may resume a
                     // published batch, so the grid stays at the resident capacity.
                     Some(share) => {
                         let words = share.slots * share.stride * share.pools();
@@ -6249,7 +6249,7 @@ pub(crate) fn translate_with_metadata(
             }
             _ => quote!(),
         };
-        // GPU-ExpansionShare: the busy word, then the slot headers.
+        // GPU-WorkSharing: the busy word, then the slot headers.
         let share_words = dispatch_share.as_ref().map(|share| {
             let words = share.words(meta_words);
             quote!(+ #words)
@@ -6379,7 +6379,7 @@ pub(crate) fn translate_with_metadata(
             )
         };
         let partial_count = if whole_reduction { chains.len() } else { 0 };
-        // Polled ExpansionShare dispatches (idle blocks poll the pool) launch
+        // Polled work-sharing dispatches (idle blocks poll the pool) launch
         // at most two blocks per SM: at 3/SM residency (`launch_bounds(256,
         // 3)`) that trims pollers, -4.3/-4.3/-6.8/-5.8 ms kernel time S/J/So/K
         // (R10Shape-data/trace *-p4s-g284). Dispatches resident at <= 2/SM
@@ -6419,7 +6419,7 @@ pub(crate) fn translate_with_metadata(
                 }
             }
         };
-        // GPU-OutputSplit: the split kernel runs at full residency.
+        // GPU-BalanceOutput: the split kernel runs at full residency.
         let launch_setup = match &split_abi {
             None => launch_setup,
             Some(abi) if launch == Launch::InvocationOccupancy => {
@@ -6444,7 +6444,7 @@ pub(crate) fn translate_with_metadata(
                 }
             }
         };
-        // GPU-LevelSplit: the level kernel runs at full residency with the
+        // GPU-BalanceLevels: the level kernel runs at full residency with the
         // dispatch's level body's shared bytes.
         let launch_setup = match &level_abi {
             None => launch_setup,
@@ -6500,7 +6500,7 @@ pub(crate) fn translate_with_metadata(
                     // GPU-ResidentMeta: the last block published the result words.
                     quote!(__cq_resident.to_host_prefix(#RESIDENT_RESULT)?)
                 } else if share_words.is_some() {
-                    // GPU-ExpansionShare pool words stay on the device.
+                    // GPU-WorkSharing pool words stay on the device.
                     quote!(#store_meta.to_host_prefix(#meta_words)?)
                 } else {
                     quote!(#store_meta.to_host()?)
@@ -6602,16 +6602,16 @@ pub(crate) fn translate_with_metadata(
         });
         // An ordinary attempt and each bounded retry must finish the same
         // pass sequence before the count readback or reuse of either pool.
-        // GPU-OutputSplit / GPU-LevelSplit: every attempt (and chunk) starts
+        // GPU-BalanceOutput / GPU-BalanceLevels: every attempt (and chunk) starts
         // empty lists; after the dispatch's passes the level kernel expands
         // its descriptors (appending terminal entries), then the split kernel
         // expands the terminal entries, all on the same stream.
         let split_call = split_abi.as_ref().map(|abi| abi.call(quote!(__cq_pool.stream()),
             quote!(&__cq_split_prepared), quote!(__cq_split_grid), dispatch_arguments.clone())).transpose()?;
-        let split_words = output_split.as_ref().map_or(0, OutputSplit::words);
+        let split_words = balance_output.as_ref().map_or(0, BalanceOutput::words);
         let level_call = level_abi.as_ref().map(|(abi, _)| abi.call(quote!(__cq_pool.stream()),
             quote!(&__cq_level_prepared), quote!(__cq_level_grid), dispatch_arguments.clone())).transpose()?;
-        let level_words = level_split.as_ref().map_or(0, LevelSplit::words);
+        let level_words = balance_levels.as_ref().map_or(0, BalanceLevels::words);
         let launch_passes = |dispatch_call: TokenStream| {
             let passes = if !resume_passes { quote! { #dispatch_call?; } } else {
                 let pools = dispatch_share.as_ref().expect("a resume-pass dispatch has a pool");
@@ -7010,8 +7010,8 @@ pub(crate) fn translate_with_metadata(
                 share: None,
                 split_remaining: None,
                 factor: None,
-                split: None,
-                level: None,
+                balance_output: None,
+                balance_levels: None,
             };
             let write = row.rewrite(generator.output_write()?)?;
             let kernel = format_ident!("__cq_host_output_{module_name}");
@@ -7598,9 +7598,9 @@ mod tests {
             rows: Rows::new(&physical, &structures, &program, &structure_analysis, &analysis).unwrap(),
             stored: Vec::new(),
             definitions: BTreeMap::new(),
-            factor_roots: false,
-            output_split: false,
-            unshared: false,
+            factorize_delta: false,
+            balance_expansions: false,
+            no_work_sharing: false,
         };
         let slot = compiler.slot("b").unwrap();
         let layout = FlatRows { columns: vec!["b".into()], width: 1 };
@@ -7621,8 +7621,8 @@ mod tests {
             share: None,
             split_remaining: None,
             factor: None,
-            split: None,
-            level: None,
+            balance_output: None,
+            balance_levels: None,
         };
         let write = kernel.output_write().unwrap();
         assert_eq!(
@@ -8805,9 +8805,9 @@ mod tests {
             rows: Rows::new(&physical, &structures, &program, &structure_analysis, &analysis).unwrap(),
             stored: Vec::new(),
             definitions: BTreeMap::new(),
-            factor_roots: false,
-            output_split: false,
-            unshared: false,
+            factorize_delta: false,
+            balance_expansions: false,
+            no_work_sharing: false,
         };
         for length in [
             Len::Input("published_host".into()),
@@ -9103,9 +9103,9 @@ mod tests {
                 rows: Rows::new(&physical, &structures, &program, &structure_analysis, &analysis).unwrap(),
                 stored: Vec::new(),
                 definitions: BTreeMap::new(),
-                factor_roots: false,
-                output_split: false,
-                unshared: false,
+                factorize_delta: false,
+                balance_expansions: false,
+                no_work_sharing: false,
             };
             for monoid in [Monoid::Count, Monoid::Sum(syn::parse_quote!(a))] {
                 for tiled in [false, true] {
@@ -9130,8 +9130,8 @@ mod tests {
                         share: None,
                         split_remaining: None,
                         factor: None,
-                        split: None,
-                        level: None,
+                        balance_output: None,
+                        balance_levels: None,
                     };
                     let strip = Strip {
                         rows: None,
@@ -9142,7 +9142,7 @@ mod tests {
                         } else {
                             FoldScope::Whole
                         }),
-                        split: Split::None,
+                        balance: Balance::None,
                     };
                     let (declare, body, finish, whole) = kernel
                         .partition_rows(

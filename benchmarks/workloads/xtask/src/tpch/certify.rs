@@ -93,11 +93,9 @@ impl Options {
         let mut arguments = arguments.into_iter();
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
-                "--planner" => planners.push(
-                    arguments
-                        .next()
-                        .ok_or("`--planner` requires a pass, e.g. `cq_planners::order(le)`")?,
-                ),
+                "--planner" => planners.push(arguments.next().ok_or(
+                    "`--planner` requires a pass, e.g. `cq_planners::order(lookup_expand)`",
+                )?),
                 option if option.starts_with('-') => {
                     return Err(format!("unknown certify --tpch option `{option}`").into());
                 }
@@ -611,7 +609,7 @@ mod tests {
         let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/tpch_runtime.rs");
         let text = fs::read_to_string(&runtime).unwrap();
         let directory = runtime.parent().unwrap();
-        let plan: TokenStream = "::cq_planners::order(le)".parse().unwrap();
+        let plan: TokenStream = "::cq_planners::order(lookup_expand)".parse().unwrap();
         for plan in [None, Some(&plan)] {
             let copy = observed_runtime(&text, directory, "cq", plan).unwrap();
             let (body, macros) = copy.split_at(copy.find(MARKER).unwrap());

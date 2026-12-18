@@ -176,10 +176,10 @@ h16_configuration!(transfer, $, {
     plan = ::cq_planners::order(transfer);
 }, [], { query_body!(); });
 h16_configuration!(le, $, {
-    plan = ::cq_planners::order(le);
+    plan = ::cq_planners::order(lookup_expand);
 }, [], { query_body!(); });
 h16_configuration!(le_runs, $, {
-    plan = ::cq_planners::order(le);
+    plan = ::cq_planners::order(lookup_expand);
 }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], { query_body!(); });
 h16_configuration!(tuned, $, {
     plan = ::cq_planners::order(hypergraph);

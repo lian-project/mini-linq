@@ -32,8 +32,8 @@ manifest += dependencies(metadata, ["mini-linq", "cq-storage", "cq-load", "cq-wo
 fixtures = [(name, Path(__file__).parent / f"{name}.rs", executes)
             for name, executes in [
                 ("ordered", False),
-                ("le_ordered", True),
-                ("le_runs_ordered", True),
+                ("lookup_expand_ordered", True),
+                ("lookup_expand_runs_ordered", True),
                 ("leading_prefix", True),
                 ("push_merge", False),
                 ("push_smallest", False),

@@ -331,14 +331,14 @@ every Rust step retains its free-variable bindings and original expression,
 every predicate has its relational denotation, and every atom's full row is
 checked. Motion does not depend on Rust syntax or host type classification.
 
-\paragraph{Recorded decisions.} Clause order, split granularity (Coarse: one full
-subatom per atom; Fine: at most one new variable per subatom), semijoin
+\paragraph{Recorded decisions.} Clause order, split granularity (AtomAtATime: one full
+subatom per atom; VariableAtATime: at most one new variable per subatom), semijoin
 reductions, occurrence restrictions (where each relational predicate runs),
 and block placement (hoisted
 derived relation or per-row arms).
 The externally supplied CQ input's checked \code{declared_evidence} document
 and explicit relation/column correspondence are the sole row-count/key input
-of O-EvidenceLe. VO has no second evidence grammar or copy of these facts;
+of O-EvidenceLookupExpand. VO has no second evidence grammar or copy of these facts;
 they never change the meaning of a schedule.
 
 \paragraph{Rewrite check.} Unchanged CQ; the non-reduction step erasures are equal

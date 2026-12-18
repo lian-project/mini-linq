@@ -58,7 +58,7 @@ pub fn plan_generic(input: TokenStream) -> TokenStream {
         input,
         cq_order::Options {
             heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            split: cq_order::Split::Fine,
+            split: cq_order::Split::VariableAtATime,
         },
         false,
     )
@@ -69,7 +69,7 @@ pub fn plan_hypergraph(input: TokenStream) -> TokenStream {
         input,
         cq_order::Options {
             heuristic: cq_order::Heuristic::Written,
-            split: cq_order::Split::Coarse,
+            split: cq_order::Split::AtomAtATime,
         },
         true,
     )

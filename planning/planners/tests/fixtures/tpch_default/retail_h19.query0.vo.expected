@@ -2,9 +2,9 @@
 // from doc/formal independently of the producer.
 // Route: default (the par route records the identical VO). Plan-Prefix with the R-TpchEvidence options (SF1
 // counts, primary keys whose columns are all declared); r = PartialReducer.
-// Ordering decision: O-EvidenceLe: no dominating functional root (w=Lineitem@0; F=[]) ->
-// O_Prefix(Connected),Coarse
-// Prefix(Connected)/Coarse rank (passes.tex:197-199, 214-215, 326-327): atoms (a_i,1,[s_i=0],0,i), constraints
+// Ordering decision: O-EvidenceLookupExpand: no dominating functional root (w=Lineitem@0; F=[]) ->
+// O_Prefix(Connected),AtomAtATime
+// Prefix(Connected)/AtomAtATime rank (passes.tex:197-199, 214-215, 326-327): atoms (a_i,1,[s_i=0],0,i), constraints
 // (a_i,0,0,0,i), other nonatoms (a_i,0,0,1,i); a_i=[O_i not subset of B] first, so ready filters (I2) are placed
 // by the scheduler itself at their first ready boundary; membership follows from the bound prefix.
 // Restrictions: O-Restrict/H-Local + E-Domain at the scope head; PartialReducer: R-PartialReducer over H-SpanningCore rooted at

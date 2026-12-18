@@ -100,7 +100,7 @@ configuration!(keep, {
             true
         };
         let answers = ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(prefix connected, fine); }
+            pipeline { plan = cq_planners::order(prefix connected, variable_at_a_time); }
             struct Disconnected;
             relation r(b:i32,a:i32); relation s(c:i32); relation t(b:i32,c:i32,k:i32);
             answer(k) :- r(b,a),s(c),t(b,c,k),if observe(b,c);
@@ -116,7 +116,7 @@ configuration!(keep, {
             true
         };
         let answers = ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(elimination, fine); }
+            pipeline { plan = cq_planners::order(elimination, variable_at_a_time); }
             struct Disconnected;
             relation r(b:i32,a:i32); relation s(c:i32); relation t(b:i32,c:i32,k:i32);
             answer(k) :- r(b,a),s(c),t(b,c,k),if observe(b,c);
@@ -130,7 +130,7 @@ configuration!(keep, {
 configuration!(canon, {
     pub(super) fn triangle(r: &[Edge], s: &[Edge], t: &[Edge]) -> Answers {
         ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(written, fine); physical = [cq_rewrites::eager_distinct]; }
+            pipeline { plan = cq_planners::order(written, variable_at_a_time); physical = [cq_rewrites::eager_distinct]; }
             struct Triangle;
             relation r(a:i32,b:i32); relation s(b:i32,c:i32); relation t(a:i32,c:i32);
             answer(a,b,c) :- r(a,b),s(b,c),t(a,c);
@@ -155,7 +155,7 @@ configuration!(canon, {
 configuration!(smallest, {
     pub(super) fn triangle(r: &[Edge], s: &[Edge], t: &[Edge]) -> Answers {
         ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(written, fine); physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections]; }
+            pipeline { plan = cq_planners::order(written, variable_at_a_time); physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections]; }
             struct Triangle;
             relation r(a:i32,b:i32); relation s(b:i32,c:i32); relation t(a:i32,c:i32);
             answer(a,b,c) :- r(a,b),s(b,c),t(a,c);
@@ -347,7 +347,7 @@ pub fn run(scale: usize, seed: u64) -> Vec<Observation> {
 /// point lookups distinguish O(1) from O(n). Relational ranges seek on the ordered host and scan the slice.
 /// Multiplication avoids floats.
 /// The slack admits fixed setup while separating asymptotic predictions (2/4,
-/// or 1/2). Both Fine orders enumerate the disconnected query linearly;
+/// or 1/2). Both VariableAtATime orders enumerate the disconnected query linearly;
 /// their guards still run after every written relational prerequisite.
 pub fn assert_growth(runs: &[Vec<Observation>]) {
     assert_eq!(runs.len(), 3);

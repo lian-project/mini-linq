@@ -35,7 +35,7 @@ impl Route {
             Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Elimination,
         ] {
-            for split in [Split::Coarse, Split::Fine] {
+            for split in [Split::AtomAtATime, Split::VariableAtATime] {
                 for semijoins in [
                     Reductions::None,
                     Reductions::FullReducer,

@@ -193,7 +193,7 @@ fn opaque_branch_captures_survive_elimination_of_later_binders() {
         };
     }
     let result: Vec<_> = mini_linq::compile! {
-        pipeline { plan = core_pass_fixtures::plan_elimination_fine; }
+        pipeline { plan = core_pass_fixtures::plan_elimination_variable_at_a_time; }
         struct C; relation R(x:i32,a:i32); relation Q(x:i32,b:i32); relation S(x:i32,a:i32,z:i32);
         answer(x) :- R(x,a), Q(x,b), { if capture!(z) } | { if false }, S(x,a,z);
     }

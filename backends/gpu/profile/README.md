@@ -616,7 +616,7 @@ comparison above. The report cited raw traces, exact-check logs, feature
 configuration, diagnostic records and kernel summaries in the external evidence
 directory above; their continued availability is unverified.
 
-## LE variant-25 regression isolation (2026-10-19)
+## Lookup & Expand variant-25 regression isolation (2026-10-19)
 
 Evidence: `/tmp/variant25-baseline-evidence.json`,
 `/tmp/variant25-cpu-workload.json`, `/tmp/variant25-old-evidence/`, and
@@ -624,9 +624,9 @@ Evidence: `/tmp/variant25-baseline-evidence.json`,
 `/tmp/variant25-{a,b,c}-exact.json` and nsys capture/analysis under
 `/tmp/variant25-{a,b,c}-profile.*`. All three checked all eleven cvc5 outputs.
 
-The old default planner and LE both drive LVABE and build filtered UsedInBlock.
+The old default planner and Lookup & Expand both drive LVABE and build filtered UsedInBlock.
 The old scan/select spine received a batch-128 stage and cooperative bucket
-flattening. LE inserts an eager semi before the probe, losing that automatic
+flattening. Lookup & Expand inserts an eager semi before the probe, losing that automatic
 stage; HashedRun cannot certify an exact expansion range. The baseline therefore
 performs two bucket reads and lane-local output reservation.
 

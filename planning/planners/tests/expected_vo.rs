@@ -38,8 +38,11 @@ fn source_file(path: &Path) -> cq::Program {
 fn planner_input(path: &Path, stem: &str) -> (cq::Program, Planner) {
     let authored = path.with_file_name(format!("{stem}.cq"));
     if authored.exists() {
-        assert!(stem.starts_with("le_"), "unknown authored route: {stem}");
-        return (source_file(&authored), Planner::Le);
+        assert!(
+            stem.starts_with("lookup_expand_"),
+            "unknown authored route: {stem}"
+        );
+        return (source_file(&authored), Planner::LookupExpand);
     }
     let (planner, scenario) = stem.rsplit_once('_').unwrap();
     let planner = Planner::ALL
@@ -73,7 +76,7 @@ fn erase_reductions(steps: &mut Vec<vo::Step>) {
     });
 }
 
-// The default route is Plan-Prefix with optional O-EvidenceLe and R-PartialReducer.
+// The default route is Plan-Prefix with optional O-EvidenceLookupExpand and R-PartialReducer.
 // Check those obligations on the authored target without calling its producer.
 fn check_default(source: &cq::Program, expected: &vo::Program) -> syn::Result<()> {
     cq::contract::check(source)?;
@@ -82,7 +85,7 @@ fn check_default(source: &cq::Program, expected: &vo::Program) -> syn::Result<()
     erase_reductions(&mut ordered.valuation.steps);
     let ordering = cq_order::Options {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Coarse,
+        split: cq_order::Split::AtomAtATime,
     };
     if normal.declared_evidence.is_some() {
         cq_order::evidence::check_evidence(&normal, &ordered, &ordering)?;

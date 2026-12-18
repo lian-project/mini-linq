@@ -4,7 +4,7 @@
 use cq_planners_plan::{Planner, cq, ra};
 use proc_macro::TokenStream;
 
-/// `order!(arguments { prefix min_arity, fine }; pipeline { next, ... }; <CQ>)`.
+/// `order!(arguments { prefix min_arity, variable_at_a_time }; pipeline { next, ... }; <CQ>)`.
 /// The selected order is elaborated into the emitted RA′ program.
 #[proc_macro]
 pub fn order(input: TokenStream) -> TokenStream {

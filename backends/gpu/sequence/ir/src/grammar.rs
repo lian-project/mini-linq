@@ -344,7 +344,7 @@ record_enum! {
     FoldScope { unit Whole; tuple Tiles(tiles); }
     Meta { unit Fresh; unit Resident; }
     Share { unit None; named Expansions { slots, min_chunks }; named ResumePasses { slots, min_chunks, passes }; }
-    Split { unit None; tuple Output(list); tuple Level(list); }
+    Balance { unit None; tuple Output(list); tuple Level(list); }
     DirectoryPolicy { named DenseU32 { terminal_entries }; }
     ProviderAbi { unit Range; unit RadixRelation; unit Radix; unit Host; }
     RadixRead { unit Group; unit Prefix; named Candidates { column }; }
@@ -377,9 +377,9 @@ record_enum! {
 }
 
 record_struct! {
-    SplitList { tiny, entries }
-    Strip { rows, items, nested, fold, split }
-    FactorRoot { keys, payload, group, split }
+    BalanceList { tiny, entries }
+    Strip { rows, items, nested, fold, balance }
+    KeyFactorization { keys, payload, group, balance_output }
     RootUnits { factor, select }
     ChainExecution { strips, split_child, roots }
     Execution { partition, block_threads, publication, offsets, fold, synchronization, capacity, reservation, chains, share, meta }

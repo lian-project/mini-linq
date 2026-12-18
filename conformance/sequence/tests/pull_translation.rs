@@ -86,7 +86,7 @@ fn retained_union_fallback_readers_keep_their_recorded_providers() {
     let pipeline = cq_workloads::pipelines::Pipeline {
         plan: cq_workloads::pipelines::Planner::ALL
             .iter()
-            .position(|p| p.name() == "elimination_fine")
+            .position(|p| p.name() == "elimination_variable_at_a_time")
             .unwrap(),
         merge: true,
         smallest: true,

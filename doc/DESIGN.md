@@ -58,7 +58,7 @@ into final binds. A literal such as `R(a, 7)` reads the relation of matching row
 with the literal column dropped; it is not the guard `R(a,b), if b == 7`.
 Elaboration records `rename R {a -> a} constants {b = 7}`. Expressions such as
 `meta.asia` still use positioned binds. Ordering records
-valuation order and coarse/fine granularity in VO; reduction records relational
+valuation order and atom-at-a-time/variable-at-a-time granularity in VO; reduction records relational
 tree semijoins; elaboration writes RA′. IX adds exact demand descriptors without
 changing RA′. Physical records operators, modes, intersection choices, semijoin
 eagerness, and canonical boundaries. Structures adds concrete build, host
@@ -176,7 +176,7 @@ or application called MiniLinq.
 | Device execution | `backends/gpu/sequence`, `backends/gpu/relational-runtime` | Implement the checked plan. Keep fixpoint policy out of shared kernels. |
 
 For the same normalized CQ, `prefix_valuation` uses explicit order first,
-then declared evidence, otherwise connected/coarse ordering. `ordering(...)`
+then declared evidence, otherwise connected/atom-at-a-time ordering. `ordering(...)`
 records context for later access decisions; it does not rank joins.
 
 [SRDatalog](https://github.com/lian-project/srdatalog) is a downstream

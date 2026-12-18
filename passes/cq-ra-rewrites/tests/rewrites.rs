@@ -29,7 +29,7 @@ fn vo(source: &cq::Program, steps: TokenStream) -> valuation::Program {
     )
     .unwrap()
 }
-fn coarse(source: &cq::Program) -> valuation::Program {
+fn atom_at_a_time(source: &cq::Program) -> valuation::Program {
     let steps = source
         .query
         .body
@@ -88,7 +88,7 @@ fn reduction_absorption_restores_native_inputs_and_removes_dead_support() {
         target.to_token_stream().to_string(),
         expected.to_token_stream().to_string()
     );
-    let (reference, _) = cq_relational_lowering::compile(&query, &coarse(&query)).unwrap();
+    let (reference, _) = cq_relational_lowering::compile(&query, &atom_at_a_time(&query)).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     ra::check_rewrite(&reference, &target).unwrap();
     // Absorption is an RA rewrite, not permission to omit a named VO reduction.
@@ -146,7 +146,7 @@ fn ternary_guard_absorption_preserves_the_shared_restricted_witness() {
         .unwrap()
         .parse_cq()
         .unwrap();
-    let written = coarse(&query);
+    let written = atom_at_a_time(&query);
     let reduced = vo(
         &query,
         quote! {
@@ -291,7 +291,7 @@ fn reduction_absorption_retains_support_for_an_uncontained_consumer() {
     }};
     let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
     assert_eq!(target, source);
-    let (reference, _) = cq_relational_lowering::compile(&query, &coarse(&query)).unwrap();
+    let (reference, _) = cq_relational_lowering::compile(&query, &atom_at_a_time(&query)).unwrap();
     ra::check_rewrite(&reference, &target).unwrap();
     let mut bypassed = source.clone();
     bypassed.plan.definitions[4].operator = syn::parse_quote!(natural_join u with r);

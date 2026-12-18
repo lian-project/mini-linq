@@ -277,7 +277,7 @@ The recorded findings 1–4 below are kept as they are:
 **Leave the trusted base** for every accepted plan:
 * the planners (Plan-Prefix and the 11 `cq_planners` variants);
 * cq-order, cq-reduce, cq-relational-lowering and the cq-ra-rewrites output
-  (hypergraph, transfer, le);
+  (hypergraph, transfer, lookup_expand);
 * VO;
 * the Rust `ra::check_rewrite` / `cq_planners::check`, which remain a
   diagnostic.
@@ -297,27 +297,27 @@ count as incomplete, never as an accept.
 
 | Export | Plans | Accepted | Rejected | Timeout | Out of fragment |
 |---|---|---|---|---|---|
-| corpus + cases + 200 seeds | 3660 | 3660 (100%) | 0 | 0 | 19 sources (aggregation); 20 planner refusals (VO-Order I3: 5 each for written_coarse, written_fine, hypergraph, le) |
+| corpus + cases + 200 seeds | 3660 | 3660 (100%) | 0 | 0 | 19 sources (aggregation); 20 planner refusals (VO-Order I3: 5 each for written_atom_at_a_time, written_variable_at_a_time, hypergraph, lookup_expand) |
 
 Per planner, 200 seeds (no rejections, timeouts or malformed inputs):
 
 | Planner | Accepted | Out of fragment |
 |---|---|---|
 | prefix | 246 | 19 |
-| written_coarse | 241 | 24 |
-| written_fine | 241 | 24 |
+| written_atom_at_a_time | 241 | 24 |
+| written_variable_at_a_time | 241 | 24 |
 | hypergraph | 241 | 24 |
 | hypergraph.lowered | 241 | 19 |
 | transfer | 246 | 19 |
 | transfer.lowered | 246 | 19 |
-| le | 241 | 24 |
-| le.lowered | 241 | 19 |
-| prefix_connected_coarse | 246 | 19 |
-| prefix_connected_fine | 246 | 19 |
-| prefix_min_arity_coarse | 246 | 19 |
-| prefix_min_arity_fine | 246 | 19 |
-| elimination_coarse | 246 | 19 |
-| elimination_fine | 246 | 19 |
+| lookup_expand | 241 | 24 |
+| lookup_expand.lowered | 241 | 19 |
+| prefix_connected_atom_at_a_time | 246 | 19 |
+| prefix_connected_variable_at_a_time | 246 | 19 |
+| prefix_min_arity_atom_at_a_time | 246 | 19 |
+| prefix_min_arity_variable_at_a_time | 246 | 19 |
+| elimination_atom_at_a_time | 246 | 19 |
+| elimination_variable_at_a_time | 246 | 19 |
 
 The Rust checker also accepts all 3660 plans. There are:
 * no cases where certify accepts and Rust rejects;
@@ -343,7 +343,7 @@ Earlier versions, fixed:
     0.1 s.
   * Folding first left conditions on removed variables behind. That made
     87 plans that were accepted before rejected, in hypergraph and the
-    `*_fine` planners. `drop_atom` now removes those conditions, and
+    `*_variable_at_a_time` planners. `drop_atom` now removes those conditions, and
     `complete` maps variables that are only defined.
 * An `or` constraint rewritten into a weaker copy (fuzz-16) was rejected
   before `cons_implies`.
@@ -369,7 +369,7 @@ Mutation spot-checks (re-run on the final binary):
 
 ```
 cargo xtask certify --all                                        # each case's authored pipeline
-cargo xtask certify --all --planner '::cq_planners::order(le)'   # with `plan = ..;` replaced
+cargo xtask certify --all --planner '::cq_planners::order(lookup_expand)'   # with `plan = ..;` replaced
 cargo xtask certify triangle union_two --planner P1 --planner P2
 ```
 
@@ -452,23 +452,23 @@ them). A warm run takes 2–10 s per pipeline.
 | Pipeline | Accept | Reject | Out of fragment | Observation failure | Timeout | Malformed |
 |---|---|---|---|---|---|---|
 | default | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(written, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(written, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(written, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(written, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(hypergraph)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(transfer)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(le)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(prefix connected, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(prefix connected, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(prefix min_arity, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(prefix min_arity, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(elimination, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(elimination, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(lookup_expand)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(prefix connected, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(prefix connected, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(prefix min_arity, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(prefix min_arity, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(elimination, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(elimination, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `passes::plan(no_reduce)` | 56 | 0 | 2 | 0 | 0 | 0 |
 
 Totals: 754 case verdicts, 728 accepted, 0 rejected, 26 out of fragment, 0
 observation failures; token-text and encoder verdicts agree on every case.
 Before commit 93f41ad7, `union_project` failed to compile under the three
-`fine` planners (below); the first run had 725 accepted (275 distinct
+`variable_at_a_time` planners (below); the first run had 725 accepted (275 distinct
 (case, RA′) pairs) and 3 observation failures.
 
 * **Out of fragment (every pipeline):** `correlated_exists` (an `if` guard
@@ -487,7 +487,7 @@ Before commit 93f41ad7, `union_project` failed to compile under the three
   Their head arguments `::core::clone::Clone::clone(x)` use the encoder's
   identity reading (`FORMAT.md`).
 * **Observation failures, fixed by 93f41ad7:** `union_project` under `order(prefix connected,
-  fine)`, `order(prefix min_arity, fine)` and `order(elimination, fine)`. The real
+  variable_at_a_time)`, `order(prefix min_arity, variable_at_a_time)` and `order(elimination, variable_at_a_time)`. The real
   compile failed in the plan pass: `result r16: union block #2 branch 0:
   projection correlations differ from source`, raised by
   `cq_planners_plan::check` (`cq-lang-ra/src/structural.rs:1267`, the
@@ -501,7 +501,7 @@ Before commit 93f41ad7, `union_project` failed to compile under the three
   B = {(3,1),(4,-1),(5,2)} `eval-ra` and `eval-cq` both give {1, 3, 5}.
   Reproduction: `union_project` (`answer(*x) :- A(x, y), where y > 0;
   answer(*x) :- B(x, y), where y > 0;`) with `pipeline { plan =
-  ::cq_planners::order(elimination, fine); }`. The rejected shape is a fine
+  ::cq_planners::order(elimination, variable_at_a_time); }`. The rejected shape is a variable-at-a-time
   split inside a union branch: `project r9 keep {x}`, `bind`, then
   `natural_join` with `r9` again.
 * **Rejections:** none, so no validator incompleteness on real compiles.
@@ -772,7 +772,7 @@ Findings while realising the normaliser:
 
 ```
 cargo xtask certify --tpch                                       # every kernel, authored pipeline
-cargo xtask certify --tpch retail_h09 --planner '::cq_planners::order(le)'
+cargo xtask certify --tpch retail_h09 --planner '::cq_planners::order(lookup_expand)'
 ```
 
 The 29 kernels of `cq_workloads::tpch::CASES` (27 retail-derived kernels plus
@@ -1222,7 +1222,7 @@ does not emit:
 
 | `pipeline { .. }` | accept (exact / normal forms) | reject | out of fragment | observation failure |
 |---|---|---|---|---|
-| `plan = order(written, fine); physical = [eager_distinct, smallest_intersections]` | 59 (51 / 8) | 0 | 2 | 0 |
+| `plan = order(written, variable_at_a_time); physical = [eager_distinct, smallest_intersections]` | 59 (51 / 8) | 0 | 2 | 0 |
 | `physical = [eager_distinct, lazy_semijoins, merge_joins]` | 59 (59 / 0) | 0 | 2 | 0 |
 | `physical = [build_host_reads]` | 59 (59 / 0) | 0 | 2 | 0 |
 
@@ -1305,7 +1305,7 @@ Sequence and the printer realise; they are not certified.
    pipeline lists therefore share and delete each other's sources. One run
    here got 600+ observation failures this way. It also got one mixed queue:
    `surface_self_join`'s `relational_plan` came from the default pipeline
-   and its IX from `order(written, coarse)`. That queue was still accepted,
+   and its IX from `order(written, atom_at_a_time)`. That queue was still accepted,
    correctly, by normal forms, since both plans are valid for the CQ. A
    mixed pair can never be accepted wrongly, but the reported verdicts are
    then not about one compile. Do not run two catalog certifications at once.
@@ -1827,17 +1827,17 @@ before dead columns, with the same payloads.
 | `--all`, each of the 12 planner variants | 56 / 0 / 2 | 56 / 0 / 2 | 56 / 0 / 2 | 0 |
 | `--tpch`, authored pipeline, all kernel configurations (320) | 191 / 0 / 129 | 166 / 25 / 129 | 191 / 0 / 129 | 0 |
 | `--tpch`, module `default` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `--tpch` (module `default`), `order(written, coarse)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `order(written, fine)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
+| `--tpch` (module `default`), `order(written, atom_at_a_time)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
+| `order(written, variable_at_a_time)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
 | `order(hypergraph)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
 | `order(transfer)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `order(le)` | 16 / 0 / 13 | 16 / 0 / 13 | 16 / 0 / 13 | 0 |
-| `order(prefix connected, coarse)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `order(prefix connected, fine)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
-| `order(prefix min_arity, coarse)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
-| `order(prefix min_arity, fine)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `order(elimination, coarse)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
-| `order(elimination, fine)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
+| `order(lookup_expand)` | 16 / 0 / 13 | 16 / 0 / 13 | 16 / 0 / 13 | 0 |
+| `order(prefix connected, atom_at_a_time)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
+| `order(prefix connected, variable_at_a_time)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
+| `order(prefix min_arity, atom_at_a_time)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
+| `order(prefix min_arity, variable_at_a_time)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
+| `order(elimination, atom_at_a_time)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
+| `order(elimination, variable_at_a_time)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
 | `passes::plan(no_reduce)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
 
 Authored TPC-H modules, sequence column (accept / reject / out), after:

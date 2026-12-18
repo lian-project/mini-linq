@@ -179,7 +179,7 @@ revision, not the current checkout. The dated
 source for this table; later P6b DOOP measurements are summarized below.
 
 The automatic TPC-H route records manifest counts and TPC-H primary keys in
-the VO (O-EvidenceLe); a key-functional root replaces the written root only
+the VO (O-EvidenceLookupExpand); a key-functional root replaces the written root only
 when it dominates it (count ≥, filter rank ≥, no neighbour other than the
 written root filtered as strongly). Grading retains a prefix of a sub-tile
 root up to 65,536 rows and segments later fan-out (GR-RetainPrefix,

@@ -7,8 +7,8 @@
 #[path = "support/sequence_conformance.rs"]
 mod conformance;
 #[macro_use]
-#[path = "support/le_configurations.rs"]
-mod le_configurations;
+#[path = "support/lookup_expand_configurations.rs"]
+mod lookup_expand_configurations;
 #[macro_use]
 #[path = "support/configurations.rs"]
 mod configurations;
