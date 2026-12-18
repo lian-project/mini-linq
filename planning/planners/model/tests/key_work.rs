@@ -1,4 +1,4 @@
-use cq_cost_model::skew::keyed::{Error, Profile, Scope, Transfer, Work};
+use cq_cost_model::skew::keyed::{Error, Profile, Scope, TopKCoverage, Work};
 
 fn scope(query: &str) -> Scope {
     Scope {
@@ -66,13 +66,13 @@ fn align_by_key_and_sum_conditional_work() {
 }
 
 #[test]
-fn transfer_only_in_same_dictionary_and_domain() {
+fn top_k_coverage_only_in_same_dictionary_and_domain() {
     let s = scope("tc");
     let p = Profile::observe(s.clone(), [(1, 1, 10), (2, 1, 3), (3, 1, 3), (4, 1, 3)]).unwrap();
     let q = Profile::observe(scope("sg"), [(1, 1, 4), (2, 1, 9), (4, 1, 1), (5, 1, 11)]).unwrap();
     assert_eq!(
-        p.transfer_to(&q, 2).unwrap(),
-        Transfer {
+        p.top_k_coverage(&q, 2).unwrap(),
+        TopKCoverage {
             k: 2,
             min: 4,
             max: 13,
@@ -80,8 +80,8 @@ fn transfer_only_in_same_dictionary_and_domain() {
         }
     );
     assert_eq!(
-        p.transfer_to(&q, 3).unwrap(),
-        Transfer {
+        p.top_k_coverage(&q, 3).unwrap(),
+        TopKCoverage {
             k: 3,
             min: 5,
             max: 14,
@@ -89,15 +89,15 @@ fn transfer_only_in_same_dictionary_and_domain() {
         }
     );
     assert_eq!(
-        p.transfer_to(&q, 99).unwrap(),
-        Transfer {
+        p.top_k_coverage(&q, 99).unwrap(),
+        TopKCoverage {
             k: 4,
             min: 14,
             max: 14,
             ideal: 25
         }
     );
-    assert_eq!(p.transfer_to(&q, 0).unwrap().ideal, 0);
+    assert_eq!(p.top_k_coverage(&q, 0).unwrap().ideal, 0);
     for other in [
         Scope {
             input: "elsewhere".into(),
@@ -109,7 +109,7 @@ fn transfer_only_in_same_dictionary_and_domain() {
         },
     ] {
         let q = Profile::observe(other, [(1, 1, 10)]).unwrap();
-        assert_eq!(p.transfer_to(&q, 1), Err(Error::DifferentKeySpace));
+        assert_eq!(p.top_k_coverage(&q, 1), Err(Error::DifferentKeySpace));
     }
 }
 

@@ -1,7 +1,7 @@
 //! `assign H118_ROUND H119_ROUND [cpu|all|118|119|hybrid118|hybrid119]`.
 use std::{fs::File,io::Read,path::Path,sync::Arc};
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer,DeviceRadixRun,Pool,RadixRunParams,Result};
+use gpu_relational_runtime::{Buffer,RadixDirectoryRun,Pool,RadixDirectoryRunParams,Result};
 use join_lab::assign::{AsIndex,AsWork,assign_kernels};
 
 fn pairs(path:&Path,file:usize)->Result<Vec<[u32;2]>>{
@@ -114,7 +114,7 @@ fn gpu(pool:&Arc<Pool>,c:&Case,mode:&str)->Result<()> {
         let ms=timed(pool,5,||Ok(()),||{let launch=schedule()?;module.as_tile(stream,&tile,x,launch,256,hybrid,reuse)?;module.as_finish(stream,&finish,x,launch,reuse)?;Ok(())})?;
         let counts=meta.to_host()?;assert_eq!(counts[0] as usize,c.unique.len());if !reuse{assert_eq!(counts[2],c.tasks);}assert_eq!(counts[3],0);
         let mut actual=output.to_host()?;actual.sort_unstable();assert!(actual==c.unique,"entire distinct candidate set mismatch");
-        let pubstate=DeviceRadixRun::<u64,u64,()>::new_set(pool.clone(),RadixRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256},64)?;
+        let pubstate=RadixDirectoryRun::<u64,u64,()>::new_set(pool.clone(),RadixDirectoryRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256},64)?;
         let published=std::cell::RefCell::new(None);
         let pub_ms=timed(pool,3,||{published.borrow_mut().take();Ok(())},||{*published.borrow_mut()=Some(unsafe{pubstate.sort_known_unique(&output,c.unique.len())?});Ok(())})?;
         assert!(published.into_inner().unwrap().buffer().to_host()?==c.unique,"sorted grouped output mismatch");
@@ -129,7 +129,7 @@ fn gpu(pool:&Arc<Pool>,c:&Case,mode:&str)->Result<()> {
     // Production-sized bounded RCCL portions. Accumulate their exact union,
     // including subtraction against earlier portions, not just local unique.
     let state=std::cell::RefCell::new(None);let mut selected=Vec::new();
-    let whole=timed(pool,3,||{*state.borrow_mut()=Some(DeviceRadixRun::<u64,u64,()>::new_set(pool.clone(),RadixRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256},64)?);Ok(())},||{
+    let whole=timed(pool,3,||{*state.borrow_mut()=Some(RadixDirectoryRun::<u64,u64,()>::new_set(pool.clone(),RadixDirectoryRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256},64)?);Ok(())},||{
         selected.clear();let mut slot=state.borrow_mut();let set=slot.as_mut().unwrap();for first in (0..c.raw as usize).step_by(chunk){let n=(c.raw as usize-first).min(chunk);emit(first,n)?;let new=unsafe{set.fresh(&bag,n)?};selected.push(new.clone());unsafe{set.append_sorted(new)?;}}Ok(())})?;
     let mut actual=Vec::new();for part in selected {actual.extend(part.buffer().to_host()?);}actual.sort_unstable();assert!(actual==c.unique,"raw sort-unique set mismatch");
     println!("RAW h{} round={} root_scan_ms={pre:.4} raw_emit_ms={emit_ms:.4} emit_sort_union_ms={whole:.4} raw={} unique={} PASS",c.kind,c.round,c.raw,actual.len());Ok(())
@@ -137,4 +137,4 @@ fn gpu(pool:&Arc<Pool>,c:&Case,mode:&str)->Result<()> {
 fn main()->Result<()>{let v:Vec<_>=std::env::args().skip(1).collect();if !(2..=3).contains(&v.len()){return Err("assign H118_ROUND H119_ROUND [all|cpu|118|119|hybrid118|hybrid119|reuse|reuse118|reuse119]".into());}
     let mode=v.get(2).map(String::as_str).unwrap_or("all");if !["all","cpu","118","119","hybrid118","hybrid119","reuse","reuse118","reuse119"].contains(&mode){return Err("unknown mode".into());}
     let a=Case::read(Path::new(&v[0]),118)?;let b=Case::read(Path::new(&v[1]),119)?;overlap(&a,&b);
-    if mode!="cpu"{let pool=gpu_datalog_runtime::thread_pool()?;for c in [&a,&b]{if mode=="all"||mode=="reuse"||mode.ends_with(&c.kind.to_string()){gpu(&pool,c,mode)?;}}}Ok(())}
+    if mode!="cpu"{let pool=gpu_relational_runtime::thread_pool()?;for c in [&a,&b]{if mode=="all"||mode=="reuse"||mode.ends_with(&c.kind.to_string()){gpu(&pool,c,mode)?;}}}Ok(())}

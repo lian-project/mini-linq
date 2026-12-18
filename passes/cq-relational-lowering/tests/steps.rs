@@ -28,9 +28,10 @@ fn renames_name_their_first_read_and_reductions_add_no_entry() {
     let source = syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream<'_>| vo::Program::parse(input, &cq),
         quote! { valuation {
-            reduce R@0 with S@1(x); R@0(x); S@1(x);
-        }
-    })
+                reduce R@0 with S@1(x); R@0(x); S@1(x);
+            }
+        },
+    )
     .unwrap();
     let (target, steps) = compile(&cq, &source).unwrap();
     assert_eq!(steps, table(&[("r0", &[1]), ("r1", &[2])]));
@@ -64,9 +65,8 @@ fn negations_and_nested_block_arms_have_their_step_positions() {
 
 #[test]
 fn forged_side_tables_are_rejected() {
-    let (cq, source) = planned(
-        "struct Q; relation R(x:i32); relation S(x:i32); answer(x) :- R(x), S(x);",
-    );
+    let (cq, source) =
+        planned("struct Q; relation R(x:i32); relation S(x:i32); answer(x) :- R(x), S(x);");
     let (target, steps) = compile(&cq, &source).unwrap();
     check(&cq, &source, &target, &steps).unwrap();
     // Swapped entries name the wrong occurrence's rename.
@@ -83,7 +83,10 @@ fn forged_side_tables_are_rejected() {
 fn total_lowering_requires_checked_valuation() {
     let (cq, source) = planned("struct Q; relation R(x:i32); answer(x) :- R(x);");
     let checked = cq_relational_lowering::Checked::new(&cq, &source).unwrap();
-    assert_eq!(cq_relational_lowering::lower(&checked), compile(&cq, &source).unwrap());
+    assert_eq!(
+        cq_relational_lowering::lower(&checked),
+        compile(&cq, &source).unwrap()
+    );
     let mut invalid = source.clone();
     invalid.valuation.steps.clear();
     assert!(cq_relational_lowering::Checked::new(&cq, &invalid).is_err());

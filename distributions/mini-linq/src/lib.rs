@@ -101,7 +101,6 @@ pub mod passes {
 /// facade artifacts compiled against different dependency graphs, so test
 /// harnesses select the artifact their own binary links rather than whichever
 /// facade build a shared target directory happens to contain.
-#[doc(hidden)]
 pub struct LinkIdentity;
 
 #[cfg(doctest)]

@@ -28,12 +28,12 @@ pub fn declaration(token: &str) -> Declaration {
             };
         ),
         "radix_relation" => syn::parse_quote!(
-            radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> {
+            radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> {
                 reads [exact, range, membership, resident, distinct], build typed, abi radix_relation
             };
         ),
         "radix_layout" => syn::parse_quote!(
-            radix_layout = ::gpu_datalog_runtime::RadixLayout<_, _, _, _, _> {
+            radix_layout = ::gpu_relational_runtime::RadixLayout<_, _, _, _, _> {
                 reads [exact, range, membership, candidates], build typed, abi radix
             };
         ),
@@ -43,7 +43,7 @@ pub fn declaration(token: &str) -> Declaration {
             };
         ),
         "radix_set" => syn::parse_quote!(
-            radix_set = ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()> {
+            radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_directory_run::EncodedRow, (), ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()> {
                 reads [distinct, resident], build inferred
             };
         ),

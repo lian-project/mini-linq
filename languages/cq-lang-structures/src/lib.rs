@@ -74,8 +74,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::{Ident, Token, token};
 
-pub use cq_syntax::{CommaList, symbol_name};
 pub use cq_stage::OutputConsumer;
+pub use cq_syntax::{CommaList, symbol_name};
 
 pub mod kw {
     syn::custom_keyword!(structures);
@@ -724,7 +724,10 @@ pub struct Program {
 }
 
 impl Program {
-    pub fn parse(input: syn::parse::ParseStream<'_>, physical: &physical::Program) -> syn::Result<Self> {
+    pub fn parse(
+        input: syn::parse::ParseStream<'_>,
+        physical: &physical::Program,
+    ) -> syn::Result<Self> {
         let structures = Structures::parse_declared(input, &physical.program.declarations)?;
         let consumer = OutputConsumer::parse_optional(input)?;
         let encoded = encoded::Contract::parse_optional(input)?;
@@ -737,7 +740,11 @@ impl Program {
 }
 
 impl Program {
-    fn check_consumer(physical: &physical::Program, program: &Self, facts: &Analysis) -> syn::Result<()> {
+    fn check_consumer(
+        physical: &physical::Program,
+        program: &Self,
+        facts: &Analysis,
+    ) -> syn::Result<()> {
         let Some(consumer) = &program.consumer else {
             return Ok(());
         };
@@ -745,13 +752,21 @@ impl Program {
         let body = &physical.program;
         let head: Vec<_> = body.head.variables().map(symbol_name).collect();
         if head.len() != body.head.args.len() || consumer.head != head {
-            return error(program, "STR-Consumer: original head identities must match the emitted head exactly");
+            return error(
+                program,
+                "STR-Consumer: original head identities must match the emitted head exactly",
+            );
         }
         let returned = &facts.physical.rows[&symbol_name(&body.returned)];
-        if consumer.head.iter().any(|name| {
-            !returned.bindings.contains_key(name) && !body.captures.contains(name)
-        }) {
-            return error(program, "STR-Consumer: head fields must name returned values or original captures");
+        if consumer
+            .head
+            .iter()
+            .any(|name| !returned.bindings.contains_key(name) && !body.captures.contains(name))
+        {
+            return error(
+                program,
+                "STR-Consumer: head fields must name returned values or original captures",
+            );
         }
         Ok(())
     }
@@ -760,7 +775,10 @@ impl Program {
 pub mod contract {
     /// Formal rule STR-Entries: Check Physical and the concrete entry obligations before returning analysis.
     /// Formal rule STR-Executable: entries annotate the executable graph of the source Physical program.
-    pub fn check(physical: &super::physical::Program, program: &super::Program) -> syn::Result<super::Analysis> {
+    pub fn check(
+        physical: &super::physical::Program,
+        program: &super::Program,
+    ) -> syn::Result<super::Analysis> {
         let executable = super::executable::expand(physical)?;
         let graph = executable.program(physical);
         let mut facts = super::analyze(graph, program)?;
@@ -1022,9 +1040,12 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
     let module = &program.structures;
     provider::check(module)?;
     let checked_physical = physical::contract::check(physical)?;
-    let unique = physical::uniqueness(physical, &checked_physical.headings, &checked_physical.disjoint, |definition, _| {
-        definition.canon.is_some()
-    });
+    let unique = physical::uniqueness(
+        physical,
+        &checked_physical.headings,
+        &checked_physical.disjoint,
+        |definition, _| definition.canon.is_some(),
+    );
     let mut analysis = Analysis {
         physical: checked_physical,
         providers: module.providers.clone(),
@@ -1255,8 +1276,7 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
                 // Formal rule STR-E-Canon: Type exactly the recorded canonical and return dedup boundaries.
                 // PH-HeadDedup: an answer identity index types exactly the
                 // recorded Physical return-boundary obligation (PH-HeadDedup).
-                if name != symbol_name(&physical.program.returned)
-                    || !physical.program.head_dedup()
+                if name != symbol_name(&physical.program.returned) || !physical.program.head_dedup()
                 {
                     return error(
                         entry,
@@ -1429,7 +1449,8 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
         if matches!(reader, ReaderRef::Scan)
             || physical.program.definitions.iter().any(|d| {
                 matches!(reader, ReaderRef::Result(result) if symbol_name(&d.name) == *result)
-                    && (matches!(d.operator, Operator::Point(..)) || matches!(&d.operator, Operator::Bounded(b) if b.closed_window()))
+                    && (matches!(d.operator, Operator::Point(..))
+                        || matches!(&d.operator, Operator::Bounded(b) if b.closed_window()))
             })
         {
             continue;
@@ -1727,10 +1748,7 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
     }
     let returned = symbol_name(&physical.program.returned);
     if physical.program.head_dedup() && !analysis.head_dedup.contains_key(&returned) {
-        return error(
-            &physical.program.returned,
-            "missing answer identity index",
-        );
+        return error(&physical.program.returned, "missing answer identity index");
     }
     coalesce_join_filters(physical, program, &mut analysis);
     check_items(physical, program, &analysis)?;
@@ -1741,7 +1759,11 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
 /// Formal rule STR-ItemLayout: an item layout belongs to a one-level payload
 /// build; a column layout splits a payload of at least two fields. The payload
 /// is the filtered schema, else the carried columns, without the key.
-fn check_items(physical: &crate::physical::Program, program: &Program, analysis: &Analysis) -> syn::Result<()> {
+fn check_items(
+    physical: &crate::physical::Program,
+    program: &Program,
+    analysis: &Analysis,
+) -> syn::Result<()> {
     let mut carried = None;
     for entry in &program.structures.entries {
         let Structure::Built { keyed, .. } = &entry.structure else {
@@ -1764,7 +1786,8 @@ fn check_items(physical: &crate::physical::Program, program: &Program, analysis:
             let key = keyed.level_names().concat();
             let payload = match analysis.filtered.get(&name) {
                 Some(filtered) => filtered.payload.columns.iter().map(symbol_name).collect(),
-                None => carried.get_or_insert_with(|| demand::carried_columns(physical, program, analysis))
+                None => carried
+                    .get_or_insert_with(|| demand::carried_columns(physical, program, analysis))
                     [&name]
                     .clone(),
             };
@@ -1785,16 +1808,15 @@ fn check_items(physical: &crate::physical::Program, program: &Program, analysis:
 }
 
 /// Formal rule STR-Group: Exactly keyed Group results record a concrete accumulator table.
-fn check_group(physical: &crate::physical::Program, _program: &Program, entry: &Entry) -> syn::Result<()> {
-    if !physical
-        .program
-        .definitions
-        .iter()
-        .any(|definition| {
-            definition.name == entry.name
-                && matches!(&definition.operator, Operator::Group(group) if !group.keys.is_empty())
-        })
-    {
+fn check_group(
+    physical: &crate::physical::Program,
+    _program: &Program,
+    entry: &Entry,
+) -> syn::Result<()> {
+    if !physical.program.definitions.iter().any(|definition| {
+        definition.name == entry.name
+            && matches!(&definition.operator, Operator::Group(group) if !group.keys.is_empty())
+    }) {
         return error(entry, "group accumulator requires a keyed Group result");
     }
     Ok(())
@@ -1820,17 +1842,28 @@ pub fn concrete_type(ty: &syn::Type) -> syn::Result<()> {
 }
 
 /// Structures rewrites preserve Physical and discharge every read and boundary.
-pub fn check_rewrite(source_physical: &physical::Program, source: &Program, target_physical: &physical::Program, target: &Program) -> syn::Result<()> {
+pub fn check_rewrite(
+    source_physical: &physical::Program,
+    source: &Program,
+    target_physical: &physical::Program,
+    target: &Program,
+) -> syn::Result<()> {
     contract::check(source_physical, source)?;
     contract::check(target_physical, target)?;
     physical::check_rewrite(source_physical, target_physical)?;
     if source.consumer != target.consumer {
-        return error(target, "Structures rewrite must preserve original consumer obligations");
+        return error(
+            target,
+            "Structures rewrite must preserve original consumer obligations",
+        );
     }
     if source.encoded.obligations != target.encoded.obligations
         || source.encoded.blocks.sources != target.encoded.blocks.sources
     {
-        return error(target, "Structures rewrite must preserve original encoded source obligations");
+        return error(
+            target,
+            "Structures rewrite must preserve original encoded source obligations",
+        );
     }
     if source_physical != target_physical
         || quote::ToTokens::to_token_stream(source_physical).to_string()
@@ -1877,16 +1910,27 @@ pub fn storage_layout_eq(left: &Entry, right: &Entry) -> bool {
 /// to move from `pipe` to `let`, replacing keyed fallbacks with built indexes.
 /// Operators, their order, opaque syntax, scan adapters and existing layouts
 /// remain unchanged. Storage implementations may be retyped.
-pub fn check_retention_rewrite(source_physical: &physical::Program, source: &Program, target_physical: &physical::Program, target: &Program) -> syn::Result<()> {
+pub fn check_retention_rewrite(
+    source_physical: &physical::Program,
+    source: &Program,
+    target_physical: &physical::Program,
+    target: &Program,
+) -> syn::Result<()> {
     contract::check(source_physical, source)?;
     let facts = contract::check(target_physical, target)?;
     if source.consumer != target.consumer {
-        return error(target, "catalog retention must preserve original consumer obligations");
+        return error(
+            target,
+            "catalog retention must preserve original consumer obligations",
+        );
     }
     if source.encoded.obligations != target.encoded.obligations
         || source.encoded.blocks.sources != target.encoded.blocks.sources
     {
-        return error(target, "catalog retention must preserve original encoded source obligations");
+        return error(
+            target,
+            "catalog retention must preserve original encoded source obligations",
+        );
     }
     let mut normalized = target_physical.clone();
     if source_physical.program.definitions.len() != normalized.program.definitions.len() {
@@ -1994,7 +2038,10 @@ mod filtered;
 pub use filtered::{reconstructible_constants, required_columns, selection_constants};
 
 impl<'a> cq_stage::Annotation<&'a physical::Program> for Program {
-    fn parse(input: syn::parse::ParseStream<'_>, physical: &'a physical::Program) -> syn::Result<Self> {
+    fn parse(
+        input: syn::parse::ParseStream<'_>,
+        physical: &'a physical::Program,
+    ) -> syn::Result<Self> {
         Self::parse(input, physical)
     }
 
@@ -2006,7 +2053,12 @@ impl<'a> cq_stage::Annotation<&'a physical::Program> for Program {
         contract::check(physical, self).map(|_| ())
     }
 
-    fn check_rewrite(source_physical: &'a physical::Program, source: &Self, target_physical: &'a physical::Program, target: &Self) -> syn::Result<()> {
+    fn check_rewrite(
+        source_physical: &'a physical::Program,
+        source: &Self,
+        target_physical: &'a physical::Program,
+        target: &Self,
+    ) -> syn::Result<()> {
         check_rewrite(source_physical, source, target_physical, target)
     }
 }

@@ -35,7 +35,6 @@ QUICK_TARGETS = frozenset({
     "cq-lang-cq/guards", "cq-print/expressions", "mini-linq-macros/macro_inputs",
     "architecture/closed-core-dependencies", "architecture/external-sibling-closure",
     "architecture/public-api-reexports",
-    "cq-datalog/execution", "cq-datalog/execution@all-features", "cq-datalog/counters@counters",
 })
 RUN_OPTIONS = {}
 

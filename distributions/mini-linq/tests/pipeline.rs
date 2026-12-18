@@ -111,9 +111,10 @@ fn physical_and_structures_correspondence_reject_changes_in_meaning() {
     let structured = cq_structure_selection::compile(&source).unwrap();
     let mut changed_physical = source.clone();
     changed_physical.program.head.relation = syn::parse_quote!(wrong);
-    assert!(cq_lang_structures::check_rewrite(
-        &source, &structured, &changed_physical, &structured
-    ).is_err());
+    assert!(
+        cq_lang_structures::check_rewrite(&source, &structured, &changed_physical, &structured)
+            .is_err()
+    );
     let mut changed = structured.clone();
     changed
         .structures
@@ -274,7 +275,7 @@ fn default_omits_unfiltered_reductions_and_opt_out_preserves_relational_plan() {
         &normal,
         &ordered,
         &cq_reduce::Options {
-            semijoins: cq_reduce::Reductions::Hypergraph,
+            semijoins: cq_reduce::Reductions::FilteredFullReducer,
         },
     )
     .unwrap();
@@ -289,7 +290,7 @@ fn default_omits_unfiltered_reductions_and_opt_out_preserves_relational_plan() {
     );
     assert_eq!(
         default, expected,
-        "the default must run Hypergraph reduction"
+        "the default must run FilteredFullReducer reduction"
     );
     assert_eq!(
         default, opted_out,
@@ -334,7 +335,7 @@ fn default_reduction_and_opt_out_agree_on_host_and_fallback_inputs() {
     check!(host);
 }
 
-/// Advice replaces the Masks reduction `S ⋉ T` by `T ⋉ S` as recorded RA
+/// Advice replaces the PartialReducer reduction `S ⋉ T` by `T ⋉ S` as recorded RA
 /// semijoins, and both plans return the written answers.
 #[test]
 fn reduce_and_skip_advice_rewrite_reductions_and_preserve_answers() {
@@ -417,7 +418,7 @@ fn default_reduces_cyclic_block_scopes_and_preserves_answers() {
                 split: cq_order::Split::Coarse,
             }).unwrap();
             let options = cq_reduce::Options {
-                semijoins: cq_reduce::Reductions::Masks,
+                semijoins: cq_reduce::Reductions::PartialReducer,
             };
             let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
             cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -678,7 +679,9 @@ fn cq_constant_only_negation_tests_matching_rows_not_global_emptiness() {
 
 #[test]
 fn named_sequence_decomposition_preserves_authored_advice_and_target_delegation() {
-    fn parse_plan(source: &str) -> (
+    fn parse_plan(
+        source: &str,
+    ) -> (
         cq_lang_physical::Program,
         cq_lang_structures::Program,
         cq_lang_sequence::Program,
@@ -727,12 +730,21 @@ fn named_sequence_decomposition_preserves_authored_advice_and_target_delegation(
         Some(cq_lang_sequence::OutputProtocol::Reserve)
     );
     cq_lang_sequence::check_rewrite(
-        &default_physical, &default_structures, &default,
-        &custom_physical, &custom_structures, &custom,
-    ).unwrap();
+        &default_physical,
+        &default_structures,
+        &default,
+        &custom_physical,
+        &custom_structures,
+        &custom,
+    )
+    .unwrap();
     cq_lang_sequence::check_grading(
-        &custom_physical, &custom_structures, &custom, &cq_sequence_pull::machine(),
-    ).unwrap();
+        &custom_physical,
+        &custom_structures,
+        &custom,
+        &cq_sequence_pull::machine(),
+    )
+    .unwrap();
     let (_, _, authored) =
         parse_plan(planned!(core_pass_fixtures::plan_reserve(expected); output count;));
     assert_eq!(
@@ -786,15 +798,14 @@ fn facade_observes_every_default_boundary_without_executing_the_query() {
         };
     }
     let source: cq_lang_cq::Program = syn::parse_str(observe!(cq)).unwrap();
-    let (normal, expected_vo) = cq_planning::prefix_valuation(&source, &Default::default()).unwrap();
+    let (normal, expected_vo) =
+        cq_planning::prefix_valuation(&source, &Default::default()).unwrap();
     let vo = syn::parse::Parser::parse_str(
         |input: syn::parse::ParseStream<'_>| cq_lang_vo::Program::parse(input, &normal),
         observe!(vo),
-    ).unwrap();
-    assert_eq!(
-        vo,
-        expected_vo
-    );
+    )
+    .unwrap();
+    assert_eq!(vo, expected_vo);
     let ra: cq_lang_ra::Program = syn::parse_str(observe!(relational_plan)).unwrap();
     assert_eq!(
         ra,
@@ -814,7 +825,8 @@ fn facade_observes_every_default_boundary_without_executing_the_query() {
     let staged = syn::parse::Parser::parse_str(
         |input: syn::parse::ParseStream<'_>| cq_lang_structures::Program::parse(input, &physical),
         observe!(stage),
-    ).unwrap();
+    )
+    .unwrap();
     // A Sequence boundary prints its complete stack: the exact Physical and
     // Structures programs the Sequence program is checked against.
     let stack = |observed: &str| {
@@ -831,12 +843,16 @@ fn facade_observes_every_default_boundary_without_executing_the_query() {
                 };
                 let body = braced(input, "realization")?;
                 let parts = |input: syn::parse::ParseStream<'_>| {
-                    let physical: cq_lang_physical::Program = syn::parse2(braced(input, "physical")?)?;
+                    let physical: cq_lang_physical::Program =
+                        syn::parse2(braced(input, "physical")?)?;
                     let structures = syn::parse::Parser::parse2(
-                        |input: syn::parse::ParseStream<'_>| cq_lang_structures::Program::parse(input, &physical),
+                        |input: syn::parse::ParseStream<'_>| {
+                            cq_lang_structures::Program::parse(input, &physical)
+                        },
                         braced(input, "structures")?,
                     )?;
-                    let sequence: cq_lang_sequence::Program = syn::parse2(braced(input, "sequence")?)?;
+                    let sequence: cq_lang_sequence::Program =
+                        syn::parse2(braced(input, "sequence")?)?;
                     Ok((physical, structures, sequence))
                 };
                 syn::parse::Parser::parse2(parts, body)
@@ -849,8 +865,15 @@ fn facade_observes_every_default_boundary_without_executing_the_query() {
     let (_, _, decomposed) = stack(observe!(decompose));
     let (graded_physical, graded_structures, graded) = stack(observe!(grade));
     assert_eq!(decomposed, graded);
-    cq_lang_sequence::check_grading(&graded_physical, &graded_structures, &graded, &cq_sequence_pull::machine()).unwrap();
-    cq_lang_sequence::check_grading(&physical, &staged, &graded, &cq_sequence_pull::machine()).unwrap();
+    cq_lang_sequence::check_grading(
+        &graded_physical,
+        &graded_structures,
+        &graded,
+        &cq_sequence_pull::machine(),
+    )
+    .unwrap();
+    cq_lang_sequence::check_grading(&physical, &staged, &graded, &cq_sequence_pull::machine())
+        .unwrap();
     let rust = observe!(final_rust);
     syn::parse_str::<syn::Expr>(rust).unwrap();
     assert!(rust.contains("profile_select"));

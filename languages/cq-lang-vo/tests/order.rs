@@ -17,7 +17,8 @@ fn filters_cannot_cross_atoms_lets_or_generators() {
             struct Q; relation R(x:i32); relation S(y:i32);
             answer(x) :- R(x), #body, if opaque(x);
             valuation { R@0(x); #introduction if opaque(x); }
-        }).unwrap();
+        })
+        .unwrap();
         rejection(&cq, &program, "VO-Order I2");
         let mut legal = program;
         legal.valuation.steps.swap(1, 2);
@@ -31,7 +32,8 @@ fn simultaneously_ready_filters_are_unordered_and_fully_bound_atoms_are_filters(
         struct Q; relation R(x:i32); relation S(y:i32); relation K(x:i32);
         answer(x,y) :- R(x), S(y), K(x), if opaque(x), let z = x;
         valuation { R@0(x); K@2(x); if opaque(x); S@1(y); let z = x; }
-    }).unwrap();
+    })
+    .unwrap();
     contract::check(&cq, &program).unwrap();
     program.valuation.steps.swap(1, 2);
     contract::check(&cq, &program).unwrap();
@@ -45,7 +47,8 @@ fn introducing_lets_are_not_filters_and_readiness_limits_connectivity() {
         struct Q; relation R(x:i32); relation S(y:i32); relation T(x:i32,z:i32);
         answer(x,y,z) :- R(x), S(y), let z:i32 = x, T(x,z);
         valuation { R@0(x); S@1(y); let z:i32 = x; T@3(x,z); }
-    }).unwrap();
+    })
+    .unwrap();
     contract::check(&cq, &program).unwrap();
 }
 
@@ -55,7 +58,8 @@ fn disconnected_atom_cannot_cross_a_ready_connected_atom() {
         struct Q; relation R(x:i32); relation S(y:i32); relation T(x:i32,z:i32);
         answer(x,y,z) :- R(x), S(y), T(x,z);
         valuation { R@0(x); S@1(y); T@2(x,z); }
-    }).unwrap();
+    })
+    .unwrap();
     rejection(&cq, &program, "VO-Order I3");
     program.valuation.steps.swap(1, 2);
     contract::check(&cq, &program).unwrap();
@@ -67,7 +71,8 @@ fn redundant_empty_checks_are_rejected_even_at_the_root() {
         struct Q; relation R(x:i32); relation S(y:i32);
         answer(x,y) :- R(x), S(y);
         valuation { R@0(x); S@1(_); S@1(y); }
-    }).unwrap();
+    })
+    .unwrap();
     rejection(&cq, &program, "VO-Order I2");
     program.valuation.steps.swap(0, 1);
     rejection(&cq, &program, "redundant zero-column check");
@@ -92,12 +97,17 @@ fn recursive_scopes_check_i2_and_i3() {
                 S@1.1.0(a,b); if opaque(b); K@1.1.3(b,d); T@1.1.2(c);
             };
         }
-    }).unwrap();
+    })
+    .unwrap();
     contract::check(&cq, &program).unwrap();
-    let Step::Block(block, _) = &mut program.valuation.steps[1] else { unreachable!() };
+    let Step::Block(block, _) = &mut program.valuation.steps[1] else {
+        unreachable!()
+    };
     block.branches[1].steps.swap(1, 2);
     rejection(&cq, &program, "VO-Order I2");
-    let Step::Block(block, _) = &mut program.valuation.steps[1] else { unreachable!() };
+    let Step::Block(block, _) = &mut program.valuation.steps[1] else {
+        unreachable!()
+    };
     block.branches[1].steps.swap(1, 2);
     block.branches[1].steps.swap(2, 3);
     rejection(&cq, &program, "VO-Order I3");
@@ -116,19 +126,24 @@ fn hoisted_visible_names_are_not_supplied_bindings() {
                 S@1.1.1(a,b); where a > 0;
             };
         }
-    }).unwrap();
+    })
+    .unwrap();
     let analysis = order::analyze(&cq, &program).unwrap();
     assert!(analysis.branches[&1][0].provided_before[0].is_empty());
     rejection(&cq, &program, "VO-Order I1");
-    let Step::Block(block, _) = &mut program.valuation.steps[1] else { unreachable!() };
+    let Step::Block(block, _) = &mut program.valuation.steps[1] else {
+        unreachable!()
+    };
     block.branches[0].steps.swap(0, 1);
     contract::check(&cq, &program).unwrap();
 }
 
 #[test]
 fn recorded_ordering_inputs_round_trip_and_are_preserved() {
-    for (driver, delta, seed) in [(quote!(WrittenOrder), quote!(none), true),
-                                (quote!(DeltaFirst), quote!(1), false)] {
+    for (driver, delta, seed) in [
+        (quote!(WrittenOrder), quote!(none), true),
+        (quote!(DeltaFirst), quote!(1), false),
+    ] {
         for demand in [quote!(none), quote!([R(0)])] {
             let facts = quote!(ordering(seed = #seed, delta = #delta, driver = #driver,
                 permutation = [1, 0], shared_demand = #demand));
@@ -137,7 +152,8 @@ fn recorded_ordering_inputs_round_trip_and_are_preserved() {
                 relation R(x:i32); relation S(x:i32);
                 answer(x) :- R(x), S(x);
                 valuation #facts { R@0(x); S@1(x); }
-            }).unwrap();
+            })
+            .unwrap();
             contract::check(&cq, &program).unwrap();
             assert_eq!(round_trip(&cq, &program), program);
             let source = program.clone();
@@ -156,7 +172,8 @@ fn ordering_inputs_reject_non_bijections_and_seed_delta_disagreement() {
         answer(x) :- R(x), S(x);
         valuation ordering(seed = false, delta = 1, driver = DeltaFirst,
             permutation = [1, 0], shared_demand = none) { R@0(x); S@1(x); }
-    }).unwrap();
+    })
+    .unwrap();
     contract::check(&cq, &program).unwrap();
     let changes: [fn(&mut cq_lang_vo::ordering::OrderingFacts); 4] = [
         |facts| facts.permutation = vec![0, 0],
@@ -177,7 +194,8 @@ fn zero_binding_lets_and_constraints_are_earliest_filters() {
         struct Q; relation R(x:i32); relation S(y:i32);
         answer(x,y) :- R(x), S(y), let _ = opaque(x), where x > 0;
         valuation { R@0(x); S@1(y); let _ = opaque(x); where x > 0; }
-    }).unwrap();
+    })
+    .unwrap();
     rejection(&cq, &program, "VO-Order I2");
     let expansion = program.valuation.steps.remove(1);
     program.valuation.steps.push(expansion);
@@ -192,7 +210,8 @@ fn occurrence_reference_is_not_a_recorded_order_exemption() {
         struct Q; relation R(x:i32); relation S(y:i32);
         answer(x,y) :- R(x), S(y), if opaque(x);
         valuation { R@0(x); S@1(y); if opaque(x); }
-    }).unwrap();
+    })
+    .unwrap();
     order::analyze_reference(&cq, &program.valuation.steps).unwrap();
     rejection(&cq, &program, "VO-Order I2");
 }
@@ -203,7 +222,8 @@ fn membership_is_derived_from_step_introductions() {
         struct Q; relation R(x:i32); relation S(x:i32);
         answer(x) :- R(x), S(x);
         valuation { R@0(x); S@1(x); }
-    }).unwrap();
+    })
+    .unwrap();
     assert!(contract::check(&cq, &program).unwrap().introduces[1].is_empty());
     assert_eq!(round_trip(&cq, &program), program);
     program.valuation.steps.swap(0, 1);
@@ -212,16 +232,23 @@ fn membership_is_derived_from_step_introductions() {
     assert!(facts.introduces[1].is_empty());
 }
 
-fn parse(tokens: proc_macro2::TokenStream) -> syn::Result<(cq_lang_vo::cq::Program, cq_lang_vo::Program)> {
-    syn::parse::Parser::parse2(|input: syn::parse::ParseStream<'_>| {
-        let cq = input.parse()?;
-        let vo = cq_lang_vo::Program::parse(input, &cq)?;
-        Ok((cq, vo))
-    }, tokens)
+fn parse(
+    tokens: proc_macro2::TokenStream,
+) -> syn::Result<(cq_lang_vo::cq::Program, cq_lang_vo::Program)> {
+    syn::parse::Parser::parse2(
+        |input: syn::parse::ParseStream<'_>| {
+            let cq = input.parse()?;
+            let vo = cq_lang_vo::Program::parse(input, &cq)?;
+            Ok((cq, vo))
+        },
+        tokens,
+    )
 }
 
 fn round_trip(cq: &cq_lang_vo::cq::Program, vo: &cq_lang_vo::Program) -> cq_lang_vo::Program {
-    syn::parse::Parser::parse2(|input: syn::parse::ParseStream<'_>| {
-        cq_lang_vo::Program::parse(input, cq)
-    }, quote::ToTokens::to_token_stream(vo)).unwrap()
+    syn::parse::Parser::parse2(
+        |input: syn::parse::ParseStream<'_>| cq_lang_vo::Program::parse(input, cq),
+        quote::ToTokens::to_token_stream(vo),
+    )
+    .unwrap()
 }

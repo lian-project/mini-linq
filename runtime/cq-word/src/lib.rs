@@ -28,7 +28,7 @@
 //!
 //! The generic functions read the dictionary only through [`Slots`], so the
 //! same code runs on the host ([`Dictionary`]) and inside device callables
-//! (`gpu_datalog_runtime::word::DeviceWords`). They never panic or index slices.
+//! (`gpu_relational_runtime::word::DeviceWords`). They never panic or index slices.
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -66,7 +66,14 @@ pub enum Event {
     Exhausted = 5,
 }
 pub const EVENTS: usize = 6;
-pub const EVENT_NAMES: [&str; EVENTS] = ["band_decodes", "lookups", "lookup_misses", "interns", "inserts", "exhausted"];
+pub const EVENT_NAMES: [&str; EVENTS] = [
+    "band_decodes",
+    "lookups",
+    "lookup_misses",
+    "interns",
+    "inserts",
+    "exhausted",
+];
 
 /// Storage behind the codec: one word per slot and side.
 pub trait Slots {
@@ -156,7 +163,11 @@ fn static_position<S: Slots + ?Sized>(slots: &S, side: Side, word: u64, statics:
     let (mut low, mut high) = (0, statics);
     while low < high {
         let middle = low + (high - low) / 2;
-        if slots.word(side, middle) < word { low = middle + 1; } else { high = middle; }
+        if slots.word(side, middle) < word {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
     }
     low
 }
@@ -167,7 +178,9 @@ fn static_position<S: Slots + ?Sized>(slots: &S, side: Side, word: u64, statics:
 #[inline(always)]
 pub fn static_rank<S: Slots + ?Sized>(slots: &S, word: u64) -> u32 {
     let width = slots.band_width();
-    if let Some(code) = window(width, word) { return code; }
+    if let Some(code) = window(width, word) {
+        return code;
+    }
     let side = side_of(word);
     base(width, side) + static_position(slots, side, word, slots.statics(side))
 }
@@ -255,11 +268,11 @@ fn slow_intern<S: Slots + ?Sized>(slots: &S, word: u64) -> u32 {
     find(slots, word, true).unwrap_or(MISSING)
 }
 
-/// Typed entry points for generated code (`number` = `i64`/`i32` codes,
-/// `unsigned`/`address` = `u64`/`u32` codes).
-#[doc(hidden)]
+/// Define inherent decode, rank, lookup and intern methods on a [`Slots`]
+/// handle so generated code can call them without importing a trait.
+/// The `_n` methods use `i64` words and `i32` codes; `_u` uses `u64` and `u32`.
 #[macro_export]
-macro_rules! __typed_words {
+macro_rules! typed_words {
     () => {
         #[inline(always)]
         pub fn dec_u(&self, code: u32) -> u64 {
@@ -295,10 +308,6 @@ macro_rules! __typed_words {
         }
     };
 }
-/// Inherent typed methods (`dec_u`, `dec_n`, `lookup_u`, `lookup_n`,
-/// `intern_u`, `intern_n`) for a [`Slots`] handle, so generated code calls
-/// them without importing a trait.
-pub use __typed_words as typed_words;
 
 /// The host dictionary: both bands, their static counts and event counters.
 /// Interning is lock-free, so parallel host engines share one dictionary.
@@ -316,7 +325,11 @@ pub struct Overflow {
 }
 impl std::fmt::Display for Overflow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "at least {} static {:?} band words exceed the static capacity {}", self.words, self.side, self.capacity)
+        write!(
+            f,
+            "at least {} static {:?} band words exceed the static capacity {}",
+            self.words, self.side, self.capacity
+        )
     }
 }
 impl std::error::Error for Overflow {}
@@ -355,9 +368,16 @@ impl Dictionary {
         Self::sized(MIN_BAND, MAX_BAND, visit)
     }
 
-    fn sized(mut width: u32, max_width: u32, mut visit: impl FnMut(&mut StaticWords)) -> Result<Self, Overflow> {
+    fn sized(
+        mut width: u32,
+        max_width: u32,
+        mut visit: impl FnMut(&mut StaticWords),
+    ) -> Result<Self, Overflow> {
         let mut input = StaticWords {
-            sides: Default::default(), start: u64::from(NEGATIVE - width), end: u64::MAX, max_width,
+            sides: Default::default(),
+            start: u64::from(NEGATIVE - width),
+            end: u64::MAX,
+            max_width,
         };
         loop {
             visit(&mut input);
@@ -368,14 +388,22 @@ impl Dictionary {
                 let words = input.sides[side as usize].len();
                 loop {
                     let limit = width as usize - 2;
-                    if words <= limit { break; }
+                    if words <= limit {
+                        break;
+                    }
                     if width == max_width {
-                        return Err(Overflow { side, words, capacity: limit });
+                        return Err(Overflow {
+                            side,
+                            words,
+                            capacity: limit,
+                        });
                     }
                     width *= 2;
                 }
             }
-            if previous == width { break; }
+            if previous == width {
+                break;
+            }
             input.end = input.start;
             input.start = u64::from(NEGATIVE - width);
         }
@@ -389,7 +417,11 @@ impl Dictionary {
             band.resize_with(width as usize, || AtomicU64::new(EMPTY));
             band.into_boxed_slice()
         });
-        Ok(Self { bands, statics, events: std::array::from_fn(|_| AtomicU64::new(0)) })
+        Ok(Self {
+            bands,
+            statics,
+            events: std::array::from_fn(|_| AtomicU64::new(0)),
+        })
     }
 
     typed_words!();
@@ -401,7 +433,10 @@ impl Dictionary {
 
     /// Words of one side in slot order, for upload.
     pub fn band(&self, side: Side) -> Vec<u64> {
-        self.bands[side as usize].iter().map(|word| word.load(Relaxed)).collect()
+        self.bands[side as usize]
+            .iter()
+            .map(|word| word.load(Relaxed))
+            .collect()
     }
 
     /// Replace one side's words by a device copy of the same dictionary.
@@ -412,7 +447,11 @@ impl Dictionary {
             return Err("adopted band length differs");
         }
         let statics = self.statics[side as usize] as usize;
-        if band[..statics].iter().zip(words).any(|(held, &word)| held.load(Relaxed) != word) {
+        if band[..statics]
+            .iter()
+            .zip(words)
+            .any(|(held, &word)| held.load(Relaxed) != word)
+        {
             return Err("adopted band changed a static word");
         }
         for (held, &word) in band[statics..].iter().zip(&words[statics..]) {
@@ -466,7 +505,9 @@ impl Slots for Dictionary {
     }
     #[inline(always)]
     fn claim(&self, side: Side, slot: u32, word: u64) -> u64 {
-        match self.bands[side as usize][slot as usize].compare_exchange(EMPTY, word, Relaxed, Relaxed) {
+        match self.bands[side as usize][slot as usize]
+            .compare_exchange(EMPTY, word, Relaxed, Relaxed)
+        {
             Ok(previous) | Err(previous) => previous,
         }
     }
@@ -491,18 +532,47 @@ mod tests {
     }
 
     fn words() -> Vec<u64> {
-        [0, 1, -1, LIMIT - 1, -LIMIT, LIMIT, LIMIT + 5, i64::MAX, -LIMIT - 1, i64::MIN, -LIMIT - 9]
-            .map(|w| w as u64)
-            .to_vec()
+        [
+            0,
+            1,
+            -1,
+            LIMIT - 1,
+            -LIMIT,
+            LIMIT,
+            LIMIT + 5,
+            i64::MAX,
+            -LIMIT - 1,
+            i64::MIN,
+            -LIMIT - 9,
+        ]
+        .map(|w| w as u64)
+        .to_vec()
     }
 
     #[test]
     fn static_rank_conservatively_orders_word_points() {
-        for words in [vec![0, -1], vec![LIMIT + 3, LIMIT + 7, -LIMIT - 3, -LIMIT - 7, 0, -1]] {
+        for words in [
+            vec![0, -1],
+            vec![LIMIT + 3, LIMIT + 7, -LIMIT - 3, -LIMIT - 7, 0, -1],
+        ] {
             let input: Vec<_> = words.iter().map(|&x| x as u64).collect();
             let dict = dictionary(&input);
-            for p in [i64::MIN, -LIMIT - 8, -LIMIT - 7, -LIMIT - 4, -LIMIT - 1,
-                -LIMIT, -1, 0, LIMIT - 1, LIMIT, LIMIT + 3, LIMIT + 5, LIMIT + 8, i64::MAX] {
+            for p in [
+                i64::MIN,
+                -LIMIT - 8,
+                -LIMIT - 7,
+                -LIMIT - 4,
+                -LIMIT - 1,
+                -LIMIT,
+                -1,
+                0,
+                LIMIT - 1,
+                LIMIT,
+                LIMIT + 3,
+                LIMIT + 5,
+                LIMIT + 8,
+                i64::MAX,
+            ] {
                 // Intern first: a dynamic code need not be a static order rank.
                 let word = dict.dec_n(dict.intern_n(p));
                 let rank = dict.rank_u(word as u64);
@@ -522,10 +592,17 @@ mod tests {
         // Fixed, tiny width; more than a whole band's actual distinct words
         // used to panic while copying slots, before the capacity check.
         let width = 8;
-        for (side, first) in [(Side::Positive, u64::from(NEGATIVE)), (Side::Negative, i64::MIN as u64)] {
+        for (side, first) in [
+            (Side::Positive, u64::from(NEGATIVE)),
+            (Side::Negative, i64::MIN as u64),
+        ] {
             let error = Dictionary::sized(width, width, |set| {
-                for word in first..=first + u64::from(width) { set.add(word); }
-            }).err().expect("overfull static band");
+                for word in first..=first + u64::from(width) {
+                    set.add(word);
+                }
+            })
+            .err()
+            .expect("overfull static band");
             assert_eq!(error.side, side);
             assert_eq!(error.words, width as usize + 1);
             assert_eq!(error.capacity, 6);
@@ -539,13 +616,25 @@ mod tests {
         // positive words then force 16 -> 32. Rank both newly exposed edges.
         let input: Vec<_> = (center - 16..center - 8)
             .chain(center..center + 8)
-            .chain([center - 32, center - 33, -center + 31, -center + 32, i64::MIN, 0])
-            .map(|w| w as u64).collect();
+            .chain([
+                center - 32,
+                center - 33,
+                -center + 31,
+                -center + 32,
+                i64::MIN,
+                0,
+            ])
+            .map(|w| w as u64)
+            .collect();
         let mut visits = 0;
         let d = Dictionary::sized(8, 32, |set| {
             visits += 1;
-            for &w in input.iter().rev() { set.add(w); set.add(w); }
-        }).unwrap();
+            for &w in input.iter().rev() {
+                set.add(w);
+                set.add(w);
+            }
+        })
+        .unwrap();
         assert_eq!(visits, 3);
         assert_eq!(d.band_width(), 32);
         assert_eq!(d.static_words(), [17, 2]);
@@ -559,7 +648,10 @@ mod tests {
             for &b in &input {
                 let other = d.code(b).unwrap();
                 assert_eq!(code.cmp(&other), a.cmp(&b));
-                assert_eq!((code as i32).cmp(&(other as i32)), (a as i64).cmp(&(b as i64)));
+                assert_eq!(
+                    (code as i32).cmp(&(other as i32)),
+                    (a as i64).cmp(&(b as i64))
+                );
             }
         }
         assert_eq!(d.dynamic_words(), [0, 0]);
@@ -577,11 +669,19 @@ mod tests {
     #[test]
     fn last_dynamic_slot_and_missing_are_reserved() {
         let d = Dictionary::sized(8, 8, |set| {
-            for i in 0..6 { set.add(u64::from(NEGATIVE) + i); }
-            for i in 0..6 { set.add(i64::MIN as u64 + i); }
-        }).unwrap();
+            for i in 0..6 {
+                set.add(u64::from(NEGATIVE) + i);
+            }
+            for i in 0..6 {
+                set.add(i64::MIN as u64 + i);
+            }
+        })
+        .unwrap();
         assert_eq!(d.intern_u(1 << 50), MISSING - 1);
-        let mut last = [d.intern_u(i64::MIN as u64 + 8), d.intern_u(i64::MIN as u64 + 9)];
+        let mut last = [
+            d.intern_u(i64::MIN as u64 + 8),
+            d.intern_u(i64::MIN as u64 + 9),
+        ];
         last.sort_unstable();
         assert_eq!(last, [NEGATIVE + 6, NEGATIVE + 7]);
         assert_eq!(d.intern_u(1 << 51), MISSING);
@@ -611,14 +711,30 @@ mod tests {
         let dictionary = dictionary(&all);
         let codes: Vec<u32> = all.iter().map(|&w| dictionary.code(w).unwrap()).collect();
         // Original K=2²⁰: exact codes, including the ranked exceptions.
-        assert_eq!(codes, [
-            0, 1, u32::MAX, 0x7fef_ffff, 0x8010_0000, 0x7ff0_0000,
-            0x7ff0_0001, 0x7ff0_0002, 0x8000_0002, 0x8000_0000, 0x8000_0001,
-        ]);
+        assert_eq!(
+            codes,
+            [
+                0,
+                1,
+                u32::MAX,
+                0x7fef_ffff,
+                0x8010_0000,
+                0x7ff0_0000,
+                0x7ff0_0001,
+                0x7ff0_0002,
+                0x8000_0002,
+                0x8000_0000,
+                0x8000_0001,
+            ]
+        );
         for (i, &a) in all.iter().enumerate() {
             assert_eq!(dictionary.dec_u(codes[i]), a);
             for (j, &b) in all.iter().enumerate() {
-                assert_eq!((a as i64).cmp(&(b as i64)), (codes[i] as i32).cmp(&(codes[j] as i32)), "{a} {b}");
+                assert_eq!(
+                    (a as i64).cmp(&(b as i64)),
+                    (codes[i] as i32).cmp(&(codes[j] as i32)),
+                    "{a} {b}"
+                );
                 assert_eq!(a.cmp(&b), codes[i].cmp(&codes[j]), "{a} {b}");
             }
         }
@@ -658,7 +774,8 @@ mod tests {
                     scope.spawn(move || {
                         let mut order: Vec<_> = words.clone();
                         order.rotate_left(t * 250);
-                        let mut codes: Vec<(u64, u32)> = order.iter().map(|&w| (w, dictionary.intern_u(w))).collect();
+                        let mut codes: Vec<(u64, u32)> =
+                            order.iter().map(|&w| (w, dictionary.intern_u(w))).collect();
                         codes.sort_unstable();
                         codes.into_iter().map(|(_, c)| c).collect()
                     })
@@ -676,8 +793,12 @@ mod tests {
         let source = dictionary(&words());
         let target = dictionary(&words());
         let code = source.intern_u(u64::MAX - 12345);
-        target.adopt(Side::Negative, &source.band(Side::Negative)).unwrap();
-        target.adopt(Side::Positive, &source.band(Side::Positive)).unwrap();
+        target
+            .adopt(Side::Negative, &source.band(Side::Negative))
+            .unwrap();
+        target
+            .adopt(Side::Positive, &source.band(Side::Positive))
+            .unwrap();
         assert_eq!(target.dec_u(code), u64::MAX - 12345);
         let mut changed = source.band(Side::Positive);
         changed[0] ^= 1;

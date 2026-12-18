@@ -243,12 +243,12 @@ pub unsafe fn wanted(hungry: *mut u32, headers: *mut u32) -> bool {
 /// `used` starts at zero for the pass.
 #[device]
 #[inline(always)]
-pub unsafe fn frontier_slot(used: *mut u32, slots: u32) -> u32 {
+pub unsafe fn resume_pass_slot(used: *mut u32, slots: u32) -> u32 {
     let old = unsafe { DeviceAtomicU32::from_ptr(used) }.fetch_add(1, AtomicOrdering::Relaxed);
     if old < slots { old } else { u32::MAX - 1 }
 }
 
-/// Close a frontier pass's offer pool for the next launch; called by all 256
+/// Close a resume pass's offer pool for the next launch; called by all 256
 /// converged threads of the pass's last block. Clamps the offered count
 /// (offers reserve by `fetch_add` and overshoot by the failed ones) and
 /// writes the `u64` prefix of the batch counts (`slots + 1` entries after
@@ -258,7 +258,7 @@ pub unsafe fn frontier_slot(used: *mut u32, slots: u32) -> u32 {
 /// is the eight-word block-scan scratch.
 #[device]
 #[inline(always)]
-pub unsafe fn frontier_close(pool: *mut u32, slots: usize, scratch: *mut u32) {
+pub unsafe fn resume_pass_close(pool: *mut u32, slots: usize, scratch: *mut u32) {
     let tid = thread::threadIdx_x() as usize;
     let n = (unsafe { *pool } as usize).min(slots);
     let per = slots.div_ceil(256);
@@ -293,7 +293,7 @@ pub unsafe fn frontier_close(pool: *mut u32, slots: usize, scratch: *mut u32) {
 /// `work < prefix[slots]`. The first grid has completed all descriptor writes.
 #[device]
 #[inline(always)]
-pub unsafe fn frontier_owner(prefix: *const u64, mut slots: u32, work: u64) -> u32 {
+pub unsafe fn resume_pass_owner(prefix: *const u64, mut slots: u32, work: u64) -> u32 {
     let mut lo = 0u32;
     while lo < slots {
         let m = lo + (slots - lo) / 2;

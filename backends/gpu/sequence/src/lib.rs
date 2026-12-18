@@ -2,7 +2,7 @@
 //!
 //! `bind_runs` binds declared full-key `RadixLayout<K, (), W, u64, ()>` set inputs before Sequence
 //! lowering. Finish a graded raw-candidate dispatch with
-//! `translate_arena(&mut arena)` to return a `gpu_datalog_runtime::CandidateBatch`.
+//! `translate_arena(&mut arena)` to return a `gpu_relational_runtime::CandidateBatch`.
 //! Its live rows use declared head-column widths, most-significant column first;
 //! the batch retains its arena lease and run input owners. Recorded output
 //! counting/reservation and metadata-driven capacity retries remain in effect.
@@ -13,8 +13,8 @@
 //! from the ordinary arena terminal. The binding owns grouped completion.
 //! `translate_arena(private; &mut arena)` returns `None` after parking a
 //! resident lease in an active private cut, and `Some(batch)` otherwise.
-//! `frontier;` can prefix any arena terminal to require GPU-FrontierResume.
-//! An ineligible frontier is a translation error.
+//! `resume_passes;` can prefix any arena terminal to require GPU-ResumePasses.
+//! An ineligible resume-pass request is a translation error.
 
 pub use cq_gpu_sequence_core::runs::record_representation;
 pub use cq_gpu_sequence_core::{

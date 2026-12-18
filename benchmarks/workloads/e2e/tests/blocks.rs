@@ -69,8 +69,8 @@ fn prefix_let_domains_execute_once_and_preserve_all_planners() {
     run!(hypergraph);
     run!(prefix connected,coarse);
     run!(prefix connected,fine);
-    run!(prefix greedy,coarse);
-    run!(prefix greedy,fine);
+    run!(prefix min_arity,coarse);
+    run!(prefix min_arity,fine);
     run!(elimination, coarse);
     run!(elimination, fine);
 }
@@ -83,7 +83,7 @@ fn fallback_test_block_uses_each_empty_prefix_row_with_native_hosts() {
     let answers: std::collections::BTreeSet<_> = mini_linq::compile! {
         pipeline {
             plan = cq_planners::order(elimination, coarse);
-            physical = [cq_rewrites::canon_prefixes, cq_rewrites::lazy_semijoins, cq_rewrites::merge_joins];
+            physical = [cq_rewrites::eager_distinct, cq_rewrites::lazy_semijoins, cq_rewrites::merge_joins];
             structures = [cq_workload_passes::sorted_payload];
         }
         struct Q;

@@ -337,7 +337,13 @@ fn select(
             | Structure::Stage { .. }
             | Structure::Share { .. } => continue,
         };
-        if kind == "canon" && target.encoded.blocks.reads.contains_key(&format!("canon:{name}")) {
+        if kind == "canon"
+            && target
+                .encoded
+                .blocks
+                .reads
+                .contains_key(&format!("canon:{name}"))
+        {
             required.push(Capability::ComparatorRows);
         }
         let support_required = match &entry.structure {
@@ -512,17 +518,13 @@ fn retain_host_index(
                     Some(read) == reader_name.as_ref()
                         && *columns == keys
                         && (*supply == structures::physical::syntax::SupplyKind::Stream
-                            || executable
-                                .program
-                                .definitions
-                                .iter()
-                                .any(|definition| {
-                                    symbol_name(&definition.name) == *read
-                                        && matches!(
-                                            &definition.operator,
-                                            Operator::Semi(..) | Operator::Anti(..)
-                                        )
-                                }))
+                            || executable.program.definitions.iter().any(|definition| {
+                                symbol_name(&definition.name) == *read
+                                    && matches!(
+                                        &definition.operator,
+                                        Operator::Semi(..) | Operator::Anti(..)
+                                    )
+                            }))
                 })
             });
         let support_required = required_support(executable, &analysis, &name, keyed, true);
@@ -543,7 +545,9 @@ fn retain_host_index(
                 .map(|definition| &definition.operator)
             {
                 Some(Operator::Semi(..) | Operator::Anti(..)) => Capability::Membership,
-                Some(Operator::Probe(..)) if membership && !witness_probe(&analysis, read) => Capability::Membership,
+                Some(Operator::Probe(..)) if membership && !witness_probe(&analysis, read) => {
+                    Capability::Membership
+                }
                 Some(Operator::Merge(..)) => Capability::Ordered,
                 _ => Capability::Range,
             };
@@ -639,7 +643,10 @@ fn retain_host_index(
 
 /// The keyed probe of a PH-Witness read enumerates candidate rows for its tests.
 fn witness_probe(analysis: &structures::Analysis, reader: &str) -> bool {
-    analysis.bounded_witnesses.values().any(|witness| witness.probe == reader)
+    analysis
+        .bounded_witnesses
+        .values()
+        .any(|witness| witness.probe == reader)
 }
 
 #[cfg(test)]
@@ -682,7 +689,8 @@ mod tests {
             for declaration in declared.declarations {
                 catalog.register(declaration, vec![vec!["host".into(), "device".into()]]);
             }
-            let (selected_physical, selected) = select_from_catalog(&physical, &source, &catalog).unwrap();
+            let (selected_physical, selected) =
+                select_from_catalog(&physical, &source, &catalog).unwrap();
             structures::check_rewrite(&physical, &source, &selected_physical, &selected).unwrap();
             assert_eq!(selected_physical, physical);
             assert_eq!(selected, source);

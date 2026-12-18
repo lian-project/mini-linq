@@ -1,30 +1,36 @@
 <p align="center"><img src="doc/assets/lian.svg" width="88" alt="Lian Project"></p>
-<h1 align="center">MiniLinq + SRDatalog</h1>
-<p align="center">Write a join or a recursive rule. Compile it to Rust.</p>
+<h1 align="center">MiniLinq</h1>
+<p align="center">Compile relational queries over Rust collections to iterators.</p>
 <p align="center"><a href="doc/API.md">Rust API</a> · <a href="doc/DESIGN.md">Design</a> · <a href="doc/formal/README.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-**MiniLinq** compiles relational queries over Rust collections at macro expansion time. **SRDatalog** adds recursive rules: it computes new facts in rounds and uses MiniLinq for the queries inside each rule. Both live in this repository, so a compiler change and its recursive callers can be reviewed together.
+**MiniLinq** plans joins at macro expansion time. The generated Rust borrows your data and returns distinct answer tuples. You can use the default CPU pipeline or choose individual passes and inspect the resulting plan.
+
+For recursive rules, see [SRDatalog](https://github.com/lian-project/srdatalog) (`cq-datalog` v0.5.0-alpha.1). It uses MiniLinq to compile rule bodies and manages the rounds that derive new facts. MiniLinq builds and runs independently.
 
 ## Quick start
 
-Install [rustup](https://rustup.rs/) and a native linker. The repository pins its Rust toolchain. The first build fetches dependencies; neither example needs a database, a GPU or a dataset download.
+Install [rustup](https://rustup.rs/) and a native linker. The repository pins its Rust toolchain. The first build fetches dependencies; the example needs no database, GPU or dataset download.
 
 ```sh
-git clone https://github.com/Lian-Project/mini-linq.git
+git clone https://github.com/lian-project/mini-linq.git
 cd mini-linq
 cargo run --locked -p mini-linq-composition-example
-cargo run --locked -p cq-datalog --example reach
 ```
 
-The [first program](examples/composition/src/main.rs) joins a slice, a hash map and an ordered map. The [second](frontends/datalog/examples/reach.rs) starts at node `1` and prints `1`, `2`, `3`, `4` on separate lines. The cycle `2 → 3 → 2` adds no new answers, and the disconnected edge `8 → 9` adds none either.
+The [example](examples/composition/src/main.rs) joins a slice, a hash map and an ordered map. The [query](examples/composition/src/lib.rs) returns references. The program copies and sorts the values for display:
 
-## One graph, two questions
+```text
+Borrowed heterogeneous join: [(1, 10, 100), (1, 10, 101), (2, 20, 200)]
+```
 
-Suppose `depends(a, b)` means package `a` imports `b`. Start with the packages in `affected`.
+## Write a join
 
-**Who imports one of them directly?** A shared variable joins the two input relations.
+Which packages directly import an affected dependency? A shared variable `d` joins the two inputs:
 
 ```rust
+let depends = [(2_i32, 1_i32), (4, 1), (4, 3), (9, 8)];
+let affected = [(1_i32,), (3,)];
+
 let direct = mini_linq::mini_linq! {
     struct Direct;
     relation Depends(package: i32, dependency: i32) = (depends);
@@ -33,21 +39,7 @@ let direct = mini_linq::mini_linq! {
 };
 ```
 
-**Who is affected through any number of imports?** Seed a derived relation and extend it until no new tuples appear.
-
-```rust
-let impacted = cq_datalog::datalog! {
-    struct Impact;
-    relation Depends(package: i32, dependency: i32) = (depends);
-    relation Affected(package: i32) = (affected);
-    relation Impacted(package: i32);
-    output Impacted;
-    Impacted(*p) :- Affected(p);
-    Impacted(*p) :- Depends(p, d), Impacted(d);
-};
-```
-
-[Run both queries in your own crate](doc/API.md). The example includes cyclic dependencies and two distinct paths to the same package.
+The answer contains `2` and `4`. Package `4` matches both affected dependencies but appears only once. [Run the query in your own crate](doc/API.md#build-a-consumer) or [choose a join order](doc/API.md#planning-and-inspection).
 
 ## Find your entry point
 
@@ -55,13 +47,13 @@ let impacted = cq_datalog::datalog! {
 | --- | --- |
 | Load CSV or Parquet and borrow rows | [IO](io/cq-load/src/lib.rs) · [storage contracts](doc/STORAGE.md) |
 | Choose a join order or inspect a checked plan | [Planner API](doc/API.md#planning-and-inspection) · [pass composition](DEVELOPMENT.md#compose-a-pipeline) |
-| Change recursive evaluation | [Datalog API](frontends/datalog/facade/cq-datalog/src/lib.rs) · [planner ownership](doc/DESIGN.md#planner-ownership) |
-| Explore parallel or device targets | [CPU parallelism](backends/parallel) · [experimental CUDA](backends/gpu/README.md) · [Metal](doc/MAC-IMPLEMENTATION.md) |
-| Generate inputs or compare engines | [Benchmark guide](doc/BENCHMARKS.md) · [applications](applications) |
+| Explore parallel or device targets | [CPU tasks](backends/sequence-tasks) · [experimental CUDA](backends/gpu/README.md) · [Metal](doc/MAC-IMPLEMENTATION.md) |
+| Find a query, SQL peer or device plan | [Query Catalog](https://github.com/lian-project/queries/blob/main/catalog/README.md) · [TPC-H](applications/tpch) |
+| Generate inputs or compare engines | [Benchmark map](benchmarks/README.md) · [Benchmark guide](doc/BENCHMARKS.md) |
 | Work on the compiler | [Repository map and gates](DEVELOPMENT.md) · [formal rules](doc/formal/rules.tsv) |
 
 ## Status and license
 
-This is research software. Use a source revision, not a presumed crates.io release. The Rust Datalog facade is named `cq-datalog`; SRDatalog is the engine name. Device targets have separate toolchains and capabilities.
+This is research software. Use a source revision, not a presumed crates.io release. Device targets have separate toolchains and capabilities.
 
 Part of [Lian Project · 联](https://github.com/Lian-Project). This repository preserves the history of [StarGazerM/mini_linq](https://github.com/StarGazerM/mini_linq). Workspace code is licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. [Dependencies](doc/DEPENDENCIES.md) retain their own licenses.

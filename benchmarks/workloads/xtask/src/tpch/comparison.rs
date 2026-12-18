@@ -23,10 +23,7 @@ pub(crate) fn normalize_decimal(value: String) -> String {
     value
 }
 
-pub(crate) fn normalize_row(
-    row: Vec<String>,
-    decimal_columns: &BTreeSet<usize>,
-) -> Vec<String> {
+pub(crate) fn normalize_row(row: Vec<String>, decimal_columns: &BTreeSet<usize>) -> Vec<String> {
     row.into_iter()
         .enumerate()
         .map(|(column, value)| {

@@ -12,7 +12,10 @@ use cq_syntax::symbol_name;
 use crate::{Program, Term, WitnessParents, WitnessSchedule, bounds::Bound};
 
 fn fail<T>(name: &syn::Ident, message: &str) -> syn::Result<T> {
-    Err(syn::Error::new_spanned(name, format!("BE-WitnessSchedule: {message}")))
+    Err(syn::Error::new_spanned(
+        name,
+        format!("BE-WitnessSchedule: {message}"),
+    ))
 }
 
 /// Checked upper bound on the right rows any one parent's probe can read,
@@ -38,7 +41,9 @@ fn stored(inner: &Term, definitions: &BTreeMap<String, &Term>) -> Option<String>
     match positional_core(inner) {
         Term::Rows(name) => Some(symbol_name(name)),
         Term::Ref(name) => match definitions.get(&symbol_name(name))? {
-            Term::Store { inner, .. } if !matches!(inner.as_ref(), Term::Canon(_)) => Some(symbol_name(name)),
+            Term::Store { inner, .. } if !matches!(inner.as_ref(), Term::Canon(_)) => {
+                Some(symbol_name(name))
+            }
             Term::Rows(_) => Some(symbol_name(name)),
             _ => None,
         },
@@ -69,7 +74,10 @@ fn witness_compacts(
         && let Term::Lookup { inner: parent, .. } = inner.as_ref()
         && witnesses.contains_key(&symbol_name(name))
     {
-        found.entry(symbol_name(name)).or_default().push(bounds.parents(parent));
+        found
+            .entry(symbol_name(name))
+            .or_default()
+            .push(bounds.parents(parent));
     }
     match term {
         Term::Map(_, inner)
@@ -105,7 +113,12 @@ fn parent_positions(
     results: &BTreeMap<String, String>,
 ) -> BTreeMap<String, Result<WitnessParents, String>> {
     let (definitions, operators) = indices(program, physical);
-    let bounds = Bounds { definitions: &definitions, physical: &operators, results, prefix_bounds };
+    let bounds = Bounds {
+        definitions: &definitions,
+        physical: &operators,
+        results,
+        prefix_bounds,
+    };
     let mut found = BTreeMap::new();
     for definition in &program.sequence.definitions {
         witness_compacts(&definition.term, &bounds, witnesses, &mut found);
@@ -137,7 +150,10 @@ fn parent_positions(
 fn indices<'a>(
     program: &'a Program,
     physical: &'a crate::structures::physical::Program,
-) -> (BTreeMap<String, &'a Term>, BTreeMap<String, &'a crate::structures::physical::Operator>) {
+) -> (
+    BTreeMap<String, &'a Term>,
+    BTreeMap<String, &'a crate::structures::physical::Operator>,
+) {
     let definitions = program
         .sequence
         .definitions
@@ -167,10 +183,18 @@ pub(crate) fn check(
     prefix_bounds: &BTreeMap<String, Bound>,
     results: &BTreeMap<String, String>,
 ) -> syn::Result<BTreeMap<String, WitnessSchedule>> {
-    let mut schedules: BTreeMap<_, _> = parent_positions(program, physical, witnesses, prefix_bounds, results)
-        .into_iter()
-        .map(|(name, parents)| (name, WitnessSchedule::Cooperative { parents: parents.ok() }))
-        .collect();
+    let mut schedules: BTreeMap<_, _> =
+        parent_positions(program, physical, witnesses, prefix_bounds, results)
+            .into_iter()
+            .map(|(name, parents)| {
+                (
+                    name,
+                    WitnessSchedule::Cooperative {
+                        parents: parents.ok(),
+                    },
+                )
+            })
+            .collect();
     let mut serial = BTreeSet::new();
     for statement in &program.sequence.witnesses {
         let name = symbol_name(&statement.name);
@@ -178,17 +202,32 @@ pub(crate) fn check(
             return fail(&statement.name, "duplicate serial witness schedule");
         }
         let Some(schedule) = schedules.get_mut(&name) else {
-            return fail(&statement.name, "serial schedule names no PH-Witness compact of this program");
+            return fail(
+                &statement.name,
+                "serial schedule names no PH-Witness compact of this program",
+            );
         };
         if statement.window == 0 {
             return fail(&statement.name, "a serial window must be positive");
         }
         match witness_extent(&witnesses[&name], prefix_bounds) {
             Some(extent) if extent <= statement.window => {}
-            Some(_) => return fail(&statement.name, "evidence does not bound the candidate extent by the serial window"),
-            None => return fail(&statement.name, "serial early stop requires evidence bounding the candidate extent"),
+            Some(_) => {
+                return fail(
+                    &statement.name,
+                    "evidence does not bound the candidate extent by the serial window",
+                );
+            }
+            None => {
+                return fail(
+                    &statement.name,
+                    "serial early stop requires evidence bounding the candidate extent",
+                );
+            }
         }
-        *schedule = WitnessSchedule::Serial { window: statement.window };
+        *schedule = WitnessSchedule::Serial {
+            window: statement.window,
+        };
     }
     Ok(schedules)
 }
@@ -209,11 +248,19 @@ pub fn require_witness_parents(
         .witness_schedules
         .iter()
         .find(|(_, schedule)| matches!(schedule, WitnessSchedule::Cooperative { parents: None }));
-    let Some((name, _)) = blocked else { return Ok(()) };
-    let reason = parent_positions(program, &physical, witnesses, &analysis.prefix_bounds, &analysis.results)
-        .remove(name)
-        .and_then(Result::err)
-        .unwrap_or_default();
+    let Some((name, _)) = blocked else {
+        return Ok(());
+    };
+    let reason = parent_positions(
+        program,
+        &physical,
+        witnesses,
+        &analysis.prefix_bounds,
+        &analysis.results,
+    )
+    .remove(name)
+    .and_then(Result::err)
+    .unwrap_or_default();
     let ident = program
         .sequence
         .definitions
@@ -222,7 +269,10 @@ pub fn require_witness_parents(
         .find(|definition| symbol_name(definition) == *name)
         .cloned()
         .unwrap_or_else(|| syn::Ident::new(name, proc_macro2::Span::call_site()));
-    fail(&ident, &format!("cooperative witness `{name}` needs a parent cut: {reason}"))
+    fail(
+        &ident,
+        &format!("cooperative witness `{name}` needs a parent cut: {reason}"),
+    )
 }
 
 /// Formal rule BE-WitnessCut: a cooperative witness's parent store is a dedicated cut iff it is a fresh flat bag store (no Canon, one row level) whose only reader, by reference, length guard, statistic or output, is that witness's parent slot, and whose producer reads no Dynamic witness in its own dispatch; its capacity is RootBound when its term reaches host rows through filters, non-expanding maps and length-preserving tiles only, else its declared capacity hint, else Device. Host rows and shared stores are aliases without an entry.
@@ -249,16 +299,27 @@ pub(crate) fn cut_publications(
         .witness_schedules
         .values()
         .filter_map(|schedule| match schedule {
-            WitnessSchedule::Cooperative { parents: Some(WitnessParents::Stored(parents)) } => Some(parents),
+            WitnessSchedule::Cooperative {
+                parents: Some(WitnessParents::Stored(parents)),
+            } => Some(parents),
             _ => None,
         })
         .filter_map(|parents| {
-            let Term::Store { capacity, inner } = definitions.get(parents)? else { return None };
-            let flat = analysis.shapes.get(parents).is_some_and(|shape| shape.len() == 1);
+            let Term::Store { capacity, inner } = definitions.get(parents)? else {
+                return None;
+            };
+            let flat = analysis
+                .shapes
+                .get(parents)
+                .is_some_and(|shape| shape.len() == 1);
             // A producer minting Dynamic ordinals owns its own retry at its
             // dispatch boundary: it is an ordinary publication, never a cut.
             let mints = holds_dynamic(inner, &definitions, &analysis.witness_schedules);
-            (readers.get(parents) == Some(&1) && flat && !mints && !matches!(inner.as_ref(), Term::Canon(_))).then(|| {
+            (readers.get(parents) == Some(&1)
+                && flat
+                && !mints
+                && !matches!(inner.as_ref(), Term::Canon(_)))
+            .then(|| {
                 let capacity = match (bounds.root(inner), capacity) {
                     (Some(root), _) => crate::WitnessCutCapacity::RootBound { root },
                     (None, Some(capacity)) => crate::WitnessCutCapacity::Capacity(*capacity),
@@ -272,7 +333,11 @@ pub(crate) fn cut_publications(
 
 /// The producer of a store reads a Dynamic witness in its own dispatch:
 /// through pipe references, never into another stored definition.
-fn holds_dynamic(term: &Term, definitions: &BTreeMap<String, &Term>, schedules: &BTreeMap<String, WitnessSchedule>) -> bool {
+fn holds_dynamic(
+    term: &Term,
+    definitions: &BTreeMap<String, &Term>,
+    schedules: &BTreeMap<String, WitnessSchedule>,
+) -> bool {
     let recurse = |term: &Term| holds_dynamic(term, definitions, schedules);
     match term {
         Term::Rows(_) => false,
@@ -283,7 +348,9 @@ fn holds_dynamic(term: &Term, definitions: &BTreeMap<String, &Term>, schedules: 
         Term::Compact(name, inner) if matches!(inner.as_ref(), Term::Lookup { .. }) => {
             matches!(
                 schedules.get(&symbol_name(name)),
-                Some(WitnessSchedule::Cooperative { parents: Some(WitnessParents::Dynamic { .. }) })
+                Some(WitnessSchedule::Cooperative {
+                    parents: Some(WitnessParents::Dynamic { .. })
+                })
             ) || recurse(inner)
         }
         Term::Map(_, inner)
@@ -338,7 +405,9 @@ fn count_readers(term: &Term, readers: &mut BTreeMap<String, usize>) {
             for (guard, arm) in arms {
                 match guard {
                     crate::Guard::Lt(len, _) | crate::Guard::Ge(len, _) => length(len, readers),
-                    crate::Guard::Statistic(read) => *readers.entry(symbol_name(&read.ready)).or_default() += 1,
+                    crate::Guard::Statistic(read) => {
+                        *readers.entry(symbol_name(&read.ready)).or_default() += 1
+                    }
                     crate::Guard::WorkersLt(_) | crate::Guard::Else => {}
                 }
                 count_readers(arm, readers);
@@ -370,7 +439,9 @@ impl Bounds<'_> {
         }
         match self.direct(term) {
             Ok(root) => Ok(WitnessParents::Direct { root }),
-            Err(_) => self.fused(term).map(|()| WitnessParents::Dynamic { site: 0 }),
+            Err(_) => self
+                .fused(term)
+                .map(|()| WitnessParents::Dynamic { site: 0 }),
         }
     }
 
@@ -389,13 +460,19 @@ impl Bounds<'_> {
             }
             // A membership, semi/anti or witness compact keeps each of its
             // parents at most once; its lookup is a test, not a nesting.
-            Term::Compact(_, inner) if let Term::Lookup { inner, .. } = inner.as_ref() => self.fused(inner),
-            Term::Tile { inner, .. } | Term::Map(_, inner) | Term::Compact(_, inner) => self.fused(inner),
+            Term::Compact(_, inner) if let Term::Lookup { inner, .. } = inner.as_ref() => {
+                self.fused(inner)
+            }
+            Term::Tile { inner, .. } | Term::Map(_, inner) | Term::Compact(_, inner) => {
+                self.fused(inner)
+            }
             Term::Flatten(inner) => match inner.as_ref() {
                 Term::Tile { inner, .. } | Term::Lookup { inner, .. } => self.fused(inner),
                 _ => Err("a flatten of nested rows has no fused parent rows".to_owned()),
             },
-            Term::Lookup { provider, .. } => Err(format!("unflattened `lookup {provider}` nests its parents")),
+            Term::Lookup { provider, .. } => {
+                Err(format!("unflattened `lookup {provider}` nests its parents"))
+            }
             Term::Union(_) => Err("a union repeats parent rows across its arms".to_owned()),
             Term::Choose(_) => Err("a choose has no single fused chain".to_owned()),
             Term::Fold(..) | Term::Group(..) | Term::Canon(_) | Term::PartitionK { .. } => {
@@ -423,19 +500,27 @@ impl Bounds<'_> {
             Term::Tile { inner, .. } => self.direct(inner),
             Term::Flatten(inner) => match inner.as_ref() {
                 Term::Tile { .. } => self.direct(inner),
-                Term::Lookup { provider, keys, inner } => {
+                Term::Lookup {
+                    provider,
+                    keys,
+                    inner,
+                } => {
                     self.unique(provider, keys)?;
                     self.direct(inner)
                 }
                 _ => Err("a flatten of nested rows renumbers its parents".to_owned()),
             },
             // A membership or witness compact keeps each parent at most once.
-            Term::Compact(_, inner) if let Term::Lookup { inner, .. } = inner.as_ref() => self.direct(inner),
+            Term::Compact(_, inner) if let Term::Lookup { inner, .. } = inner.as_ref() => {
+                self.direct(inner)
+            }
             Term::Map(name, inner) | Term::Compact(name, inner) => {
                 self.one_to_one(&symbol_name(name), inner)?;
                 self.direct(inner)
             }
-            Term::Lookup { provider, .. } => Err(format!("unflattened `lookup {provider}` nests its parents")),
+            Term::Lookup { provider, .. } => {
+                Err(format!("unflattened `lookup {provider}` nests its parents"))
+            }
             Term::Union(_) => Err("a union repeats root positions".to_owned()),
             Term::Choose(_) => Err("a choose has no single root".to_owned()),
             Term::Fold(..) | Term::Group(..) | Term::Canon(_) | Term::PartitionK { .. } => {
@@ -456,7 +541,10 @@ impl Bounds<'_> {
             .get(result)
             .is_some_and(|bound| bound.keys.iter().any(|unique| unique.is_subset(&keys)));
         covered.then_some(()).ok_or_else(|| {
-            format!("`lookup {name} [{}]` may match several provider rows per parent", keys.into_iter().collect::<Vec<_>>().join(", "))
+            format!(
+                "`lookup {name} [{}]` may match several provider rows per parent",
+                keys.into_iter().collect::<Vec<_>>().join(", ")
+            )
         })
     }
 
@@ -464,18 +552,34 @@ impl Bounds<'_> {
     /// over a flattened lookup, through them to its probe of the provider.
     fn one_to_one(&self, name: &str, inner: &Term) -> Result<(), String> {
         use crate::structures::physical::Operator;
-        let fails = || Err(format!("`{name}` is not a one-to-one Physical step of its input"));
+        let fails = || {
+            Err(format!(
+                "`{name}` is not a one-to-one Physical step of its input"
+            ))
+        };
         if let Some(input) = self.result(inner) {
-            return if self.filters(name, &input) { Ok(()) } else { fails() };
+            return if self.filters(name, &input) {
+                Ok(())
+            } else {
+                fails()
+            };
         }
-        let Term::Flatten(lookup) = inner else { return fails() };
-        let Term::Lookup { provider, inner, .. } = lookup.as_ref() else { return fails() };
+        let Term::Flatten(lookup) = inner else {
+            return fails();
+        };
+        let Term::Lookup {
+            provider, inner, ..
+        } = lookup.as_ref()
+        else {
+            return fails();
+        };
         let provider = symbol_name(provider);
         let provider = self.results.get(&provider).unwrap_or(&provider);
         let probe = self.filtered(name);
         match (self.physical.get(&probe), self.result(inner)) {
             (Some(Operator::Probe(_, keyed)), Some(input))
-                if symbol_name(&keyed.right) == *provider && self.filters(&symbol_name(&keyed.left), &input) =>
+                if symbol_name(&keyed.right) == *provider
+                    && self.filters(&symbol_name(&keyed.left), &input) =>
             {
                 Ok(())
             }
@@ -489,13 +593,19 @@ impl Bounds<'_> {
         match term {
             Term::Rows(name) => Some(symbol_name(name)),
             Term::Ref(name) => self.root(self.definitions.get(&symbol_name(name))?),
-            Term::Store { inner, .. } | Term::Canon(inner) | Term::Tile { inner, .. } => self.root(inner),
+            Term::Store { inner, .. } | Term::Canon(inner) | Term::Tile { inner, .. } => {
+                self.root(inner)
+            }
             Term::Flatten(inner) if matches!(inner.as_ref(), Term::Tile { .. }) => self.root(inner),
             // A membership or witness compact keeps at most its parents.
-            Term::Compact(_, inner) if let Term::Lookup { inner, .. } = inner.as_ref() => self.root(inner),
+            Term::Compact(_, inner) if let Term::Lookup { inner, .. } = inner.as_ref() => {
+                self.root(inner)
+            }
             Term::Map(name, inner) | Term::Compact(name, inner) => {
                 let input = self.result(inner)?;
-                self.filters(&symbol_name(name), &input).then(|| self.root(inner)).flatten()
+                self.filters(&symbol_name(name), &input)
+                    .then(|| self.root(inner))
+                    .flatten()
             }
             _ => None,
         }
@@ -503,11 +613,14 @@ impl Bounds<'_> {
 
     fn result(&self, term: &Term) -> Option<String> {
         match term {
-            Term::Rows(name) | Term::Map(name, _) | Term::Compact(name, _) => Some(symbol_name(name)),
-            Term::Ref(name) => self.results.get(&symbol_name(name)).cloned(),
-            Term::Store { inner, .. } | Term::Canon(inner) | Term::Tile { inner, .. } | Term::Flatten(inner) => {
-                self.result(inner)
+            Term::Rows(name) | Term::Map(name, _) | Term::Compact(name, _) => {
+                Some(symbol_name(name))
             }
+            Term::Ref(name) => self.results.get(&symbol_name(name)).cloned(),
+            Term::Store { inner, .. }
+            | Term::Canon(inner)
+            | Term::Tile { inner, .. }
+            | Term::Flatten(inner) => self.result(inner),
             _ => None,
         }
     }

@@ -375,7 +375,7 @@ fn bench_size(gpu: &Gpu, n: usize, runs: usize, results: &mut Vec<Value>) {
     let mut times = Vec::new();
     for rep in 0..=runs.min(3) {
         let start = Instant::now();
-        let index = cq_storage::RadixRun::from_pairs(input_rows.iter().map(|r| (r.key, r.value)));
+        let index = cq_storage::RadixSplineRun::from_pairs(input_rows.iter().map(|r| (r.key, r.value)));
         let ms = start.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(index.items().len(), n);
         assert!(

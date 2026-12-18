@@ -59,14 +59,14 @@ pub fn merge(input: TokenStream) -> TokenStream {
 /// Select concrete default representations from the written Physical program.
 #[proc_macro]
 pub fn select(input: TokenStream) -> TokenStream {
-    cq_stage::pass::<physical::Program, cq_stage::Structures<cq_lang_structures::physical::Program, cq_lang_structures::Program>>(
-        input.into(),
-        |source, arguments| {
-            no_arguments(arguments)?;
-            let target = cq_structure_selection::compile(source)?;
-            Ok(cq_stage::Structures::new(source.clone(), target))
-        },
-    )
+    cq_stage::pass::<
+        physical::Program,
+        cq_stage::Structures<cq_lang_structures::physical::Program, cq_lang_structures::Program>,
+    >(input.into(), |source, arguments| {
+        no_arguments(arguments)?;
+        let target = cq_structure_selection::compile(source)?;
+        Ok(cq_stage::Structures::new(source.clone(), target))
+    })
     .into()
 }
 
@@ -87,9 +87,18 @@ pub fn sequence(input: TokenStream) -> TokenStream {
 /// Check host-only grading without changing authored Sequence decisions.
 #[proc_macro]
 pub fn sequential(input: TokenStream) -> TokenStream {
-    cq_stage::Sequence::<cq_lang_sequence::structures::physical::Program, cq_lang_sequence::structures::Program, cq_lang_sequence::Program>::rewrite(input.into(), |physical, structures, source, arguments| {
+    cq_stage::Sequence::<
+        cq_lang_sequence::structures::physical::Program,
+        cq_lang_sequence::structures::Program,
+        cq_lang_sequence::Program,
+    >::rewrite(input.into(), |physical, structures, source, arguments| {
         no_arguments(arguments)?;
-        cq_lang_sequence::check_grading(physical, structures, source, &cq_sequence_pull::machine())?;
+        cq_lang_sequence::check_grading(
+            physical,
+            structures,
+            source,
+            &cq_sequence_pull::machine(),
+        )?;
         Ok((physical.clone(), structures.clone(), source.clone()))
     })
     .into()
@@ -98,9 +107,18 @@ pub fn sequential(input: TokenStream) -> TokenStream {
 /// End the queue with a Rust pull expression.
 #[proc_macro]
 pub fn translate_pull(input: TokenStream) -> TokenStream {
-    cq_stage::Sequence::<cq_lang_sequence::structures::physical::Program, cq_lang_sequence::structures::Program, cq_lang_sequence::Program>::pass::<syn::Expr>(input.into(), |physical, structures, source, arguments| {
+    cq_stage::Sequence::<
+        cq_lang_sequence::structures::physical::Program,
+        cq_lang_sequence::structures::Program,
+        cq_lang_sequence::Program,
+    >::pass::<syn::Expr>(input.into(), |physical, structures, source, arguments| {
         no_arguments(arguments)?;
-        let analysis = cq_lang_sequence::check_grading(physical, structures, source, &cq_sequence_pull::machine())?;
+        let analysis = cq_lang_sequence::check_grading(
+            physical,
+            structures,
+            source,
+            &cq_sequence_pull::machine(),
+        )?;
         cq_sequence_pull::translate(physical, structures, source, &analysis)
     })
     .into()
@@ -156,8 +174,13 @@ mod tests {
         cq_structure_selection::check(&target, &selected).unwrap();
         let sequence = cq_sequence_lowering::compile(&target, &selected).unwrap();
         cq_sequence_lowering::check(&target, &selected, &sequence).unwrap();
-        let analysis =
-            cq_lang_sequence::check_grading(&target, &selected, &sequence, &cq_sequence_pull::machine()).unwrap();
+        let analysis = cq_lang_sequence::check_grading(
+            &target,
+            &selected,
+            &sequence,
+            &cq_sequence_pull::machine(),
+        )
+        .unwrap();
         cq_sequence_pull::translate(&target, &selected, &sequence, &analysis).unwrap();
     }
 

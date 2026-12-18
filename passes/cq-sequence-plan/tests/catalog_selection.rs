@@ -12,7 +12,8 @@ fn h05() -> (structures::physical::Program, structures::Program) {
             Ok((physical, structures))
         },
         include_str!("fixtures/h05.structures"),
-    ).unwrap()
+    )
+    .unwrap()
 }
 
 // Target tokens are data, not a dependency on a target implementation. These are
@@ -23,7 +24,7 @@ fn device_catalog() -> Catalog {
         range_provider = ::device_runtime::RangeProvider {
             reads [exact, range, membership], build inferred
         };
-        radix_set = ::device_runtime::RadixLayout<::device_runtime::radix_run::EncodedRow, (), ::device_runtime::radix_run::PackedRow, u64, ()> {
+        radix_set = ::device_runtime::RadixLayout<::device_runtime::radix_directory_run::EncodedRow, (), ::device_runtime::radix_directory_run::PackedRow, u64, ()> {
             reads [distinct], build inferred
         };
     });
@@ -64,7 +65,8 @@ fn device_catalog_selects_h05_authored_provider_types_from_defaults() {
     let defaults = cq_structure_selection::compile(&physical).unwrap();
     // No type-width guessing: the full-row set token accepts the recorded
     // packed row codec regardless of its eventual lane count.
-    let (selected_physical, selected) = select_from_catalog(&physical, &defaults, &device_catalog()).unwrap();
+    let (selected_physical, selected) =
+        select_from_catalog(&physical, &defaults, &device_catalog()).unwrap();
     structures::check_rewrite(&physical, &defaults, &selected_physical, &selected).unwrap();
     assert_eq!(selected_physical, physical);
     let mut count = 0;
@@ -119,8 +121,14 @@ fn selection_is_deterministic_and_uses_first_satisfying_token() {
         syn::parse_quote!(later = Later { reads [exact, range, membership], build inferred };);
     insert(&mut catalog, 4, later);
     let (selected_physical, selected) = select_from_catalog(&physical, &source, &catalog).unwrap();
-    assert_eq!((selected_physical.clone(), selected.clone()), select_from_catalog(&physical, &source, &catalog).unwrap());
-    assert_eq!((selected_physical.clone(), selected.clone()), select_from_catalog(&selected_physical, &selected, &catalog).unwrap());
+    assert_eq!(
+        (selected_physical.clone(), selected.clone()),
+        select_from_catalog(&physical, &source, &catalog).unwrap()
+    );
+    assert_eq!(
+        (selected_physical.clone(), selected.clone()),
+        select_from_catalog(&selected_physical, &selected, &catalog).unwrap()
+    );
     let supplier = selected
         .structures
         .entries
@@ -229,15 +237,20 @@ fn host_keyed_read() -> (structures::physical::Program, structures::Program) {
 #[test]
 fn integral_host_fallback_is_retained_with_a_catalog_range_index() {
     let (physical, source) = host_keyed_read();
-    let (selected_physical, selected) = select_from_catalog(&physical, &source, &device_catalog()).unwrap();
+    let (selected_physical, selected) =
+        select_from_catalog(&physical, &source, &device_catalog()).unwrap();
     structures::physical::check_rewrite(&physical, &selected_physical).unwrap();
     assert_eq!(
         selected,
-        select_from_catalog(&physical, &source, &device_catalog()).unwrap().1
+        select_from_catalog(&physical, &source, &device_catalog())
+            .unwrap()
+            .1
     );
     assert_eq!(
         selected,
-        select_from_catalog(&selected_physical, &selected, &device_catalog()).unwrap().1
+        select_from_catalog(&selected_physical, &selected, &device_catalog())
+            .unwrap()
+            .1
     );
     let analysis = structures::contract::check(&selected_physical, &selected).unwrap();
     assert_eq!(
@@ -304,7 +317,8 @@ fn unused_code_payload_is_projected_from_renamed_provider() {
         }
         let source = cq_structure_selection::compile(&physical).unwrap();
         let catalog = device_catalog();
-        let (selected_physical, selected) = select_from_catalog(&physical, &source, &catalog).unwrap();
+        let (selected_physical, selected) =
+            select_from_catalog(&physical, &source, &catalog).unwrap();
         let analysis = structures::contract::check(&selected_physical, &selected).unwrap();
         assert_eq!(analysis.layouts["r"], ["a"]);
         assert_eq!(
@@ -347,7 +361,8 @@ fn canon_selection_requires_codec_bounds_not_type_width_guesses() {
                 }
             };
         }
-        let (selected_physical, selected) = select_from_catalog(&physical, &source, &device_catalog()).unwrap();
+        let (selected_physical, selected) =
+            select_from_catalog(&physical, &source, &device_catalog()).unwrap();
         structures::check_rewrite(&physical, &source, &selected_physical, &selected).unwrap();
         let analysis = structures::contract::check(&selected_physical, &selected).unwrap();
         assert_eq!(
@@ -380,10 +395,15 @@ fn blocked_canonical_catalog_requires_comparator_rows_not_a_token_name() {
             relation R(a: i64 [17], b: i64 [17]);
             r = pipe rename R {a -> x, b -> y};
             #boundary
-        }}).unwrap();
-        let (physical, source) = cq_structure_selection::compile_with(&physical, quote::quote!(
-            blocks(R { block_rows 1024; summary none; columns [a: bytes u64, b: plain u64]; })
-        )).unwrap();
+        }})
+        .unwrap();
+        let (physical, source) = cq_structure_selection::compile_with(
+            &physical,
+            quote::quote!(
+                blocks(R { block_rows 1024; summary none; columns [a: bytes u64, b: plain u64]; })
+            ),
+        )
+        .unwrap();
         let mut catalog = Catalog::default();
         catalog.register(
             syn::parse_quote!(distinct_only = DistinctOnly { reads [distinct], build inferred, shared };),
@@ -394,7 +414,8 @@ fn blocked_canonical_catalog_requires_comparator_rows_not_a_token_name() {
             syn::parse_quote!(logical_comparator = LogicalComparator { reads [distinct, comparator_rows], build inferred, shared };),
             vec![vec!["host".into()]],
         );
-        let (selected_physical, selected) = select_from_catalog(&physical, &source, &catalog).unwrap();
+        let (selected_physical, selected) =
+            select_from_catalog(&physical, &source, &catalog).unwrap();
         assert_eq!(selected_physical, physical);
         assert_eq!(selected.encoded, source.encoded);
         structures::check_rewrite(&physical, &source, &selected_physical, &selected).unwrap();
@@ -405,7 +426,9 @@ fn blocked_canonical_catalog_requires_comparator_rows_not_a_token_name() {
             &analysis.head_dedup["out"]
         };
         assert_eq!(selected_provider.token, "logical_comparator");
-        declaration(&mut catalog, "logical_comparator").facts.reads
+        declaration(&mut catalog, "logical_comparator")
+            .facts
+            .reads
             .retain(|capability| *capability != Capability::ComparatorRows);
         assert!(select_from_catalog(&physical, &source, &catalog).is_err());
     }

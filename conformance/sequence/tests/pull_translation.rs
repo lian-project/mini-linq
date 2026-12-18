@@ -34,7 +34,13 @@ fn run(source: TokenStream) {
     runtime.run(&source.to_string());
 }
 
-fn simple(body: TokenStream) -> (cq_lang_structures::physical::Program, cq_lang_structures::Program, Program) {
+fn simple(
+    body: TokenStream,
+) -> (
+    cq_lang_structures::physical::Program,
+    cq_lang_structures::Program,
+    Program,
+) {
     let physical = syn::parse_quote! {
         physical {
             relation R(a:i32);
@@ -59,7 +65,12 @@ fn sequential_and_tasks_share_the_sequence_answer_contract() {
         input = store rows r;
         out = store tile 2 canon input;
     });
-    assert_conformant(&physical, &structures, &program, &[Target::Sequential, Target::Tasks]);
+    assert_conformant(
+        &physical,
+        &structures,
+        &program,
+        &[Target::Sequential, Target::Tasks],
+    );
 }
 
 #[test]

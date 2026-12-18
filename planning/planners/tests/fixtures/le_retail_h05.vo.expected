@@ -3,7 +3,7 @@
 // Every step is preceded by its ordering rule; deterministic tie-breaks are stated below.
 // Planner le = Plan-Le: v = O_{Written,Coarse}; outer = written root (CK-Le auto); lookups R(b,_) at the first
 // point their bound key is available, in GYO ear order; expansions as late as column demand or scope exit
-// permits; then restrict, R_{None,Masks}.
+// permits; then restrict, R_{None,PartialReducer}.
 // c0=Lineitem(order_key,supplier_key), c1=Orders(order_key,customer_key,order_date), c2/c3 where on order_date,
 // c4=Customer(customer_key,nation_key), c5=Nation(nation_key,region_key), c6=Region(region_key,"ASIA"),
 // c7=Supplier(supplier_key,nation_key)
@@ -11,7 +11,7 @@
 // where steps removed.
 // H-SpanningCore: GYO absorbs 6->5, 5->4; cyclic core {0,1,4,7}; spanning core (all share 1 name; earliest
 // first) 0-1, 0-7, 1-4. Rooted at outer c0: 1->4->5->6, 7 leaf.
-// R-Masks: filtered subtrees (f<3): c6 (literal, f=0) => red(5,6); subtree(5) has c6 => red(4,5); subtree(4) =>
+// R-PartialReducer: filtered subtrees (f<3): c6 (literal, f=0) => red(5,6); subtree(5) has c6 => red(4,5); subtree(4) =>
 // red(1,4); c1 is the root's child (root never target). Children first.
 // GYO ear order: 6, 5; core occurrences (1,4,7) follow in written position (O-LeEarOrder).
 // O-LeDemand: first use is the written-chain (v) position of the first later step whose
@@ -26,11 +26,11 @@ valuation {
     restrict Orders @ 1 ordered 2 identity [2 >= @ (start) exact , 3 < @ (end) exact] where order_date >= @ (start) ;
     // O-Restrict (H-Local target c1)
     restrict Orders @ 1 where order_date < @ (end) ;
-    // R-Masks red(5,6): Region literal filter; deepest first
+    // R-PartialReducer red(5,6): Region literal filter; deepest first
     reduce Nation @ 5 with Region @ 6 (region_key) ;
-    // R-Masks red(4,5): children first
+    // R-PartialReducer red(4,5): children first
     reduce Customer @ 4 with Nation @ 5 (nation_key , _) ;
-    // R-Masks red(1,4)
+    // R-PartialReducer red(1,4)
     reduce Orders @ 1 with Customer @ 4 (customer_key , _) ;
     // outer: written root (CK-Le automatic outer = outer(w))
     Lineitem @ 0 (order_key , supplier_key) ;

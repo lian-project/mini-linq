@@ -108,16 +108,10 @@ struct BuildWall {
 /// thread-local; each task restores its caller's counters and merges once,
 /// including when a worker executes nested work or unwinds.
 #[derive(Clone, Default)]
-pub struct TaskContext(
-    Arc<SharedCounts>,
-    operators::BuildContext,
-);
+pub struct TaskContext(Arc<SharedCounts>, operators::BuildContext);
 impl TaskContext {
     pub fn capture() -> Self {
-        TASK_CONTEXT.with(|context| Self(
-            context.borrow().0.clone(),
-            operators::capture_build(),
-        ))
+        TASK_CONTEXT.with(|context| Self(context.borrow().0.clone(), operators::capture_build()))
     }
     pub fn run<T>(&self, run: impl FnOnce() -> T) -> T {
         struct Restore {

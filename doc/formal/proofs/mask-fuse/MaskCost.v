@@ -1,6 +1,6 @@
 (** * Cost of a Yannakakis reduction step on a persistent index
 
-    One Masks edge of a stream-rooted reduction tree:
+    One PartialReducer edge of a stream-rooted reduction tree:
     - root (stream / delta) rows [D], each carrying the join key [fst d];
     - target [A] (an indexed inner atom), whose rows are grouped by key;
     - the target's support subtree, abstracted as [B : Y -> bool]: [B y] holds
@@ -12,7 +12,7 @@
 
     Plans compared on one invocation:
     - [prepass]: reduce [A] by the support before the stream starts, then
-      expand reduced groups. This covers materialized Masks (today's
+      expand reduced groups. This covers materialized PartialReducer (today's
       [let semi] + store + re-index), a bitmap over [A], and an exact RPT
       transfer filter. All three read every row of [A]; only what they write
       differs, and those writes are not counted (in the prepass's favour).

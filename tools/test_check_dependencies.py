@@ -60,8 +60,7 @@ class FeatureOwnership(unittest.TestCase):
 
     def test_independent_external_fixture_and_build_artifacts_are_ignored(self):
         for relative in ("tools/fixtures/external", "frontends/extensions/target/generated",
-                         "backends/gpu", "backends/metal", "applications/doop/gpu",
-                         "applications/doop/srd-gpu", "applications/oracle/gpu",
+                         "backends/gpu", "backends/metal", "conformance/gpu/fuzz", "examples/gpu",
                          "applications/tpch/gpu", "benchmarks/gpu/bench", "experiments/join-lab"):
             fixture = self.root / relative
             fixture.mkdir(parents=True)
@@ -116,8 +115,8 @@ class ComponentLayers(unittest.TestCase):
                 "dependencies": dependencies}
 
     def test_production_components_cannot_import_consumers(self):
-        for component in ("frontends/datalog", "planning/planners", "extensions/rewrites", "backends/parallel"):
-            for target in ("applications/doop", "benchmarks/storage", "benchmarks/workloads",
+        for component in ("frontends/extensions", "planning/planners", "extensions/rewrites", "backends/sequence-tasks"):
+            for target in ("applications/tpch/gpu", "benchmarks/storage", "benchmarks/workloads",
                            "examples/composition", "experiments/join-lab"):
                 for kind in (None, "build", "dev"):
                     for local in (False, True):
@@ -138,7 +137,7 @@ class ComponentLayers(unittest.TestCase):
     def test_protocol_and_cost_model_cannot_import_dialects_through_adapters(self):
         for owner, directory, dialect in (
                 ("cq-stage", "compiler/cq-stage", "languages/cq-lang-cq"),
-                ("cq-cost-model", "planning/planners/model", "frontends/datalog/languages/dl-source")):
+                ("cq-cost-model", "planning/planners/model", "frontends/extensions/cq-ext-aggregate")):
             edge = {"name": "dialect", "kind": "build", "rename": "neutral", "optional": True}
             packages = {
                 owner: self.package(directory, {"name": "adapter", "kind": None}),
@@ -154,7 +153,7 @@ class ComponentLayers(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, owner):
                     check_dependencies.check_layers(packages)
 
-    def test_nested_planning_edges_point_from_datalog_to_cq_only(self):
+    def test_engine_dependencies_through_local_adapters_are_forbidden(self):
         for owner, directory in (
                 ("cq-planning", "planning/cq-planning"),
                 ("cq-planners", "planning/planners"),
@@ -173,29 +172,51 @@ class ComponentLayers(unittest.TestCase):
                         "adapter": self.package("extensions/adapter", {"name": "engine", "kind": None}),
                         "engine": self.package(target, {"name": owner, "kind": None}),
                     }
-                    with self.assertRaisesRegex(ValueError, f"{owner} depends on .*adapter -> engine"):
-                        check_dependencies.check_layers(packages)
-                    edge["kind"] = "dev"
-                    if owner == "cq-cost-model":
-                        with self.assertRaisesRegex(ValueError, owner):
+                    for kind in (None, "build", "dev"):
+                        edge["kind"] = kind
+                        with self.assertRaisesRegex(ValueError, "SRDatalog dependency: adapter -> engine"):
                             check_dependencies.check_layers(packages)
-                    else:
-                        check_dependencies.check_layers(packages)
 
-    def test_sequence_runtime_exception_does_not_extend_to_other_kernels(self):
-        runtime = {"name": "gpu-datalog-runtime", "kind": None,
-                   "path": str(check_dependencies.ROOT / "backends/gpu/datalog-runtime")}
-        packages = {
-            "cq-gpu-sequence-runtime": self.package("backends/gpu/sequence-runtime", runtime),
-            "gpu-tiles": self.package("backends/gpu/tiles", runtime),
-        }
-        with self.assertRaisesRegex(ValueError, "gpu-tiles depends on"):
-            check_dependencies.check_layers(packages)
-        del packages["gpu-tiles"]
+    def test_engine_edges_are_forbidden_even_without_local_metadata(self):
+        for owner, directory in (("mini-linq", "distributions/mini-linq"),
+                                 ("cq-planners", "planning/planners"),
+                                 ("cq-gpu-sequence-runtime", "backends/gpu/sequence-runtime"),
+                                 ("gpu-tiles", "backends/gpu/tiles"),
+                                 ("example", "examples/composition")):
+            for kind in (None, "build", "dev"):
+                for target, location in (
+                        ("cq-datalog", {}), ("cq-lang-datalog-round", {}),
+                        ("cq-datalog-parallel", {}), ("cq-cost", {}),
+                        ("cq-gpu-datalog-core", {}), ("gpu-datalog-runtime", {}),
+                        ("adapter", {"source": "git+https://github.com/Lian-Project/srdatalog.git?rev=123"}),
+                        ("adapter", {"source": "git+ssh://git@github.com/Lian-Project/SRDatalog#123"}),
+                        ("adapter", {"path": str(check_dependencies.ROOT / "backends/gpu/datalog-runtime")}),
+                        ("adapter", {"path": str(check_dependencies.ROOT.parent / "srdatalog/new-crate")})):
+                    edge = {"name": target, "kind": kind, "optional": True, "rename": "helper",
+                            "target": "cfg(unix)", **location}
+                    with self.subTest(owner=owner, kind=kind, edge=edge), \
+                            self.assertRaisesRegex(ValueError, f"SRDatalog dependency: {owner} -> {target}"):
+                        check_dependencies.check_layers({owner: self.package(directory, edge)})
+
+    def test_sequence_runtime_uses_only_relational_primitives(self):
+        runtime = {"name": "gpu-relational-runtime", "kind": None,
+                   "path": str(check_dependencies.ROOT / "backends/gpu/relational-runtime")}
+        packages = {"cq-gpu-sequence-runtime": self.package("backends/gpu/sequence-runtime", runtime)}
         check_dependencies.check_layers(packages)
-        runtime["kind"] = "build"
-        with self.assertRaisesRegex(ValueError, "cq-gpu-sequence-runtime depends on"):
+        runtime.update(name="gpu-datalog-runtime",
+                       path=str(check_dependencies.ROOT / "backends/gpu/datalog-runtime"))
+        with self.assertRaisesRegex(ValueError, "cq-gpu-sequence-runtime -> gpu-datalog-runtime"):
             check_dependencies.check_layers(packages)
+
+    def test_transitive_git_engine_is_rejected_from_lockfile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Cargo.lock").write_text(
+                'version = 4\n[[package]]\nname = "adapter"\nversion = "1.0.0"\n'
+                'source = "git+https://github.com/Lian-Project/srdatalog?branch=main#123"\n')
+            with patch.object(check_dependencies, "ROOT", root), \
+                    self.assertRaisesRegex(ValueError, "Cargo.lock resolves SRDatalog package adapter"):
+                check_dependencies.check_workspace_layers({})
 
 
 class IoDependencies(unittest.TestCase):
@@ -260,10 +281,10 @@ class IoDependencies(unittest.TestCase):
             ("foundation/cq-syntax", "runtime/cq-evidence"),
             ("io/cq-load", "runtime/cq-storage"),
             ("io/cq-load", "io/cq-io-macros"),
-            ("frontends/datalog/languages/source", "io/cq-load"),
-            ("frontends/datalog/passes/print", "io/cq-load"),
-            ("frontends/datalog/facade/query", "io/cq-load"),
-            ("planning/planners/cost", "io/cq-load"),
+            ("frontends/extensions/languages/source", "io/cq-load"),
+            ("frontends/extensions/passes/print", "io/cq-load"),
+            ("frontends/extensions/facade/query", "io/cq-load"),
+            ("planning/planners/model", "io/cq-load"),
         ):
             with self.subTest(owner=owner, target=target):
                 check_dependencies.check_io_boundaries(self.packages(owner, target))

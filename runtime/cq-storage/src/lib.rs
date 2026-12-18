@@ -92,6 +92,7 @@ pub(crate) use count;
 
 #[cfg(any(feature = "counters", feature = "operator-timing"))]
 pub mod counters;
+pub mod cycle;
 pub mod dedup;
 pub mod dispatch;
 mod hash_index;
@@ -101,28 +102,30 @@ pub mod scan;
 pub use item_columns::{ColumnRow, ItemColumns, TupleColumns};
 mod join_filter;
 mod key;
-pub use join_filter::{JoinFilterPredicate, NoJoinFilter, selective_build, selective_build_statistic};
+pub use join_filter::{
+    JoinFilterPredicate, NoJoinFilter, selective_build, selective_build_statistic,
+};
 mod host;
 mod instrument;
 mod membership;
 mod ordered;
 pub mod parallel;
 pub mod provider_contract;
-mod radix_run;
 mod radix_spline;
+mod radix_spline_run;
 pub mod rows;
+mod run_filter;
 pub mod sequence;
 mod set_buckets;
 pub mod sharded;
-mod sorted_run;
-mod run_filter;
 mod sidecar;
+mod sorted_run;
 pub use run_filter::{RunFilterPredicate, RunFilterSource, RunFilterView};
+pub use sharded::Sharded;
 pub use sidecar::{
     BuildSidecar, BuildWithSidecar, BuildWithStatistics, MergeSidecarBuilder, ProjectedSidecar,
     SidecarBuilder, SidecarInput,
 };
-pub use sharded::Sharded;
 mod trie;
 
 pub use answers::{Answers, GroupedAnswers, SingleGroup};
@@ -134,8 +137,10 @@ pub use membership::{ConservativeMembership, ExactMembership};
 pub use ordered::{
     GroupedCursor, KeyCursor, Merge, OrderedCursor, OrderedRead, Sorted, merge, sorted_by,
 };
-pub use radix_run::{RadixCursor, RadixKeys, RadixRun, RadixRunReadState, RadixRunView};
 pub use radix_spline::{RadixSplineMetadata, RadixSplinePoint};
+pub use radix_spline_run::{
+    RadixCursor, RadixKeys, RadixSplineRun, RadixSplineRunReadState, RadixSplineRunView,
+};
 pub use sorted_run::{RunCursor, SortedRun};
 pub use trie::Trie;
 

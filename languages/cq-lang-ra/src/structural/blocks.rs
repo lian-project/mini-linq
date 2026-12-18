@@ -246,11 +246,7 @@ fn branch_rust(schedule: &Structure, node: usize) -> bool {
     schedule.nodes[node].rust_index.is_some()
 }
 
-fn has_rust(
-    schedule: &Structure,
-    roots: &[usize],
-    boundary: Option<usize>,
-) -> bool {
+fn has_rust(schedule: &Structure, roots: &[usize], boundary: Option<usize>) -> bool {
     let mut seen = HashSet::new();
     let mut pending = roots.to_vec();
     while let Some(node) = pending.pop() {

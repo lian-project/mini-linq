@@ -92,11 +92,12 @@ def main():
                      if line.split(',')[-1].strip() == '8.9'), None)
     if selected is None:
         raise RuntimeError('Requires an sm_89 GPU (RTX 6000 Ada, L40/L40S or RTX 4090)')
-    if not args.existing_mirrors:
-        mirror(manifest['worktree'], bundle / 'source')
-        mirror('/data/tpch-gpu', args.data / 'tpch-gpu')
-        mirror('/data/doop-bench/doop-data', args.data / 'doop-bench/doop-data')
-    for path in [manifest['worktree'], '/data/tpch-gpu', '/data/doop-bench/doop-data']:
+    mirrors = {manifest['worktree']: bundle / 'source', '/data/tpch-gpu': args.data / 'tpch-gpu'}
+    if {'doop-gpu', 'srd-doop-gpu'}.intersection(manifest['binaries']):
+        mirrors['/data/doop-bench/doop-data'] = args.data / 'doop-bench/doop-data'
+    for path, destination in mirrors.items():
+        if not args.existing_mirrors:
+            mirror(path, destination)
         if not Path(path).is_dir():
             raise RuntimeError(f'Missing runtime mirror: {path}')
     env = os.environ.copy()

@@ -40,7 +40,7 @@ fn generated_generic_fine_smallest_has_linear_fan_growth_against_binary() {
         );
         assert!(
             2 * large_generic.rows_enumerated <= 5 * small_generic.rows_enumerated,
-            "generic-fine + canon_prefixes + smallest fan growth exceeds 2.5x: {:?} -> {:?}",
+            "generic-fine + eager_distinct + smallest fan growth exceeds 2.5x: {:?} -> {:?}",
             pair[0],
             pair[1]
         );

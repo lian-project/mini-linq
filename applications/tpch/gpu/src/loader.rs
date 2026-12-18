@@ -365,7 +365,7 @@ impl<'a> Loader<'a> {
 
     /// Upload an authored logical host tuple once, then validate Rank membership
     /// or the Offset range and encode integer key fields in the frozen domain.
-    pub fn upload_host_keys<Raw: cuda_core::DeviceCopy, Row: gpu_datalog_runtime::ScalarTuple>(
+    pub fn upload_host_keys<Raw: cuda_core::DeviceCopy, Row: gpu_relational_runtime::ScalarTuple>(
         &self,
         rows: &[Raw],
         fields: &[(usize, u32)],
@@ -460,7 +460,7 @@ impl<'a> Loader<'a> {
         clippy::arc_with_non_send_sync,
         reason = "DeviceColumns/Table require Arc owners for stream-affine allocations; Rc cannot implement that API"
     )]
-    pub fn bind<Row: gpu_datalog_runtime::ScalarTuple>(
+    pub fn bind<Row: gpu_relational_runtime::ScalarTuple>(
         &mut self,
         table: &str,
         names: &[&str],

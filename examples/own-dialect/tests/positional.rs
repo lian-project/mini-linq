@@ -237,7 +237,13 @@ fn pipe_read_spines_allocate_only_the_retained_snapshot() {
         }};
     }
     // Distinct host rows retain duplicate projected answers without violating input set semantics.
-    let mut data = vec![(1_i64, 10_i64, 0_i64), (1, 10, 1), (2, 30, 2), (3, 15, 3), (4, 10, 4)];
+    let mut data = vec![
+        (1_i64, 10_i64, 0_i64),
+        (1, 10, 1),
+        (2, 30, 2),
+        (3, 15, 3),
+        (4, 10, 4),
+    ];
     data.extend((5..257).map(|witness| (0, 0, witness)));
     let expected = BTreeSet::from([(1, 10), (3, 15)]);
     compare!(data.as_slice(), data.len(), 1usize, expected);

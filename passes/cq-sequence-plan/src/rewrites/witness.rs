@@ -17,7 +17,10 @@ pub fn witness_serial_in(
     window: u128,
 ) -> syn::Result<Program> {
     let mut target = source.clone();
-    target.sequence.witnesses.push(WitnessStatement { name: name.clone(), window });
+    target.sequence.witnesses.push(WitnessStatement {
+        name: name.clone(),
+        window,
+    });
     checked_in(checker, physical, structures, source, target)
 }
 
@@ -32,21 +35,40 @@ pub fn witness_cut_in(
     name: &Ident,
     producer: &Ident,
 ) -> syn::Result<Program> {
-    if source.sequence.definitions.iter().any(|definition| definition.name == *producer) {
-        return Err(syn::Error::new_spanned(producer, "witness cut producer name already exists"));
+    if source
+        .sequence
+        .definitions
+        .iter()
+        .any(|definition| definition.name == *producer)
+    {
+        return Err(syn::Error::new_spanned(
+            producer,
+            "witness cut producer name already exists",
+        ));
     }
     let mut target = source.clone();
     let mut cuts = Vec::new();
     for (index, definition) in target.sequence.definitions.iter_mut().enumerate() {
-        cut(&mut definition.term, name, producer, &mut |parents| cuts.push((index, parents)));
+        cut(&mut definition.term, name, producer, &mut |parents| {
+            cuts.push((index, parents))
+        });
     }
     let [(index, parents)] = <[_; 1]>::try_from(cuts).map_err(|_| {
-        syn::Error::new_spanned(name, "witness cut requires exactly one compact of this PH-Witness")
+        syn::Error::new_spanned(
+            name,
+            "witness cut requires exactly one compact of this PH-Witness",
+        )
     })?;
-    target.sequence.definitions.insert(index, Definition {
-        name: producer.clone(),
-        term: Term::Store { capacity: None, inner: Box::new(parents) },
-    });
+    target.sequence.definitions.insert(
+        index,
+        Definition {
+            name: producer.clone(),
+            term: Term::Store {
+                capacity: None,
+                inner: Box::new(parents),
+            },
+        },
+    );
     checked_in(checker, physical, structures, source, target)
 }
 
@@ -55,7 +77,10 @@ fn cut(term: &mut Term, name: &Ident, producer: &Ident, found: &mut impl FnMut(T
         && symbol_name(compact) == symbol_name(name)
         && let Term::Lookup { inner: parents, .. } = inner.as_mut()
     {
-        found(std::mem::replace(core(parents), Term::Ref(producer.clone())));
+        found(std::mem::replace(
+            core(parents),
+            Term::Ref(producer.clone()),
+        ));
         return;
     }
     match term {

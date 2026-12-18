@@ -451,19 +451,23 @@ pub fn compile(source: &physical::Program) -> syn::Result<structures::Program> {
                         .and_then(|_| {
                             native_read(source, &analysis, &name, columns, &[HostRead::Exact])
                         }),
-                    (SupplyKind::Range, Operator::Bounded(_)) => structures::executable::selection(operators[reader])
-                        .filter(|_| matches!(operators[reader], Operator::Bounded(b) if b.closed_window()))
-                        .and_then(|select| select.condition.range_bounds())
-                        .filter(|(column, _)| [column.clone()] == *columns.as_slice())
-                        .and_then(|_| {
-                            native_read(
-                                source,
-                                &analysis,
-                                &name,
-                                columns,
-                                &[HostRead::Range, HostRead::Ordered],
-                            )
-                        }),
+                    (SupplyKind::Range, Operator::Bounded(_)) => structures::executable::selection(
+                        operators[reader],
+                    )
+                    .filter(
+                        |_| matches!(operators[reader], Operator::Bounded(b) if b.closed_window()),
+                    )
+                    .and_then(|select| select.condition.range_bounds())
+                    .filter(|(column, _)| [column.clone()] == *columns.as_slice())
+                    .and_then(|_| {
+                        native_read(
+                            source,
+                            &analysis,
+                            &name,
+                            columns,
+                            &[HostRead::Range, HostRead::Ordered],
+                        )
+                    }),
                     // Sequence realizes a merge side as keyed lookups. Its
                     // native lookup protocol cannot consume an ordered cursor,
                     // so retain the ordered fallback instead.
@@ -808,8 +812,8 @@ fn group_accumulator(name: &syn::Ident, group: &physical::syntax::algebra::Group
 mod correspondence;
 pub use correspondence::check;
 
-mod positional;
 mod blocks;
+mod positional;
 
 /// Select with comma-separated context facts and/or `positional(R, S)`.
 /// Record facts before choosing representations and checking correspondence.
@@ -868,12 +872,17 @@ impl syn::parse::Parse for Arguments {
                 let keyword: syn::Ident = input.parse()?;
                 if keyword == "blocks" {
                     if arguments.blocks.is_some() {
-                        return Err(syn::Error::new_spanned(keyword, "duplicate blocks arguments"));
+                        return Err(syn::Error::new_spanned(
+                            keyword,
+                            "duplicate blocks arguments",
+                        ));
                     }
                     let body;
                     syn::parenthesized!(body in input);
                     arguments.blocks = Some(body.parse()?);
-                    if !input.is_empty() { input.parse::<syn::Token![,]>()?; }
+                    if !input.is_empty() {
+                        input.parse::<syn::Token![,]>()?;
+                    }
                     continue;
                 }
                 if keyword != "positional" {

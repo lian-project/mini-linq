@@ -173,7 +173,7 @@ pub fn catalog() -> cq_lang_sequence::Catalog {
         "std_hash_set",
         "sharded_index",
         "sorted_run",
-        "radix_run",
+        "radix_spline_run",
         "btree_map_grouped",
     ] {
         let inner = declaration(inner).instance();
@@ -207,7 +207,11 @@ pub fn select_providers(
     structures: &cq_lang_sequence::structures::Program,
     source: &Program,
     catalog: &cq_lang_sequence::Catalog,
-) -> syn::Result<(cq_lang_sequence::structures::physical::Program, cq_lang_sequence::structures::Program, Program)> {
+) -> syn::Result<(
+    cq_lang_sequence::structures::physical::Program,
+    cq_lang_sequence::structures::Program,
+    Program,
+)> {
     let analysis = cq_lang_sequence::contract::check(physical, structures, source)?;
     let mut admitted: std::collections::BTreeSet<_> = structures
         .structures
@@ -242,12 +246,10 @@ pub fn select_providers(
         .providers
         .retain(|entry| entry.levels.iter().any(|level| level.len() > 1));
     let mut target = source.clone();
-    let (target_physical, target_structures) = cq_sequence_plan::rewrites::select_from_catalog_preserving(
-        physical,
-        structures,
-        &native,
-        &admitted,
-    )?;
+    let (target_physical, target_structures) =
+        cq_sequence_plan::rewrites::select_from_catalog_preserving(
+            physical, structures, &native, &admitted,
+        )?;
     for (old, retained) in physical
         .program
         .definitions
@@ -291,7 +293,14 @@ pub fn select_providers(
             }
         }
     }
-    cq_lang_sequence::check_rewrite(physical, structures, source, &target_physical, &target_structures, &target)?;
+    cq_lang_sequence::check_rewrite(
+        physical,
+        structures,
+        source,
+        &target_physical,
+        &target_structures,
+        &target,
+    )?;
     Ok((target_physical, target_structures, target))
 }
 
@@ -418,7 +427,9 @@ fn translate_mode(
                 let positional = host_result.filter(|result| {
                     context.carries_positions(result) || context.join_filter_ids(result).is_some()
                 });
-                if let Some(result) = host_result.filter(|result| context.encoded.blocks.scans.contains_key(*result)) {
+                if let Some(result) =
+                    host_result.filter(|result| context.encoded.blocks.scans.contains_key(*result))
+                {
                     let host = cq_print::Context::positional_host(
                         &context.physical_analysis.hosts[result],
                     );
@@ -426,7 +437,8 @@ fn translate_mode(
                         let __cq_start = #binding * #n;
                         __cq_start..__cq_start.saturating_add(#n).min(#host.len())
                     });
-                    let rows = context.profile_stream(result, context.blocked_rows(result, Some(range)));
+                    let rows =
+                        context.profile_stream(result, context.blocked_rows(result, Some(range)));
                     partitions.push(TaskTile {
                         producer: execution[&(term as *const Term)].id.clone(),
                         binding,
@@ -720,7 +732,13 @@ fn translate_mode(
                     .context_mut()
                     .materialize_keysets(result, output.rows.clone());
                 immutable_sources.insert(owner.to_owned());
-                let length = if emitter.analysis.representation.blocks.scans.contains_key(result) {
+                let length = if emitter
+                    .analysis
+                    .representation
+                    .blocks
+                    .scans
+                    .contains_key(result)
+                {
                     let host = cq_print::Context::positional_host(
                         &emitter.context().physical_analysis.hosts[result],
                     );

@@ -28,7 +28,7 @@ pub struct ProviderLayout {
     pub radix: Option<RadixRealization>,
 }
 
-/// `RadixRunParams` of one radix instance, printed verbatim.
+/// `RadixDirectoryRunParams` of one radix instance, printed verbatim.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RadixParams {
     pub ratio: usize,

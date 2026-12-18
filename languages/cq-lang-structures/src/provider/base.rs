@@ -14,7 +14,7 @@ const TOKENS: [&str; 28] = [
     "hash_index",
     "trie",
     "sorted_run",
-    "radix_run",
+    "radix_spline_run",
     "hash_set",
     "std_hash_set",
     "btree_set",
@@ -70,8 +70,8 @@ pub fn declaration(token: &str) -> Declaration {
                 ]
             };
         ),
-        "radix_run" => syn::parse_quote!(
-            radix_run = ::cq_storage::RadixRun<_, _> {
+        "radix_spline_run" => syn::parse_quote!(
+            radix_spline_run = ::cq_storage::RadixSplineRun<_, _> {
                 reads [exact, range, membership], supports [retain, expand, keys], build typed,
                 join_filter, run_filter, shared,
                 items 2 [rows ::std::vec::Vec<_>, columns ::cq_storage::TupleColumns<_>],

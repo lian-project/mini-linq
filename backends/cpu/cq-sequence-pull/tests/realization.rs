@@ -18,13 +18,20 @@ impl syn::parse::Parse for Stack {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
         let physical = input.parse()?;
         let structures = structures::Program::parse(input, &physical)?;
-        Ok(Self { physical, structures })
+        Ok(Self {
+            physical,
+            structures,
+        })
     }
 }
 
-fn sequence_rows(physical: &structures::physical::Program, module: &structures::Program) -> syn::Result<syn::Expr> {
+fn sequence_rows(
+    physical: &structures::physical::Program,
+    module: &structures::Program,
+) -> syn::Result<syn::Expr> {
     let program = cq_sequence_lowering::compile(physical, module)?;
-    let analysis = cq_lang_sequence::check_grading(physical, module, &program, &cq_sequence_pull::machine())?;
+    let analysis =
+        cq_lang_sequence::check_grading(physical, module, &program, &cq_sequence_pull::machine())?;
     let expression = cq_sequence_pull::translate(physical, module, &program, &analysis)?;
     Ok(syn::parse_quote!((#expression).into_iter()))
 }
@@ -84,7 +91,13 @@ fn recorded_statistic_reads_use_completed_provider_and_missing_value_fallback() 
         #guard => tile 1 #original,
         else => tile 2 #original
     ]);
-    let analysis = cq_lang_sequence::check_grading(&physical, &selected, &program, &cq_sequence_pull::machine()).unwrap();
+    let analysis = cq_lang_sequence::check_grading(
+        &physical,
+        &selected,
+        &program,
+        &cq_sequence_pull::machine(),
+    )
+    .unwrap();
     let expression = cq_sequence_pull::translate_with(
         &physical,
         &selected,
@@ -139,14 +152,17 @@ fn recorded_statistic_reads_use_completed_provider_and_missing_value_fallback() 
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
 #[test]
 fn selected_construction_publishes_real_rows_and_group_maxima() {
     use cq_lang_sequence::{Guard, Term};
-    for field in [structures::stats::Field::Rows, structures::stats::Field::MaxGroup] {
+    for field in [
+        structures::stats::Field::Rows,
+        structures::stats::Field::MaxGroup,
+    ] {
         let physical = syn::parse_quote!(physical {
             relation L(a:i32); relation R(a:i32,b:i32);
             l = pipe rename L {a -> a};
@@ -155,13 +171,27 @@ fn selected_construction_publishes_real_rows_and_group_maxima() {
             return j as answer(a,b);
         });
         let selected = cq_structure_selection::compile(&physical).unwrap();
-        let mut selected = cq_structure_selection::retype(&physical, &selected, quote!(
-            r => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
-        )).unwrap();
-        let declaration = selected.structures.providers.declarations.iter()
-            .find(|declaration| declaration.token == "sorted_run").unwrap();
-        let statistic = declaration.facts.statistics.iter()
-            .find(|statistic| statistic.field == field).unwrap();
+        let mut selected = cq_structure_selection::retype(
+            &physical,
+            &selected,
+            quote!(
+                r => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
+            ),
+        )
+        .unwrap();
+        let declaration = selected
+            .structures
+            .providers
+            .declarations
+            .iter()
+            .find(|declaration| declaration.token == "sorted_run")
+            .unwrap();
+        let statistic = declaration
+            .facts
+            .statistics
+            .iter()
+            .find(|statistic| statistic.field == field)
+            .unwrap();
         let projection = if field == structures::stats::Field::Rows {
             quote!(columns [] domains [])
         } else {
@@ -182,9 +212,19 @@ fn selected_construction_publishes_real_rows_and_group_maxima() {
             #guard => tile 1 #original,
             else => tile 2 #original
         ]);
-        let facts = cq_lang_sequence::check_grading(&physical, &selected, &program, &cq_sequence_pull::machine()).unwrap();
+        let facts = cq_lang_sequence::check_grading(
+            &physical,
+            &selected,
+            &program,
+            &cq_sequence_pull::machine(),
+        )
+        .unwrap();
         let expression = cq_sequence_pull::translate_with(
-            &physical, &selected, &program, &facts, syn::parse_quote!(1usize),
+            &physical,
+            &selected,
+            &program,
+            &facts,
+            syn::parse_quote!(1usize),
             cq_sequence_pull::CanonTarget::Sequential,
             |term, _, _, output, _, _| {
                 if let Term::Tile { n, .. } = term {
@@ -193,8 +233,13 @@ fn selected_construction_publishes_real_rows_and_group_maxima() {
                 }
                 Ok(())
             },
-        ).unwrap();
-        let populated_cover = if field == structures::stats::Field::Rows { 2usize } else { 1usize };
+        )
+        .unwrap();
+        let populated_cover = if field == structures::stats::Field::Rows {
+            2usize
+        } else {
+            1usize
+        };
         let source = quote! {
             fn main() {
                 let L = [(1i32,), (2,)];
@@ -210,7 +255,7 @@ fn selected_construction_publishes_real_rows_and_group_maxima() {
             }
         };
         let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../runtime/cq-storage/src/lib.rs");
+            .join("../../../runtime/cq-storage/src/lib.rs");
         cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
     }
 }
@@ -279,7 +324,7 @@ fn zero_heading_exists_can_be_scanned_and_probed_against_itself() {
         }
     );
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -316,7 +361,8 @@ fn equal_support_choice_reheads_before_a_downstream_projection() {
             cq_lang_sequence::Term::Ref(syn::parse_quote!(no)),
         ),
     ]);
-    cq_lang_sequence::check_rewrite(&physical, &selected, &source, &physical, &selected, &target).unwrap();
+    cq_lang_sequence::check_rewrite(&physical, &selected, &source, &physical, &selected, &target)
+        .unwrap();
     let analysis = cq_lang_sequence::contract::check(&physical, &selected, &target).unwrap();
     assert_eq!(analysis.results["combined"], "combined");
     let expression = cq_sequence_pull::translate(&physical, &selected, &target, &analysis).unwrap();
@@ -334,7 +380,7 @@ fn equal_support_choice_reheads_before_a_downstream_projection() {
         }
     );
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -366,10 +412,13 @@ fn attached_sidecar_and_index_survive_the_selected_lazy_choice_arm() {
     let mut arms = Vec::new();
     for _ in 0..2 {
         let start = context.statements.len();
-        let built = context.materialize("b", quote!({
-            builds.set(builds.get() + 1);
-            R.iter().filter(|row| row.1 > 1).map(|(x,z)| (x,z))
-        }));
+        let built = context.materialize(
+            "b",
+            quote!({
+                builds.set(builds.get() + 1);
+                R.iter().filter(|row| row.1 > 1).map(|(x, z)| (x, z))
+            }),
+        );
         let cq_print::Repr::Let { structures, .. } = built else {
             panic!("fixture requires ordinary payload storage");
         };
@@ -416,10 +465,12 @@ fn attached_sidecar_and_index_survive_the_selected_lazy_choice_arm() {
     };
     cq_testkit::rustc::Runtime::with_dependencies(vec![
         cq_testkit::rustc::linked_dependency::<cq_storage::sharded::FullKey>(
-            "cq_storage", "cq_storage::sharded::FullKey",
+            "cq_storage",
+            "cq_storage::sharded::FullKey",
         ),
         // This fixture exercises sidecar lifetime, not IO column access.
-    ]).run(&source.to_string());
+    ])
+    .run(&source.to_string());
 }
 
 #[test]
@@ -438,7 +489,13 @@ fn worker_guards_use_serial_or_explicit_target_worker_counts() {
             else => tile 2 rows r
         ]
     );
-    let analysis = cq_lang_sequence::check_grading(&physical, &selected, &program, &cq_sequence_pull::machine()).unwrap();
+    let analysis = cq_lang_sequence::check_grading(
+        &physical,
+        &selected,
+        &program,
+        &cq_sequence_pull::machine(),
+    )
+    .unwrap();
     let serial = cq_sequence_pull::translate(&physical, &selected, &program, &analysis).unwrap();
     assert!(text(&serial).contains(&text(quote!((1usize) < 2usize))));
     let target = cq_sequence_pull::translate_with(
@@ -483,7 +540,7 @@ fn worker_guards_use_serial_or_explicit_target_worker_counts() {
         }
     );
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -555,8 +612,13 @@ fn projected_membership_probes_keep_flat_rows_inside_outer_tiles() {
                 program.sequence.definitions.last_mut().unwrap().term =
                     syn::parse_quote!(store canon flatten out);
             }
-            let analysis =
-                cq_lang_sequence::check_grading(&physical, &structures, &program, &cq_sequence_pull::machine()).unwrap();
+            let analysis = cq_lang_sequence::check_grading(
+                &physical,
+                &structures,
+                &program,
+                &cq_sequence_pull::machine(),
+            )
+            .unwrap();
             let structures_analysis = structures::contract::check(&physical, &structures).unwrap();
             assert!(
                 structures_analysis
@@ -600,7 +662,7 @@ fn projected_membership_probes_keep_flat_rows_inside_outer_tiles() {
     }
     let source = quote!(fn main() { #(#checks)* });
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -954,7 +1016,8 @@ fn filtered_checks() -> Vec<proc_macro2::TokenStream> {
         f = let point select r if (tag = 0u32);
         j = let canon probe first [k] l,f; return j as answer(k,tag);
     });
-    let expression = sequence_rows(&source, &cq_structure_selection::compile(&source).unwrap()).unwrap();
+    let expression =
+        sequence_rows(&source, &cq_structure_selection::compile(&source).unwrap()).unwrap();
     checks.push(quote!({
         let L: &[(i32,)] = &[(1,), (2,)];
         let R = vec![(0_u32,1), (1_u32,2)];
@@ -1064,7 +1127,8 @@ fn occurrence_checks() -> Vec<proc_macro2::TokenStream> {
         r = exists canon rename R {} constants {a = 7};
         return r as answer();
     }};
-    let expression = sequence_rows(&source, &cq_structure_selection::compile(&source).unwrap()).unwrap();
+    let expression =
+        sequence_rows(&source, &cq_structure_selection::compile(&source).unwrap()).unwrap();
     checks.push(quote!({
         for (R, expected) in [
             (&[(7,), (8,)][..], vec![()]),
@@ -1125,7 +1189,7 @@ fn complete_scenarios_compile_and_execute_against_authored_answers() {
         fn main() { #(#checks)* }
     };
     let runtime = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     let runtime = cq_testkit::rustc::Runtime::new(&runtime, false);
     runtime.run(&source.to_string());
     // Selection records ordered fallbacks even when the host declares an
@@ -1238,7 +1302,8 @@ fn grouped_folds_share_full_named_valuations_and_empty_identities() {
     }})
     .unwrap();
     let keyed = sequence_rows(&keyed, &cq_structure_selection::compile(&keyed).unwrap()).unwrap();
-    let global = sequence_rows(&global, &cq_structure_selection::compile(&global).unwrap()).unwrap();
+    let global =
+        sequence_rows(&global, &cq_structure_selection::compile(&global).unwrap()).unwrap();
     let source = quote! {
         fn main() {
             let populated: &[(i32,i32,i64,i32)] = &[
@@ -1263,7 +1328,7 @@ fn grouped_folds_share_full_named_valuations_and_empty_identities() {
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -1285,8 +1350,15 @@ fn expansion_counters_measure_children_before_closing_predicates() {
     });
     let selected = cq_structure_selection::compile(&physical).unwrap();
     let program = cq_sequence_lowering::compile(&physical, &selected).unwrap();
-    let analysis = cq_lang_sequence::check_grading(&physical, &selected, &program, &cq_sequence_pull::machine()).unwrap();
-    let expression = cq_sequence_pull::translate_profile(&physical, &selected, &program, &analysis).unwrap();
+    let analysis = cq_lang_sequence::check_grading(
+        &physical,
+        &selected,
+        &program,
+        &cq_sequence_pull::machine(),
+    )
+    .unwrap();
+    let expression =
+        cq_sequence_pull::translate_profile(&physical, &selected, &program, &analysis).unwrap();
     let source = quote! {
         fn main() {
             let keys = &[(1i32,), (2,)];
@@ -1305,7 +1377,7 @@ fn expansion_counters_measure_children_before_closing_predicates() {
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, true).run(&source.to_string());
 }
 
@@ -1318,8 +1390,14 @@ fn blocked_predicates_execute_exact_formulas_and_own_only_demanded_fields() {
             quote!(x >= 3 && x < 9),
         ),
         (quote!(point select r if (x = 5)), quote!(x == 5)),
-        (quote!(select r if (x in {1, 5, 9})), quote!([1, 5, 9].contains(&x))),
-        (quote!(select r if ((x < y and x < 4) or (x > 7 and y < 3))), quote!((x < y && x < 4) || (x > 7 && y < 3))),
+        (
+            quote!(select r if (x in {1, 5, 9})),
+            quote!([1, 5, 9].contains(&x)),
+        ),
+        (
+            quote!(select r if ((x < y and x < 4) or (x > 7 and y < 3))),
+            quote!((x < y && x < 4) || (x > 7 && y < 3)),
+        ),
     ];
     let mut checks = Vec::new();
     for family in [quote!(plain), quote!(bytes)] {
@@ -1336,7 +1414,11 @@ fn blocked_predicates_execute_exact_formulas_and_own_only_demanded_fields() {
                 blocks(R { block_rows 1024; summary none; columns [a: #family u64, b: #family u64, unused: plain u64]; })
             )).unwrap();
             let expression = sequence_rows(&physical, &selected).unwrap();
-            let storage = if family.to_string() == "plain" { quote!(Plain) } else { quote!(Bytes) };
+            let storage = if family.to_string() == "plain" {
+                quote!(Plain)
+            } else {
+                quote!(Bytes)
+            };
             checks.push(quote! {
                 {
                     let R = ScanTable::new((
@@ -1373,11 +1455,15 @@ fn blocked_predicates_execute_exact_formulas_and_own_only_demanded_fields() {
     let facts = structures::contract::check(&physical, &selected).unwrap();
     let mut context = cq_print::Context::new(&physical, &selected, &facts);
     context.blocked_runs = sequence.representation.blocks.runs.clone();
-    for name in ["r", "p", "q", "g", "v"] { context.register(name); }
+    for name in ["r", "p", "q", "g", "v"] {
+        context.register(name);
+    }
     let mut emitter = cq_physical_realization::RowEmitter::new(context);
     let mut prefix = emitter.context().host_scan("r");
     for (name, input) in [("p", "r"), ("q", "p"), ("g", "q"), ("v", "g")] {
-        prefix = emitter.operator(name, Some((input.into(), prefix))).unwrap();
+        prefix = emitter
+            .operator(name, Some((input.into(), prefix)))
+            .unwrap();
     }
     let statements = &emitter.context().statements;
     let lazy = quote!({ #(#statements)* #prefix });
@@ -1431,14 +1517,18 @@ fn blocked_predicates_execute_exact_formulas_and_own_only_demanded_fields() {
             }
         }
     };
-    let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/cq-storage/src/lib.rs");
+    let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
 #[test]
 fn blocked_external_witnesses_dedup_equal_values_without_inverse_codecs() {
     let mut checks = Vec::new();
-    for (family, storage) in [(quote!(plain), quote!(Plain)), (quote!(bytes), quote!(Bytes))] {
+    for (family, storage) in [
+        (quote!(plain), quote!(Plain)),
+        (quote!(bytes), quote!(Bytes)),
+    ] {
         let physical = syn::parse_quote!(physical {
             relation R(key: NeverMaterialize [2], price: i64 [1], position: NeverMaterialize [2]);
             capture { let group: u64 = 0; }
@@ -1457,10 +1547,22 @@ fn blocked_external_witnesses_dedup_equal_values_without_inverse_codecs() {
         ), Some(&demand)).unwrap();
         let expression = sequence_rows(&physical, &selected).unwrap();
         let reads = &selected.encoded.blocks.reads;
-        assert!(reads.values().all(|read| read.purpose != structures::encoded::ReadPurpose::FinalHostAnswer));
-        assert!(reads.values().any(|read| read.purpose == structures::encoded::ReadPurpose::OpaqueRustRead));
-        assert!(reads.values().filter_map(|read| read.fields.get("witness"))
-            .all(|field| field.action == structures::blocks::ReadAction::Ordinal));
+        assert!(
+            reads
+                .values()
+                .all(|read| read.purpose != structures::encoded::ReadPurpose::FinalHostAnswer)
+        );
+        assert!(
+            reads
+                .values()
+                .any(|read| read.purpose == structures::encoded::ReadPurpose::OpaqueRustRead)
+        );
+        assert!(
+            reads
+                .values()
+                .filter_map(|read| read.fields.get("witness"))
+                .all(|field| field.action == structures::blocks::ReadAction::Ordinal)
+        );
         checks.push(quote! {
             {
                 let R = ScanTable::new((
@@ -1500,7 +1602,8 @@ fn blocked_external_witnesses_dedup_equal_values_without_inverse_codecs() {
             #(#checks)*
         }
     };
-    let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/cq-storage/src/lib.rs");
+    let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -1517,11 +1620,19 @@ fn blocked_emission_consumes_source_vectors_and_exact_summary_level() {
         fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
             let name = call.method.to_string();
             if name == "scan_positions" || name == "filter_rows" {
-                let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(rows), .. }) = &call.args[1] else {
+                let syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Int(rows),
+                    ..
+                }) = &call.args[1]
+                else {
                     panic!("source vector geometry must precede the closures");
                 };
                 assert_eq!(rows.base10_parse::<usize>().unwrap(), self.vector_rows);
-                if name == "scan_positions" { self.scans += 1; } else { self.filters += 1; }
+                if name == "scan_positions" {
+                    self.scans += 1;
+                } else {
+                    self.filters += 1;
+                }
             }
             syn::visit::visit_expr_method_call(self, call);
         }
@@ -1549,14 +1660,32 @@ fn blocked_emission_consumes_source_vectors_and_exact_summary_level() {
             let vector_rows = selected.encoded.blocks.sources[&source].vector_rows;
             assert_eq!(vector_rows, 1024);
             let expression = sequence_rows(&physical, &selected).unwrap();
-            let mut calls = GeometryCalls { vector_rows, scans: 0, filters: 0 };
+            let mut calls = GeometryCalls {
+                vector_rows,
+                scans: 0,
+                filters: 0,
+            };
             calls.visit_expr(&expression);
             assert_eq!(calls.scans, 1);
-            assert_eq!(calls.filters, 1, "opaque reads split the fused predicate run");
+            assert_eq!(
+                calls.filters, 1,
+                "opaque reads split the fused predicate run"
+            );
             let rendered = text(&expression);
-            assert!(rendered.contains(&format!("PruneMode :: {prune}")), "{rendered}");
-            assert_eq!(rendered.contains(". summaries ()"), block_summary, "{rendered}");
-            assert_eq!(rendered.contains(". vector_summaries ()"), vector_summary, "{rendered}");
+            assert!(
+                rendered.contains(&format!("PruneMode :: {prune}")),
+                "{rendered}"
+            );
+            assert_eq!(
+                rendered.contains(". summaries ()"),
+                block_summary,
+                "{rendered}"
+            );
+            assert_eq!(
+                rendered.contains(". vector_summaries ()"),
+                vector_summary,
+                "{rendered}"
+            );
         }
     }
 }

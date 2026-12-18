@@ -75,7 +75,9 @@ fn needed(
                         vec![HostRead::Exact]
                     }
                 }
-                Operator::Bounded(b) if b.closed_window() => vec![HostRead::Range, HostRead::Ordered],
+                Operator::Bounded(b) if b.closed_window() => {
+                    vec![HostRead::Range, HostRead::Ordered]
+                }
                 Operator::Merge(..) => vec![HostRead::Ordered],
                 // An eager semi may open the retained exact cursor its share
                 // forces later (ST-Share); otherwise it tests membership.
@@ -228,7 +230,10 @@ pub(crate) fn entry(
                 symbol_name(&d.name) == *result
                     && crate::executable::selection(&d.operator).is_some_and(|select| {
                         matches!(d.operator, Operator::Bounded(_))
-                            && select.condition.range_bounds().is_some_and(|(column, _)| [column] == *key)
+                            && select
+                                .condition
+                                .range_bounds()
+                                .is_some_and(|(column, _)| [column] == *key)
                     })
             });
             keyed || point || range

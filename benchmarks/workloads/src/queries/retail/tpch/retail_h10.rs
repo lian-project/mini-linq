@@ -81,26 +81,36 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
     assert!(CONFIGS.contains(&config), "unknown H10 configuration");
     let mut dictionaries = cq_load::Dictionaries::default();
     Ok(Data {
-        customer: <relation_loader!(Customer)>::parquet_interned_refined::<relation_refinement!(Customer)>(
+        customer: <relation_loader!(Customer)>::parquet_interned_refined::<
+            relation_refinement!(Customer),
+        >(
             root.join("customer.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        orders: <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
-            root.join("orders.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
-        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<relation_refinement!(Lineitem)>(
+        )?
+        .into_inner(),
+        orders:
+            <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
+                root.join("orders.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
+        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<
+            relation_refinement!(Lineitem),
+        >(
             root.join("lineitem.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        nation: <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
-            root.join("nation.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
+        nation:
+            <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
+                root.join("nation.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
         dictionaries,
     })
 }
@@ -169,7 +179,9 @@ pub fn canonical(rows: &[Answer]) -> Vec<Vec<String>> {
     rows.iter().map(canonical_row).collect()
 }
 
-pub fn canonical_row((key, name, revenue, balance, nation, address, phone, comment): &Answer) -> Vec<String> {
+pub fn canonical_row(
+    (key, name, revenue, balance, nation, address, phone, comment): &Answer,
+) -> Vec<String> {
     {
         vec![
             key.to_string(),

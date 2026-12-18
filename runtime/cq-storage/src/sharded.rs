@@ -294,9 +294,10 @@ impl<I, F> Sharded<I, F> {
     /// available metadata, never finalize lazy storage or enumerate keys.
     /// Missing per-shard metadata or overflow leaves the global count unknown.
     pub fn with_disjoint_key_count(mut self, read: impl Fn(&I) -> Option<u64>) -> Self {
-        self.published_keys = self.shards.iter().try_fold(0u64, |total, shard| {
-            total.checked_add(read(shard)?)
-        });
+        self.published_keys = self
+            .shards
+            .iter()
+            .try_fold(0u64, |total, shard| total.checked_add(read(shard)?));
         self
     }
 
@@ -440,7 +441,9 @@ impl<I: crate::RunFilterSource, F> crate::RunFilterSource for Sharded<I, F> {
     type Key = I::Key;
 
     fn key_runs(&self) -> impl Iterator<Item = &[Self::Key]> {
-        self.shards.iter().flat_map(crate::RunFilterSource::key_runs)
+        self.shards
+            .iter()
+            .flat_map(crate::RunFilterSource::key_runs)
     }
 }
 
@@ -477,7 +480,7 @@ macro_rules! routed_read {
 }
 routed_read!([K, V] Index<K, V>);
 routed_read!([K, V, C] crate::SortedRun<K, V, C>);
-routed_read!([K, V, C] crate::RadixRun<K, V, C>);
+routed_read!([K, V, C] crate::RadixSplineRun<K, V, C>);
 routed_read!([K, V] std::collections::BTreeMap<K, Vec<V>>);
 
 /// Shared routing function used by the Sequence key partition and its provider.
@@ -597,7 +600,9 @@ impl<K: Eq + Hash, V, I: Iterator<Item = (K, V)>> crate::BuildWithStatistics<I> 
 }
 
 impl<K: Eq + Hash, V> Index<K, V> {
-    fn build_specialized<const ROWS: bool, const MAX_GROUP: bool>(source: impl Iterator<Item = (K, V)>) -> Self {
+    fn build_specialized<const ROWS: bool, const MAX_GROUP: bool>(
+        source: impl Iterator<Item = (K, V)>,
+    ) -> Self {
         crate::count!(index_builds);
         let mut buckets: HashMap<K, Bucket<V>> = HashMap::default();
         let mut rows = 0;
@@ -652,7 +657,10 @@ where
     I: Iterator<Item = (K, V)>,
     S: crate::SidecarBuilder<K>,
 {
-    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(source: I, mut sidecar: S) -> (Self, S::Output) {
+    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(
+        source: I,
+        mut sidecar: S,
+    ) -> (Self, S::Output) {
         let index = crate::BuildWithStatistics::build_with_statistics::<ROWS, MAX_GROUP>(
             source.inspect(|(key, _)| sidecar.observe(key)),
         );
@@ -715,17 +723,34 @@ mod tests {
             for rows in [false, true] {
                 for max_group in [false, true] {
                     let index = match (rows, max_group) {
-                        (false, false) => Index::build_with_statistics::<false, false>(input.iter().copied()),
-                        (false, true) => Index::build_with_statistics::<false, true>(input.iter().copied()),
-                        (true, false) => Index::build_with_statistics::<true, false>(input.iter().copied()),
-                        (true, true) => Index::build_with_statistics::<true, true>(input.iter().copied()),
+                        (false, false) => {
+                            Index::build_with_statistics::<false, false>(input.iter().copied())
+                        }
+                        (false, true) => {
+                            Index::build_with_statistics::<false, true>(input.iter().copied())
+                        }
+                        (true, false) => {
+                            Index::build_with_statistics::<true, false>(input.iter().copied())
+                        }
+                        (true, true) => {
+                            Index::build_with_statistics::<true, true>(input.iter().copied())
+                        }
                     };
                     assert_eq!(index.stat_rows(), rows.then_some(input.len() as u64));
-                    assert_eq!(index.stat_keys(), Some(if input.is_empty() { 0 } else { 2 }));
-                    assert_eq!(index.stat_max_group(), max_group.then_some(if input.is_empty() { 0 } else { 2 }));
+                    assert_eq!(
+                        index.stat_keys(),
+                        Some(if input.is_empty() { 0 } else { 2 })
+                    );
+                    assert_eq!(
+                        index.stat_max_group(),
+                        max_group.then_some(if input.is_empty() { 0 } else { 2 })
+                    );
                     assert_eq!(
                         (&index).lookup(&1).collect::<Vec<_>>(),
-                        input.iter().filter_map(|&(key, value)| (key == 1).then_some(value)).collect::<Vec<_>>(),
+                        input
+                            .iter()
+                            .filter_map(|&(key, value)| (key == 1).then_some(value))
+                            .collect::<Vec<_>>(),
                     );
                 }
             }
@@ -737,12 +762,10 @@ mod tests {
         for rows in [vec![], vec![(1, 10), (1, 10), (2, 20), (1, 11)]] {
             let polls = std::cell::Cell::new(0);
             let mut input = rows.iter().copied();
-            let index = Index::build_with_statistics::<true, false>(
-                std::iter::from_fn(|| {
-                    polls.set(polls.get() + 1);
-                    input.next()
-                }),
-            );
+            let index = Index::build_with_statistics::<true, false>(std::iter::from_fn(|| {
+                polls.set(polls.get() + 1);
+                input.next()
+            }));
             assert_eq!(polls.get(), rows.len() + 1);
             for _ in 0..3 {
                 assert_eq!(index.stat_rows(), Some(rows.len() as u64));
@@ -779,12 +802,11 @@ mod tests {
                 *oracle.entry(key).or_default() += 1;
             }
             let polls = std::cell::Cell::new(0);
-            let index = Index::build_with_statistics::<true, true>(
-                rows.iter().map(|&(key, value)| {
+            let index =
+                Index::build_with_statistics::<true, true>(rows.iter().map(|&(key, value)| {
                     polls.set(polls.get() + 1);
                     (Collision(key), value)
-                }),
-            );
+                }));
             // Construction remains eager; immutable reads do no further work.
             assert_eq!(polls.get(), rows.len());
             for _ in 0..3 {
@@ -872,7 +894,7 @@ mod tests {
                 parts[route_index(&row.0, count)].push(row);
             }
             let hash = Sharded::<Index<u32, u32>>::build_parts(parts.clone());
-            let radix = Sharded::<crate::RadixRun<u32, u32>>::build_parts(parts);
+            let radix = Sharded::<crate::RadixSplineRun<u32, u32>>::build_parts(parts);
             check(&hash);
             check(&radix);
             assert_eq!((&radix).lookup(&5).collect::<Vec<_>>(), [9, 9]);
@@ -1092,23 +1114,31 @@ mod tests {
         }
         assert_eq!(reads.get(), 3);
         let unknown = Sharded::from_parts(vec![Some(2u64), None]);
-        assert_eq!(unknown.with_disjoint_key_count(|keys| *keys).stat_keys(), None);
+        assert_eq!(
+            unknown.with_disjoint_key_count(|keys| *keys).stat_keys(),
+            None
+        );
         let overflow = Sharded::from_parts(vec![Some(u64::MAX), Some(1)]);
-        assert_eq!(overflow.with_disjoint_key_count(|keys| *keys).stat_keys(), None);
+        assert_eq!(
+            overflow.with_disjoint_key_count(|keys| *keys).stat_keys(),
+            None
+        );
         let empty = Sharded::from_parts(vec![Some(0u64), Some(0)]);
-        assert_eq!(empty.with_disjoint_key_count(|keys| *keys).stat_keys(), Some(0));
+        assert_eq!(
+            empty.with_disjoint_key_count(|keys| *keys).stat_keys(),
+            Some(0)
+        );
     }
 
     #[test]
     fn borrowed_sharded_multirun_preserves_unknown_global_statistics() {
-        let mut first = crate::RadixRun::from_pairs((0u64..256).map(|key| (key, key)));
+        let mut first = crate::RadixSplineRun::from_pairs((0u64..256).map(|key| (key, key)));
         first.merge([(7, 1000), (300, 2000)]);
-        let second = crate::RadixRun::from_pairs([(600u64, 3000u64)]);
-        let index = Sharded::from_parts_with_router(
-            vec![first, second],
-            |key: &u64, _: usize| usize::from(*key >= 512),
-        )
-        .with_disjoint_key_count(crate::RadixRun::stat_keys);
+        let second = crate::RadixSplineRun::from_pairs([(600u64, 3000u64)]);
+        let index = Sharded::from_parts_with_router(vec![first, second], |key: &u64, _: usize| {
+            usize::from(*key >= 512)
+        })
+        .with_disjoint_key_count(crate::RadixSplineRun::stat_keys);
         assert_eq!(index.stat_keys(), None);
         assert_eq!(index.shards[0].stat_keys(), None);
         assert_eq!(index.shards[0].stat_runs(), Some(2));
@@ -1139,7 +1169,9 @@ mod tests {
         }
         let (index, filter) = Sharded::build_from_parts_with_router_and_sidecar(
             &parts,
-            |part, builder| Index::build_with_sidecar::<true, true>(part.iter().copied(), builder).0,
+            |part, builder| {
+                Index::build_with_sidecar::<true, true>(part.iter().copied(), builder).0
+            },
             FullKey,
             AdaptiveMembership::<u64, 64>::sidecar_builder,
         );

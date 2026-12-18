@@ -1,5 +1,5 @@
 use cq_lang_physical::{self as ir, Choice, Mode, Operator};
-use cq_rewrite_passes::{canon_prefixes, lazy_semijoins, merge_joins, smallest_intersections};
+use cq_rewrite_passes::{eager_distinct, lazy_semijoins, merge_joins, smallest_intersections};
 use cq_testkit::{PassCase, SCENARIOS, Scenario, semantics};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -191,34 +191,34 @@ fn merge_preserves_retention_and_allows_same_key_stream_chains() {
 }
 
 #[test]
-fn canon_output_is_pinned_and_existing_boundaries_are_preserved() {
+fn eager_distinct_output_is_pinned_and_existing_boundaries_are_preserved() {
     let source = scenario("fine_triangle").parse_physical().unwrap();
-    let expected = include_str!("fixtures/canon.physical");
-    conform(source.clone(), expected, canon_prefixes, "fine_triangle");
+    let expected = include_str!("fixtures/eager_distinct.physical");
+    conform(source.clone(), expected, eager_distinct, "fine_triangle");
     assert_eq!(
-        canon_prefixes(&source, quote!(r1)).unwrap(),
+        eager_distinct(&source, quote!(r1)).unwrap(),
         syn::parse_str::<ir::Program>(expected).unwrap()
     );
-    assert!(canon_prefixes(&source, quote!(r7)).is_err());
-    let target = canon_prefixes(&source, quote!()).unwrap();
-    assert_eq!(canon_prefixes(&target, quote!()).unwrap(), target);
+    assert!(eager_distinct(&source, quote!(r7)).is_err());
+    let target = eager_distinct(&source, quote!()).unwrap();
+    assert_eq!(eager_distinct(&target, quote!()).unwrap(), target);
     assert_eq!(target.program.definitions[7], source.program.definitions[7]);
 }
 
 #[test]
-fn canon_avoids_projection_that_preserves_an_inferred_key() {
+fn eager_distinct_avoids_projection_that_preserves_an_inferred_key() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation R(a:i32); r = let rename R {a -> x};
         b = pipe bind r with y:i32 = (*x + 1);
         p = pipe project b keep {x}; return p as answer(x);
     });
-    assert_eq!(canon_prefixes(&source, quote!()).unwrap(), source);
-    assert_eq!(canon_prefixes(&source, quote!(p)).unwrap(), source);
+    assert_eq!(eager_distinct(&source, quote!()).unwrap(), source);
+    assert_eq!(eager_distinct(&source, quote!(p)).unwrap(), source);
     cq_structure_selection::compile(&source).unwrap();
 }
 
 #[test]
-fn canon_prefixes_propagates_new_boundaries_before_later_decisions() {
+fn eager_distinct_propagates_new_boundaries_before_later_decisions() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation R(a:i32,b:i32,c:i32);
         r = pipe rename R {a -> x,b -> y,c -> z};
@@ -227,7 +227,7 @@ fn canon_prefixes_propagates_new_boundaries_before_later_decisions() {
         q = pipe project b keep {x,y};
         return canon q as answer(x,y);
     });
-    let target = canon_prefixes(&source, quote!(all)).unwrap();
+    let target = eager_distinct(&source, quote!(all)).unwrap();
     assert!(target.program.definitions[1].canon.is_some());
     assert!(target.program.definitions[3].canon.is_none());
 }
@@ -248,7 +248,7 @@ fn canonical_projects_preserves_needed_upstream_union_boundary() {
 }
 
 #[test]
-fn canon_records_the_choice_without_classifying_column_types() {
+fn eager_distinct_records_the_choice_without_classifying_column_types() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation R(a:i32,b:f64,c:i32);
         r = pipe rename R {a -> x,b -> y,c -> z};
@@ -258,8 +258,8 @@ fn canon_records_the_choice_without_classifying_column_types() {
     let mut expected = source.clone();
     expected.program.definitions[1].canon = Some(Default::default());
     expected.program.definitions[1].mode = syn::parse_quote!(let);
-    assert_eq!(canon_prefixes(&source, quote!(all)).unwrap(), expected);
-    assert_eq!(canon_prefixes(&source, quote!(p)).unwrap(), expected);
+    assert_eq!(eager_distinct(&source, quote!(all)).unwrap(), expected);
+    assert_eq!(eager_distinct(&source, quote!(p)).unwrap(), expected);
 }
 
 #[test]
@@ -386,9 +386,7 @@ fn smallest_definition_advice_rejects_missing_and_inadmissible_sites() {
         .push(union.program.definitions[2].clone());
     ambiguous.program.returned = syn::parse_quote!(both);
     ir::contract::check(&ambiguous).unwrap();
-    assert!(
-        smallest_intersections(&ambiguous, quote!(smallest(r, s, t))).is_ok()
-    );
+    assert!(smallest_intersections(&ambiguous, quote!(smallest(r, s, t))).is_ok());
 }
 
 #[test]
@@ -509,11 +507,7 @@ fn smallest_visits_independent_pairs_hoisted_before_the_current_candidate() {
         target
     );
     assert_eq!(
-        smallest_intersections(
-            &source,
-            quote!(smallest(r, s), smallest(v, w))
-        )
-        .unwrap(),
+        smallest_intersections(&source, quote!(smallest(r, s), smallest(v, w))).unwrap(),
         target
     );
     assert_eq!(smallest_intersections(&target, quote!()).unwrap(), target);
@@ -647,7 +641,7 @@ fn all_corpus_programs_preserve_erasure_contract_and_set_answers() {
         let source = scenario.parse_physical().unwrap();
         for rewrite in [
             merge_joins,
-            canon_prefixes,
+            eager_distinct,
             smallest_intersections,
             lazy_semijoins,
         ] {

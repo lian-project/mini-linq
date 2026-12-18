@@ -71,8 +71,13 @@ const OBSERVED_COMPILE: &str = "crate::tpch_runtime::certify_compile!";
 /// The configuration module a `--planner` pipeline replaces the plan of.
 const DEFAULT_MODULE: &str = "default";
 /// Every observed boundary, in `certify::certify_stages`'s order.
-const OBSERVED: [&str; 5] =
-    [BOUNDARIES[0], BOUNDARIES[1], STAGE_BOUNDARIES[0], STAGE_BOUNDARIES[1], STAGE_BOUNDARIES[2]];
+const OBSERVED: [&str; 5] = [
+    BOUNDARIES[0],
+    BOUNDARIES[1],
+    STAGE_BOUNDARIES[0],
+    STAGE_BOUNDARIES[1],
+    STAGE_BOUNDARIES[2],
+];
 /// Separates the runtime text from the observer macros appended to its copy.
 const MARKER: &str = "\n// `cargo xtask certify --tpch` observer (xtask/src/tpch/certify.rs).\n";
 
@@ -123,7 +128,9 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
                 cq_workloads::tpch::CASES
                     .iter()
                     .find(|case| case.name == name)
-                    .ok_or_else(|| format!("unknown TPC-H kernel `{name}`; see cq_workloads::tpch::CASES"))
+                    .ok_or_else(|| {
+                        format!("unknown TPC-H kernel `{name}`; see cq_workloads::tpch::CASES")
+                    })
             })
             .collect::<std::result::Result<_, _>>()?
     };
@@ -150,12 +157,20 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
         fs::read_to_string(&runtime).map_err(|error| format!("{}: {error}", runtime.display()))?;
     let sources: Vec<PathBuf> = cases
         .iter()
-        .map(|case| root.join(case.rust_path.strip_prefix("workloads/").unwrap_or(case.rust_path)))
+        .map(|case| {
+            root.join(
+                case.rust_path
+                    .strip_prefix("workloads/")
+                    .unwrap_or(case.rust_path),
+            )
+        })
         .collect();
     for source in &sources {
-        let text = fs::read_to_string(source).map_err(|error| format!("{}: {error}", source.display()))?;
-        let tokens: TokenStream =
-            text.parse().map_err(|error| format!("{}: {error}", source.display()))?;
+        let text =
+            fs::read_to_string(source).map_err(|error| format!("{}: {error}", source.display()))?;
+        let tokens: TokenStream = text
+            .parse()
+            .map_err(|error| format!("{}: {error}", source.display()))?;
         if compile_sites(tokens) != 0 {
             return Err(format!(
                 "{} invokes compile! itself; only the tpch_runtime.rs compile sites are observed",
@@ -167,7 +182,9 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
     let mut bins = BTreeMap::new();
     for (p, pipeline) in pipelines.iter().enumerate() {
         for boundary in OBSERVED {
-            let copy = crate_directory.join("runtime").join(format!("p{p}--{boundary}.rs"));
+            let copy = crate_directory
+                .join("runtime")
+                .join(format!("p{p}--{boundary}.rs"));
             let text = observed_runtime(
                 &runtime_text,
                 runtime.parent().expect("a file has a parent"),
@@ -192,7 +209,8 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
     // Counts of the `default` module per pipeline, and of every authored
     // configuration module (authored pipeline only), per path: token text,
     // encoder, physical and sequence (`certify::certify_stages`).
-    let mut counts: Vec<[BTreeMap<&'static str, usize>; 4]> = vec![Default::default(); pipelines.len()];
+    let mut counts: Vec<[BTreeMap<&'static str, usize>; 4]> =
+        vec![Default::default(); pipelines.len()];
     let mut authored: BTreeMap<String, [BTreeMap<&'static str, usize>; 4]> = BTreeMap::new();
     let mut disagreements = Vec::new();
     let mut validated: BTreeMap<Vec<Vec<String>>, ([Verdict; 4], usize, PathBuf)> = BTreeMap::new();
@@ -204,7 +222,9 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
         let mut lines = String::new();
         for case in &cases {
             let observations = OBSERVED.map(|boundary| {
-                observed.remove(&certify::bin_name(case.name, p, boundary)).unwrap_or_default()
+                observed
+                    .remove(&certify::bin_name(case.name, p, boundary))
+                    .unwrap_or_default()
             });
             let modules: BTreeSet<&str> = if pipeline.plan.is_none() {
                 observations
@@ -215,7 +235,10 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
             } else {
                 BTreeSet::new()
             };
-            let mut modules: Vec<&str> = modules.into_iter().filter(|m| *m != DEFAULT_MODULE).collect();
+            let mut modules: Vec<&str> = modules
+                .into_iter()
+                .filter(|m| *m != DEFAULT_MODULE)
+                .collect();
             modules.insert(0, DEFAULT_MODULE);
             for module in modules {
                 let module_directory = directory.join(case.name).join(module.replace("::", "-"));
@@ -236,10 +259,15 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
                     }));
                 }
                 let observed = |boundary: &str| {
-                    &results[OBSERVED.iter().position(|b| *b == boundary).expect("an observed boundary")]
+                    &results[OBSERVED
+                        .iter()
+                        .position(|b| *b == boundary)
+                        .expect("an observed boundary")]
                 };
-                let key: Option<Vec<Vec<String>>> =
-                    results.iter().map(|result| result.as_ref().ok().cloned()).collect();
+                let key: Option<Vec<Vec<String>>> = results
+                    .iter()
+                    .map(|result| result.as_ref().ok().cloned())
+                    .collect();
                 let ([verdict, token_verdict, physical_verdict, sequence_verdict], queues) =
                     match key.as_ref().and_then(|key| validated.get(key)) {
                         Some((verdicts, queues, first)) => {
@@ -247,13 +275,22 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
                             // (diagnostics stay this observer's own).
                             for entry in fs::read_dir(first)? {
                                 let path = entry?.path();
-                                let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-                                if path.is_file() && name != "same-as.txt" && !name.ends_with(".diagnostics.txt") {
+                                let name = path
+                                    .file_name()
+                                    .and_then(|name| name.to_str())
+                                    .unwrap_or_default();
+                                if path.is_file()
+                                    && name != "same-as.txt"
+                                    && !name.ends_with(".diagnostics.txt")
+                                {
                                     fs::copy(&path, module_directory.join(name))?;
                                 }
                             }
                             let first = first.strip_prefix(&out).unwrap_or(first);
-                            fs::write(module_directory.join("same-as.txt"), format!("{}\n", first.display()))?;
+                            fs::write(
+                                module_directory.join("same-as.txt"),
+                                format!("{}\n", first.display()),
+                            )?;
                             (verdicts.clone(), *queues)
                         }
                         None => {
@@ -261,21 +298,35 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
                                 certify::certify_case(&certify, &module_directory, observed)?;
                             let (physical_verdict, sequence_verdict) =
                                 certify::certify_stages(&certify, &module_directory, observed)?;
-                            let verdicts = [verdict, token_verdict, physical_verdict, sequence_verdict];
+                            let verdicts =
+                                [verdict, token_verdict, physical_verdict, sequence_verdict];
                             if let Some(key) = key {
-                                validated.insert(key, (verdicts.clone(), queues, module_directory.clone()));
+                                validated.insert(
+                                    key,
+                                    (verdicts.clone(), queues, module_directory.clone()),
+                                );
                             }
                             (verdicts, queues)
                         }
                     };
-                let paths = [&token_verdict, &verdict, &physical_verdict, &sequence_verdict];
+                let paths = [
+                    &token_verdict,
+                    &verdict,
+                    &physical_verdict,
+                    &sequence_verdict,
+                ];
                 if module == DEFAULT_MODULE {
                     for (counts, verdict) in counts[p].iter_mut().zip(paths) {
                         *counts.entry(verdict.name()).or_default() += 1;
                     }
                 }
                 if pipeline.plan.is_none() {
-                    for (counts, verdict) in authored.entry(module.to_owned()).or_default().iter_mut().zip(paths) {
+                    for (counts, verdict) in authored
+                        .entry(module.to_owned())
+                        .or_default()
+                        .iter_mut()
+                        .zip(paths)
+                    {
                         *counts.entry(verdict.name()).or_default() += 1;
                     }
                 }
@@ -326,15 +377,30 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
             println!();
         }
     };
-    for (path, title) in ["token text", "encoder (comparison)", "physical (RA′, IX, Physical)", "sequence (Structures, Sequence)"].into_iter().enumerate() {
+    for (path, title) in [
+        "token text",
+        "encoder (comparison)",
+        "physical (RA′, IX, Physical)",
+        "sequence (Structures, Sequence)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
         table(
             &format!("module default, {title}"),
-            pipelines.iter().zip(&counts).map(|(pipeline, counts)| (pipeline.label.as_str(), &counts[path])).collect(),
+            pipelines
+                .iter()
+                .zip(&counts)
+                .map(|(pipeline, counts)| (pipeline.label.as_str(), &counts[path]))
+                .collect(),
         );
         if !authored.is_empty() {
             table(
                 &format!("authored modules, {title}"),
-                authored.iter().map(|(module, counts)| (module.as_str(), &counts[path])).collect(),
+                authored
+                    .iter()
+                    .map(|(module, counts)| (module.as_str(), &counts[path]))
+                    .collect(),
             );
         }
     }
@@ -342,7 +408,10 @@ pub(crate) fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
     if disagreements.is_empty() {
         println!("token-text and encoder verdicts agree on every kernel configuration");
     } else {
-        println!("token-text and encoder verdicts differ on {} kernel configurations:", disagreements.len());
+        println!(
+            "token-text and encoder verdicts differ on {} kernel configurations:",
+            disagreements.len()
+        );
         for line in &disagreements {
             println!("  {line}");
         }
@@ -408,8 +477,9 @@ fn observed_runtime(
 }
 
 fn observer_macros(boundary: &str, plan: Option<&TokenStream>) -> String {
-    let observe =
-        format!("observe {{ boundary = {boundary}; stage = crate::tpch_runtime::certify_payload; }}");
+    let observe = format!(
+        "observe {{ boundary = {boundary}; stage = crate::tpch_runtime::certify_payload; }}"
+    );
     let compile = match plan {
         None => format!(
             "macro_rules! certify_compile {{\n    ($($tokens:tt)*) => {{ ::mini_linq::compile! {{ {observe} $($tokens)* }} }};\n}}\n"
@@ -452,13 +522,19 @@ fn write_if_changed(path: &Path, contents: &str) -> Result<()> {
 
 /// Check every observer binary of the generated crate (`cargo check`; nothing
 /// is linked or run) and collect its payloads per configuration module.
-fn observe(directory: &Path, bins: &BTreeMap<String, String>) -> Result<BTreeMap<String, Observation>> {
+fn observe(
+    directory: &Path,
+    bins: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, Observation>> {
     let sources = directory.join("src/bin");
     if sources.exists() {
         fs::remove_dir_all(&sources)?;
     }
     fs::create_dir_all(&sources)?;
-    write_if_changed(&directory.join("Cargo.toml"), &compile::manifest("mini-linq-certify-tpch-observer")?)?;
+    write_if_changed(
+        &directory.join("Cargo.toml"),
+        &compile::manifest("mini-linq-certify-tpch-observer")?,
+    )?;
     write_if_changed(
         &directory.join("Cargo.lock"),
         &fs::read_to_string(crate::cargo::lockfile()?)?,
@@ -469,24 +545,43 @@ fn observe(directory: &Path, bins: &BTreeMap<String, String>) -> Result<BTreeMap
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(|path| PathBuf::from(path).join("certify-tpch-observers"))
         .unwrap_or_else(|| directory.join("../observer-target"));
-    eprintln!("expanding {} TPC-H kernel observers in {}", bins.len(), directory.display());
+    eprintln!(
+        "expanding {} TPC-H kernel observers in {}",
+        bins.len(),
+        directory.display()
+    );
     let output = crate::cargo::command()
         .current_dir(directory)
-        .args(["check", "--offline", "--keep-going", "--bins", "--message-format=json"])
+        .args([
+            "check",
+            "--offline",
+            "--keep-going",
+            "--bins",
+            "--message-format=json",
+        ])
         .env("CARGO_TARGET_DIR", &target)
         .output()?;
     let mut observed: BTreeMap<String, Observation> = BTreeMap::new();
     for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-        let Some(target) = message["target"]["name"].as_str() else { continue };
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let Some(target) = message["target"]["name"].as_str() else {
+            continue;
+        };
         if message["reason"] != "compiler-message" || message["message"]["level"] != "error" {
             continue;
         }
         let observation = observed.entry(target.to_owned()).or_default();
         let text = message["message"]["message"].as_str().unwrap_or_default();
-        if let Some((module, payload)) = text.strip_prefix(PAYLOAD).and_then(|text| text.split_once('\n')) {
+        if let Some((module, payload)) = text
+            .strip_prefix(PAYLOAD)
+            .and_then(|text| text.split_once('\n'))
+        {
             // `module_path!()` of the configuration module: `<bin>::query::<module>`.
-            let module = module.split_once("::query::").map_or(module, |(_, module)| module);
+            let module = module
+                .split_once("::query::")
+                .map_or(module, |(_, module)| module);
             let payloads = observation.modules.entry(module.to_owned()).or_default();
             if !payloads.iter().any(|seen| seen == payload) {
                 payloads.push(payload.to_owned());
@@ -500,7 +595,8 @@ fn observe(directory: &Path, bins: &BTreeMap<String, String>) -> Result<BTreeMap
     for name in bins.keys() {
         let observation = observed.entry(name.clone()).or_default();
         if observation.modules.is_empty() && observation.diagnostics.is_empty() {
-            observation.diagnostics = format!("observer crate failed before expansion:\n{cargo_error}");
+            observation.diagnostics =
+                format!("observer crate failed before expansion:\n{cargo_error}");
         }
     }
     Ok(observed)

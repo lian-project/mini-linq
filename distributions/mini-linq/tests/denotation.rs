@@ -24,7 +24,7 @@ fn every_planner_preserves_total_rust_and_relational_selection() {
         for heuristic in [
             cq_order::Heuristic::Written,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+            cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
             for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
@@ -32,7 +32,10 @@ fn every_planner_preserves_total_rust_and_relational_selection() {
                 let ordered = cq_order::compile(&source, &options).unwrap();
                 cq_order::check(&source, &ordered, &options).unwrap();
                 {
-                    for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::Tree] {
+                    for semijoins in [
+                        cq_reduce::Reductions::None,
+                        cq_reduce::Reductions::FullReducer,
+                    ] {
                         let reduction = cq_reduce::Options { semijoins };
                         let vo = cq_reduce::compile(&source, &ordered, &reduction).unwrap();
                         cq_reduce::check(&source, &ordered, &vo, &reduction).unwrap();
@@ -44,11 +47,23 @@ fn every_planner_preserves_total_rust_and_relational_selection() {
                         cq_physical_lowering::check(&ix, &physical).unwrap();
                         let structures = cq_structure_selection::compile(&physical).unwrap();
                         cq_structure_selection::check(&physical, &structures).unwrap();
-                        let sequence = cq_sequence_lowering::compile(&physical, &structures).unwrap();
+                        let sequence =
+                            cq_sequence_lowering::compile(&physical, &structures).unwrap();
                         cq_sequence_lowering::check(&physical, &structures, &sequence).unwrap();
-                        let analysis =
-                            cq_lang_sequence::check_grading(&physical, &structures, &sequence, &machine).unwrap();
-                        let expression = cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
+                        let analysis = cq_lang_sequence::check_grading(
+                            &physical,
+                            &structures,
+                            &sequence,
+                            &machine,
+                        )
+                        .unwrap();
+                        let expression = cq_sequence_pull::translate(
+                            &physical,
+                            &structures,
+                            &sequence,
+                            &analysis,
+                        )
+                        .unwrap();
                         tests.push(quote!({ #bindings let rows: Vec<_> = (#expression).into_iter().collect(); assert!(rows.is_empty()); }));
                     }
                 }
@@ -79,8 +94,10 @@ fn every_planner_preserves_total_rust_and_relational_selection() {
     );
     let sequence = cq_sequence_lowering::compile(&physical, &structures).unwrap();
     cq_sequence_lowering::check(&physical, &structures, &sequence).unwrap();
-    let analysis = cq_lang_sequence::check_grading(&physical, &structures, &sequence, &machine).unwrap();
-    let expression = cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
+    let analysis =
+        cq_lang_sequence::check_grading(&physical, &structures, &sequence, &machine).unwrap();
+    let expression =
+        cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
     tests.push(quote!({
         let R: &[(i32,)] = &[(0,)]; let S: &[(i32,)] = &[]; let T: &[(i32,)] = &[(1,)];
         let rows: Vec<_> = (#expression).into_iter().collect(); assert!(rows.is_empty());

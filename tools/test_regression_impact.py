@@ -281,31 +281,31 @@ class ImpactTests(unittest.TestCase):
                 self.assertEqual(diff[-3:], [since, until, "--"])
 
     def gpu_workspace(self):
-        self.put("features/gpu/Cargo.toml", '[workspace]\nmembers = ["datalog", "tpch"]\n')
+        self.put("features/gpu/Cargo.toml", '[workspace]\nmembers = ["sequence", "tpch"]\n')
         for name, directory, target in (
-            ("gpu-datalog", "features/gpu/datalog", "datalog"),
+            ("gpu-sequence", "features/gpu/sequence", "sequence"),
             ("gpu-tpch", "features/gpu/tpch", "tpch"),
         ):
             self.put(f"{directory}/Cargo.toml", f'[package]\nname = "{name}"\nversion = "0.1.0"\n')
             self.packages[name] = self.package(name, directory)
             self.packages[name]["targets"] = [{"name": target, "kind": ["test"]}]
-        graph = self.graph("features/gpu", ["gpu-datalog", "gpu-tpch"],
-                           {"gpu-datalog": ["feature"], "gpu-tpch": ["runtime"]})
+        graph = self.graph("features/gpu", ["gpu-sequence", "gpu-tpch"],
+                           {"gpu-sequence": ["feature"], "gpu-tpch": ["runtime"]})
         self.metadata["features/gpu/Cargo.toml"] = graph
-        datalog = ["gpu-datalog", "manifest-target-test", "datalog", "features/gpu/Cargo.toml"]
+        sequence = ["gpu-sequence", "manifest-target-test", "sequence", "features/gpu/Cargo.toml"]
         tpch = ["gpu-tpch", "manifest-target-test", "tpch", "features/gpu/Cargo.toml"]
-        self.rows.extend([datalog, tpch])
-        return datalog, tpch
+        self.rows.extend([sequence, tpch])
+        return sequence, tpch
 
     def test_matching_target_not_sibling_workspace_members_controls_closure(self):
-        datalog, tpch = self.gpu_workspace()
+        sequence, tpch = self.gpu_workspace()
         impact = self.impact(["features/one/src/lib.rs"])
-        self.assertTrue(impact.reasons(datalog))
+        self.assertTrue(impact.reasons(sequence))
         self.assertEqual(impact.reasons(tpch), [])
 
     def test_feature_target_uses_explicit_package_and_test(self):
         self.gpu_workspace()
-        row = ["gpu-datalog", "manifest-feature-test", "datalog@all-features",
+        row = ["gpu-sequence", "manifest-feature-test", "sequence@all-features",
                "features/gpu/Cargo.toml"]
         self.rows.append(row)
         impact = self.impact(["features/one/src/lib.rs"])
@@ -314,10 +314,10 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(impact.reasons(row), [])
 
     def test_historical_lock_walk_excludes_unrelated_sibling_packages(self):
-        datalog, tpch = self.gpu_workspace()
+        sequence, tpch = self.gpu_workspace()
         self.historical_snapshot()
         self.historical["features/gpu/Cargo.lock"] = (
-            'version = 4\n[[package]]\nname = "gpu-datalog"\nversion = "0.1.0"\n'
+            'version = 4\n[[package]]\nname = "gpu-sequence"\nversion = "0.1.0"\n'
             'dependencies = ["feature"]\n'
             '[[package]]\nname = "gpu-tpch"\nversion = "0.1.0"\n'
             'dependencies = ["runtime"]\n'
@@ -325,7 +325,7 @@ class ImpactTests(unittest.TestCase):
             '[[package]]\nname = "runtime"\nversion = "0.1.0"\n'
         )
         impact = self.impact(["features/one/src/lib.rs"], until="end")
-        self.assertTrue(impact.reasons(datalog))
+        self.assertTrue(impact.reasons(sequence))
         self.assertEqual(impact.reasons(tpch), [])
 
     def test_manifest_test_selects_package_not_workspace_defaults(self):

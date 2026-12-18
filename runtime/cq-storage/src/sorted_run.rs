@@ -58,10 +58,7 @@ pub(crate) struct RunRows<K, V, C = Vec<V>> {
 }
 
 impl<K: Ord + Copy, V: Copy, C: crate::ItemColumns<Row = V>> RunRows<K, V, C> {
-    pub(crate) fn from_pairs(
-        source: impl IntoIterator<Item = (K, V)>,
-        max_group: bool,
-    ) -> Self {
+    pub(crate) fn from_pairs(source: impl IntoIterator<Item = (K, V)>, max_group: bool) -> Self {
         crate::count!(index_builds);
         let mut pairs: Vec<_> = source.into_iter().collect();
         pairs.sort_by_key(|pair| pair.0);
@@ -434,7 +431,10 @@ where
     I: Iterator<Item = (K, V)>,
     S: crate::SidecarBuilder<K>,
 {
-    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(source: I, mut sidecar: S) -> (Self, S::Output) {
+    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(
+        source: I,
+        mut sidecar: S,
+    ) -> (Self, S::Output) {
         let run = Self::from_pairs_with_statistics(
             source.inspect(|(key, _)| sidecar.observe(key)),
             C::default(),
@@ -528,19 +528,34 @@ mod tests {
             for dense in [false, true] {
                 let (rows, keys, maximum, runs, bounds) = if dense {
                     let run = SortedRun::from_pairs(input.iter().copied(), I64Codec);
-                    (run.stat_rows(), run.stat_keys(), run.stat_max_group(), run.stat_runs(),
-                     run.key_bounds().map(|(&lo, &hi)| (lo, hi)))
+                    (
+                        run.stat_rows(),
+                        run.stat_keys(),
+                        run.stat_max_group(),
+                        run.stat_runs(),
+                        run.key_bounds().map(|(&lo, &hi)| (lo, hi)),
+                    )
                 } else {
                     let run = SortedRun::from_pairs(input.iter().copied(), NoDense);
-                    (run.stat_rows(), run.stat_keys(), run.stat_max_group(), run.stat_runs(),
-                     run.key_bounds().map(|(&lo, &hi)| (lo, hi)))
+                    (
+                        run.stat_rows(),
+                        run.stat_keys(),
+                        run.stat_max_group(),
+                        run.stat_runs(),
+                        run.key_bounds().map(|(&lo, &hi)| (lo, hi)),
+                    )
                 };
                 assert_eq!(rows, Some(input.len() as u64));
                 assert_eq!(keys, Some(oracle.len() as u64));
                 assert_eq!(maximum, Some(oracle.values().copied().max().unwrap_or(0)));
                 assert_eq!(runs, Some(u64::from(!input.is_empty())));
-                assert_eq!(bounds, oracle.first_key_value().zip(oracle.last_key_value())
-                    .map(|((&lo, _), (&hi, _))| (lo, hi)));
+                assert_eq!(
+                    bounds,
+                    oracle
+                        .first_key_value()
+                        .zip(oracle.last_key_value())
+                        .map(|((&lo, _), (&hi, _))| (lo, hi))
+                );
             }
         }
     }
@@ -560,19 +575,33 @@ mod tests {
                 let run = if requested {
                     SortedRun::<_, _, C>::build_with_statistics::<true, true>(input.iter().copied())
                 } else {
-                    SortedRun::<_, _, C>::build_with_statistics::<true, false>(input.iter().copied())
+                    SortedRun::<_, _, C>::build_with_statistics::<true, false>(
+                        input.iter().copied(),
+                    )
                 };
                 let maximum = requested.then(|| {
-                    oracle.values().map(|items| items.len() as u64).max().unwrap_or(0)
+                    oracle
+                        .values()
+                        .map(|items| items.len() as u64)
+                        .max()
+                        .unwrap_or(0)
                 });
                 assert_eq!(run.stat_rows(), Some(input.len() as u64));
                 assert_eq!(run.stat_keys(), Some(oracle.len() as u64));
                 assert_eq!(run.stat_max_group(), maximum);
                 assert_eq!(run.stat_runs(), Some(u64::from(!input.is_empty())));
-                assert_eq!(run.key_bounds(), oracle.first_key_value().zip(oracle.last_key_value())
-                    .map(|((lo, _), (hi, _))| (lo, hi)));
+                assert_eq!(
+                    run.key_bounds(),
+                    oracle
+                        .first_key_value()
+                        .zip(oracle.last_key_value())
+                        .map(|((lo, _), (hi, _))| (lo, hi))
+                );
                 assert_eq!((&run).rows().collect::<Vec<_>>(), expected);
-                assert_eq!(run.items(), expected.iter().map(|pair| pair.1).collect::<Vec<_>>());
+                assert_eq!(
+                    run.items(),
+                    expected.iter().map(|pair| pair.1).collect::<Vec<_>>()
+                );
                 for (&key, items) in &oracle {
                     assert_eq!((&run).lookup(&key).collect::<Vec<_>>(), *items);
                     let (begin, end) = run.range(&key);
@@ -586,7 +615,9 @@ mod tests {
             vec![],
             vec![(2, 7), (1, 9), (2, 7), (1, 9), (2, 3)],
             vec![(i64::MAX, 1), (i64::MIN, 2), (i64::MAX, 1)],
-            (0..2049).map(|i| (((i * 73) % 31) as i64 - 15, i)).collect(),
+            (0..2049)
+                .map(|i| (((i * 73) % 31) as i64 - 15, i))
+                .collect(),
         ] {
             check::<NoDense>(&input);
             check::<I64Codec>(&input);
@@ -598,7 +629,8 @@ mod tests {
         for requested in [false, true] {
             let left = RunRows::<_, _>::from_pairs((0..2050).map(|key| (key, key)), requested);
             let right = RunRows::<_, _>::from_pairs(
-                (0..2050).flat_map(|key| (0..if key == 1023 { 17 } else { 2 }).map(move |v| (key, v))),
+                (0..2050)
+                    .flat_map(|key| (0..if key == 1023 { 17 } else { 2 }).map(move |v| (key, v))),
                 requested,
             );
             let merged = RunRows::merge(&left, &right, requested);
@@ -609,7 +641,10 @@ mod tests {
             expected.sort_by_key(|pair| pair.0);
             assert_eq!(merged.rows().collect::<Vec<_>>(), expected);
             let empty = RunRows::<i32, i32>::from_pairs([], requested);
-            assert_eq!(RunRows::merge(&empty, &empty, requested).max_group, requested.then_some(0));
+            assert_eq!(
+                RunRows::merge(&empty, &empty, requested).max_group,
+                requested.then_some(0)
+            );
         }
     }
 

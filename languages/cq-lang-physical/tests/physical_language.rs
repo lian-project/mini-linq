@@ -61,7 +61,9 @@ fn unit_parent_with_an_independent_row_test_is_not_a_closed_window() {
         return s as answer(x,y);
     }};
     let a = physical::contract::check(&source).unwrap();
-    let physical::Operator::Bounded(b) = &source.program.definitions[1].operator else { unreachable!() };
+    let physical::Operator::Bounded(b) = &source.program.definitions[1].operator else {
+        unreachable!()
+    };
     assert!(!b.closed_window());
     assert_eq!(b.residuals().map(|p| p.source).collect::<Vec<_>>(), [1]);
     assert!(a.scanned.contains("r"));
@@ -82,39 +84,60 @@ fn bounded_witness_closes_only_after_candidate_filters() {
         return j as answer(k,t);
     }";
     let program: physical::Program = syn::parse_str(text).unwrap();
-    assert_eq!(syn::parse2::<physical::Program>(program.to_token_stream()).unwrap(), program);
+    assert_eq!(
+        syn::parse2::<physical::Program>(program.to_token_stream()).unwrap(),
+        program
+    );
     let facts = physical::contract::check(&program).unwrap();
-    assert_eq!(facts.headings["j"], ["k","t"]);
+    assert_eq!(facts.headings["j"], ["k", "t"]);
     assert_eq!(facts.key_reads["r"], [("j".into(), vec!["k".into()])]);
-    let physical::Operator::Bounded(b) = &program.program.definitions[2].operator else { unreachable!() };
-    assert_eq!(b.residuals().map(|p| p.source).collect::<Vec<_>>(), [2,3]);
+    let physical::Operator::Bounded(b) = &program.program.definitions[2].operator else {
+        unreachable!()
+    };
+    assert_eq!(b.residuals().map(|p| p.source).collect::<Vec<_>>(), [2, 3]);
     // One predicate can supply both exact and lossy bounds. Its equality
     // prefix does not turn a partially covered band into a discharged test.
-    let band = text.replace("1 <= t exact", "1 <= t exact, 1 >= 0 lossy")
-        .replace("1 discharged as [lo] select (s <= t)", "1 residual as [lo] select (s between 0 and t)");
+    let band = text
+        .replace("1 <= t exact", "1 <= t exact, 1 >= 0 lossy")
+        .replace(
+            "1 discharged as [lo] select (s <= t)",
+            "1 residual as [lo] select (s between 0 and t)",
+        );
     let mixed: physical::Program = syn::parse_str(&band).unwrap();
     physical::contract::check(&mixed).unwrap();
-    let physical::Operator::Bounded(m) = &mixed.program.definitions[2].operator else { unreachable!() };
-    assert_eq!(m.residuals().map(|p| p.source).collect::<Vec<_>>(), [1,2,3]);
-    let missing: physical::Program = syn::parse_str(&band.replace("1 residual", "1 discharged")).unwrap();
+    let physical::Operator::Bounded(m) = &mixed.program.definitions[2].operator else {
+        unreachable!()
+    };
+    assert_eq!(
+        m.residuals().map(|p| p.source).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    let missing: physical::Program =
+        syn::parse_str(&band.replace("1 residual", "1 discharged")).unwrap();
     assert!(physical::contract::check(&missing).is_err());
     for (old, new) in [
-        ("1 discharged", "1 residual"),          // exact source evaluated twice
-        ("2 residual", "2 discharged"),          // first candidate need not pass
-        ("3 residual", "3 discharged"),          // opaque guard cannot be skipped
-        ("key [k]", "key []"),                   // false independent witness
-        ("1 <= t exact", "1 <= e exact"),        // future RHS endpoint
-        ("s <= t", "s < t"),                     // strict/inclusive provenance
-        ("2 >= t lossy", "2 >= t exact"),        // summary cannot discharge
-        ("membership where", "rows where"),      // leaking witness columns
+        ("1 discharged", "1 residual"),     // exact source evaluated twice
+        ("2 residual", "2 discharged"),     // first candidate need not pass
+        ("3 residual", "3 discharged"),     // opaque guard cannot be skipped
+        ("key [k]", "key []"),              // false independent witness
+        ("1 <= t exact", "1 <= e exact"),   // future RHS endpoint
+        ("s <= t", "s < t"),                // strict/inclusive provenance
+        ("2 >= t lossy", "2 >= t exact"),   // summary cannot discharge
+        ("membership where", "rows where"), // leaking witness columns
     ] {
-        let mutation: physical::Program = syn::parse_str(&text.replace(old,new)).unwrap();
+        let mutation: physical::Program = syn::parse_str(&text.replace(old, new)).unwrap();
         assert!(physical::contract::check(&mutation).is_err(), "{new}");
     }
     // A name present on both sides is not a parent-only endpoint, even
     // though the common column can legitimately participate in the key.
-    let shared: physical::Program = syn::parse_str(&text.replace("1 <= t", "1 <= k").replace("s <= t", "s <= k")).unwrap();
-    assert!(physical::contract::check(&shared).unwrap_err().to_string().contains("right heading"));
+    let shared: physical::Program =
+        syn::parse_str(&text.replace("1 <= t", "1 <= k").replace("s <= t", "s <= k")).unwrap();
+    assert!(
+        physical::contract::check(&shared)
+            .unwrap_err()
+            .to_string()
+            .contains("right heading")
+    );
 }
 
 const SOURCE: &str = "physical {
@@ -166,7 +189,10 @@ fn invalid_operators_modes_and_heads_are_rejected() {
         ("guard j if (*x < *z)", "guard p if (*x < *z)"),
     ] {
         let changed: physical::Program = syn::parse_str(&SOURCE.replace(before, after)).unwrap();
-        assert!(physical::contract::check(&changed).is_err(), "{before} -> {after}");
+        assert!(
+            physical::contract::check(&changed).is_err(),
+            "{before} -> {after}"
+        );
     }
 }
 #[test]
@@ -421,8 +447,7 @@ fn context_fact_grammar_rejects_duplicates_and_malformed_packets() {
             "{arguments}"
         );
     }
-    let packet: physical::FactPacket =
-        syn::parse_str("consumer = canonical,").unwrap();
+    let packet: physical::FactPacket = syn::parse_str("consumer = canonical,").unwrap();
     assert!(packet.context().consumer_canonical);
 }
 
@@ -484,7 +509,11 @@ fn uniqueness_derives_operator_keys_and_local_return_obligations() {
                 j = pipe probe first [y] r,s;
                 return canon j as answer(x,y,z);
             }",
-            &[("r", &["x", "y"]), ("s", &["y", "z"]), ("j", &["x", "y", "z"])],
+            &[
+                ("r", &["x", "y"]),
+                ("s", &["y", "z"]),
+                ("j", &["x", "y", "z"]),
+            ],
         ),
         (
             "merge shares the natural join key rule",
@@ -517,7 +546,12 @@ fn uniqueness_derives_operator_keys_and_local_return_obligations() {
                 m = pipe semi eager [x] a,s;
                 return canon m as answer(x,y);
             }",
-            &[("r", &["x", "y"]), ("u", &[]), ("a", &["x", "y"]), ("m", &["x", "y"])],
+            &[
+                ("r", &["x", "y"]),
+                ("u", &[]),
+                ("a", &["x", "y"]),
+                ("m", &["x", "y"]),
+            ],
         ),
         (
             "a unique right side cannot canonicalize membership output",
@@ -544,8 +578,14 @@ fn uniqueness_derives_operator_keys_and_local_return_obligations() {
                 k = pipe project b keep {x,y};
                 return canon k as answer(x,y);
             }",
-            &[("r", &["x"]), ("p", &[]), ("w", &[]), ("g", &[]),
-                ("b", &[]), ("k", &[])],
+            &[
+                ("r", &["x"]),
+                ("p", &[]),
+                ("w", &[]),
+                ("g", &[]),
+                ("b", &[]),
+                ("k", &[]),
+            ],
         ),
         (
             "dropping a key column loses uniqueness",
@@ -606,8 +646,12 @@ fn uniqueness_derives_operator_keys_and_local_return_obligations() {
                 u = pipe union r,a block free[x] interface[y] fallback;
                 return canon u as answer(x,y);
             }",
-            &[("r", &["x", "y"]), ("s", &["x", "y"]),
-                ("a", &["x", "y"]), ("u", &["x", "y"])],
+            &[
+                ("r", &["x", "y"]),
+                ("s", &["x", "y"]),
+                ("a", &["x", "y"]),
+                ("u", &["x", "y"]),
+            ],
         ),
         (
             "disjointness cannot repair a duplicate arm",
@@ -652,15 +696,19 @@ fn uniqueness_derives_operator_keys_and_local_return_obligations() {
     ];
     for &(name, source, expected) in cases {
         let mut program: physical::Program = syn::parse_str(source).unwrap();
-        let facts = physical::contract::check(&program)
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
-        let keys = physical::uniqueness(&program, &facts.headings, &facts.disjoint, |d, _| d.canon.is_some());
+        let facts =
+            physical::contract::check(&program).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let keys = physical::uniqueness(&program, &facts.headings, &facts.disjoint, |d, _| {
+            d.canon.is_some()
+        });
         let expected: std::collections::BTreeMap<String, Vec<String>> = expected
             .iter()
-            .map(|(name, key)| (
-                (*name).into(),
-                key.iter().map(|column| (*column).into()).collect(),
-            ))
+            .map(|(name, key)| {
+                (
+                    (*name).into(),
+                    key.iter().map(|column| (*column).into()).collect(),
+                )
+            })
             .collect();
         assert_eq!(keys, expected, "{name}");
         program.program.return_canon = None;
@@ -677,7 +725,9 @@ fn uniqueness_derives_operator_keys_and_local_return_obligations() {
         program.program.consumer_canonical = Some(syn::parse_quote!(consumer canonical;));
         physical::contract::check(&program).unwrap();
         assert_eq!(
-            physical::uniqueness(&program, &facts.headings, &facts.disjoint, |d, _| d.canon.is_some()),
+            physical::uniqueness(&program, &facts.headings, &facts.disjoint, |d, _| d
+                .canon
+                .is_some()),
             keys,
             "{name}: consumer canonicality is not an operator key",
         );
@@ -728,11 +778,16 @@ fn uniqueness_policy_observes_inherited_keys_and_supplies_effective_boundaries()
     }};
     let facts = physical::contract::check(&program).unwrap();
     let mut inherited = Vec::new();
-    let keys = physical::uniqueness(&program, &facts.headings, &facts.disjoint, |definition, key| {
-        let name = physical::symbol_name(&definition.name);
-        inherited.push((name.clone(), key.map(<[String]>::to_vec)));
-        name == "g"
-    });
+    let keys = physical::uniqueness(
+        &program,
+        &facts.headings,
+        &facts.disjoint,
+        |definition, key| {
+            let name = physical::symbol_name(&definition.name);
+            inherited.push((name.clone(), key.map(<[String]>::to_vec)));
+            name == "g"
+        },
+    );
     assert_eq!(
         inherited,
         [
@@ -751,13 +806,31 @@ fn uniqueness_policy_observes_inherited_keys_and_supplies_effective_boundaries()
 #[test]
 fn union_disjointness_requires_actual_column_preserving_exclusion() {
     for (body, disjoint) in [
-        ("u = pipe union r,s block free[x] interface[y] fallback;", false),
+        (
+            "u = pipe union r,s block free[x] interface[y] fallback;",
+            false,
+        ),
         ("a = pipe anti eager [x] s,r; u = pipe union r,a;", true),
-        ("a = pipe anti eager [x] s,r; u = pipe union r,a block free[x] interface[y] fallback;", true),
-        ("t = pipe rename T {x -> x,y -> y}; a = pipe anti eager [x] s,t; u = pipe union r,a block free[x] interface[y] fallback;", false),
-        ("a = pipe anti eager [x] s,r; p = pipe project a keep {y}; b = pipe bind p with x:i32 = (0); u = pipe union r,b block free[x] interface[y] fallback;", false),
-        ("t = pipe rename T {x -> x,y -> y}; a1 = pipe anti eager [x] s,r; t1 = pipe anti eager [x] t,r; a2 = pipe anti eager [x] t1,s; u = pipe union r,a1,a2 block free[x] interface[y] fallback;", true),
-        ("t = pipe rename T {x -> x,y -> y}; a1 = pipe anti eager [x] s,r; a2 = pipe anti eager [x] t,r; u = pipe union r,a1,a2 block free[x] interface[y] fallback;", false),
+        (
+            "a = pipe anti eager [x] s,r; u = pipe union r,a block free[x] interface[y] fallback;",
+            true,
+        ),
+        (
+            "t = pipe rename T {x -> x,y -> y}; a = pipe anti eager [x] s,t; u = pipe union r,a block free[x] interface[y] fallback;",
+            false,
+        ),
+        (
+            "a = pipe anti eager [x] s,r; p = pipe project a keep {y}; b = pipe bind p with x:i32 = (0); u = pipe union r,b block free[x] interface[y] fallback;",
+            false,
+        ),
+        (
+            "t = pipe rename T {x -> x,y -> y}; a1 = pipe anti eager [x] s,r; t1 = pipe anti eager [x] t,r; a2 = pipe anti eager [x] t1,s; u = pipe union r,a1,a2 block free[x] interface[y] fallback;",
+            true,
+        ),
+        (
+            "t = pipe rename T {x -> x,y -> y}; a1 = pipe anti eager [x] s,r; a2 = pipe anti eager [x] t,r; u = pipe union r,a1,a2 block free[x] interface[y] fallback;",
+            false,
+        ),
     ] {
         let mut program: physical::Program = syn::parse_str(&format!(
             "physical {{ relation R(x:i32,y:i32); relation S(x:i32,y:i32);
@@ -765,38 +838,59 @@ fn union_disjointness_requires_actual_column_preserving_exclusion() {
              r = pipe rename R {{x -> x,y -> y}};
              s = pipe rename S {{x -> x,y -> y}};
              {body} return canon u as answer(x,y); }}"
-        )).unwrap();
+        ))
+        .unwrap();
         let facts = physical::contract::check(&program).unwrap();
         assert_eq!(facts.disjoint.contains("u"), disjoint, "{body}");
         program.program.return_canon = None;
-        assert_eq!(physical::contract::check(&program).is_ok(), disjoint, "{body}");
+        assert_eq!(
+            physical::contract::check(&program).is_ok(),
+            disjoint,
+            "{body}"
+        );
         program.program.definitions.push(syn::parse_quote!(
             grouped = pipe group u by [] { n:usize = count(); };
         ));
         program.program.returned = syn::parse_quote!(grouped);
         program.program.head = syn::parse_quote!(answer(n));
-        assert_eq!(physical::contract::check(&program).is_ok(), disjoint, "{body}");
+        assert_eq!(
+            physical::contract::check(&program).is_ok(),
+            disjoint,
+            "{body}"
+        );
     }
 }
 
 #[test]
 fn explicit_closed_equalities_preserve_keys_across_constant_column_projection() {
-    for (condition, fixed) in [("x = 7", true), ("7 = x", true), ("x = @(limit)", true), ("x > 7", false)] {
+    for (condition, fixed) in [
+        ("x = 7", true),
+        ("7 = x", true),
+        ("x = @(limit)", true),
+        ("x > 7", false),
+    ] {
         let mut program: physical::Program = syn::parse_str(&format!(
             "physical {{ relation R(x:i32,y:i32);
              r = pipe rename R {{x -> x,y -> y}};
              s = pipe select r if ({condition});
              p = pipe project s keep {{y}};
              return canon p as answer(y); }}"
-        )).unwrap();
+        ))
+        .unwrap();
         let facts = physical::contract::check(&program).unwrap();
-        let keys = physical::uniqueness(&program, &facts.headings, &facts.disjoint, |d, _| d.canon.is_some());
+        let keys = physical::uniqueness(&program, &facts.headings, &facts.disjoint, |d, _| {
+            d.canon.is_some()
+        });
         assert_eq!(keys.contains_key("p"), fixed, "{condition}");
         if fixed {
             assert_eq!(keys["s"], ["y"]);
             assert_eq!(keys["p"], ["y"]);
         }
         program.program.return_canon = None;
-        assert_eq!(physical::contract::check(&program).is_ok(), fixed, "{condition}");
+        assert_eq!(
+            physical::contract::check(&program).is_ok(),
+            fixed,
+            "{condition}"
+        );
     }
 }

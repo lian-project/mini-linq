@@ -17,15 +17,21 @@ fn expected_files(directory: &Path, files: &mut Vec<PathBuf>) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             expected_files(&path, files);
-        } else if path.file_name().unwrap().to_str().unwrap().ends_with(".vo.expected") {
+        } else if path
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .ends_with(".vo.expected")
+        {
             files.push(path);
         }
     }
 }
 
 fn source_file(path: &Path) -> cq::Program {
-    let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let text =
+        std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     syn::parse_str(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
@@ -36,15 +42,21 @@ fn planner_input(path: &Path, stem: &str) -> (cq::Program, Planner) {
         return (source_file(&authored), Planner::Le);
     }
     let (planner, scenario) = stem.rsplit_once('_').unwrap();
-    let planner = Planner::ALL.into_iter().find(|p| p.name() == planner)
+    let planner = Planner::ALL
+        .into_iter()
+        .find(|p| p.name() == planner)
         .unwrap_or_else(|| panic!("unknown planner in {}", path.display()));
     let scenario = match scenario {
         "chain" => "oriented_chain",
         "triangle" => "triangle",
         _ => panic!("unknown scenario in {}", path.display()),
     };
-    let source = cq_testkit::SCENARIOS.iter().find(|case| case.name == scenario)
-        .unwrap().parse_cq().unwrap();
+    let source = cq_testkit::SCENARIOS
+        .iter()
+        .find(|case| case.name == scenario)
+        .unwrap()
+        .parse_cq()
+        .unwrap();
     (source, planner)
 }
 
@@ -61,7 +73,7 @@ fn erase_reductions(steps: &mut Vec<vo::Step>) {
     });
 }
 
-// The default route is Plan-Prefix with optional O-EvidenceLe and R-Masks.
+// The default route is Plan-Prefix with optional O-EvidenceLe and R-PartialReducer.
 // Check those obligations on the authored target without calling its producer.
 fn check_default(source: &cq::Program, expected: &vo::Program) -> syn::Result<()> {
     cq::contract::check(source)?;
@@ -77,9 +89,14 @@ fn check_default(source: &cq::Program, expected: &vo::Program) -> syn::Result<()
     } else {
         cq_order::check(&normal, &ordered, &ordering)?;
     }
-    cq_reduce::check(&normal, &ordered, expected, &cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Masks,
-    })
+    cq_reduce::check(
+        &normal,
+        &ordered,
+        expected,
+        &cq_reduce::Options {
+            semijoins: cq_reduce::Reductions::PartialReducer,
+        },
+    )
 }
 
 fn rule_notes<'a>(lines: &'a [&str], step: &vo::Step) -> &'a [&'a str] {
@@ -120,9 +137,21 @@ fn step_diff(
         }
         if let (Some(vo::Step::Block(left, _)), Some(vo::Step::Block(right, _))) = (left, right) {
             for branch in 0..left.branches.len().max(right.branches.len()) {
-                let left = left.branches.get(branch).map_or(&[][..], |b| b.steps.as_slice());
-                let right = right.branches.get(branch).map_or(&[][..], |b| b.steps.as_slice());
-                step_diff(output, &format!("{scope}/step{index}/branch{branch}"), left, right, lines);
+                let left = left
+                    .branches
+                    .get(branch)
+                    .map_or(&[][..], |b| b.steps.as_slice());
+                let right = right
+                    .branches
+                    .get(branch)
+                    .map_or(&[][..], |b| b.steps.as_slice());
+                step_diff(
+                    output,
+                    &format!("{scope}/step{index}/branch{branch}"),
+                    left,
+                    right,
+                    lines,
+                );
             }
         }
     }
@@ -131,11 +160,20 @@ fn step_diff(
 fn structural_diff(expected: &vo::Program, actual: &vo::Program, text: &str) -> String {
     let mut output = String::new();
     if expected.valuation.ordering != actual.valuation.ordering {
-        writeln!(output, "Ordering inputs differ:\n  expected: {:?}\n  actual:   {:?}",
-            expected.valuation.ordering, actual.valuation.ordering).unwrap();
+        writeln!(
+            output,
+            "Ordering inputs differ:\n  expected: {:?}\n  actual:   {:?}",
+            expected.valuation.ordering, actual.valuation.ordering
+        )
+        .unwrap();
     }
-    step_diff(&mut output, "valuation", &expected.valuation.steps, &actual.valuation.steps,
-        &text.lines().collect::<Vec<_>>());
+    step_diff(
+        &mut output,
+        "valuation",
+        &expected.valuation.steps,
+        &actual.valuation.steps,
+        &text.lines().collect::<Vec<_>>(),
+    );
     output
 }
 
@@ -160,20 +198,30 @@ fn rule_derived_expected_vos_match_their_source_and_route() {
                     }
                     let vo = vo::Program::parse(input, &cq)?;
                     Ok((cq, vo))
-                }, &text,
+                },
+                &text,
             )?;
             // The fixture records CQ input and expected VO as separate programs.
             // WF-VO includes VO-Order I1-I3, including nested branch scopes.
             vo::contract::check(&expected_cq, &expected)?;
             let expected_cq = cq::normal::normalize(&expected_cq)?;
-            let stem = path.file_name().unwrap().to_str().unwrap()
-                .strip_suffix(".vo.expected").unwrap();
+            let stem = path
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .strip_suffix(".vo.expected")
+                .unwrap();
             let (normal, actual) = if tpch {
                 let mut source = source_file(&path.with_file_name(format!("{stem}.cq")));
                 source.declared_evidence =
                     cq_workload_authored::tpch_evidence::load_sf1(&source.declarations)?;
-                assert_eq!(source.declared_evidence, expected_cq.declared_evidence,
-                    "{}: source evidence differs", path.display());
+                assert_eq!(
+                    source.declared_evidence,
+                    expected_cq.declared_evidence,
+                    "{}: source evidence differs",
+                    path.display()
+                );
                 check_default(&source, &expected)?;
                 prefix_valuation(&source, &PlanOptions::default())?
             } else {
@@ -182,10 +230,18 @@ fn rule_derived_expected_vos_match_their_source_and_route() {
                 compile_valuation(&source, planner)?
             };
             vo::contract::check(&normal, &actual)?;
-            assert_eq!(normal, expected_cq, "{}: normalized CQ differs", path.display());
+            assert_eq!(
+                normal,
+                expected_cq,
+                "{}: normalized CQ differs",
+                path.display()
+            );
             if actual != expected {
-                failures.push(format!("{}:\n{}", path.display(),
-                    structural_diff(&expected, &actual, &text)));
+                failures.push(format!(
+                    "{}:\n{}",
+                    path.display(),
+                    structural_diff(&expected, &actual, &text)
+                ));
             }
             Ok(())
         })();

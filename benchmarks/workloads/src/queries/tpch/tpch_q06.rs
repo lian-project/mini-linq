@@ -65,7 +65,11 @@ enum LineitemInput {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum InputLayout { Rows, Plain, Bytes }
+enum InputLayout {
+    Rows,
+    Plain,
+    Bytes,
+}
 
 fn input_layout(config: &str) -> InputLayout {
     match config {
@@ -106,19 +110,28 @@ pub struct Data {
 pub type Answer = Option<i128>;
 
 fn scan_domains() -> [cq_storage::scan::format::Domain; 6] {
-    use cq_storage::scan::{Width, format::{Domain, DomainId}};
+    use cq_storage::scan::{
+        Width,
+        format::{Domain, DomainId},
+    };
     // The query declares logical ids 0/1/2 explicitly. Numeric domains use
     // namespace 2*id+1; no dictionary or Rust type recognition is involved.
     let domain = |namespace, carrier| Domain {
-        id: DomainId { namespace, version: 0 },
+        id: DomainId {
+            namespace,
+            version: 0,
+        },
         carrier,
         equality: true,
         order: true,
     };
     [
-        domain(1, Width::W64), domain(1, Width::W64),
-        domain(3, Width::W64), domain(3, Width::W64),
-        domain(3, Width::W64), domain(5, Width::W32),
+        domain(1, Width::W64),
+        domain(1, Width::W64),
+        domain(3, Width::W64),
+        domain(3, Width::W64),
+        domain(3, Width::W64),
+        domain(5, Width::W32),
     ]
 }
 
@@ -128,7 +141,9 @@ pub fn load(root: &Path, config: &str) -> Result<Data, Box<dyn Error>> {
         Default::default(),
     )?
     .into_inner();
-    Ok(Data { lineitem: lineitem_input(rows, config)? })
+    Ok(Data {
+        lineitem: lineitem_input(rows, config)?,
+    })
 }
 
 /// The configuration's host over canonical rows. Blocked layouts encode the
@@ -149,17 +164,27 @@ fn lineitem_input(rows: Vec<LineitemRow>, config: &str) -> Result<LineitemInput,
     Ok(match input_layout(config) {
         InputLayout::Plain => LineitemInput::Plain(
             cq_storage::scan::ScanTable::new((
-                column(&rows, |r| r.0), column(&rows, |r| r.1),
-                column(&rows, |r| r.2), column(&rows, |r| r.3),
-                column(&rows, |r| r.4), column(&rows, |r| r.5),
-            )).into_set().bind_domains(&scan_domains())?,
+                column(&rows, |r| r.0),
+                column(&rows, |r| r.1),
+                column(&rows, |r| r.2),
+                column(&rows, |r| r.3),
+                column(&rows, |r| r.4),
+                column(&rows, |r| r.5),
+            ))
+            .into_set()
+            .bind_domains(&scan_domains())?,
         ),
         InputLayout::Bytes => LineitemInput::Bytes(
             cq_storage::scan::ScanTable::new((
-                column(&rows, |r| r.0), column(&rows, |r| r.1),
-                column(&rows, |r| r.2), column(&rows, |r| r.3),
-                column(&rows, |r| r.4), column(&rows, |r| r.5),
-            )).into_set().bind_domains(&scan_domains())?,
+                column(&rows, |r| r.0),
+                column(&rows, |r| r.1),
+                column(&rows, |r| r.2),
+                column(&rows, |r| r.3),
+                column(&rows, |r| r.4),
+                column(&rows, |r| r.5),
+            ))
+            .into_set()
+            .bind_domains(&scan_domains())?,
         ),
         InputLayout::Rows => LineitemInput::Rows(rows),
     })
@@ -212,7 +237,7 @@ crate::tpch_runtime::configuration!(default, $, {}, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(generic_smallest, $,
-    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::canon_prefixes, ::cq_rewrites::smallest_intersections]; }, {
+    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections]; }, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(transfer, $, { plan = ::cq_planners::order(transfer); }, {
@@ -313,7 +338,9 @@ mod tests {
     fn input(rows: &[LineitemRow], config: &str) -> Data {
         let mut rows = rows.to_vec();
         cq_load::canonicalize(&mut rows);
-        Data { lineitem: lineitem_input(rows, config).unwrap() }
+        Data {
+            lineitem: lineitem_input(rows, config).unwrap(),
+        }
     }
 
     #[test]
@@ -338,14 +365,14 @@ mod tests {
             )
         };
         let rows = [
-                row(1, 2300, 5, "1994-01-01"),
-                row(2, 2300, 5, "1994-01-01"),
-                row(3, 2300, 7, "1994-12-31"),
-                row(4, 2400, 5, "1994-01-01"),
-                row(5, 2300, 4, "1994-01-01"),
-                row(6, 2300, 8, "1994-01-01"),
-                row(7, 2300, 5, "1995-01-01"),
-                row(8, 2300, 5, "1993-12-31"),
+            row(1, 2300, 5, "1994-01-01"),
+            row(2, 2300, 5, "1994-01-01"),
+            row(3, 2300, 7, "1994-12-31"),
+            row(4, 2400, 5, "1994-01-01"),
+            row(5, 2300, 4, "1994-01-01"),
+            row(6, 2300, 8, "1994-01-01"),
+            row(7, 2300, 5, "1995-01-01"),
+            row(8, 2300, 5, "1993-12-31"),
         ];
         for config in CONFIGS {
             let data = input(&rows, config);
@@ -359,18 +386,27 @@ mod tests {
     #[test]
     fn blocked_routes_cover_full_and_partial_vectors_without_losing_occurrences() {
         let mut rows: Vec<_> = (0..2057)
-            .map(|line| (
-                1,
-                line,
-                Decimal::from_scaled(2300).unwrap(),
-                Decimal::from_scaled(10_000).unwrap(),
-                Decimal::from_scaled(5).unwrap(),
-                "1994-01-01".parse().unwrap(),
-            ))
+            .map(|line| {
+                (
+                    1,
+                    line,
+                    Decimal::from_scaled(2300).unwrap(),
+                    Decimal::from_scaled(10_000).unwrap(),
+                    Decimal::from_scaled(5).unwrap(),
+                    "1994-01-01".parse().unwrap(),
+                )
+            })
             .collect();
         rows.push(rows[0]);
-        for config in ["default", "par", "row-par", "blocks-plain", "blocks-bytes",
-            "blocks-plain-par", "blocks-bytes-par"] {
+        for config in [
+            "default",
+            "par",
+            "row-par",
+            "blocks-plain",
+            "blocks-bytes",
+            "blocks-plain-par",
+            "blocks-bytes-par",
+        ] {
             assert_eq!(run(&input(&rows, config), config), [Some(2057 * 50_000)]);
         }
     }

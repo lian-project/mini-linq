@@ -37,7 +37,8 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
         lineitem: <relation_loader!(Lineitem)>::parquet_refined::<relation_refinement!(Lineitem)>(
             root.join("lineitem.parquet"),
             cq_load::ParquetOptions::default(),
-        )?.into_inner(),
+        )?
+        .into_inner(),
     })
 }
 

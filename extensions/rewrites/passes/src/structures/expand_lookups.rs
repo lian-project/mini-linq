@@ -40,7 +40,11 @@ impl Parse for Advice {
 /// `N, depth D` limits nested expansion frames on one stream (default D = 2).
 /// Deeper probes retain lane-local traversal. This is staging advice, not a
 /// representation change or a claim that arbitrary frames fit every device.
-pub fn expand_lookups(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn expand_lookups(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     let Advice { size, depth } = syn::parse2(arguments)?;
     if size.base10_parse::<usize>()? == 0 {
         return Err(syn::Error::new_spanned(

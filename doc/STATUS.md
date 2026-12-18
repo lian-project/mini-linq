@@ -498,7 +498,7 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
   correspondence, H05/D72/H02/H20 realizations change, one planners test fails.
   `/data/design-notes/planner-step1-revert.md`.
   Datalog seed/delta, driver and permutation are recorded facts; optional
-  stratum demand is a no-op. Main explicitly retained Incremental-prefix
+  stratum demand is a no-op. Main explicitly retained Seminaive-prefix
   Storage and delta permutation in this step; single CQ order ownership and
   VO-derived Storage are step 1b after a separate census.
 
@@ -537,12 +537,12 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
   terminals remain selectable without Sequence phases. The former direct
   Structures pull terminal and its compile APIs are removed; shared
   realization helpers remain for the push printer.
-- Reduction (Masks): each indexed clause is reduced by its filtered subtrees of
+- Reduction (PartialReducer): each indexed clause is reduced by its filtered subtrees of
   the stream-rooted reduction tree (GYO join tree, or GYO ears plus a spanning
   tree of the cyclic core), children first, before the stream starts: the
   bottom-up Yannakakis pass restricted to filter-carrying subtrees, no
   top-down pass. Unfiltered (key/foreign-key) edges are not reduced, so it is a
-  full reducer only when those edges remove nothing; `Tree` is the
+  full reducer only when those edges remove nothing; `FullReducer` is the
   unconditional full reducer. Exact atom-to-block cuts on any scope. Each block
   branch is its own scope.
 - Predicates: relational disjunctions derive implied per-occurrence domains
@@ -586,7 +586,7 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
   compiler-generated `Arc` handles. The written reference belongs to
   `cq_order::compile_written`, not `cq-relational-lowering`.
 - Mac: standalone Metal build/merge experiments are integrated with the optimized
-  native RadixRun tree. The [Mac implementation plan](MAC-IMPLEMENTATION.md)
+  native RadixSplineRun tree. The [Mac implementation plan](MAC-IMPLEMENTATION.md)
   includes flat and LSM-like maintenance, snapshot/publication obligations and
   compiler boundaries. Production Metal providers, online maintained runs and
   a Metal Sequence backend remain planned, not implemented.
@@ -625,12 +625,12 @@ non-selective `ps_availqty > 0`) costs 32 ms of composite probes into the
 ## Predicate transfer route (`cq_planners::order(transfer)`)
 
 Exact-semijoin adaptation of RPT (SIGMOD'25), through the same public pipeline:
-connected growth within written atom runs, Masks forward pass plus the stream's
+connected growth within written atom runs, PartialReducer forward pass plus the stream's
 reductions, then the backward pass from filtered sides, before the join phase.
 Predicate, binding and block boundaries stay fixed. A top-level VO `Guard`,
-`Let` or `For` makes `transfer` return the Masks plan unchanged because the RA
+`Let` or `For` makes `transfer` return the PartialReducer plan unchanged because the RA
 correspondence checker rejects some otherwise sound transfer schedules; inner
-block scopes also retain Masks reductions. This is not the paper's vectorized
+block scopes also retain PartialReducer reductions. This is not the paper's vectorized
 Bloom pipeline or RPT+'s adaptive execution.
 
 The implementation now applies checked reduction absorption after elaboration,
@@ -679,7 +679,7 @@ derived kernels do not establish global non-regression or full Yannakakis covera
 
 The external planner records existing VO subatoms: a no-new-name lookup on
 the currently bound join key, followed by one coarse full correlated row.
-Ready lookups follow the GYO ear order (then the Masks cyclic-core tree);
+Ready lookups follow the GYO ear order (then the PartialReducer cyclic-core tree);
 the outer stream remains explicit. Expansions wait for column demand or scope
 exit. Rust placement requires free variables, and lexical opacity retains the
 whole environment through `FreeVariables::dependencies`.
@@ -689,7 +689,7 @@ Coarse expansion is deliberate: CK-Le checks exactly one full expansion per
 non-stream occurrence, rather than claiming Fine's one-variable obligation.
 It independently checks the non-introducing lookup before that expansion and
 written column ownership; WF-VO checks first uses, complete rows and free-variable
-bindings, Masks checks reductions, and the CQ-to-RA correspondence remains active.
+bindings, PartialReducer checks reductions, and the CQ-to-RA correspondence remains active.
 No RA′, VO, Physical grammar, runtime feature, or core compiler dependency is
 added. `physical = [cq_rewrites::smallest_intersections]` remains the public
 intersection hook; this coarse planner does not manufacture Fine ranges or
@@ -789,7 +789,7 @@ result, passes over the relations it holds into
 of the rows); `cq-cost advise` selects the planned order of every hole
 whose facts the evidence holds (basis `measured`). What a row could meet
 is the age of its delta on the program's publication clock, under any
-schedule (synchronous rounds, waves with early publication, relational
+schedule (synchronous rounds, waves with early publication, asynchronous
 commits): a calibration build keeps the deltas of the relations whose
 ages a request compares (18 of 77 on bloat), at no time and 327 MB (18%
 of the peak), and the pass over 33.4M rows takes 0.4 s; an ordinary
@@ -826,8 +826,8 @@ Rust key types. The provider explicitly spells the codec; rustc enforces its
 trait bounds rather than selecting another codec. An over-budget span can
 still fall back to binary search within that recorded codec at runtime.
 
-The Mac experiment also exposes checked `cq_rewrites::radix_runs`, selecting
-native `cq_storage::RadixRun<_,_>` for eligible singleton i32/i64/u32/u64 payload
+The Mac experiment also exposes checked `cq_rewrites::radix_spline_runs`, selecting
+native `cq_storage::RadixSplineRun<_,_>` for eligible singleton i32/i64/u32/u64 payload
 builds, including owned/computed keys. This is radix12/error32 spline lookup,
 not `SortedRun` binary/rank lookup. It composes with retained cursors and
 explicit segmented expansion; Sequential capability is Exact/Range/Membership,
@@ -1036,8 +1036,8 @@ work is lower on H09 and D72.
 ### Decisions needed
 
 1. **Check policy.** Checks that recompute the same decision
-   (`join_filter_candidates`, cq-order rank, CK-Masks, branch equality,
-   block_contract) vs obligation checks (cq-reduce Tree/Hypergraph). Decide per
+   (`join_filter_candidates`, cq-order rank, CK-PartialReducer, branch equality,
+   block_contract) vs obligation checks (cq-reduce FullReducer/FilteredFullReducer). Decide per
    pass.
 2. **Derived facts in Structures text** (`Origin`/lineage, `constants`,
    membership `build/key`, fixed `join_filter` fields): drop or keep.
@@ -1066,8 +1066,8 @@ Rule: features build on the public core API (`languages/`, `passes/`,
 approval.
 
 - Structure (spec `doc/formal/datalog.tex`): checked languages Source, Strata,
-  Incremental, Storage, Round (each a `cq_stage::Language`); passes `if let`
-  surface, stratify, incremental (semi-naive only, by decision), storage,
+  Seminaive, Storage, Round (each a `cq_stage::Language`); passes `if let`
+  surface, stratify, seminaive (semi-naive only, by decision), storage,
   fork, print_rounds; a Datalog-owned named configuration; shared printer
   library `cq-datalog-print`; resume by entering any pass macro. Contracts
   admit any correct choice, and Round records every former printer decision
@@ -1101,13 +1101,13 @@ approval.
   policy, derived publication placement and a progress mode
   (`WF-DL-Schedule`, `WF-DL-Progress`, `DL-WaveCommute`,
   `DL-PublishAfterReaders`, `DL-AsyncCovering`, `CK-DL-Schedule`,
-  `P-DL-Waves`, `P-DL-Relational`, `DL-RelationalScheduler`;
-  `doc/formal/datalog.tex` "Schedule records", "Relational progress"). Waves
+  `P-DL-Waves`, `P-DL-Asynchronous`, `DL-AsynchronousScheduler`;
+  `doc/formal/datalog.tex` "Schedule records", "Asynchronous progress"). Waves
   are Rayon scopes on CPU and recorded stream lanes on GPU (`DL-WaveLanes`);
-  admission joins lane work before publication. `relational` progress drops
+  admission joins lane work before publication. `asynchronous` progress drops
   the CPU step-round barrier: per-member batches, tiled delta windows, scheduler-gated
   isolation (no lock ever waits). DOOP cassandra at 15 threads is exact under
-  every mode; relational is ~8% slower (1.84–1.88 s vs 1.67–1.76 s) because
+  every mode; asynchronous is ~8% slower (1.84–1.88 s vs 1.67–1.76 s) because
   its dense points-to SCC has holes reading most members, so commits drain
   readers. Sharded native layouts (`shard_storage(layouts(sharded))`,
   `DL-ShardedLayout`) cut publication from 42% to 20% of step time: DOOP
@@ -1124,7 +1124,7 @@ approval.
   2048 nodes, ~4.1M answers: TC 0.36–0.49 s vs 1.58–1.79 s mini /
   1.83–2.18 s mini-par; same generation 0.41 s vs 3.58 s / 3.07 s.
   That checkpoint issued waves on one stream. P4-GPU slice D now uses
-  ordinary full-key `DeviceRadixRun<W, u64, ()>` state and `RadixLayout` views:
+  ordinary full-key `RadixDirectoryRun<W, u64, ()>` state and `RadixLayout` views:
   read-only `fresh` returns a `SortedBatch`, and `append_sorted` publishes it.
   Device records independently check offset, construction, prefix reads,
   directory policy and geometry. Slice-D gates/timings are not claimed here.

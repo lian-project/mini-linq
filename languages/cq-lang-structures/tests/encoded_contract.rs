@@ -12,12 +12,17 @@ fn parse_fixture(tokens: proc_macro2::TokenStream) -> syn::Result<Fixture> {
         let physical = input.parse()?;
         let annotations = structures::Program::parse(input, &physical)?;
         Ok((physical, annotations))
-    }).parse2(tokens)
+    })
+    .parse2(tokens)
 }
 
-fn parse_annotations(physical: &structures::physical::Program, tokens: proc_macro2::TokenStream) -> syn::Result<structures::Program> {
+fn parse_annotations(
+    physical: &structures::physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> syn::Result<structures::Program> {
     use syn::parse::Parser;
-    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical)).parse2(tokens)
+    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical))
+        .parse2(tokens)
 }
 
 macro_rules! fixture_quote {
@@ -204,7 +209,8 @@ fn host_opaque_read_preserves_other_carriers_and_round_trips() {
 fn unrelated_declared_provider_cannot_supply_representation_guarantees() {
     let mut program = fixture();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .get_mut(&DeclarationId(1))
@@ -260,12 +266,14 @@ fn changed_domain_dictionary_role_preservation_and_snapshot_are_rejected() {
         let mut different = program.1.encoded.obligations.declarations[&DeclarationId(1)].clone();
         mutate(&mut different);
         program
-            .1.encoded
+            .1
+            .encoded
             .obligations
             .declarations
             .insert(DeclarationId(2), different);
         program
-            .1.encoded
+            .1
+            .encoded
             .records
             .representations
             .get_mut(&RepresentationId(0))
@@ -275,7 +283,8 @@ fn changed_domain_dictionary_role_preservation_and_snapshot_are_rejected() {
     }
     let mut stale = fixture();
     stale
-        .1.encoded
+        .1
+        .encoded
         .records
         .representations
         .get_mut(&RepresentationId(0))
@@ -284,7 +293,8 @@ fn changed_domain_dictionary_role_preservation_and_snapshot_are_rejected() {
     assert!(check(&stale).is_err());
     let mut lineage = fixture();
     lineage
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .sources
         .get_mut(&SourceId(1))
@@ -297,7 +307,8 @@ fn changed_domain_dictionary_role_preservation_and_snapshot_are_rejected() {
 fn missing_or_cross_column_buffers_and_unretained_sources_are_rejected() {
     let mut missing = fixture();
     missing
-        .1.encoded
+        .1
+        .encoded
         .records
         .publications
         .get_mut(&PublicationId(1))
@@ -307,7 +318,8 @@ fn missing_or_cross_column_buffers_and_unretained_sources_are_rejected() {
     assert!(check(&missing).is_err());
     let mut missing_buffer = fixture();
     missing_buffer
-        .1.encoded
+        .1
+        .encoded
         .records
         .publications
         .get_mut(&PublicationId(1))
@@ -322,7 +334,8 @@ fn missing_or_cross_column_buffers_and_unretained_sources_are_rejected() {
     let buffer = wrong_buffer.1.encoded.records.publications[&PublicationId(1)].fields["y"].buffers
         [&BufferKind::Payload];
     wrong_buffer
-        .1.encoded
+        .1
+        .encoded
         .records
         .publications
         .get_mut(&PublicationId(1))
@@ -335,7 +348,8 @@ fn missing_or_cross_column_buffers_and_unretained_sources_are_rejected() {
     assert!(check(&wrong_buffer).is_err());
     let mut unretained = fixture();
     unretained
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .boundaries
         .get_mut(&BoundaryId(1))
@@ -345,7 +359,8 @@ fn missing_or_cross_column_buffers_and_unretained_sources_are_rejected() {
     assert!(check(&unretained).is_err());
     let mut stale = fixture();
     stale
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .sources
         .get_mut(&SourceId(1))
@@ -361,7 +376,8 @@ fn different_lawful_family_passes_without_selector_equality() {
     alternative.family = Family::Plain;
     alternative.carrier = Carrier::U64;
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .insert(DeclarationId(2), alternative);
@@ -376,7 +392,8 @@ fn different_lawful_family_passes_without_selector_equality() {
 fn device_opaque_read_requires_explicit_semantic_identity() {
     let mut program = fixture();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .boundaries
         .get_mut(&BoundaryId(1))
@@ -384,7 +401,8 @@ fn device_opaque_read_requires_explicit_semantic_identity() {
         .location = Location::Device;
     assert!(check(&program).is_err());
     let declaration = program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .get_mut(&DeclarationId(1))
@@ -393,7 +411,8 @@ fn device_opaque_read_requires_explicit_semantic_identity() {
     // Plain dictionary codes are still not logical Rust values.
     assert!(check(&program).is_err());
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .get_mut(&DeclarationId(1))
@@ -427,7 +446,8 @@ fn transport() -> Fixture {
         })
         .collect();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .boundaries
         .insert(BoundaryId(2), destination);
@@ -439,7 +459,8 @@ fn transport() -> Fixture {
         buffers,
     };
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .copies
         .insert(CopyId(1), copy.clone());
@@ -452,7 +473,8 @@ fn transport() -> Fixture {
         fields: fields(&["x"]),
     };
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .insert(ReadId(2), read.clone());
@@ -464,11 +486,15 @@ fn transport() -> Fixture {
 fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
     let program = transport();
     check(&program).unwrap();
-    assert_eq!(program.1.encoded.records.copies[&CopyId(1)].buffers.len(), 3);
+    assert_eq!(
+        program.1.encoded.records.copies[&CopyId(1)].buffers.len(),
+        3
+    );
     let mutations: &[fn(&mut Fixture)] = &[
         |program| {
             program
-                .1.encoded
+                .1
+                .encoded
                 .records
                 .copies
                 .get_mut(&CopyId(1))
@@ -477,7 +503,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
         },
         |program| {
             program
-                .1.encoded
+                .1
+                .encoded
                 .records
                 .copies
                 .get_mut(&CopyId(1))
@@ -487,7 +514,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
         },
         |program| {
             program
-                .1.encoded
+                .1
+                .encoded
                 .obligations
                 .boundaries
                 .get_mut(&BoundaryId(2))
@@ -500,7 +528,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
         },
         |program| {
             program
-                .1.encoded
+                .1
+                .encoded
                 .obligations
                 .boundaries
                 .get_mut(&BoundaryId(2))
@@ -509,7 +538,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
         },
         |program| {
             program
-                .1.encoded
+                .1
+                .encoded
                 .obligations
                 .boundaries
                 .get_mut(&BoundaryId(2))
@@ -519,7 +549,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
         },
         |program| {
             program
-                .1.encoded
+                .1
+                .encoded
                 .obligations
                 .boundaries
                 .get_mut(&BoundaryId(2))
@@ -543,7 +574,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
     let buffer = extra.1.encoded.records.publications[&PublicationId(1)].fields["y"].buffers
         [&BufferKind::Payload];
     extra
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .copies
         .get_mut(&CopyId(1))
@@ -558,7 +590,8 @@ fn cross_device_transport_copies_only_exact_demanded_initialized_buffers() {
 fn transport_never_authorizes_final_answer_reconstruction() {
     let mut program = transport();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .get_mut(&ReadId(2))
@@ -572,7 +605,8 @@ fn transport_never_authorizes_final_answer_reconstruction() {
 fn final_answer_is_host_only_with_exact_output_fields() {
     let mut program = fixture();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .publications
         .get_mut(&PublicationId(1))
@@ -590,7 +624,8 @@ fn final_answer_is_host_only_with_exact_output_fields() {
     check(&program).unwrap();
     let mut wrong = program.clone();
     wrong
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .boundaries
         .get_mut(&BoundaryId(1))
@@ -599,7 +634,8 @@ fn final_answer_is_host_only_with_exact_output_fields() {
     assert!(check(&wrong).is_err());
     let mut missing = program.clone();
     missing
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .get_mut(&ReadId(1))
@@ -614,7 +650,8 @@ fn final_answer_is_host_only_with_exact_output_fields() {
 fn original_opaque_demand_is_rederived_even_if_both_packets_change() {
     let mut program = fixture();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .get_mut(&ReadId(1))
@@ -636,7 +673,8 @@ fn preserved_carriers_chain_without_opaque_device_permission() {
         fields: fields(&["y"]),
     };
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .insert(ReadId(2), preserved.clone());
@@ -644,7 +682,8 @@ fn preserved_carriers_chain_without_opaque_device_permission() {
     check(&program).unwrap();
     let duplicate = program.1.encoded.records.reads[&ReadId(2)].clone();
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .insert(ReadId(3), duplicate.clone());
@@ -656,7 +695,8 @@ fn preserved_carriers_chain_without_opaque_device_permission() {
 fn index_role_requires_existing_byte_addressable_layout() {
     let mut program = fixture();
     for field in program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .publications
         .get_mut(&PublicationId(1))
@@ -667,7 +707,8 @@ fn index_role_requires_existing_byte_addressable_layout() {
         field.role = Role::IndexRun;
     }
     let declaration = program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .get_mut(&DeclarationId(1))
@@ -675,7 +716,8 @@ fn index_role_requires_existing_byte_addressable_layout() {
     declaration.role = Role::IndexRun;
     assert!(check(&program).is_err());
     let declaration = program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .get_mut(&DeclarationId(1))
@@ -697,25 +739,29 @@ fn index_role_requires_existing_byte_addressable_layout() {
         l host scan = @input as ArbitraryName [];
     ));
     program
-        .1.structures
+        .1
+        .structures
         .providers
         .declarations
         .push(syn::parse_quote!(
             index = Index { reads [exact, range, membership], build typed };
         ));
     program
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(r = @index as Index [x];));
     program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .declarations
         .get_mut(&DeclarationId(1))
         .unwrap()
         .provider = "index".into();
     let read = program
-        .1.encoded
+        .1
+        .encoded
         .obligations
         .reads
         .get_mut(&ReadId(1))
@@ -734,7 +780,8 @@ fn block_and_vector_summary_buffers_are_distinct_exact_demands() {
         .enumerate()
     {
         program
-            .1.encoded
+            .1
+            .encoded
             .obligations
             .declarations
             .get_mut(&DeclarationId(1))
@@ -744,7 +791,8 @@ fn block_and_vector_summary_buffers_are_distinct_exact_demands() {
         for (index, (logical, column)) in [("x", "a"), ("y", "b")].into_iter().enumerate() {
             let buffer = BufferId(200 + (offset * 2 + index) as u64);
             program
-                .1.encoded
+                .1
+                .encoded
                 .records
                 .publications
                 .get_mut(&PublicationId(1))
@@ -755,7 +803,8 @@ fn block_and_vector_summary_buffers_are_distinct_exact_demands() {
                 .buffers
                 .insert(kind, buffer);
             program
-                .1.encoded
+                .1
+                .encoded
                 .obligations
                 .boundaries
                 .get_mut(&BoundaryId(1))
@@ -778,7 +827,8 @@ fn block_and_vector_summary_buffers_are_distinct_exact_demands() {
     }
     check(&program).unwrap();
     program
-        .1.encoded
+        .1
+        .encoded
         .records
         .publications
         .get_mut(&PublicationId(1))
@@ -809,7 +859,9 @@ fn optional_encoded_envelope_leaves_following_pipeline_syntax_untouched() {
             Ok(program)
         };
         let annotations = &program.1;
-        let parsed = parser.parse2(quote::quote!(#annotations sequence {})).unwrap();
+        let parsed = parser
+            .parse2(quote::quote!(#annotations sequence {}))
+            .unwrap();
         assert_eq!(parsed, program.1);
     }
 }
@@ -838,60 +890,159 @@ fn blocked_fixture() -> Fixture {
         }
     };
     let source = SourceId(1);
-    program.1.encoded.obligations.sources.insert(source, Source {
-        relation: "R".into(), occurrence: "r".into(), snapshot: SnapshotId(9),
-    });
+    program.1.encoded.obligations.sources.insert(
+        source,
+        Source {
+            relation: "R".into(),
+            occurrence: "r".into(),
+            snapshot: SnapshotId(9),
+        },
+    );
     let mut columns = BTreeMap::new();
     let mut selected = BTreeMap::new();
     for (slot, name) in ["a", "b"].into_iter().enumerate() {
         let declaration = DeclarationId(slot as u64 + 1);
         let representation = RepresentationId(slot as u64);
-        program.1.encoded.obligations.declarations.insert(declaration, Declaration {
-            provider: "input".into(), domain: Domain { code: None, dictionary: None },
-            role: Role::ScanColumn, family: Family::Bytes, layout: Layout::S1,
-            carrier: Carrier::U32, identity: false,
-            preserves: [Preservation::Equality, Preservation::Order].into(),
-            buffers: [BufferKind::Payload, BufferKind::Headers, BufferKind::BlockSummaries].into(),
-        });
-        program.1.encoded.records.representations.insert(representation, Representation {
-            declaration, source, column: name.into(), snapshot: SnapshotId(9),
-        });
-        columns.insert(name.into(), b::Column {
-            slot: slot as u64, logical: cq_syntax::LogicalTypeId(42), declaration,
-            widths: [0, 1, 2, 4].into(),
-        });
+        program.1.encoded.obligations.declarations.insert(
+            declaration,
+            Declaration {
+                provider: "input".into(),
+                domain: Domain {
+                    code: None,
+                    dictionary: None,
+                },
+                role: Role::ScanColumn,
+                family: Family::Bytes,
+                layout: Layout::S1,
+                carrier: Carrier::U32,
+                identity: false,
+                preserves: [Preservation::Equality, Preservation::Order].into(),
+                buffers: [
+                    BufferKind::Payload,
+                    BufferKind::Headers,
+                    BufferKind::BlockSummaries,
+                ]
+                .into(),
+            },
+        );
+        program.1.encoded.records.representations.insert(
+            representation,
+            Representation {
+                declaration,
+                source,
+                column: name.into(),
+                snapshot: SnapshotId(9),
+            },
+        );
+        columns.insert(
+            name.into(),
+            b::Column {
+                slot: slot as u64,
+                logical: cq_syntax::LogicalTypeId(42),
+                declaration,
+                widths: [0, 1, 2, 4].into(),
+            },
+        );
         selected.insert(name.into(), representation);
     }
-    program.1.encoded.blocks.sources.insert(source, b::Source {
-        block_rows: 1024, vector_rows: 1024, summary: b::Summary::BlockMinMax, columns,
-    });
-    program.1.encoded.blocks.scans.insert("r".into(), b::Scan { source, columns: selected });
-    program.1.encoded.blocks.predicates.insert("p".into(), b::Predicate {
-        input: "r".into(), source, columns: [("x".into(), RepresentationId(0))].into(),
-        prune: b::Prune::BlockMinMax, test: b::Test::Encoded, strategy: b::Strategy::Window,
-        translation: b::Translation::S1Ordinal, preserves: [Preservation::Order].into(),
-    });
-    program.1.encoded.blocks.reads.insert("g".into(), b::Read {
-        id: 1, input: "p".into(), consumer: Consumer::OpaqueRust("g".into()),
-        purpose: ReadPurpose::OpaqueRustRead,
-        fields: [("x".into(), b::FieldRead { representation: RepresentationId(0), action: b::ReadAction::Owned })].into(),
-    });
-    program.1.encoded.blocks.reads.insert("answer".into(), b::Read {
-        id: 2, input: "g".into(), consumer: Consumer::FinalAnswer("answer".into()),
-        purpose: ReadPurpose::FinalHostAnswer,
-        fields: [
-            ("x".into(), b::FieldRead { representation: RepresentationId(0), action: b::ReadAction::Owned }),
-            ("y".into(), b::FieldRead { representation: RepresentationId(1), action: b::ReadAction::Owned }),
-        ].into(),
-    });
-    program.1.encoded.blocks.reads.insert("canon:g".into(), b::Read {
-        id: 3, input: "g".into(), consumer: Consumer::Relational("g".into()),
-        purpose: ReadPurpose::PreserveCarrier,
-        fields: [
-            ("x".into(), b::FieldRead { representation: RepresentationId(0), action: b::ReadAction::Ordinal }),
-            ("y".into(), b::FieldRead { representation: RepresentationId(1), action: b::ReadAction::Ordinal }),
-        ].into(),
-    });
+    program.1.encoded.blocks.sources.insert(
+        source,
+        b::Source {
+            block_rows: 1024,
+            vector_rows: 1024,
+            summary: b::Summary::BlockMinMax,
+            columns,
+        },
+    );
+    program.1.encoded.blocks.scans.insert(
+        "r".into(),
+        b::Scan {
+            source,
+            columns: selected,
+        },
+    );
+    program.1.encoded.blocks.predicates.insert(
+        "p".into(),
+        b::Predicate {
+            input: "r".into(),
+            source,
+            columns: [("x".into(), RepresentationId(0))].into(),
+            prune: b::Prune::BlockMinMax,
+            test: b::Test::Encoded,
+            strategy: b::Strategy::Window,
+            translation: b::Translation::S1Ordinal,
+            preserves: [Preservation::Order].into(),
+        },
+    );
+    program.1.encoded.blocks.reads.insert(
+        "g".into(),
+        b::Read {
+            id: 1,
+            input: "p".into(),
+            consumer: Consumer::OpaqueRust("g".into()),
+            purpose: ReadPurpose::OpaqueRustRead,
+            fields: [(
+                "x".into(),
+                b::FieldRead {
+                    representation: RepresentationId(0),
+                    action: b::ReadAction::Owned,
+                },
+            )]
+            .into(),
+        },
+    );
+    program.1.encoded.blocks.reads.insert(
+        "answer".into(),
+        b::Read {
+            id: 2,
+            input: "g".into(),
+            consumer: Consumer::FinalAnswer("answer".into()),
+            purpose: ReadPurpose::FinalHostAnswer,
+            fields: [
+                (
+                    "x".into(),
+                    b::FieldRead {
+                        representation: RepresentationId(0),
+                        action: b::ReadAction::Owned,
+                    },
+                ),
+                (
+                    "y".into(),
+                    b::FieldRead {
+                        representation: RepresentationId(1),
+                        action: b::ReadAction::Owned,
+                    },
+                ),
+            ]
+            .into(),
+        },
+    );
+    program.1.encoded.blocks.reads.insert(
+        "canon:g".into(),
+        b::Read {
+            id: 3,
+            input: "g".into(),
+            consumer: Consumer::Relational("g".into()),
+            purpose: ReadPurpose::PreserveCarrier,
+            fields: [
+                (
+                    "x".into(),
+                    b::FieldRead {
+                        representation: RepresentationId(0),
+                        action: b::ReadAction::Ordinal,
+                    },
+                ),
+                (
+                    "y".into(),
+                    b::FieldRead {
+                        representation: RepresentationId(1),
+                        action: b::ReadAction::Ordinal,
+                    },
+                ),
+            ]
+            .into(),
+        },
+    );
     program
 }
 
@@ -909,12 +1060,34 @@ fn blocks_summary_levels_roundtrip_and_reject_substitution() {
     use structures::blocks as b;
     for (summary, prune, buffer) in [
         (b::Summary::None, b::Prune::None, None),
-        (b::Summary::BlockMinMax, b::Prune::BlockMinMax, Some(BufferKind::BlockSummaries)),
-        (b::Summary::VectorMinMax, b::Prune::VectorMinMax, Some(BufferKind::VectorSummaries)),
+        (
+            b::Summary::BlockMinMax,
+            b::Prune::BlockMinMax,
+            Some(BufferKind::BlockSummaries),
+        ),
+        (
+            b::Summary::VectorMinMax,
+            b::Prune::VectorMinMax,
+            Some(BufferKind::VectorSummaries),
+        ),
     ] {
         let mut program = blocked_fixture();
-        program.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().summary = summary;
-        program.1.encoded.blocks.predicates.get_mut("p").unwrap().prune = prune;
+        program
+            .1
+            .encoded
+            .blocks
+            .sources
+            .get_mut(&SourceId(1))
+            .unwrap()
+            .summary = summary;
+        program
+            .1
+            .encoded
+            .blocks
+            .predicates
+            .get_mut("p")
+            .unwrap()
+            .prune = prune;
         for declaration in program.1.encoded.obligations.declarations.values_mut() {
             declaration.buffers = [BufferKind::Payload, BufferKind::Headers].into();
             declaration.buffers.extend(buffer);
@@ -924,14 +1097,33 @@ fn blocks_summary_levels_roundtrip_and_reject_substitution() {
         assert_eq!(parsed, program.1);
         structures::contract::check(&program.0, &parsed).unwrap();
         for forged_prune in [b::Prune::BlockMinMax, b::Prune::VectorMinMax] {
-            if forged_prune == prune { continue; }
+            if forged_prune == prune {
+                continue;
+            }
             let mut forged = program.clone();
-            forged.1.encoded.blocks.predicates.get_mut("p").unwrap().prune = forged_prune;
+            forged
+                .1
+                .encoded
+                .blocks
+                .predicates
+                .get_mut("p")
+                .unwrap()
+                .prune = forged_prune;
             assert!(check(&forged).is_err());
         }
         if let Some(buffer) = buffer {
-            let wrong = if buffer == BufferKind::BlockSummaries { BufferKind::VectorSummaries } else { BufferKind::BlockSummaries };
-            let declaration = program.1.encoded.obligations.declarations.get_mut(&DeclarationId(1)).unwrap();
+            let wrong = if buffer == BufferKind::BlockSummaries {
+                BufferKind::VectorSummaries
+            } else {
+                BufferKind::BlockSummaries
+            };
+            let declaration = program
+                .1
+                .encoded
+                .obligations
+                .declarations
+                .get_mut(&DeclarationId(1))
+                .unwrap();
             declaration.buffers.remove(&buffer);
             declaration.buffers.insert(wrong);
             assert!(check(&program).is_err());
@@ -943,12 +1135,26 @@ fn blocks_summary_levels_roundtrip_and_reject_substitution() {
 fn blocks_source_rejects_unsupported_vector_geometry() {
     for vector_rows in [0, 1, 512, 2048, usize::MAX] {
         let mut program = blocked_fixture();
-        program.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().vector_rows = vector_rows;
+        program
+            .1
+            .encoded
+            .blocks
+            .sources
+            .get_mut(&SourceId(1))
+            .unwrap()
+            .vector_rows = vector_rows;
         assert!(check(&program).is_err());
     }
     for block_rows in [1, 1023, 1025, u32::MAX as u64 + 1] {
         let mut program = blocked_fixture();
-        program.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().block_rows = block_rows;
+        program
+            .1
+            .encoded
+            .blocks
+            .sources
+            .get_mut(&SourceId(1))
+            .unwrap()
+            .block_rows = block_rows;
         assert!(check(&program).is_err());
     }
 }
@@ -967,7 +1173,10 @@ fn blocks_predicate_operands_require_a_column_in_every_comparison() {
         "(x >= 3 and ((x < 9) or (1 < 2)))",
     ] {
         let theta = syn::parse_str(condition).unwrap();
-        assert!(structures::blocks::check_predicate_operands(&theta).is_err(), "{condition}");
+        assert!(
+            structures::blocks::check_predicate_operands(&theta).is_err(),
+            "{condition}"
+        );
     }
     for condition in [
         "x = 3",
@@ -987,7 +1196,14 @@ fn blocks_predicate_operands_require_a_column_in_every_comparison() {
 fn blocked_canonical_rows_require_capability_not_provider_name() {
     use structures::Capability;
     let mut program = blocked_fixture();
-    let declaration = program.1.structures.providers.declarations.iter_mut().find(|p| p.token == "sort").unwrap();
+    let declaration = program
+        .1
+        .structures
+        .providers
+        .declarations
+        .iter_mut()
+        .find(|p| p.token == "sort")
+        .unwrap();
     declaration.token = syn::parse_quote!(logical_comparator);
     for entry in &mut program.1.structures.entries {
         if let Some(provider) = entry.structure.provider_mut()
@@ -999,14 +1215,30 @@ fn blocked_canonical_rows_require_capability_not_provider_name() {
     check(&program).unwrap();
     let parsed = parse_annotations(&program.0, program.1.to_token_stream()).unwrap();
     assert_eq!(parsed, program.1);
-    program.1.structures.providers.declarations.iter_mut()
-        .find(|p| p.token == "logical_comparator").unwrap().facts.reads
+    program
+        .1
+        .structures
+        .providers
+        .declarations
+        .iter_mut()
+        .find(|p| p.token == "logical_comparator")
+        .unwrap()
+        .facts
+        .reads
         .retain(|capability| *capability != Capability::ComparatorRows);
     assert!(check(&program).is_err());
 
     let mut named_sort = blocked_fixture();
-    named_sort.1.structures.providers.declarations.iter_mut()
-        .find(|p| p.token == "sort").unwrap().facts.reads
+    named_sort
+        .1
+        .structures
+        .providers
+        .declarations
+        .iter_mut()
+        .find(|p| p.token == "sort")
+        .unwrap()
+        .facts
+        .reads
         .retain(|capability| *capability != Capability::ComparatorRows);
     assert!(check(&named_sort).is_err());
 }
@@ -1017,23 +1249,139 @@ fn blocks_mutations_cannot_change_source_predicate_or_read_obligations() {
     for mutation in 0..17 {
         let mut p = blocked_fixture();
         match mutation {
-            0 => p.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().columns.get_mut("a").unwrap().slot = 1,
-            1 => p.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().columns.get_mut("a").unwrap().logical = cq_syntax::LogicalTypeId(99),
-            2 => p.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().block_rows = 0,
-            3 => p.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().columns.get_mut("a").unwrap().widths.insert(8).then_some(()).unwrap(),
-            4 => p.1.encoded.records.representations.get_mut(&RepresentationId(0)).unwrap().snapshot = SnapshotId(88),
-            5 => p.1.encoded.obligations.declarations.get_mut(&DeclarationId(1)).unwrap().domain.code = Some(DomainId(77)),
-            6 => p.1.encoded.obligations.declarations.get_mut(&DeclarationId(1)).unwrap().provider = "sort".into(),
-            7 => { p.1.encoded.obligations.declarations.get_mut(&DeclarationId(1)).unwrap().preserves.remove(&Preservation::Order); }
-            8 => { p.1.encoded.blocks.predicates.remove("p"); }
-            9 => { p.1.encoded.blocks.predicates.get_mut("p").unwrap().columns.clear(); }
+            0 => {
+                p.1.encoded
+                    .blocks
+                    .sources
+                    .get_mut(&SourceId(1))
+                    .unwrap()
+                    .columns
+                    .get_mut("a")
+                    .unwrap()
+                    .slot = 1
+            }
+            1 => {
+                p.1.encoded
+                    .blocks
+                    .sources
+                    .get_mut(&SourceId(1))
+                    .unwrap()
+                    .columns
+                    .get_mut("a")
+                    .unwrap()
+                    .logical = cq_syntax::LogicalTypeId(99)
+            }
+            2 => {
+                p.1.encoded
+                    .blocks
+                    .sources
+                    .get_mut(&SourceId(1))
+                    .unwrap()
+                    .block_rows = 0
+            }
+            3 => {
+                p.1.encoded
+                    .blocks
+                    .sources
+                    .get_mut(&SourceId(1))
+                    .unwrap()
+                    .columns
+                    .get_mut("a")
+                    .unwrap()
+                    .widths
+                    .insert(8)
+                    .then_some(())
+                    .unwrap()
+            }
+            4 => {
+                p.1.encoded
+                    .records
+                    .representations
+                    .get_mut(&RepresentationId(0))
+                    .unwrap()
+                    .snapshot = SnapshotId(88)
+            }
+            5 => {
+                p.1.encoded
+                    .obligations
+                    .declarations
+                    .get_mut(&DeclarationId(1))
+                    .unwrap()
+                    .domain
+                    .code = Some(DomainId(77))
+            }
+            6 => {
+                p.1.encoded
+                    .obligations
+                    .declarations
+                    .get_mut(&DeclarationId(1))
+                    .unwrap()
+                    .provider = "sort".into()
+            }
+            7 => {
+                p.1.encoded
+                    .obligations
+                    .declarations
+                    .get_mut(&DeclarationId(1))
+                    .unwrap()
+                    .preserves
+                    .remove(&Preservation::Order);
+            }
+            8 => {
+                p.1.encoded.blocks.predicates.remove("p");
+            }
+            9 => {
+                p.1.encoded
+                    .blocks
+                    .predicates
+                    .get_mut("p")
+                    .unwrap()
+                    .columns
+                    .clear();
+            }
             10 => p.1.encoded.blocks.predicates.get_mut("p").unwrap().input = "g".into(),
             11 => p.1.encoded.blocks.predicates.get_mut("p").unwrap().strategy = b::Strategy::Point,
-            12 => p.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().summary = b::Summary::None,
-            13 => { p.1.encoded.blocks.reads.get_mut("g").unwrap().fields.clear(); }
-            14 => p.1.encoded.blocks.reads.get_mut("answer").unwrap().fields.get_mut("y").unwrap().action = b::ReadAction::BorrowedScoped,
-            15 => p.1.encoded.blocks.reads.get_mut("g").unwrap().purpose = ReadPurpose::PreserveCarrier,
-            16 => { p.1.encoded.blocks.scans.get_mut("r").unwrap().columns.remove("b"); }
+            12 => {
+                p.1.encoded
+                    .blocks
+                    .sources
+                    .get_mut(&SourceId(1))
+                    .unwrap()
+                    .summary = b::Summary::None
+            }
+            13 => {
+                p.1.encoded
+                    .blocks
+                    .reads
+                    .get_mut("g")
+                    .unwrap()
+                    .fields
+                    .clear();
+            }
+            14 => {
+                p.1.encoded
+                    .blocks
+                    .reads
+                    .get_mut("answer")
+                    .unwrap()
+                    .fields
+                    .get_mut("y")
+                    .unwrap()
+                    .action = b::ReadAction::BorrowedScoped
+            }
+            15 => {
+                p.1.encoded.blocks.reads.get_mut("g").unwrap().purpose =
+                    ReadPurpose::PreserveCarrier
+            }
+            16 => {
+                p.1.encoded
+                    .blocks
+                    .scans
+                    .get_mut("r")
+                    .unwrap()
+                    .columns
+                    .remove("b");
+            }
             _ => unreachable!(),
         }
         assert!(check(&p).is_err(), "blocked mutation {mutation}");
@@ -1048,15 +1396,41 @@ fn blocks_accept_legal_nonpreferred_physical_code_tests_and_plain() {
     predicate.prune = b::Prune::None;
     predicate.test = b::Test::DecodeCodes;
     predicate.strategy = b::Strategy::Formula;
-    program.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().summary = b::Summary::None;
+    program
+        .1
+        .encoded
+        .blocks
+        .sources
+        .get_mut(&SourceId(1))
+        .unwrap()
+        .summary = b::Summary::None;
     for declaration in program.1.encoded.obligations.declarations.values_mut() {
         declaration.family = Family::Plain;
     }
-    for column in program.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().columns.values_mut() {
+    for column in program
+        .1
+        .encoded
+        .blocks
+        .sources
+        .get_mut(&SourceId(1))
+        .unwrap()
+        .columns
+        .values_mut()
+    {
         column.widths = [4].into();
     }
     check(&program).unwrap();
-    program.1.encoded.blocks.reads.get_mut("g").unwrap().fields.get_mut("x").unwrap().action = b::ReadAction::BorrowedScoped;
+    program
+        .1
+        .encoded
+        .blocks
+        .reads
+        .get_mut("g")
+        .unwrap()
+        .fields
+        .get_mut("x")
+        .unwrap()
+        .action = b::ReadAction::BorrowedScoped;
     check(&program).unwrap();
 }
 
@@ -1064,12 +1438,21 @@ fn blocks_accept_legal_nonpreferred_physical_code_tests_and_plain() {
 fn blocks_source_obligations_are_immutable_across_rewrites() {
     let source = blocked_fixture();
     let mut target = source.clone();
-    target.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().block_rows = 3072;
+    target
+        .1
+        .encoded
+        .blocks
+        .sources
+        .get_mut(&SourceId(1))
+        .unwrap()
+        .block_rows = 3072;
     // A separately authored provider may use three vectors per block. It is
     // not permission for a rewrite to change the original bound source.
     check(&target).unwrap();
     assert!(structures::check_rewrite(&source.0, &source.1, &target.0, &target.1).is_err());
-    assert!(structures::check_retention_rewrite(&source.0, &source.1, &target.0, &target.1).is_err());
+    assert!(
+        structures::check_retention_rewrite(&source.0, &source.1, &target.0, &target.1).is_err()
+    );
 }
 
 fn blocked_external_fixture() -> Fixture {
@@ -1081,19 +1464,42 @@ fn blocked_external_fixture() -> Fixture {
         value_reads: vec![],
     });
     program.1.encoded.blocks.reads.remove("answer");
-    program.1.encoded.blocks.reads.insert("output:answer:carrier".into(), b::Read {
-        id: 2, input: "g".into(), consumer: Consumer::Relational("outer".into()),
-        purpose: ReadPurpose::PreserveCarrier,
-        fields: [
-            ("x".into(), b::FieldRead { representation: RepresentationId(0), action: b::ReadAction::Ordinal }),
-            ("y".into(), b::FieldRead { representation: RepresentationId(1), action: b::ReadAction::Ordinal }),
-        ].into(),
-    });
-    program.1.encoded.blocks.reads.insert("output:answer:read".into(), b::Read {
-        id: 4, input: "g".into(), consumer: Consumer::OpaqueRust("outer".into()),
-        purpose: ReadPurpose::OpaqueRustRead,
-        fields: BTreeMap::new(),
-    });
+    program.1.encoded.blocks.reads.insert(
+        "output:answer:carrier".into(),
+        b::Read {
+            id: 2,
+            input: "g".into(),
+            consumer: Consumer::Relational("outer".into()),
+            purpose: ReadPurpose::PreserveCarrier,
+            fields: [
+                (
+                    "x".into(),
+                    b::FieldRead {
+                        representation: RepresentationId(0),
+                        action: b::ReadAction::Ordinal,
+                    },
+                ),
+                (
+                    "y".into(),
+                    b::FieldRead {
+                        representation: RepresentationId(1),
+                        action: b::ReadAction::Ordinal,
+                    },
+                ),
+            ]
+            .into(),
+        },
+    );
+    program.1.encoded.blocks.reads.insert(
+        "output:answer:read".into(),
+        b::Read {
+            id: 4,
+            input: "g".into(),
+            consumer: Consumer::OpaqueRust("outer".into()),
+            purpose: ReadPurpose::OpaqueRustRead,
+            fields: BTreeMap::new(),
+        },
+    );
     program
 }
 
@@ -1108,22 +1514,131 @@ fn blocks_external_consumer_checks_exact_roles_and_injective_value_codes() {
     for mutation in 0..9 {
         let mut forged = program.clone();
         match mutation {
-            0 => forged.1.consumer.as_mut().unwrap().value_reads.push("x".into()),
-            1 => forged.1.encoded.blocks.reads.get_mut("output:answer:carrier").unwrap().fields.get_mut("y").unwrap().action = b::ReadAction::Owned,
-            2 => forged.1.encoded.blocks.reads.get_mut("output:answer:read").unwrap().purpose = ReadPurpose::FinalHostAnswer,
-            3 => forged.1.encoded.blocks.reads.get_mut("output:answer:read").unwrap().consumer = Consumer::OpaqueRust("invented".into()),
-            4 => { forged.1.encoded.obligations.declarations.get_mut(&DeclarationId(2)).unwrap().preserves.remove(&Preservation::Equality); }
-            5 => forged.1.encoded.obligations.declarations.get_mut(&DeclarationId(2)).unwrap().layout = Layout::ProviderIndex,
-            6 => forged.1.encoded.blocks.reads.get_mut("output:answer:carrier").unwrap().fields.get_mut("y").unwrap().representation = RepresentationId(0),
-            7 => { forged.1.encoded.blocks.reads.get_mut("output:answer:carrier").unwrap().fields.clear(); }
+            0 => forged
+                .1
+                .consumer
+                .as_mut()
+                .unwrap()
+                .value_reads
+                .push("x".into()),
+            1 => {
+                forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:carrier")
+                    .unwrap()
+                    .fields
+                    .get_mut("y")
+                    .unwrap()
+                    .action = b::ReadAction::Owned
+            }
+            2 => {
+                forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:read")
+                    .unwrap()
+                    .purpose = ReadPurpose::FinalHostAnswer
+            }
+            3 => {
+                forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:read")
+                    .unwrap()
+                    .consumer = Consumer::OpaqueRust("invented".into())
+            }
+            4 => {
+                forged
+                    .1
+                    .encoded
+                    .obligations
+                    .declarations
+                    .get_mut(&DeclarationId(2))
+                    .unwrap()
+                    .preserves
+                    .remove(&Preservation::Equality);
+            }
+            5 => {
+                forged
+                    .1
+                    .encoded
+                    .obligations
+                    .declarations
+                    .get_mut(&DeclarationId(2))
+                    .unwrap()
+                    .layout = Layout::ProviderIndex
+            }
+            6 => {
+                forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:carrier")
+                    .unwrap()
+                    .fields
+                    .get_mut("y")
+                    .unwrap()
+                    .representation = RepresentationId(0)
+            }
+            7 => {
+                forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:carrier")
+                    .unwrap()
+                    .fields
+                    .clear();
+            }
             8 => {
-                forged.1.consumer.as_mut().unwrap().value_reads.push("x".into());
-                let field = forged.1.encoded.blocks.reads.get_mut("output:answer:carrier").unwrap().fields.remove("x").unwrap();
-                forged.1.encoded.blocks.reads.get_mut("output:answer:read").unwrap().fields.insert("x".into(), b::FieldRead { action: b::ReadAction::Owned, ..field });
+                forged
+                    .1
+                    .consumer
+                    .as_mut()
+                    .unwrap()
+                    .value_reads
+                    .push("x".into());
+                let field = forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:carrier")
+                    .unwrap()
+                    .fields
+                    .remove("x")
+                    .unwrap();
+                forged
+                    .1
+                    .encoded
+                    .blocks
+                    .reads
+                    .get_mut("output:answer:read")
+                    .unwrap()
+                    .fields
+                    .insert(
+                        "x".into(),
+                        b::FieldRead {
+                            action: b::ReadAction::Owned,
+                            ..field
+                        },
+                    );
             }
             _ => unreachable!(),
         }
-        assert!(check(&forged).is_err(), "external consumer mutation {mutation}");
+        assert!(
+            check(&forged).is_err(),
+            "external consumer mutation {mutation}"
+        );
     }
 }
 
@@ -1132,12 +1647,28 @@ fn blocks_external_demand_cannot_be_forged_together_with_read_records() {
     let source = blocked_external_fixture();
     let mut target = source.clone();
     target.1.consumer.as_mut().unwrap().original_consumer = "different_outer".into();
-    target.1.encoded.blocks.reads.get_mut("output:answer:carrier").unwrap().consumer = Consumer::Relational("different_outer".into());
-    target.1.encoded.blocks.reads.get_mut("output:answer:read").unwrap().consumer = Consumer::OpaqueRust("different_outer".into());
+    target
+        .1
+        .encoded
+        .blocks
+        .reads
+        .get_mut("output:answer:carrier")
+        .unwrap()
+        .consumer = Consumer::Relational("different_outer".into());
+    target
+        .1
+        .encoded
+        .blocks
+        .reads
+        .get_mut("output:answer:read")
+        .unwrap()
+        .consumer = Consumer::OpaqueRust("different_outer".into());
     // Locally valid for a DIFFERENT original consumer; not a rewrite of this one.
     check(&target).unwrap();
     assert!(structures::check_rewrite(&source.0, &source.1, &target.0, &target.1).is_err());
-    assert!(structures::check_retention_rewrite(&source.0, &source.1, &target.0, &target.1).is_err());
+    assert!(
+        structures::check_retention_rewrite(&source.0, &source.1, &target.0, &target.1).is_err()
+    );
 }
 
 #[test]
@@ -1146,7 +1677,16 @@ fn blocks_external_value_codes_accept_plain_nonpreferred_representation() {
     for declaration in program.1.encoded.obligations.declarations.values_mut() {
         declaration.family = Family::Plain;
     }
-    for column in program.1.encoded.blocks.sources.get_mut(&SourceId(1)).unwrap().columns.values_mut() {
+    for column in program
+        .1
+        .encoded
+        .blocks
+        .sources
+        .get_mut(&SourceId(1))
+        .unwrap()
+        .columns
+        .values_mut()
+    {
         column.widths = [4].into();
     }
     check(&program).unwrap();

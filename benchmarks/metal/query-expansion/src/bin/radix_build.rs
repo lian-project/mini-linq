@@ -1,6 +1,6 @@
-//! Completed GPU RadixRun construction and merge versus native construction.
-use cq_mac::{IndexSpec, MacContext, MacRadixRun, Payload};
-use cq_storage::RadixRun;
+//! Completed GPU RadixSplineRun construction and merge versus native construction.
+use cq_mac::{IndexSpec, MacContext, MacRadixSplineRun, Payload};
+use cq_storage::RadixSplineRun;
 use serde_json::json;
 use std::{error::Error, hint::black_box, path::PathBuf, time::Instant};
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
@@ -33,7 +33,7 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, f64) {
     let result = f();
     (result, start.elapsed().as_secs_f64() * 1000.0)
 }
-fn check(run: &MacRadixRun, expected: &[(u32, u32)]) {
+fn check(run: &MacRadixSplineRun, expected: &[(u32, u32)]) {
     assert_eq!(run.len(), expected.len());
     assert!(run.items().iter().copied().eq(expected.iter().map(|r| r.1)));
     let mut group = 0;
@@ -108,7 +108,7 @@ fn main() -> Result<()> {
                     let provider = (round + offset) % 3;
                     let ms = match provider {
                         0 => {
-                            let (run, ms) = timed(|| RadixRun::from_pairs(pairs()));
+                            let (run, ms) = timed(|| RadixSplineRun::from_pairs(pairs()));
                             assert!(run.items().iter().copied().eq(expected.iter().map(|r| r.1)));
                             black_box(&run);
                             ms
@@ -167,7 +167,7 @@ fn main() -> Result<()> {
     let report = json!({"schema":"mccl.radixrun-build.v1","args":std::env::args().collect::<Vec<_>>(),
         "context_setup_ms":setup_ms,"warmups":2,"runs":runs,
         "timing":"completed wall time including allocation, GPU projection/sort/group/spline/directory and wait; same preingested source; validation/drop excluded; rotating constructor order; GPU merge includes grouped reconstruction; not kernel-only bandwidth",
-        "native":"native RadixRun<u32,u32> stable sort, grouping and spline from identical source pairs, single CPU thread",
+        "native":"native RadixSplineRun<u32,u32> stable sort, grouping and spline from identical source pairs, single CPU thread",
         "validation":"all output payloads and group boundaries plus sampled exact hit/miss ranges; tiny/chunk-boundary/full key lookup cases in cq-mac regressions",
         "results":records});
     if let Some(path) = out {

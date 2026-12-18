@@ -136,7 +136,7 @@ construction costs, or compare the new boundary without including ingestion
 when the workload actually needs it.
 
 The shared-source API remains documented in [the crate README](../README.md),
-but the dated samples do not measure later grouped RadixRun or compiler changes.
+but the dated samples do not measure later grouped RadixSplineRun or compiler changes.
 
 ## Other historical operation evidence
 

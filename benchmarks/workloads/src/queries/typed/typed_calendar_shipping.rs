@@ -21,11 +21,15 @@ pub fn run(source: Source) {
         calendar_shipping(label, orderkey, price, shipdate) :-
             Calendar(shipdate, label), Shipment(shipdate, orderkey, price);
     }
-    .map(|(a, b, c, d)| vec![
-        // DECODE P: publish the calendar label in the typed calendar/shipping answer.
-        dictionaries.publish("label", *a),
-        b.to_string(), c.to_string(), d.to_string(),
-    ])
+    .map(|(a, b, c, d)| {
+        vec![
+            // DECODE P: publish the calendar label in the typed calendar/shipping answer.
+            dictionaries.publish("label", *a),
+            b.to_string(),
+            c.to_string(),
+            d.to_string(),
+        ]
+    })
     .collect();
     typed::check("typed_calendar_shipping", rows);
 }

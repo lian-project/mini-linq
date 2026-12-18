@@ -11,7 +11,11 @@ pub use expand_lookups::expand_lookups;
 /// Record the existing full-key existential-storage certificate. The
 /// Structures checker proves that no reader observes a non-key payload and
 /// that the projected build satisfies the filtered-storage contract.
-pub fn membership(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn membership(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     let name: Ident = syn::parse2(arguments)?;
     ir::contract::check(physical, source)?;
     let mut target = source.clone();
@@ -54,7 +58,11 @@ pub fn membership(physical: &ir::physical::Program, source: &ir::Program, argume
 /// recorded (SEL-FilterPolicy). This is explicit positional-host advice,
 /// including when selection was not given positional hosts. The same
 /// Structures contract checks the result.
-pub fn join_filter(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn join_filter(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     let scan: Ident = syn::parse2(arguments)?;
     let facts = ir::contract::check(physical, source)?;
     // Analysis coalesces runtime filters; advice must inspect every recorded
@@ -128,28 +136,41 @@ pub fn join_filter(physical: &ir::physical::Program, source: &ir::Program, argum
 /// Formal rule EXT-SortedRuns:
 /// Retype one-level `hash_index` payload builds with one generic ordered key.
 /// Host fallbacks and smallest-intersection candidates retain their providers.
-pub fn sorted_runs(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn sorted_runs(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     select_runs(physical, source, arguments, RunKind::Sorted)
 }
 
-/// Formal rule EXT-RadixRuns:
+/// Formal rule EXT-RadixSplineRuns:
 /// Retype eligible singleton payload builds to RadixSpline runs.
 /// Rust checks OrderKey; this selects storage, not an ordered-input algorithm.
-pub fn radix_runs(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
-    select_runs(physical, source, arguments, RunKind::Radix)
+pub fn radix_spline_runs(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
+    select_runs(physical, source, arguments, RunKind::RadixSpline)
 }
 
-/// Formal rule EXT-PackedCanon:
+/// Duplicate elimination by sorting normalized keys (Graefe, 2006).
+/// Formal rule EXT-NormalizedKeyDistinct:
 /// Retype every canonical rows record of token `sort` (the default sorted
 /// array) to token `packed`, the sorted run keyed by the packed OrderKey. The
 /// advice is the authored premise that every column of those results has an
 /// OrderKey; rustc checks it at the build. Other records and canonical
 /// references are unchanged.
-pub fn packed_canon(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn normalized_key_distinct(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     if !arguments.is_empty() {
         return Err(syn::Error::new_spanned(
             arguments,
-            "packed_canon takes no arguments",
+            "normalized_key_distinct takes no arguments",
         ));
     }
     let analysis = ir::contract::check(physical, source)?;
@@ -175,7 +196,7 @@ pub fn packed_canon(physical: &ir::physical::Program, source: &ir::Program, argu
 #[derive(Clone, Copy)]
 enum RunKind {
     Sorted,
-    Radix,
+    RadixSpline,
 }
 
 fn select_runs(
@@ -187,7 +208,7 @@ fn select_runs(
     if !arguments.is_empty() {
         let message = match kind {
             RunKind::Sorted => "sorted_runs takes no arguments",
-            RunKind::Radix => "radix_runs takes no arguments",
+            RunKind::RadixSpline => "radix_spline_runs takes no arguments",
         };
         return Err(syn::Error::new_spanned(arguments, message));
     }
@@ -225,18 +246,20 @@ fn select_runs(
                 })
             })
             .collect();
-        if matches!(kind, RunKind::Radix) {
+        if matches!(kind, RunKind::RadixSpline) {
             // Constants removed from the stored key do not make a composite
             // read eligible. Rust checks the selected provider's key traits.
             if columns.len() == 1 && stored.len() == 1 {
                 // The recorded `items` fact (SEL-ItemLayout) is the only
                 // source of the provider's declared layout argument.
-                keyed.provider = providers::declaration("radix_run").instance();
-                keyed.items = Some(if split_payload(physical, source, &analysis, &name, &columns) {
-                    syn::parse_quote!(items columns)
-                } else {
-                    syn::parse_quote!(items rows)
-                });
+                keyed.provider = providers::declaration("radix_spline_run").instance();
+                keyed.items = Some(
+                    if split_payload(physical, source, &analysis, &name, &columns) {
+                        syn::parse_quote!(items columns)
+                    } else {
+                        syn::parse_quote!(items rows)
+                    },
+                );
                 keyed.supports = Some(syn::parse_quote!(supports [retain, expand, keys]));
             }
             continue;
@@ -280,24 +303,20 @@ fn split_payload(
     if !(2..=12).contains(&payload.len()) {
         return false;
     }
-    physical
-        .program
-        .definitions
-        .iter()
-        .any(|definition| {
-            let (ir::physical::Operator::Probe(_, read) | ir::physical::Operator::Merge(_, read)) =
-                &definition.operator
-            else {
-                return false;
-            };
-            let mut columns: Vec<_> = read.columns.iter().map(symbol_name).collect();
-            columns.sort();
-            symbol_name(&read.right) == name
-                && columns == key
-                && payload
-                    .iter()
-                    .any(|column| !carried[&symbol_name(&definition.name)].contains(column))
-        })
+    physical.program.definitions.iter().any(|definition| {
+        let (ir::physical::Operator::Probe(_, read) | ir::physical::Operator::Merge(_, read)) =
+            &definition.operator
+        else {
+            return false;
+        };
+        let mut columns: Vec<_> = read.columns.iter().map(symbol_name).collect();
+        columns.sort();
+        symbol_name(&read.right) == name
+            && columns == key
+            && payload
+                .iter()
+                .any(|column| !carried[&symbol_name(&definition.name)].contains(column))
+    })
 }
 
 /// The exact hashed-bucket run token `hashed_runs` records.
@@ -310,7 +329,11 @@ fn hashed_run() -> ir::Declaration {
 /// Record an exact hashed-bucket run (token `hashed_run`) for one-level
 /// composite scalar keys of token `hash_index`.
 /// Bucket collisions are resolved by comparing every recorded key column.
-pub fn hashed_runs(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn hashed_runs(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     if !arguments.is_empty() {
         return Err(syn::Error::new_spanned(
             arguments,

@@ -365,10 +365,10 @@ instead intersect the two stored groups on `c`.
 
 **Qualifications to the diagnosis:** (i) these RA fixtures have two logical
 accesses per target, but do not prove two physical hash searches in every backend;
-`retain_lookups` can reuse eligible references; (ii) Masks is configured, but both
-fixtures have **no extra Masks reductions** because there are no filters;
+`retain_lookups` can reuse eligible references; (ii) PartialReducer is configured, but both
+fixtures have **no extra PartialReducer reductions** because there are no filters;
 (iii) Plan-Le invokes `simplify_expansions`, not the distinct generic
-`simplify_reductions` producer. H05 does visibly have extra Masks reductions
+`simplify_reductions` producer. H05 does visibly have extra PartialReducer reductions
 `Nation←Region`, `Customer←Nation`, `Orders←Customer`.
 [`extensions/rewrites/passes/src/structures/retain_lookups.rs:4-10,21-115`;
 `planning/planners/tests/fixtures/le_chain.vo.expected:9`, `le_triangle.vo.expected:9`;
@@ -387,7 +387,7 @@ fixtures have **no extra Masks reductions** because there are no filters;
 | Build records retaining child iterators (Fig. 4) | Structures has `share`/`repr witness`: `doc/formal/ir_structures.tex:34-36`; rewrite finds eager Semi and later Probe: `extensions/rewrites/passes/src/structures/retain_lookups.rs:21-95`. | Optional representation repair, not semantic producer/consumer identity or a new nested lookup tree. |
 | Retained lookup validity (§3.2) | Same build/key/provider, earlier build, eager semi, later probe, key-preserving forwarding path: `languages/cq-lang-structures/src/share.rs:150-221`. | Forwarding excludes Probe/Merge: `share.rs:12-22`; an intervening payload join blocks ordinary reuse. It cannot generally carry a nested lookup through a Fig. 4 build by rearranging the plan. |
 | Expand3 (§§3.5.3, 4.2) | Physical `smallest` discovers an adjacent one-new-column probe/check intersection: `doc/formal/ir_physical.tex:159-205`. | Useful adaptive intersection, but not a named pair of L&E iterators or general subplan ternary expansion; no Expand3 operator in current RA/Physical grammar (`ir_ra.tex:6-16`; `ir_physical.tex:6-16`). |
-| Optional Bloom SIP (§4.1) vs exact filtering | Plan-Le adds Masks: `doc/formal/passes.tex:1512-1518`; Structures has separate `join_filter`: `doc/formal/ir_structures.tex:32-33`. | Masks is an additional exact reducer, not the paper's iterator mechanism or SIP build-order policy. |
+| Optional Bloom SIP (§4.1) vs exact filtering | Plan-Le adds PartialReducer: `doc/formal/passes.tex:1512-1518`; Structures has separate `join_filter`: `doc/formal/ir_structures.tex:32-33`. | PartialReducer is an additional exact reducer, not the paper's iterator mechanism or SIP build-order policy. |
 | Outer produce-all/null (§3.7) | VO/RA/Physical grammars: `doc/formal/ir_vo.tex:6-18`, `ir_ra.tex:6-16`, `ir_physical.tex:6-16`. | No corresponding Lookup modes/match-marker semantics. Ordered fallback/anti is not SQL outer Lookup. |
 | Eq. (5) state minimization vs deletion (§4) | RA absorption and LE dead-expansion laws: `doc/formal/passes.tex:1648-1718`. | These are flat-result rewrites, not normalization of reference-bearing memo state. Their semantic validity does not supply the missing paper plan. |
 

@@ -1,7 +1,10 @@
 //! Bounded probe lookahead follows recorded adapter capabilities.
 use quote::ToTokens;
 
-fn source_tokens(physical: &cq_lang_structures::physical::Program, module: &cq_lang_structures::Program) -> syn::Result<proc_macro2::TokenStream> {
+fn source_tokens(
+    physical: &cq_lang_structures::physical::Program,
+    module: &cq_lang_structures::Program,
+) -> syn::Result<proc_macro2::TokenStream> {
     let analysis = cq_lang_structures::contract::check(physical, module)?;
     let context = cq_physical_realization::sources_with(physical, module, &analysis, |_, _| {})?;
     let mut emitter = cq_physical_realization::RowEmitter::new(context);

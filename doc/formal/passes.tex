@@ -210,7 +210,7 @@ A let introducing a fresh variable is not an I2 filter merely because it is
 a let. A fully-bound positive atom is an I2 filter even though syntactically
 it is an atom. Datalog records seed/delta identity, the driver policy and
 the occurrence permutation as structural input. Step 1 retains CPU
-WrittenOrder, GPU DeltaFirst and Incremental-prefix Storage selection.
+WrittenOrder, GPU DeltaFirst and Seminaive-prefix Storage selection.
 Removing that permutation planner and deriving Storage from VOs is the
 separately censused step 1b; no such ownership reversal is claimed here.
 
@@ -287,9 +287,8 @@ the scope analysis does not number contributes nothing, so the rank is total.
 \Rule{S-Filtered}{c_i\text{ atom}\quad s_i=|O_i\cap B|}
  {\mathsf{rank}_{Filtered}(i,B)=(a_i,1,[s_i=0],f_i,i)}
 
-\Rule{S-Greedy}{c_i\text{ atom}\quad s_i=|O_i\cap B|\\
- r\in\{GreedyWidth,Auto\}}
- {\mathsf{rank}_{r}(i,B)=(a_i,1,[s_i=0],|B\cup O_i|,i)}
+\Rule{S-MinArity}{c_i\text{ atom}\quad s_i=|O_i\cap B|}
+ {\mathsf{rank}_{MinArity}(i,B)=(a_i,1,[s_i=0],|B\cup O_i|,i)}
 
 \Rule{S-Elimination}{c_i\text{ atom}\quad E=\mathsf{analysis}(q).\mathit{elimination\_order}\\
  e_i=\min(\{\operatorname{pos}_E(x)\mid x\in O_i\cap E\}\cup\{|E|\})}
@@ -466,7 +465,7 @@ Evidence chooses only: every result is a plan WF-VO and CK-Le accept on their ow
 so a false count or key changes speed, never answers. O-KnownAt validates the
 requested admission level and its binding prerequisites, then applies I2:
 a requested late anti-join drains to its earliest ready boundary. It is
-applied before Masks and re-checked afterward; no requested level exempts a
+applied before PartialReducer and re-checked afterward; no requested level exempts a
 filter from VO-Order.
 
 In $\mathsf{authorSteps}$ unadvised filters (constraints, negations,
@@ -481,7 +480,7 @@ substituting the first ready connected atom only when I3 forbids its chosen
 disconnected introduction. This declared I4 policy preserves legal
 introducing-binding boundaries and same-boundary filter order; it does not
 eagerly hoist an introducing let just because its inputs are ready.
-Auto is GreedyWidth; Elimination uses reverse maximum-cardinality search on the
+Elimination uses reverse maximum-cardinality search on the
 primal graph. H-MCSTie starts with no numbered vertex, so the first vertex
 and every score tie use the first written occurrence (column order, then
 lexical equality aliases at that occurrence). Fine reverses the elimination
@@ -500,7 +499,7 @@ For Prefix/Fine, O-FineHoldingOrder constructs this auxiliary holding
 sequence without the whole-occurrence introduction component $a_i$.
 It is a tie-break for the split reads, not the executable coarse schedule:
 membership of each split read is derived at its own boundary. S-Connected
-and S-Greedy retain $a_i$ for coarse scheduling; Fine still drains ready
+and S-MinArity retain $a_i$ for coarse scheduling; Fine still drains ready
 nonintroducing reads under I2, preserving their holding-sequence ties.
 Every atom's full correlated row must eventually be checked.
 Literal-only occurrences have an empty variable heading and
@@ -512,7 +511,7 @@ their variables are bound. Written/Coarse with O-WrittenBlocks retains
 introducing-atom order and correlated blocks, but drains I2 checks and rejects
 I1/I3 violations; it is not an exemption from VO-Order. Ordinary Written/Coarse
 retains O-BlockPlacement and is the `plan(order(..))` fallback. Filtered/Coarse serves external planners
-and R-Masks' sibling order. Under H-FilterRank, $f_i$ is
+and R-PartialReducer' sibling order. Under H-FilterRank, $f_i$ is
 $0$ for an occurrence containing a literal or a local constant equality, $1$ for a local constant range,
 $2$ for a derived domain, relational predicate or finite relational block,
 and $3$ otherwise. Ordering ranks through H-Local, the same targets O-Restrict
@@ -690,11 +689,11 @@ and $\mathsf{red}(i,j)$ the reduction of $i$ by $j$ on their shared classes:
 \Rule{Y-Down}{B=\mathsf{BFS}(J)}
  {\mathsf{down}(J)=[\mathsf{red}(b,\pi(b))\mid b\in B[1..]]}
 
-\Rule{R-Tree}{J=\mathsf{analysis}(q).\mathsf{join\_tree}\ne\mathsf{None}}
- {\mathsf{Tree}(VO)=\mathsf{insertAtReadyPrefix}(VO,\mathsf{up}(J)\concat\mathsf{down}(J))}
+\Rule{R-FullReducer}{J=\mathsf{analysis}(q).\mathsf{join\_tree}\ne\mathsf{None}}
+ {\mathsf{FullReducer}(VO)=\mathsf{insertAtReadyPrefix}(VO,\mathsf{up}(J)\concat\mathsf{down}(J))}
 \end{mathpar}
 The insertion point is the first atom/block, or, when a hoisted block takes a
-finite prefix domain, the earliest prefix binding its free columns. \code{Hypergraph} uses the
+finite prefix domain, the earliest prefix binding its free columns. \code{FilteredFullReducer} uses the
 filtered reducer only on acyclic scopes, but exact atom-to-block cuts on any
 scope: each atom sharing columns with a finite Rust-free block is semijoined
 through that block's derived relation. Each branch is analyzed independently.
@@ -704,7 +703,7 @@ $\min_{k\in C_{j\mid i}} f_k<3$. An upward support first receives its selected
 child reductions; siblings run in ascending subtree rank, then written order.
 Downward support uses the parent's local filter, sibling subtrees and outside
 rank, never a filter learned solely from the target subtree. Explicit
-\code{Tree} retains the full reducer for teaching and comparison.
+\code{FullReducer} retains the full reducer for teaching and comparison.
 \[
 \Rule{R-Filtered}{J\text{ acyclic}\quad
  f_{j\mid i}=\min_{k\in\mathsf{component}(J-\{(i,j)\},j)}f_k\\
@@ -724,28 +723,28 @@ Reductions distribute into positive uses and never into negated originals.
 \[
 \Rule{CK-ReduceObligations}{\mathsf{red}(s)=\emptyset\quad\mathsf{erase}(t)=s\quad
  \chi=\mathsf{None}\Rightarrow E=\emptyset\quad
- \chi=\mathsf{Tree}\Rightarrow J\ne\bot\\
+ \chi=\mathsf{FullReducer}\Rightarrow J\ne\bot\\
  \forall(i,j)\in E.\ (j,i)\in J\lor(i,j)\in J\lor\mathsf{cut}(i,j)\quad
  |\mathsf{red}(t)|=|E|\\
  \forall(c,p)\in J.\ \forall e\in\{(p,c),(c,p)\}.\ \mathsf{req}(e)\Rightarrow e\in E\quad
- \chi=\mathsf{Hypergraph}\Rightarrow\forall i,j.\ \mathsf{cut}(i,j)\Rightarrow(i,j)\in E\\
- \chi=\mathsf{Hypergraph}\Rightarrow\forall(i,j)\in E.\ v_j<3\land(\mathsf{cut}(i,j)\lor\mathsf{req}(i,j))\\
+ \chi=\mathsf{FilteredFullReducer}\Rightarrow\forall i,j.\ \mathsf{cut}(i,j)\Rightarrow(i,j)\in E\\
+ \chi=\mathsf{FilteredFullReducer}\Rightarrow\forall(i,j)\in E.\ v_j<3\land(\mathsf{cut}(i,j)\lor\mathsf{req}(i,j))\\
  \forall(i,j),(i',j')\in E\setminus\mathsf{cut}.\ (j,i)\in J\land(i',j')\in J\Rightarrow\mathsf{pos}(i,j)<\mathsf{pos}(i',j')\\
  \forall(c,p),(p,g)\in J.\ \mathsf{pos}(p,c)<\mathsf{pos}(g,p)\land\mathsf{pos}(p,g)<\mathsf{pos}(c,p)\\
- \chi=\mathsf{Hypergraph}\Rightarrow\forall(i,j),(i,j')\in E\setminus\mathsf{cut}.\
+ \chi=\mathsf{FilteredFullReducer}\Rightarrow\forall(i,j),(i,j')\in E\setminus\mathsf{cut}.\
   (j,i),(j',i)\in J\land\mathsf{pos}(i,j)<\mathsf{pos}(i,j')\Rightarrow F_j\le F_{j'}\\
- \chi=\mathsf{Masks}\Rightarrow\mathsf{check}_{reduce}^{Masks}(s,t)\Downarrow\ok\\
+ \chi=\mathsf{PartialReducer}\Rightarrow\mathsf{check}_{reduce}^{PartialReducer}(s,t)\Downarrow\ok\\
  \forall b\in\mathsf{Blocks}(s),\ a<|b.arms|.\
   \mathsf{ReduceObligations}(s_{b,a},t_{b,a},\chi_{b,a})}
  {\mathsf{ReduceObligations}(s,t,\chi)}
 \]
 Per scope, $E\subseteq\mathsf{clauses}^2$ is the set of recorded
-\code{reduce i with j} pairs of $t$ (Masks excluded: CK-Masks checks those),
+\code{reduce i with j} pairs of $t$ (PartialReducer excluded: CK-PartialReducer checks those),
 $\mathsf{red}(t)$ their list and $\mathsf{pos}(i,j)$ the step index;
 $J$ is the child-to-parent map of the reduction tree (the GYO join tree under
-Tree, H-SpanningCore's tree for acyclic Hypergraph, $\bot$ otherwise);
-$\mathsf{cut}(i,j)$ holds under Hypergraph when $c_i$ is an atom, $c_j$ a block and
-they share a variable; $\mathsf{req}(i,j)$ is true outside Hypergraph and otherwise
+FullReducer, H-SpanningCore's tree for acyclic FilteredFullReducer, $\bot$ otherwise);
+$\mathsf{cut}(i,j)$ holds under FilteredFullReducer when $c_i$ is an atom, $c_j$ a block and
+they share a variable; $\mathsf{req}(i,j)$ is true outside FilteredFullReducer and otherwise
 $f_{j\mid i}<3\land\neg(f_{j\mid i}=1\land f_{i\mid j}=0)$ (R-Filtered);
 $v_j$ is the filter rank of $j$ lowered by earlier reductions of $j$, and
 $F_j$ the minimum rank in $j$'s subtree. Arm scopes $s_{b,a},t_{b,a}$ use the
@@ -756,11 +755,11 @@ support-version provenance; it never runs the reducer.
 The default plan is left-deep in Prefix(Connected)/Coarse order: the left
 natural-join operand streams and the right builds. Elaboration preserves that
 recorded operand order. Its reductions
-(Masks) follow a reduction tree. H-SpanningCore defines it on every scope: the
+(PartialReducer) follow a reduction tree. H-SpanningCore defines it on every scope: the
 GYO join tree when acyclic; otherwise the GYO ears plus a spanning tree of the
 residual cyclic core whose edges join clauses sharing a variable (most shared
 first, then earliest clauses). Semijoins along it are sound reductions; only on
-acyclic scopes are they a full reducer. R-Masks roots that tree at the scope's
+acyclic scopes are they a full reducer. R-PartialReducer roots that tree at the scope's
 first scheduled clause, the outer stream, and reduces each inner clause by its
 child subtrees that carry a relational filter or a block cut, children first and
 strongest siblings first, before the stream starts; exact atom-to-block cuts
@@ -769,14 +768,14 @@ it in scheduled order, so no reduced stream is stored. This is the bottom-up pas
 of the Yannakakis reducer rooted at the stream, restricted to filter-carrying
 subtrees: an unfiltered child subtree has no syntactic evidence that it removes
 rows (a key/foreign-key join), so its semijoin is omitted as likely pure
-overhead. Consequently Masks is a full reducer only when every edge it omits is
+overhead. Consequently PartialReducer is a full reducer only when every edge it omits is
 in fact non-reducing on the instance; otherwise a stream row may match an inner
 clause and then fail a later unfiltered probe, costing that probe but never
-correctness. \code{Tree} remains the unconditional full reducer on acyclic
-scopes. CK-Masks checks scope-local edge membership and completeness, not
+correctness. \code{FullReducer} remains the unconditional full reducer on acyclic
+scopes. CK-PartialReducer checks scope-local edge membership and completeness, not
 equality to a reconstructed schedule. Let $C$ be every atom-to-block cut
 whose target and support both differ from the outer, and $M$ every
-R-Masks edge with an atom target. A subtree is filtered when it contains a
+R-PartialReducer edge with an atom target. A subtree is filtered when it contains a
 local filter or a target of a cut in $C$. Each edge of $C\cup M$ occurs once
 and no other edge occurs. Cuts precede tree edges; every reduction of a
 support precedes its use; tree siblings run by subtree filter rank then
@@ -793,30 +792,30 @@ readiness). The outer exclusion includes a block used as the outer.
  C=\{i\mid s_i=\mathsf{block}_{\mathsf{correlated}}(\ldots)\}}
  {\mathsf{reducerGraph}(q,s)=\mathsf{hypergraph}(q,E\setminus C)}
 
-\Rule{R-Masks}{r=\mathsf{outer}(s)\quad c\ne r\quad d\ne r\quad
+\Rule{R-PartialReducer}{r=\mathsf{outer}(s)\quad c\ne r\quad d\ne r\quad
  d\in\mathsf{children}_{\mathsf{reductionTree}\ \text{rooted at}\ r}(c)\quad
  \mathsf{filteredSubtree}(d)}
  {\mathsf{red}(c,d)\ \text{before the ready stream boundary, children first}}
 
-\Rule{CK-Masks}{\mathsf{edges}(t)=C\cup M\quad
+\Rule{CK-PartialReducer}{\mathsf{edges}(t)=C\cup M\quad
  \mathsf{Once}(t)\quad\mathsf{OuterExcluded}(t)\\
  \mathsf{ReadyBoundary}(s,t)\quad\mathsf{CutsFirst}(t)\quad
  \mathsf{ChildrenFirst}(t)\quad\mathsf{StrongestSiblings}(t)}
- {\mathsf{check}_{reduce}^{Masks}(s,t)\Downarrow\ok}
+ {\mathsf{check}_{reduce}^{PartialReducer}(s,t)\Downarrow\ok}
 \end{mathpar}
 \[
-\Rule{R-MasksOrder}{C\text{ the eligible atom-to-block cuts}\quad
+\Rule{R-PartialReducerOrder}{C\text{ the eligible atom-to-block cuts}\quad
  \rho(c)=\min_{j\in\mathsf{subtree}(c)}
        \min(f_j,\ 2\text{ if }j\text{ is a cut target, else }3)\\
  L(c)=\mathsf{sort}_{(\rho(d),d)}(\mathsf{children}(c))\\
  P(c)=\mathop{\concat}_{d\in L(c)}
        \left(P(d)\concat[\mathsf{red}(c,d)\mid c\ne r,\rho(d)<3]\right)}
- {\mathsf{maskSchedule}=
+ {\mathsf{partialReducerSchedule}=
   [\mathsf{red}(a,b)]_{(a,b)\in\mathsf{sort}_{(b,a)}(C)}
   \concat[P(r)\text{ with nonatom targets and edges already in }C\text{ removed}]}
 \]
-R-MasksOrder fixes the producer's depth-first post-order, not an additional
-CK-Masks rejection: that checker still accepts independent subtree
+R-PartialReducerOrder fixes the producer's depth-first post-order, not an additional
+CK-PartialReducer rejection: that checker still accepts independent subtree
 interleavings satisfying its partial-order premises.
 Correlated blocks denote a prefix-dependent computation, not an independently
 available reduction operand. R-Placement excludes their occurrences before
@@ -1560,7 +1559,7 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  \mathsf{order}^{n.declared\_evidence}(n)\ \text{checked by CK-EvidenceLe}&n.declared\_evidence\text{ present}\\
  O_{Prefix(Connected),Coarse}(n)&\text{otherwise}\end{cases}}\\
  v=\mathsf{known}(p.known)(v_0[ordering:=p.ordering])\quad
- r=\text{None if }p.no\_reduce,\text{ otherwise Masks}\\
+ r=\text{None if }p.no\_reduce,\text{ otherwise PartialReducer}\\
  w=\mathsf{advise}(R_{None,r}(v),p)\quad \mathsf{known}(p.known)\text{ re-checked on }w\quad a=E(w)}
  {\code{compile_prefix}(q,p)=\code{mini_linq::passes::plan}(q,args)=a}
 
@@ -1574,17 +1573,17 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  {\code{cq_planners::order(written, fine)}(q)=a}
 
 \Rule{Plan-Graph}{n=N(q)\quad v=O_{Written,Coarse}(n)\\
- r=\text{Hypergraph if blocks; otherwise Tree if acyclic, else None}\\
+ r=\text{FilteredFullReducer if blocks; otherwise FullReducer if acyclic, else None}\\
  w=R_{None,r}(v)\quad a=S(E(w))}
  {\code{cq_planners::order(hypergraph)}(q)=a}
 
-\Rule{Plan-Transfer}{n=N(q)\quad v=O_{WrittenConnected,Coarse}(n)\quad w=R_{None,Masks}(v)\\
+\Rule{Plan-Transfer}{n=N(q)\quad v=O_{WrittenConnected,Coarse}(n)\quad w=R_{None,PartialReducer}(v)\\
  r=\mathsf{outer}(w)\quad T=\mathsf{reductionTree}(q)\ \text{rooted at}\ r\\
  F=\{\mathsf{red}(r,c)\mid c\in\mathsf{children}(r),\ \mathsf{filteredSubtree}(c)\}\\
  B=\{\mathsf{red}(c,p)\mid p=\mathsf{parent}(c),\ \exists\ \text{filter outside}\ \mathsf{subtree}(c)\}\ \text{parents first}}
  {\code{cq_planners::order(transfer)}(q)=S(E(w;F;B))}
 
-\Rule{CK-Transfer}{\mathsf{erase}(t)=v\quad t=\mathsf{transfer}(R_{None,Masks}(v))}
+\Rule{CK-Transfer}{\mathsf{erase}(t)=v\quad t=\mathsf{transfer}(R_{None,PartialReducer}(v))}
  {\mathsf{check}^{Transfer}(q,t)\Downarrow\ok}
 % CK-Transfer currently specifies producer replay, not independent checking.
 
@@ -1593,7 +1592,7 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  \mathsf{lookup}(R)=R(\bar b,\_)\ \text{at the first point its bound key }\bar b\text{ is available}\\
  \mathsf{expand}(R)=R(\bar b,\bar y)\ \text{before first use or scope exit,}\\
  \text{finishing ready connected expansions before any disconnected expansion}\\
- \mathsf{CK\text{-}Le}(n,\mathsf{le}(v),L)\quad w=R_{None,Masks}(\mathsf{restrict}(\mathsf{le}(v)))}
+ \mathsf{CK\text{-}Le}(n,\mathsf{le}(v),L)\quad w=R_{None,PartialReducer}(\mathsf{restrict}(\mathsf{le}(v)))}
  {\code{cq_planners::order(le)}(q)=\mathsf{simplify}(E(w))}
 
 \Rule{O-LeEarOrder}{A\text{ the inner atom occurrences}\quad
@@ -1649,9 +1648,9 @@ written order. A zero-heading projection of an occurrence remains a read.
 Demand-driven expansion obeys I3 even when an unrelated aggregate guard
 demands a disconnected occurrence first.
 
-The \code{no_reduce} option disables implicit Masks reductions, not explicit
+The \code{no_reduce} option disables implicit PartialReducer reductions, not explicit
 \code{reduce(T with S)} advice. Such advice therefore composes with the empty
-Masks schedule. A \code{skip(T with S)} still requires an existing Masks
+PartialReducer schedule. A \code{skip(T with S)} still requires an existing PartialReducer
 reduction; under \code{no_reduce} it fails the R-Advice premise rather than
 silently becoming a no-op.
 
@@ -1667,17 +1666,17 @@ when no connected atom is ready.
 The reduction tree is rooted at the stream;
 when that is the largest relation the root coincides with LargestRoot.
 The most-shared-first spanning core matches the paper's maximum-spanning-tree weights.
-The forward pass is the Masks pass plus the stream's reductions by its filtered
+The forward pass is the PartialReducer pass plus the stream's reductions by its filtered
 children; the backward pass then reduces each child atom by its already reduced
 parent. As in RPT, no transfer starts from a side without filters, transfers
 follow only edges whose clauses share a variable (a join predicate), and blocks
-are never transfer supports beyond the Masks atom-to-block cuts. Transfers are
+are never transfer supports beyond the PartialReducer atom-to-block cuts. Transfers are
 exact semijoins, not Bloom filters. Checked absorption removes redundant support
 versions before Physical chooses which remaining results to retain. Scopes containing
-opaque Rust keep only their Masks reductions: there the structural RA
+opaque Rust keep only their PartialReducer reductions: there the structural RA
 correspondence check rejects some sound transfer schedules.
 CK-Transfer currently erases the recorded reductions, checks the remaining
-ordering, reruns Masks construction and the transfer producer, and requires
+ordering, reruns PartialReducer construction and the transfer producer, and requires
 exact equality with the target. The rule above describes that implementation;
 it is not an independent check of the transfer premises.
 
@@ -1693,17 +1692,17 @@ representation decision, not part of this plan.
 The phase checker is shared by \code{cq_order} and the external planner, rather
 than reimplemented by the facade. For Plan-Le, $L$ is every inner occurrence
 in each scope, the outer has one full read with written ownership, and the
-caller additionally checks Masks reductions. For step advice, $L$ is only the
+caller additionally checks PartialReducer reductions. For step advice, $L$ is only the
 explicit lookup occurrences at the top level; unselected Fine/coarse reads and
 unchanged nested scopes retain WF-VO obligations, and the advised outer stream
 is the schedule's first read (not necessarily the written one). The phase check
-runs before Masks and before optional reduction advice; checked expansion
+runs before PartialReducer and before optional reduction advice; checked expansion
 simplification follows elaboration.
 
 \code{plan} is left-deep in Prefix(Connected)/Coarse order by default, with
-explicit or evidence-based order available, and defaults to checked Masks
+explicit or evidence-based order available, and defaults to checked PartialReducer
 reduction: every scope, acyclic or cyclic, reduces its inner clauses along the
-outer-rooted reduction tree (R-Masks) and by exact atom-to-block cuts; every
+outer-rooted reduction tree (R-PartialReducer) and by exact atom-to-block cuts; every
 branch is its own scope. Reduction compilation is independently checked before
 elaboration, and elaboration is checked against the reduced VO schedule. The
 external Hypergraph and Transfer planners additionally apply a checked RA

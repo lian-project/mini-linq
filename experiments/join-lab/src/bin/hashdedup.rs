@@ -1,6 +1,6 @@
 //! `hashdedup bench [UNIQUE FACTOR scattered|adjacent]` or `hashdedup census TRACE`.
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::hashdedup::{HD_BITS, HD_MULT, hd_kernels};
 use rccl_cub::{DeviceSliceRead, DeviceSliceWrite};
 use std::{fs::File, io::{BufRead, BufReader}, sync::Arc};
@@ -173,12 +173,12 @@ fn bench(pool:&Arc<Pool>, distinct:u32, factor:u32, local:bool, repeats:u32)->Re
 // Sort each portion and remove overlap with the accumulated sorted set. Never
 // assume that distinct portions are disjoint or that later portions add zero.
 fn portion_sort(pool:&Arc<Pool>,input:&Buffer<u64>,distinct:u32,repeats:u32)->Result<f64> {
-    use gpu_datalog_runtime::{DeviceRadixRun, RadixRunParams};
-    let params=RadixRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256};
+    use gpu_relational_runtime::{RadixDirectoryRun, RadixDirectoryRunParams};
+    let params=RadixDirectoryRunParams{ratio:4,radix_bits:0,merge_tile_rows:32,block_threads:256};
     let state=std::cell::RefCell::new(None);
     let mut first=None;
     let ms=time(pool,||{
-        *state.borrow_mut()=Some(DeviceRadixRun::<u64,u64,()>::new_set(pool.clone(),params,HD_BITS)?);
+        *state.borrow_mut()=Some(RadixDirectoryRun::<u64,u64,()>::new_set(pool.clone(),params,HD_BITS)?);
         Ok(())
     },||{
         let mut slot=state.borrow_mut();
@@ -265,13 +265,13 @@ fn policy(census:&str, profiles:&[String]) -> Result<()> {
 fn main()->Result<()> {
     let args:Vec<_>=std::env::args().skip(1).collect();
     if args.len()==2 && args[0]=="census" {return census(&args[1]);}
-    if args.as_slice()==["overflow"] {return overflow(&gpu_datalog_runtime::thread_pool()?);}
+    if args.as_slice()==["overflow"] {return overflow(&gpu_relational_runtime::thread_pool()?);}
     if args.len()>=3 && args[0]=="policy" {return policy(&args[1],&args[2..]);}
     let stream=args.first().map(String::as_str)==Some("stream");
     if !(stream && args.len()==5 || args.first().map(String::as_str)==Some("bench") && [1,4].contains(&args.len())) {
         return Err("hashdedup census TRACE | bench [UNIQUE FACTOR scattered|adjacent] | stream UNIQUE TILE_FACTOR scattered|adjacent REPEATS".into());
     }
-    let pool=gpu_datalog_runtime::thread_pool()?;
+    let pool=gpu_relational_runtime::thread_pool()?;
     println!("unique\tfactor\torder\tcandidates\ttable_bytes\thash_ms\tmatch_ms\tpost_hash_sort_ms\tpost_match_sort_ms\tsort_unique_ms\thash_Gins_s\tmatch_Gins_s\toracle");
     if args.len()>=4 {
         if !["adjacent","scattered"].contains(&args[3].as_str()){return Err("unknown order".into());}

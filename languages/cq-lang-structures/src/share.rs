@@ -104,7 +104,11 @@ pub fn retained_host_read<'a>(
     })
 }
 
-pub(crate) fn check(physical: &crate::physical::Program, program: &Program, facts: &Analysis) -> syn::Result<BTreeMap<String, Share>> {
+pub(crate) fn check(
+    physical: &crate::physical::Program,
+    program: &Program,
+    facts: &Analysis,
+) -> syn::Result<BTreeMap<String, Share>> {
     let definitions = &physical.program.definitions;
     let candidates = physical::candidate_prefixes(physical, &facts.physical);
     let mut result = BTreeMap::new();

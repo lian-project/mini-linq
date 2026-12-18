@@ -11,11 +11,17 @@ impl syn::parse::Parse for Stack {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
         let physical = input.parse()?;
         let structures = cq_lang_structures::Program::parse(input, &physical)?;
-        Ok(Self { physical, structures })
+        Ok(Self {
+            physical,
+            structures,
+        })
     }
 }
 
-fn accept(physical: &cq_lang_structures::physical::Program, source: &cq_lang_structures::Program) -> Program {
+fn accept(
+    physical: &cq_lang_structures::physical::Program,
+    source: &cq_lang_structures::Program,
+) -> Program {
     let target = compile(physical, source).unwrap();
     assert!(target.graded.is_none());
     assert_eq!(target.sequence.output, Some(OutputProtocol::Count));
@@ -58,7 +64,10 @@ fn every_authored_structures_scenario() {
 
 #[test]
 fn probe_shape_and_structural_checker_reject_mutations() {
-    let Stack { physical, structures: source }: Stack = syn::parse_quote! {
+    let Stack {
+        physical,
+        structures: source,
+    }: Stack = syn::parse_quote! {
         physical {
             relation L(a:i32); relation R(a:i32,b:i32);
             l = pipe rename L {a -> a};
@@ -95,7 +104,10 @@ fn probe_shape_and_structural_checker_reject_mutations() {
 
 #[test]
 fn correspondence_accepts_authored_output_names_but_not_another_result() {
-    let Stack { physical, structures: source }: Stack = syn::parse_quote! {
+    let Stack {
+        physical,
+        structures: source,
+    }: Stack = syn::parse_quote! {
         physical {
             relation R(a:i32); relation S(a:i32);
             r = let canon rename R {a -> a};
@@ -124,7 +136,10 @@ fn correspondence_accepts_authored_output_names_but_not_another_result() {
 
 #[test]
 fn output_name_is_fresh_and_return_canon_is_preserved() {
-    let Stack { physical, structures: source }: Stack = syn::parse_quote! {
+    let Stack {
+        physical,
+        structures: source,
+    }: Stack = syn::parse_quote! {
         physical {
             relation R(a:i32);
             __sequence_output = pipe rename R {a -> a};
@@ -242,13 +257,25 @@ fn unique_fallback_union_remains_unique_through_projection_into_group() {
     let target = accept(&physical, &structures);
     assert_eq!(
         target.sequence.definitions[3].term,
-        Term::Union(vec![Term::Ref(syn::parse_quote!(r)), Term::Ref(syn::parse_quote!(a))])
+        Term::Union(vec![
+            Term::Ref(syn::parse_quote!(r)),
+            Term::Ref(syn::parse_quote!(a))
+        ])
     );
-    assert_eq!(target.sequence.definitions[4].term, syn::parse_quote!(map p u));
-    assert_eq!(target.sequence.definitions[5].term, syn::parse_quote!(group grouped p));
+    assert_eq!(
+        target.sequence.definitions[4].term,
+        syn::parse_quote!(map p u)
+    );
+    assert_eq!(
+        target.sequence.definitions[5].term,
+        syn::parse_quote!(group grouped p)
+    );
     let mut overlapping = physical.clone();
     let cq_lang_structures::physical::Operator::Union(union) =
-        &mut overlapping.program.definitions[3].operator else { unreachable!() };
+        &mut overlapping.program.definitions[3].operator
+    else {
+        unreachable!()
+    };
     union.origin = None;
     overlapping.program.definitions[2].operator = syn::parse_quote!(semi eager [x,y] s,r);
     assert!(cq_structure_selection::compile(&overlapping).is_err());
@@ -319,7 +346,8 @@ fn raw_full_key_host_membership_lowers_to_compact_without_type_inspection() {
         let structures = cq_structure_selection::compile(&physical).unwrap();
         let target = accept(&physical, &structures);
         let facts = cq_lang_sequence::contract::check(&physical, &structures, &target).unwrap();
-        let structures_analysis = cq_lang_structures::contract::check(&physical, &structures).unwrap();
+        let structures_analysis =
+            cq_lang_structures::contract::check(&physical, &structures).unwrap();
         let key = ("r".into(), vec!["a".into(), "b".into()]);
         assert!(structures_analysis.membership.contains(&key));
         assert_eq!(facts.capabilities[&key], Capability::Membership);
@@ -357,7 +385,10 @@ fn raw_full_key_host_membership_lowers_to_compact_without_type_inspection() {
     }
 }
 
-fn blocked_source() -> (cq_lang_structures::physical::Program, cq_lang_structures::Program) {
+fn blocked_source() -> (
+    cq_lang_structures::physical::Program,
+    cq_lang_structures::Program,
+) {
     let physical = syn::parse_quote!(physical {
         relation R(a: i64 [1], b: i64 [1]);
         r = pipe rename R {a -> x, b -> y};
@@ -370,9 +401,13 @@ fn blocked_source() -> (cq_lang_structures::physical::Program, cq_lang_structure
             rows where [3 discharged as [t] select (y >= 1)];
         return canon t as answer(x,y);
     });
-    cq_structure_selection::compile_with(&physical, syn::parse_quote!(
-        blocks(R { block_rows 1024; summary none; columns [a: bytes u64, b: plain u64]; })
-    )).unwrap()
+    cq_structure_selection::compile_with(
+        &physical,
+        syn::parse_quote!(
+            blocks(R { block_rows 1024; summary none; columns [a: bytes u64, b: plain u64]; })
+        ),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -386,18 +421,33 @@ fn blocked_execution_roundtrips_and_accepts_lawful_shorter_runs() {
     let execution: cq_lang_sequence::blocks::Execution = syn::parse_quote!(
         blocks { scan "r" (0); predicate "p" [prune, exact, positions]; }
     );
-    assert_eq!(execution.predicates["p"], [
-        cq_lang_sequence::blocks::Phase::Prune,
-        cq_lang_sequence::blocks::Phase::Exact,
-        cq_lang_sequence::blocks::Phase::Positions,
-    ]);
-    assert!(syn::parse2::<cq_lang_sequence::blocks::Execution>(
-        syn::parse_quote!(blocks { scan "r" (0, 1024, 1024); })
-    ).is_err(), "Sequence must not accept duplicate source geometry");
+    assert_eq!(
+        execution.predicates["p"],
+        [
+            cq_lang_sequence::blocks::Phase::Prune,
+            cq_lang_sequence::blocks::Phase::Exact,
+            cq_lang_sequence::blocks::Phase::Positions,
+        ]
+    );
+    assert!(
+        syn::parse2::<cq_lang_sequence::blocks::Execution>(
+            syn::parse_quote!(blocks { scan "r" (0, 1024, 1024); })
+        )
+        .is_err(),
+        "Sequence must not accept duplicate source geometry"
+    );
     let mut separate = target.clone();
     separate.representation.blocks.runs.remove("r");
-    separate.representation.blocks.runs.insert("p".into(), vec!["p".into()]);
-    separate.representation.blocks.runs.insert("q".into(), vec!["q".into()]);
+    separate
+        .representation
+        .blocks
+        .runs
+        .insert("p".into(), vec!["p".into()]);
+    separate
+        .representation
+        .blocks
+        .runs
+        .insert("q".into(), vec!["q".into()]);
     check(&physical, &source, &separate).unwrap();
     let mut alternative = source;
     for predicate in alternative.encoded.blocks.predicates.values_mut() {
@@ -413,17 +463,41 @@ fn blocked_execution_rejects_forged_phases_sources_and_opaque_crossing() {
     let (physical, source) = blocked_source();
     let target = accept(&physical, &source);
     let mut changed = target.clone();
-    changed.representation.blocks.predicates.get_mut("p").unwrap().swap(0,1);
+    changed
+        .representation
+        .blocks
+        .predicates
+        .get_mut("p")
+        .unwrap()
+        .swap(0, 1);
     assert!(check(&physical, &source, &changed).is_err());
     let mut changed = target.clone();
-    changed.representation.blocks.scans.get_mut("r").unwrap().source = cq_lang_structures::encoded::SourceId(u64::MAX);
+    changed
+        .representation
+        .blocks
+        .scans
+        .get_mut("r")
+        .unwrap()
+        .source = cq_lang_structures::encoded::SourceId(u64::MAX);
     assert!(check(&physical, &source, &changed).is_err());
     let mut changed = target.clone();
-    changed.representation.blocks.runs.get_mut("r").unwrap().push("t".into());
+    changed
+        .representation
+        .blocks
+        .runs
+        .get_mut("r")
+        .unwrap()
+        .push("t".into());
     changed.representation.blocks.runs.remove("t");
     assert!(check(&physical, &source, &changed).is_err());
     let mut changed = target.clone();
-    changed.representation.blocks.runs.get_mut("r").unwrap().pop();
+    changed
+        .representation
+        .blocks
+        .runs
+        .get_mut("r")
+        .unwrap()
+        .pop();
     assert!(check(&physical, &source, &changed).is_err());
     let mut changed = target;
     changed.representation.blocks.reads.remove("g");
@@ -456,45 +530,62 @@ fn blocked_fold_sum_requires_owned_computed_operands() {
             syn::parse_quote!(fold sum x store rows r),
         ] {
             let mut changed = sequence.clone();
-            changed.sequence.definitions.insert(0, cq_lang_sequence::Definition {
-                name: syn::parse_quote!(probe),
-                term,
-            });
+            changed.sequence.definitions.insert(
+                0,
+                cq_lang_sequence::Definition {
+                    name: syn::parse_quote!(probe),
+                    term,
+                },
+            );
             let error = cq_lang_sequence::contract::check(&physical, &structures, &changed)
-                .unwrap_err().to_string();
-            assert!(error.contains("BE-Blocks") && error.contains("owned computed operand"), "{error}");
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("BE-Blocks") && error.contains("owned computed operand"),
+                "{error}"
+            );
         }
         for term in [
             syn::parse_quote!(fold sum amount map v map p rows r),
             syn::parse_quote!(fold count rows r),
         ] {
             let mut changed = sequence.clone();
-            changed.sequence.definitions.insert(0, cq_lang_sequence::Definition {
-                name: syn::parse_quote!(probe),
-                term,
-            });
+            changed.sequence.definitions.insert(
+                0,
+                cq_lang_sequence::Definition {
+                    name: syn::parse_quote!(probe),
+                    term,
+                },
+            );
             cq_lang_sequence::contract::check(&physical, &structures, &changed).unwrap();
         }
         let mut referenced = sequence.clone();
-        referenced.sequence.definitions.splice(0..0, [
-            cq_lang_sequence::Definition {
-                name: syn::parse_quote!(source_view),
-                term: syn::parse_quote!(rows r),
-            },
-            cq_lang_sequence::Definition {
-                name: syn::parse_quote!(probe),
-                term: syn::parse_quote!(fold sum x source_view),
-            },
-        ]);
+        referenced.sequence.definitions.splice(
+            0..0,
+            [
+                cq_lang_sequence::Definition {
+                    name: syn::parse_quote!(source_view),
+                    term: syn::parse_quote!(rows r),
+                },
+                cq_lang_sequence::Definition {
+                    name: syn::parse_quote!(probe),
+                    term: syn::parse_quote!(fold sum x source_view),
+                },
+            ],
+        );
         let error = cq_lang_sequence::contract::check(&physical, &structures, &referenced)
-            .unwrap_err().to_string();
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("owned computed operand"), "{error}");
         let ordinary = cq_structure_selection::compile(&physical).unwrap();
         let mut ordinary_sequence = accept(&physical, &ordinary);
-        ordinary_sequence.sequence.definitions.insert(0, cq_lang_sequence::Definition {
-            name: syn::parse_quote!(probe),
-            term: syn::parse_quote!(fold sum x rows r),
-        });
+        ordinary_sequence.sequence.definitions.insert(
+            0,
+            cq_lang_sequence::Definition {
+                name: syn::parse_quote!(probe),
+                term: syn::parse_quote!(fold sum x rows r),
+            },
+        );
         cq_lang_sequence::contract::check(&physical, &ordinary, &ordinary_sequence).unwrap();
     }
 }

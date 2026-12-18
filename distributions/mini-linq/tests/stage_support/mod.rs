@@ -32,15 +32,15 @@ impl Route {
             Heuristic::Written,
             Heuristic::Filtered,
             Heuristic::Prefix(Ranking::Connected),
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Elimination,
         ] {
             for split in [Split::Coarse, Split::Fine] {
                 for semijoins in [
                     Reductions::None,
-                    Reductions::Tree,
-                    Reductions::Hypergraph,
-                    Reductions::Masks,
+                    Reductions::FullReducer,
+                    Reductions::FilteredFullReducer,
+                    Reductions::PartialReducer,
                 ] {
                     routes.push(Route {
                         order: cq_order::Options { heuristic, split },
@@ -230,11 +230,12 @@ pub fn compile_source(
         outcome: judge(&|db| cq_testkit::valuation_semantics::evaluate(&normal, &ordered, db)),
     });
     // Yannakakis reductions need an acyclic query: a cyclic one makes the route inapplicable.
-    let reduced = cq_reduce::compile(&normal, &ordered, &route.reduce).map_err(|error| PassError {
-        stage: "vo:reduce".into(),
-        inapplicable: matches!(error, cq_reduce::Error::Cyclic(_)),
-        message: error.to_string(),
-    })?;
+    let reduced =
+        cq_reduce::compile(&normal, &ordered, &route.reduce).map_err(|error| PassError {
+            stage: "vo:reduce".into(),
+            inapplicable: matches!(error, cq_reduce::Error::Cyclic(_)),
+            message: error.to_string(),
+        })?;
     pass(
         "vo:reduce",
         cq_reduce::check(&normal, &ordered, &reduced, &route.reduce),

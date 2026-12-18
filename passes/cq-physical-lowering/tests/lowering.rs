@@ -231,7 +231,6 @@ fn disjoint_union_inherits_input_keys_and_accepts_redundant_canon() {
     check(&source, &redundant).unwrap();
 }
 
-
 #[test]
 fn literal_occurrences_lower_to_retained_sources_without_select_or_guard() {
     let (source, target) = lower(
@@ -451,7 +450,9 @@ fn input_sets_seed_uniqueness_without_compiler_facts() {
     );
     check(&source, &target).unwrap();
     let facts = physical::contract::check(&target).unwrap();
-    let keys = physical::uniqueness(&target, &facts.headings, &facts.disjoint, |d, _| d.canon.is_some());
+    let keys = physical::uniqueness(&target, &facts.headings, &facts.disjoint, |d, _| {
+        d.canon.is_some()
+    });
     assert_eq!(keys["r"], ["x", "y"]);
     assert_eq!(keys["p"], ["x", "y"]);
 }
@@ -509,7 +510,14 @@ fn recorded_requirements_distinguish_reads_of_the_same_result() {
     let requirements = ix::read_requirements(&source, &info).unwrap();
     for (reader, supply, columns) in [
         ("point", ix::SupplyKind::Const, vec![0]),
-        ("window", ix::SupplyKind::Ordered { column: 0, summary: None }, vec![]),
+        (
+            "window",
+            ix::SupplyKind::Ordered {
+                column: 0,
+                summary: None,
+            },
+            vec![],
+        ),
         ("on_x", ix::SupplyKind::Stream, vec![0]),
         ("on_y", ix::SupplyKind::Stream, vec![1]),
     ] {
@@ -530,8 +538,10 @@ fn recorded_requirements_distinguish_reads_of_the_same_result() {
     for definition in &target.program.definitions {
         match ix::symbol_name(&definition.name).as_str() {
             "point" => assert!(matches!(definition.operator, physical::Operator::Point(..))),
-            "window" => assert!(matches!(&definition.operator, physical::Operator::Bounded(b)
-                if b.demand == requirements["window"].name)),
+            "window" => assert!(
+                matches!(&definition.operator, physical::Operator::Bounded(b)
+                if b.demand == requirements["window"].name)
+            ),
             "equal" => assert!(matches!(
                 definition.operator,
                 physical::Operator::Select(..)
@@ -593,19 +603,33 @@ fn grouped_searches_discharge_only_exact_sources_before_the_witness() {
     let indexed = cq_index_policy::compile(&ra).unwrap();
     let physical = compile(&indexed).unwrap();
     check(&indexed, &physical).unwrap();
-    let physical::Operator::Bounded(local) = &physical.program.definitions[2].operator else { panic!() };
-    let physical::Operator::Bounded(member) = &physical.program.definitions[3].operator else { panic!() };
+    let physical::Operator::Bounded(local) = &physical.program.definitions[2].operator else {
+        panic!()
+    };
+    let physical::Operator::Bounded(member) = &physical.program.definitions[3].operator else {
+        panic!()
+    };
     assert!(local.residuals().next().is_none());
     assert!(member.read.membership);
-    assert_eq!(member.residuals().map(|p| p.source).collect::<Vec<_>>(), [3]);
+    assert_eq!(
+        member.residuals().map(|p| p.source).collect::<Vec<_>>(),
+        [3]
+    );
     let db = values::Database::from([
         ("P".into(), values::Rows::from([vec![0], vec![3], vec![12]])),
-        ("R".into(), values::Rows::from([vec![0, 99], vec![1, 2], vec![2, 4], vec![9, 20]])),
+        (
+            "R".into(),
+            values::Rows::from([vec![0, 99], vec![1, 2], vec![2, 4], vec![9, 20]]),
+        ),
     ]);
     let expected = values::Rows::from([vec![3]]);
     assert_eq!(oracle::evaluate_ra(&ra, &db).output, expected);
-    let typed = db.iter().map(|(name, rows)| (name.clone(), values::typed(rows))).collect();
-    let actual = cq_testkit::physical_semantics::evaluate(&physical, &typed, &Default::default()).unwrap();
+    let typed = db
+        .iter()
+        .map(|(name, rows)| (name.clone(), values::typed(rows)))
+        .collect();
+    let actual =
+        cq_testkit::physical_semantics::evaluate(&physical, &typed, &Default::default()).unwrap();
     assert_eq!(actual.output, values::typed(&expected));
 }
 
@@ -622,9 +646,18 @@ fn bounded_read_cannot_borrow_a_siblings_ordered_demand() {
     let ix = cq_index_policy::compile(&ra).unwrap();
     let mut target = compile(&ix).unwrap();
     let (first, second) = target.program.definitions.split_at_mut(2);
-    let physical::Operator::Bounded(b) = &first[1].operator else { panic!() };
-    let physical::Operator::Bounded(sibling) = &mut second[0].operator else { panic!() };
+    let physical::Operator::Bounded(b) = &first[1].operator else {
+        panic!()
+    };
+    let physical::Operator::Bounded(sibling) = &mut second[0].operator else {
+        panic!()
+    };
     sibling.demand = b.demand.clone();
     physical::contract::check(&target).unwrap();
-    assert!(check(&ix, &target).unwrap_err().to_string().contains("needs demand"));
+    assert!(
+        check(&ix, &target)
+            .unwrap_err()
+            .to_string()
+            .contains("needs demand")
+    );
 }

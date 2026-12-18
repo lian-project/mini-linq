@@ -11,27 +11,42 @@ pub const SCHEMA: &str = "mini-linq.planner-input.v1";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportError(pub String);
 impl fmt::Display for ExportError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 impl std::error::Error for ExportError {}
 impl From<syn::Error> for ExportError {
-    fn from(error: syn::Error) -> Self { Self(error.to_string()) }
+    fn from(error: syn::Error) -> Self {
+        Self(error.to_string())
+    }
 }
 impl From<serde_json::Error> for ExportError {
-    fn from(error: serde_json::Error) -> Self { Self(error.to_string()) }
+    fn from(error: serde_json::Error) -> Self {
+        Self(error.to_string())
+    }
 }
 pub type Result<T, E = ExportError> = std::result::Result<T, E>;
 
 fn require(condition: bool, message: &str) -> Result<()> {
-    if condition { Ok(()) } else { Err(ExportError(message.into())) }
+    if condition {
+        Ok(())
+    } else {
+        Err(ExportError(message.into()))
+    }
 }
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes.as_ref()))
 }
 pub fn check_hash(value: &str) -> Result<()> {
-    require(value.len() == 71 && value.starts_with("sha256:")
-        && value.as_bytes()[7..].iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)),
-        "expected sha256:<64 lowercase hex digits>")
+    require(
+        value.len() == 71
+            && value.starts_with("sha256:")
+            && value.as_bytes()[7..]
+                .iter()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)),
+        "expected sha256:<64 lowercase hex digits>",
+    )
 }
 
 /// Caller-supplied compiler build identity and the actual invocation description.
@@ -45,14 +60,22 @@ pub struct Configuration {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Target { Cpu, CpuPar, Gpu }
+pub enum Target {
+    Cpu,
+    CpuPar,
+    Gpu,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DatasetIdentity {
     /// No evidence supplied: unknown, not the identity of an empty dataset.
     Unbound {},
-    Bound { dataset_hash: String, schema_hash: String, evidence_hash: String },
+    Bound {
+        dataset_hash: String,
+        schema_hash: String,
+        evidence_hash: String,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,8 +95,11 @@ pub struct Identity {
 #[serde(tag = "language", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CheckedIr {
     Cq {},
-    /// Complete Round includes Source, Strata, Incremental and Storage records.
-    Datalog { round: String, source_form: SourceForm },
+    /// Complete Round includes Source, Strata, Seminaive and Storage records.
+    Datalog {
+        round: String,
+        source_form: SourceForm,
+    },
 }
 /// Which spelling of a Round's source program a Datalog record was given.
 /// Both name one program: identity hashes the authored program either way.
@@ -122,7 +148,11 @@ pub struct EvidenceBinding {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum EvidenceView { Full, Delta, Subset }
+pub enum EvidenceView {
+    Full,
+    Delta,
+    Subset,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EvidenceColumn {
@@ -149,11 +179,19 @@ pub enum Origin {
         admission: String,
         fanout: Vec<String>,
     },
-    NegativeKey { stratum: usize, key: usize, relation: usize },
+    NegativeKey {
+        stratum: usize,
+        key: usize,
+        relation: usize,
+    },
     /// DL-ViewHole: the compiled hole maintaining filtered view `view` from
     /// its base `base` (Round relation indices) by one fixed scan. It owns no
     /// admission, wave or planning invocation, so it has no order advice.
-    View { view: usize, base: usize, scan: ViewScan },
+    View {
+        view: usize,
+        base: usize,
+        scan: ViewScan,
+    },
 }
 /// What a view hole scans (DL-ViewHole, CK-DL-ViewHole).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,7 +209,14 @@ impl Origin {
     /// occurrence: a steady rule variant, or a view hole on its base's delta
     /// (DL-FilterView: |δR_t| rows per step, |R_T| in total).
     pub fn changing(&self) -> bool {
-        matches!(self, Self::Rule { seed: false, .. } | Self::View { scan: ViewScan::Delta { .. }, .. })
+        matches!(
+            self,
+            Self::Rule { seed: false, .. }
+                | Self::View {
+                    scan: ViewScan::Delta { .. },
+                    ..
+                }
+        )
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,7 +256,10 @@ pub struct Occurrence {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Version { Full, Delta }
+pub enum Version {
+    Full,
+    Delta,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Demand {
@@ -245,7 +293,16 @@ pub struct Scope {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ClauseKind { Atom, Block, Equality, Constraint, OpaqueGuard, OpaqueLet, OpaqueFor, Negation }
+pub enum ClauseKind {
+    Atom,
+    Block,
+    Equality,
+    Constraint,
+    OpaqueGuard,
+    OpaqueLet,
+    OpaqueFor,
+    Negation,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clause {
@@ -296,7 +353,11 @@ const SHARED: usize = 256;
 /// restored record.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Stored { schema: String, shared: Vec<String>, record: PlannerInput }
+struct Stored {
+    schema: String,
+    shared: Vec<String>,
+    record: PlannerInput,
+}
 
 /// The string literal that follows the `declared_evidence` keyword of an attachment.
 fn literal(attachment: &str) -> Option<&str> {
@@ -318,64 +379,133 @@ impl PlannerInput {
     pub fn to_stored(&self) -> Result<String> {
         let mut shared: Vec<String> = Vec::new();
         for evidence in self.holes.iter().filter_map(|hole| hole.evidence.as_ref()) {
-            for text in [Some(evidence.canonical_json.as_str()), literal(&evidence.attachment_ir)].into_iter().flatten() {
-                if text.len() >= SHARED && !shared.iter().any(|held| held == text) { shared.push(text.to_owned()); }
+            for text in [
+                Some(evidence.canonical_json.as_str()),
+                literal(&evidence.attachment_ir),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if text.len() >= SHARED && !shared.iter().any(|held| held == text) {
+                    shared.push(text.to_owned());
+                }
             }
         }
         // The longest first: a text that holds another is replaced whole.
         shared.sort_by(|left, right| right.len().cmp(&left.len()).then_with(|| left.cmp(right)));
-        let marked = self.source.contains(MARK) || match &self.checked_ir { CheckedIr::Datalog { round, .. } => round.contains(MARK), CheckedIr::Cq {} => false }
-            || self.holes.iter().any(|hole| hole.source_cq.contains(MARK) || hole.normalized_cq.contains(MARK)
-                || hole.evidence.as_ref().is_some_and(|evidence| evidence.canonical_json.contains(MARK) || evidence.attachment_ir.contains(MARK)));
-        if marked { shared.clear(); }
+        let marked = self.source.contains(MARK)
+            || match &self.checked_ir {
+                CheckedIr::Datalog { round, .. } => round.contains(MARK),
+                CheckedIr::Cq {} => false,
+            }
+            || self.holes.iter().any(|hole| {
+                hole.source_cq.contains(MARK)
+                    || hole.normalized_cq.contains(MARK)
+                    || hole.evidence.as_ref().is_some_and(|evidence| {
+                        evidence.canonical_json.contains(MARK)
+                            || evidence.attachment_ir.contains(MARK)
+                    })
+            });
+        if marked {
+            shared.clear();
+        }
         let refer = |text: &str| -> String {
             let mut text = text.to_owned();
             for (at, held) in shared.iter().enumerate() {
-                if text.contains(held.as_str()) { text = text.replace(held.as_str(), &format!("{MARK}{at}{MARK}")); }
+                if text.contains(held.as_str()) {
+                    text = text.replace(held.as_str(), &format!("{MARK}{at}{MARK}"));
+                }
             }
             text
         };
         let mut record = PlannerInput {
-            schema: self.schema.clone(), identity: self.identity.clone(), configuration: self.configuration.clone(), source: refer(&self.source),
+            schema: self.schema.clone(),
+            identity: self.identity.clone(),
+            configuration: self.configuration.clone(),
+            source: refer(&self.source),
             checked_ir: match &self.checked_ir {
-                CheckedIr::Datalog { round, source_form } => CheckedIr::Datalog { round: refer(round), source_form: source_form.clone() },
+                CheckedIr::Datalog { round, source_form } => CheckedIr::Datalog {
+                    round: refer(round),
+                    source_form: source_form.clone(),
+                },
                 CheckedIr::Cq {} => CheckedIr::Cq {},
             },
-            holes: Vec::with_capacity(self.holes.len()), layouts: self.layouts.clone(), input_hash: self.input_hash.clone(),
+            holes: Vec::with_capacity(self.holes.len()),
+            layouts: self.layouts.clone(),
+            input_hash: self.input_hash.clone(),
         };
         for hole in &self.holes {
             record.holes.push(Hole {
-                id: hole.id, origin: hole.origin.clone(), source_cq: refer(&hole.source_cq), normalized_cq: refer(&hole.normalized_cq),
-                checked_vo: hole.checked_vo.clone(), vo_hash: hole.vo_hash.clone(), captures_ir: hole.captures_ir.clone(), ordering_ir: hole.ordering_ir.clone(),
+                id: hole.id,
+                origin: hole.origin.clone(),
+                source_cq: refer(&hole.source_cq),
+                normalized_cq: refer(&hole.normalized_cq),
+                checked_vo: hole.checked_vo.clone(),
+                vo_hash: hole.vo_hash.clone(),
+                captures_ir: hole.captures_ir.clone(),
+                ordering_ir: hole.ordering_ir.clone(),
                 evidence: hole.evidence.as_ref().map(|evidence| Evidence {
-                    canonical_json: refer(&evidence.canonical_json), attachment_ir: refer(&evidence.attachment_ir), bindings: evidence.bindings.clone(),
+                    canonical_json: refer(&evidence.canonical_json),
+                    attachment_ir: refer(&evidence.attachment_ir),
+                    bindings: evidence.bindings.clone(),
                 }),
-                candidate: hole.candidate.clone(), candidate_reference: hole.candidate_reference.clone(), occurrences: hole.occurrences.clone(),
+                candidate: hole.candidate.clone(),
+                candidate_reference: hole.candidate_reference.clone(),
+                occurrences: hole.occurrences.clone(),
             });
         }
-        Ok(serde_json::to_string(&Stored { schema: STORED_SCHEMA.into(), shared, record })?)
+        Ok(serde_json::to_string(&Stored {
+            schema: STORED_SCHEMA.into(),
+            shared,
+            record,
+        })?)
     }
 }
 
 /// A record from its stored text, or from its plain JSON.
 pub fn from_stored(text: &str) -> Result<PlannerInput> {
-    let Ok(Stored { schema, shared, mut record }) = serde_json::from_str::<Stored>(text) else { return Ok(serde_json::from_str(text)?); };
-    require(schema == STORED_SCHEMA, "unsupported stored planner-input version")?;
+    let Ok(Stored {
+        schema,
+        shared,
+        mut record,
+    }) = serde_json::from_str::<Stored>(text)
+    else {
+        return Ok(serde_json::from_str(text)?);
+    };
+    require(
+        schema == STORED_SCHEMA,
+        "unsupported stored planner-input version",
+    )?;
     let restore = |text: &mut String| -> Result<()> {
-        if !text.contains(MARK) { return Ok(()); }
+        if !text.contains(MARK) {
+            return Ok(());
+        }
         let mut restored = String::new();
         for (at, part) in text.split(MARK).enumerate() {
-            if at % 2 == 0 { restored.push_str(part); continue; }
-            let held = part.parse::<usize>().ok().and_then(|index| shared.get(index))
-                .ok_or_else(|| ExportError("stored planner input refers to no shared text".into()))?;
+            if at % 2 == 0 {
+                restored.push_str(part);
+                continue;
+            }
+            let held = part
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| shared.get(index))
+                .ok_or_else(|| {
+                    ExportError("stored planner input refers to no shared text".into())
+                })?;
             restored.push_str(held);
         }
-        require(text.matches(MARK).count() % 2 == 0, "stored planner input has an unclosed reference")?;
+        require(
+            text.matches(MARK).count() % 2 == 0,
+            "stored planner input has an unclosed reference",
+        )?;
         *text = restored;
         Ok(())
     };
     restore(&mut record.source)?;
-    if let CheckedIr::Datalog { round, .. } = &mut record.checked_ir { restore(round)?; }
+    if let CheckedIr::Datalog { round, .. } = &mut record.checked_ir {
+        restore(round)?;
+    }
     for hole in &mut record.holes {
         restore(&mut hole.source_cq)?;
         restore(&mut hole.normalized_cq)?;

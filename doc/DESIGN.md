@@ -164,31 +164,30 @@ The isolation gate tests declared dependency closures, including dev dependencie
 
 ## Planner ownership
 
-SRDatalog plans a recursive program **around** MiniLinq queries. A *hole* is
-one CQ and its own pass queue, not a global change to the CQ planner.
+MiniLinq plans one relational query at a time. The caller supplies the query,
+pass queue and any evidence. The defaults do not depend on which compiler
+or application called MiniLinq.
 
 | Change | Start here | Contract with other components |
 |---|---|---|
-| Standalone relational order and reductions | `planning/cq-planning`, `passes/cq-order`, `passes/cq-reduce` | Check normalized CQ → VO; test both standalone and nested callers. |
+| Relational order and reductions | `planning/cq-planning`, `passes/cq-order`, `passes/cq-reduce` | Check normalized CQ → VO and preserve answer sets. |
 | Alternative CQ strategies | `planning/planners/{plan,macros}` | Select a pass in `plan`, not a switch on the calling engine. |
-| SRDatalog recursion and reuse | `frontends/datalog/passes/{incremental,storage,fork,schedule}` | Choose variants, delta drivers, shared layouts and rounds. Give Storage and Fork the same routes. |
-| Cost and adoption | `planning/planners/model` and `planning/planners/cost` | The model ranks records. The adapter exports compiler facts and validates choices against actual provisions. No compiler adapter dependency from the model. |
-| Device execution | `backends/gpu/sequence`, `backends/gpu/datalog` | Implement the checked plan. Keep fixpoint policy out of shared kernels. |
+| Cost model | `planning/planners/model` | Rank records without depending on a caller's compiler adapter. |
+| Device execution | `backends/gpu/sequence`, `backends/gpu/relational-runtime` | Implement the checked plan. Keep fixpoint policy out of shared kernels. |
 
-A variant route replaces its entire queue. A different delta driver can change
-the CQ that Fork constructs, and explicit advice can change that CQ's join order.
-`Hole::invocation_pipeline` translates advice only for the recorded planning
-invocation. Conflicting raw arguments and authored order are errors, not
-last-writer-wins. For the **same** normalized CQ, `prefix_valuation` uses
-explicit order first, then declared evidence, otherwise connected/coarse
-ordering. `ordering(...)` records context for later access decisions; it does
-not rank joins. Change a recursive strategy by selecting a route or supplying
-checked advice, not by changing the standalone default.
+For the same normalized CQ, `prefix_valuation` uses explicit order first,
+then declared evidence, otherwise connected/coarse ordering. `ordering(...)`
+records context for later access decisions; it does not rank joins.
 
-The `planner-boundaries` CI job checks Cargo edges and exercises both entry
-points. Cargo metadata cannot see Rust paths emitted by macros. GPU Sequence
-still uses `gpu-datalog-runtime` for packed keys and radix layouts; extracting
-these requires moving generated paths and runtime consumers together.
+[SRDatalog](https://github.com/lian-project/srdatalog) is a downstream
+compiler. It chooses rule variants, delta drivers, shared layouts and rounds.
+A different driver can change the query it sends to MiniLinq. Its `cq-cost`
+adapter exports compiler facts and validates advice for a specific invocation;
+a change to one rule's plan need not change MiniLinq's default.
+
+Cargo metadata cannot see Rust paths emitted by macros. Check both direct
+consumers and generated Rust when changing runtime interfaces. For example,
+GPU Sequence uses `gpu-relational-runtime` for packed keys and radix layouts.
 
 ### Workload and evidence ownership
 
@@ -224,9 +223,10 @@ The resolved order is surface → plan → ix → lower → physical rewrites �
 select → Structures rewrites → represent → stage → sequence → decompose →
 grade → print. The shipped CPU target is `sequence` → `sequential` →
 `translate_pull`; the translator also emits the profile-counter variant.
-An explicit Structures terminal such as `own_push::push`, with no authored
-sequence, grade, or decompose phases, bypasses the default Sequence phases.
-Custom Sequence terminal paths must explicitly select sequence and grade.
+For a Structures terminal such as `own_push::push`, specify
+`print_input = structures;` and omit sequence, grade and decompose to bypass
+the Sequence phases. Without that declaration a printer consumes Sequence;
+its path alone does not change the input language.
 A pass macro receives
 `arguments { tokens }; pipeline { remaining_paths }; <program>`; the
 arguments packet is omitted when empty. An authored IR can start directly at
@@ -260,7 +260,7 @@ closure returning `(P, S)`, or `cq_stage::Sequence::<P, S, Q>::rewrite` with a
 `(physical, structures, sequence, args)` closure returning `(P, S, Q)`.
 Their `pass::<Out>` methods give consumers the same separate arguments.
 Language-changing passes construct target carriers with `Structures::new` or
-`Sequence::new`. Flat CQ/RA/IX/Physical and Datalog APIs are unchanged.
+`Sequence::new`.
 ST-Realization checks each annotation's references and obligations against the
 actual separate base programs, not token-prefix equality. Authored entry parses
 Physical first, then Structures against Physical, then (when present) Sequence

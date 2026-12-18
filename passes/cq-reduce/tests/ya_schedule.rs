@@ -14,8 +14,8 @@ use quote::quote;
 use std::collections::BTreeSet;
 use syn::parse::Parser;
 
-const TREE: Options = Options {
-    semijoins: Reductions::Tree,
+const FULL_REDUCER: Options = Options {
+    semijoins: Reductions::FullReducer,
 };
 
 /// One full subatom per atom in written order: the coarse plan the reducer
@@ -34,7 +34,8 @@ fn coarse(source: &cq::Program) -> valuation::Program {
         quote!(#relation @ #clause (#(#columns),*);)
     });
     (|input: syn::parse::ParseStream| valuation::Program::parse(input, source))
-        .parse2(quote! { valuation { #(#steps)* } }).unwrap()
+        .parse2(quote! { valuation { #(#steps)* } })
+        .unwrap()
 }
 
 /// The reducer's `reduce … with …` steps as `(target, support)` clauses, all
@@ -69,9 +70,9 @@ type ReductionsSchedule = Vec<(usize, usize)>;
 fn schedule(text: &str) -> (JoinTree, ReductionsSchedule) {
     let source: cq::Program = syn::parse_str(text).unwrap();
     let normal = cq::normal::normalize(&source).unwrap();
-    let plan = cq_reduce::compile(&normal, &coarse(&normal), &TREE)
+    let plan = cq_reduce::compile(&normal, &coarse(&normal), &FULL_REDUCER)
         .expect("YA scheduling exercise must emit complete legal reductions");
-    cq_reduce::check(&normal, &coarse(&normal), &plan, &TREE).unwrap();
+    cq_reduce::check(&normal, &coarse(&normal), &plan, &FULL_REDUCER).unwrap();
     let tree = Analysis::of(&normal)
         .join_tree
         .expect("every fixture is acyclic");
@@ -215,5 +216,5 @@ fn a_cyclic_query_has_no_schedule() {
         relation E(a:i32,b:i32);
         answer(x) :- E(x,y), E(y,z), E(z,x);
     };
-    assert!(cq_reduce::compile(&source, &coarse(&source), &TREE).is_err());
+    assert!(cq_reduce::compile(&source, &coarse(&source), &FULL_REDUCER).is_err());
 }

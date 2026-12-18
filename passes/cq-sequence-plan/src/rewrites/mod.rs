@@ -57,77 +57,142 @@ fn definition(program: &Program, name: &Ident) -> syn::Result<usize> {
 /// The construction-based rewrite checker validates the storage boundary;
 /// target-specific placement remains the caller's separate grading obligation.
 // Materialization preserves the producer's support (EXT-SeqStore).
-pub fn store(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<Program> { store_in(&mut Default::default(), physical, structures, source, arguments) }
-
-pub fn store_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream,) -> syn::Result<Program> { let name: Ident = syn::parse2(arguments)?;
-let index = definition(source, &name)?;
-let mut target = source.clone();
-let term = &mut target.sequence.definitions[index].term;
-if !matches!(term, Term::Store { .. }) {
-    *term = Term::Store {
-        capacity: None,
-        inner: Box::new(term.clone()),
-    };
+pub fn store(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    store_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        arguments,
+    )
 }
-checked_in(checker, physical, structures, source, target) }
+
+pub fn store_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    let name: Ident = syn::parse2(arguments)?;
+    let index = definition(source, &name)?;
+    let mut target = source.clone();
+    let term = &mut target.sequence.definitions[index].term;
+    if !matches!(term, Term::Store { .. }) {
+        *term = Term::Store {
+            capacity: None,
+            inner: Box::new(term.clone()),
+        };
+    }
+    checked_in(checker, physical, structures, source, target)
+}
 
 /// Materialize selected flatten definitions. Empty advice or `all` selects all
 /// flatten definitions; named selections must all exist and be flatten terms.
 // Formal rule EXT-SeqStore: Materialize flatten levels or factor named publication producers with unchanged support.
-pub fn store_level(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<Program> { store_level_in(&mut Default::default(), physical, structures, source, arguments) }
-
-pub fn store_level_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream,) -> syn::Result<Program> { let selection = Results::parse(arguments)?;
-let mut target = source.clone();
-let mut matched = BTreeSet::new();
-for definition in &mut target.sequence.definitions {
-    if selection.includes(&definition.name) && matches!(definition.term, Term::Flatten(_)) {
-        definition.term = Term::Store {
-            capacity: None,
-            inner: Box::new(definition.term.clone()),
-        };
-        matched.insert(symbol_name(&definition.name));
-    }
+pub fn store_level(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    store_level_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        arguments,
+    )
 }
-selection.require_matches(&matched)?;
-checked_in(checker, physical, structures, source, target) }
+
+pub fn store_level_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    let selection = Results::parse(arguments)?;
+    let mut target = source.clone();
+    let mut matched = BTreeSet::new();
+    for definition in &mut target.sequence.definitions {
+        if selection.includes(&definition.name) && matches!(definition.term, Term::Flatten(_)) {
+            definition.term = Term::Store {
+                capacity: None,
+                inner: Box::new(definition.term.clone()),
+            };
+            matched.insert(symbol_name(&definition.name));
+        }
+    }
+    selection.require_matches(&matched)?;
+    checked_in(checker, physical, structures, source, target)
+}
 
 /// Name a store's producer so its execution grade can differ from publication.
 /// Factoring a definition and inserting a store preserve support (EXT-SeqStore).
-pub fn publish(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, name: &Ident, producer: &Ident) -> syn::Result<Program> { publish_in(&mut Default::default(), physical, structures, source, name, producer) }
-
-pub fn publish_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, name: &Ident,
-producer: &Ident,) -> syn::Result<Program> { let index = definition(source, name)?;
-if source
-    .sequence
-    .definitions
-    .iter()
-    .any(|definition| definition.name == *producer)
-{
-    return Err(syn::Error::new_spanned(
+pub fn publish(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    name: &Ident,
+    producer: &Ident,
+) -> syn::Result<Program> {
+    publish_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        name,
         producer,
-        "publication producer name already exists",
-    ));
+    )
 }
-let mut target = source.clone();
-let term = &mut target.sequence.definitions[index].term;
-let inner = match term {
-    Term::Store { inner, .. } => std::mem::replace(inner.as_mut(), Term::Ref(producer.clone())),
-    _ => std::mem::replace(
-        term,
-        Term::Store {
-            capacity: None,
-            inner: Box::new(Term::Ref(producer.clone())),
+
+pub fn publish_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    name: &Ident,
+    producer: &Ident,
+) -> syn::Result<Program> {
+    let index = definition(source, name)?;
+    if source
+        .sequence
+        .definitions
+        .iter()
+        .any(|definition| definition.name == *producer)
+    {
+        return Err(syn::Error::new_spanned(
+            producer,
+            "publication producer name already exists",
+        ));
+    }
+    let mut target = source.clone();
+    let term = &mut target.sequence.definitions[index].term;
+    let inner = match term {
+        Term::Store { inner, .. } => std::mem::replace(inner.as_mut(), Term::Ref(producer.clone())),
+        _ => std::mem::replace(
+            term,
+            Term::Store {
+                capacity: None,
+                inner: Box::new(Term::Ref(producer.clone())),
+            },
+        ),
+    };
+    target.sequence.definitions.insert(
+        index,
+        cq_lang_sequence::Definition {
+            name: producer.clone(),
+            term: inner,
         },
-    ),
-};
-target.sequence.definitions.insert(
-    index,
-    cq_lang_sequence::Definition {
-        name: producer.clone(),
-        term: inner,
-    },
-);
-checked_in(checker, physical, structures, source, target) }
+    );
+    checked_in(checker, physical, structures, source, target)
+}
 
 struct Tile {
     name: Ident,
@@ -154,29 +219,50 @@ impl Parse for Tile {
 /// Wrap `d` in a positive contiguous tile: `d, n` or `d, n, items m`.
 /// Unknown-length stores require a capacity before they can be tiled.
 // Formal rule EXT-SeqTile: Positive contiguous tiles preserve the covered support.
-pub fn tile(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<Program> { tile_in(&mut Default::default(), physical, structures, source, arguments) }
-
-pub fn tile_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream,) -> syn::Result<Program> { let Tile { name, n, items } = syn::parse2(arguments)?;
-let index = definition(source, &name)?;
-let mut target = source.clone();
-let analysis = checker.check_shared(physical, structures, source)?;
-if matches!(
-    source.sequence.definitions[index].term,
-    Term::Store { capacity: None, .. }
-) && matches!(analysis.lengths[&symbol_name(&name)], Len::Unknown(None))
-{
-    return Err(syn::Error::new_spanned(
-        name,
-        "BE-Length: tiling an unknown-length store requires capacity",
-    ));
+pub fn tile(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    tile_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        arguments,
+    )
 }
-let term = &mut target.sequence.definitions[index].term;
-*term = Term::Tile {
-    n,
-    items,
-    inner: Box::new(term.clone()),
-};
-checked_in(checker, physical, structures, source, target) }
+
+pub fn tile_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    let Tile { name, n, items } = syn::parse2(arguments)?;
+    let index = definition(source, &name)?;
+    let mut target = source.clone();
+    let analysis = checker.check_shared(physical, structures, source)?;
+    if matches!(
+        source.sequence.definitions[index].term,
+        Term::Store { capacity: None, .. }
+    ) && matches!(analysis.lengths[&symbol_name(&name)], Len::Unknown(None))
+    {
+        return Err(syn::Error::new_spanned(
+            name,
+            "BE-Length: tiling an unknown-length store requires capacity",
+        ));
+    }
+    let term = &mut target.sequence.definitions[index].term;
+    *term = Term::Tile {
+        n,
+        items,
+        inner: Box::new(term.clone()),
+    };
+    checked_in(checker, physical, structures, source, target)
+}
 
 struct Choose {
     name: Ident,
@@ -211,30 +297,72 @@ impl Parse for Choose {
 /// Replace `d` by a length- or worker-guarded choice with an `else` fallback.
 /// The two earlier definitions must denote the same Structures result, not just its heading.
 // Formal rule EXT-SeqChoose: Exhaustive scheduling guards select equal-support constructions.
-pub fn choose(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<Program> { choose_in(&mut Default::default(), physical, structures, source, arguments) }
+pub fn choose(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    choose_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        arguments,
+    )
+}
 
-pub fn choose_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream,) -> syn::Result<Program> { let Choose {
-    name,
-    guard,
-    yes,
-    no,
-} = syn::parse2(arguments)?;
-let index = definition(source, &name)?;
-let mut target = source.clone();
-target.sequence.definitions[index].term =
-    Term::Choose(vec![(guard, Term::Ref(yes)), (Guard::Else, Term::Ref(no))]);
-checked_in(checker, physical, structures, source, target) }
+pub fn choose_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    let Choose {
+        name,
+        guard,
+        yes,
+        no,
+    } = syn::parse2(arguments)?;
+    let index = definition(source, &name)?;
+    let mut target = source.clone();
+    target.sequence.definitions[index].term =
+        Term::Choose(vec![(guard, Term::Ref(yes)), (Guard::Else, Term::Ref(no))]);
+    checked_in(checker, physical, structures, source, target)
+}
 
 /// Set `count`, `reserve` or `bounded` on the final store.
 /// Bounded output requires the store's declared capacity; this pass never
 /// invents one.
 /// Formal rule EXT-SeqOutput: Count, reserve and bounded change storage interpretation, not support; bounded requires capacity.
-pub fn output(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<Program> { output_in(&mut Default::default(), physical, structures, source, arguments) }
+pub fn output(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    output_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        arguments,
+    )
+}
 
-pub fn output_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream,) -> syn::Result<Program> { let protocol: OutputProtocol = syn::parse2(arguments)?;
-let mut target = source.clone();
-target.sequence.output = Some(protocol);
-checked_in(checker, physical, structures, source, target) }
+pub fn output_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    let protocol: OutputProtocol = syn::parse2(arguments)?;
+    let mut target = source.clone();
+    target.sequence.output = Some(protocol);
+    checked_in(checker, physical, structures, source, target)
+}
 
 struct Grades {
     machine: Ident,
@@ -268,12 +396,40 @@ impl Parse for Grades {
 /// preserved. Paths and machine capabilities are checked only by the facade's
 /// grade phase; unknown definitions, duplicate advice and machine changes fail.
 // Formal rule EXT-SeqGrade: Record machine placements without changing the Sequence construction.
-pub fn grade(physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<Program> { grade_in(&mut Default::default(), physical, structures, source, arguments) }
+pub fn grade(
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    grade_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        arguments,
+    )
+}
 
-pub fn grade_in(checker: &mut cq_lang_sequence::contract::Checker, physical: &cq_lang_sequence::structures::physical::Program, structures: &cq_lang_sequence::structures::Program, source: &Program, arguments: TokenStream,) -> syn::Result<Program> { let Grades { machine, grades } = syn::parse2(arguments)?;
-let mut target = source.clone();
-grade_definitions_in(checker, physical, structures, &mut target, &machine, &grades)?;
-Ok(target) }
+pub fn grade_in(
+    checker: &mut cq_lang_sequence::contract::Checker,
+    physical: &cq_lang_sequence::structures::physical::Program,
+    structures: &cq_lang_sequence::structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<Program> {
+    let Grades { machine, grades } = syn::parse2(arguments)?;
+    let mut target = source.clone();
+    grade_definitions_in(
+        checker,
+        physical,
+        structures,
+        &mut target,
+        &machine,
+        &grades,
+    )?;
+    Ok(target)
+}
 
 /// Apply typed grade advice without copying unchanged syntax or rendering tokens.
 /// Only the nonsemantic grading field is borrowed mutably after its complete

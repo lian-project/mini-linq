@@ -6,7 +6,7 @@ const PAIRS: IndexSpec = IndexSpec {
     key_column: 0,
     payload: Payload::Column(1),
 };
-use cq_storage::{Build, ExactMembership, HashIndex, IndexRead, RadixRun};
+use cq_storage::{Build, ExactMembership, HashIndex, IndexRead, RadixSplineRun};
 use std::collections::BTreeMap;
 
 fn batch(n: usize, seed: u32) -> Vec<(u32, u32)> {
@@ -80,7 +80,7 @@ fn shared_run_matches_native_providers_and_preserves_occurrences() {
             .unwrap();
         let run = context.build(&source, PAIRS, None).unwrap();
         let cpu_run = context.build_on_cpu(&source, PAIRS, None).unwrap();
-        let radix = RadixRun::from_pairs(rows.iter().copied());
+        let radix = RadixSplineRun::from_pairs(rows.iter().copied());
         let hash = HashIndex::build(rows.iter().copied());
         let grouped = expected(&rows);
         assert_eq!(run.len(), rows.len());

@@ -2,7 +2,9 @@
 //! Usage: native-index-bench [distinct_keys=1048576] [probes=262144] [reps=5]
 //! Input is already grouped; builds are CPU-only. Enumeration uses a checksum
 //! sink, not full tuple materialization. All modes are warm, single-threaded.
-use cq_storage::{Build, ExactMembership, HashIndex, IndexRead, NoDense, RadixRun, SortedRun};
+use cq_storage::{
+    Build, ExactMembership, HashIndex, IndexRead, NoDense, RadixSplineRun, SortedRun,
+};
 use std::{hint::black_box, time::Instant};
 
 fn mix(mut x: u64) -> u64 {
@@ -272,7 +274,7 @@ fn main() {
         "provider,mode,keys,probes,reps,cpu_build_ms,query_ms,probe_sort_ms,ns_per_probe,join_output_count,join_output_checksum"
     );
     let start = Instant::now();
-    let radix = RadixRun::from_pairs(data.pairs.iter().copied());
+    let radix = RadixSplineRun::from_pairs(data.pairs.iter().copied());
     let build = start.elapsed().as_secs_f64() * 1e3;
     benchmark(
         "RadixRun_radix12_error32",

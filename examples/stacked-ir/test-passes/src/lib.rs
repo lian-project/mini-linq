@@ -37,7 +37,7 @@ fn planned(input: TokenStream, options: cq_order::Options, reductions: bool) -> 
         if reductions {
             let options = cq_reduce::Options {
                 semijoins: if cq_lang_cq::hypergraph::Analysis::of(&normal).acyclic {
-                    cq_reduce::Reductions::Tree
+                    cq_reduce::Reductions::FullReducer
                 } else {
                     cq_reduce::Reductions::None
                 },

@@ -28,14 +28,19 @@ pub fn canonical_projects(source: &physical::Program) -> syn::Result<physical::P
     let mut target = source.clone();
     let facts = physical::contract::check(source)?;
     let mut canonical = Vec::with_capacity(source.program.definitions.len());
-    physical::uniqueness(source, &facts.headings, &facts.disjoint, |definition, inherited| {
-        let canon = inherited.is_none()
-            && (definition.canon.is_some()
-                || matches!(definition.operator, Operator::Project(_))
-                || definition.name == source.program.returned);
-        canonical.push(canon);
-        canon
-    });
+    physical::uniqueness(
+        source,
+        &facts.headings,
+        &facts.disjoint,
+        |definition, inherited| {
+            let canon = inherited.is_none()
+                && (definition.canon.is_some()
+                    || matches!(definition.operator, Operator::Project(_))
+                    || definition.name == source.program.returned);
+            canonical.push(canon);
+            canon
+        },
+    );
     for (d, canon) in target.program.definitions.iter_mut().zip(canonical) {
         d.canon = canon.then(Default::default);
         // PH-Canon: a canon result is stored in its canonical index.

@@ -34,11 +34,11 @@ mod structures;
 pub use cq_structure_selection::{build_host_reads, retype};
 pub use registry::{invoke_physical, invoke_structures};
 
-pub use indexes::{chain_cover, check_chain_cover, sorted_indexes};
+pub use indexes::{chain_cover, check_chain_cover, min_chain_cover_indexes};
 pub use physical::{
-    canon_prefixes, hoist, lazy_semijoins, merge_joins, retain_streams, smallest_intersections,
+    eager_distinct, hoist, lazy_semijoins, merge_joins, retain_streams, smallest_intersections,
 };
 pub use structures::{
-    expand_lookups, hashed_runs, join_filter, membership, packed_canon, radix_runs, retain_lookups,
-    sorted_runs,
+    expand_lookups, hashed_runs, join_filter, membership, normalized_key_distinct,
+    radix_spline_runs, retain_lookups, sorted_runs,
 };

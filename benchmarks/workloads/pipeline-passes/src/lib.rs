@@ -21,19 +21,33 @@ pub fn tpch_evidence(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
             let name = input.parse()?;
             input.parse::<syn::Token![;]>()?;
             let declarations = cq_syntax::parse_declarations(input)?;
-            Ok(Self { visibility, name, declarations, body: input.parse()? })
+            Ok(Self {
+                visibility,
+                name,
+                declarations,
+                body: input.parse()?,
+            })
         }
     }
     cq_ext_support::surface(input.into(), |tokens, pipeline| {
-        let Request { visibility, name, declarations, body } = syn::parse2(tokens.clone())?;
+        let Request {
+            visibility,
+            name,
+            declarations,
+            body,
+        } = syn::parse2(tokens.clone())?;
         let evidence = cq_workload_authored::tpch_evidence::load_sf1(&declarations)?;
-        pipeline.clone().start(quote! {
-            #visibility struct #name;
-            #evidence
-            #(#declarations)*
-            #body
-        }).map(Some)
-    }).into()
+        pipeline
+            .clone()
+            .start(quote! {
+                #visibility struct #name;
+                #evidence
+                #(#declarations)*
+                #body
+            })
+            .map(Some)
+    })
+    .into()
 }
 
 /// The workload-owned sorted bucket index token (Rc-backed, host only). It

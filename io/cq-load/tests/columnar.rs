@@ -196,16 +196,35 @@ fn columnar_loader_deduplicates_full_rows_across_batches() {
         "2,1970-01-01,1.00\n1,1970-01-01,2.00\n2,1970-01-01,1.00\n1,1970-01-01,3.00\n",
     );
     let expected = [
-        (1, Date::from_days(0).unwrap(), Decimal::from_scaled(200).unwrap()),
-        (1, Date::from_days(0).unwrap(), Decimal::from_scaled(300).unwrap()),
-        (2, Date::from_days(0).unwrap(), Decimal::from_scaled(100).unwrap()),
+        (
+            1,
+            Date::from_days(0).unwrap(),
+            Decimal::from_scaled(200).unwrap(),
+        ),
+        (
+            1,
+            Date::from_days(0).unwrap(),
+            Decimal::from_scaled(300).unwrap(),
+        ),
+        (
+            2,
+            Date::from_days(0).unwrap(),
+            Decimal::from_scaled(100).unwrap(),
+        ),
     ];
     for batch_size in [1, 3, 64] {
         for summaries in [false, true] {
-            let options = CsvOptions { batch_size, ..Default::default() };
+            let options = CsvOptions {
+                batch_size,
+                ..Default::default()
+            };
             let table = ColumnarLoader::<Numeric<Bytes>>::csv(
-                &file.0, options, BlockRows::new(1024).unwrap(), summaries,
-            ).unwrap();
+                &file.0,
+                options,
+                BlockRows::new(1024).unwrap(),
+                summaries,
+            )
+            .unwrap();
             assert_numeric::<Bytes>(&table, &expected, summaries);
         }
     }

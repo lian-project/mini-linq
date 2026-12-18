@@ -328,7 +328,7 @@ MCCL_API int mccl_radix_directory_u32(
     mlx_array* out, mlx_array pairs, mlx_stream s);
 
 /*
- * Completed grouped RadixRun buffers: uint32 keys[key_count], uint64
+ * Completed grouped RadixSplineRun buffers: uint32 keys[key_count], uint64
  * offsets[key_count+1], uint32 items[rows], uint64 points[point_count,2]
  * ({key, global distinct-key rank}), uint64 radix[4098]. Keys are strictly
  * increasing, payloads are stable, and offsets terminate at rows. The spline

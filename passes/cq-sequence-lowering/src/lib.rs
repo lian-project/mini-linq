@@ -29,12 +29,20 @@ use cq_lang_sequence::{Definition, OutputProtocol, Program, Sequence, Term};
 use cq_lang_structures::physical::{ModeKind, Operator, symbol_name};
 
 fn predicate_locals(facts: &cq_lang_structures::Analysis) -> std::collections::BTreeSet<&str> {
-    facts.bounded_witnesses.values()
-        .flat_map(|w| std::iter::once(w.probe.as_str()).chain(w.predicates.iter().map(String::as_str))).collect()
+    facts
+        .bounded_witnesses
+        .values()
+        .flat_map(|w| {
+            std::iter::once(w.probe.as_str()).chain(w.predicates.iter().map(String::as_str))
+        })
+        .collect()
 }
 
 /// Lower separate Physical and Structures programs, retaining only stores selected by Physical modes.
-pub fn compile(physical: &cq_lang_structures::physical::Program, source: &cq_lang_structures::Program) -> syn::Result<Program> {
+pub fn compile(
+    physical: &cq_lang_structures::physical::Program,
+    source: &cq_lang_structures::Program,
+) -> syn::Result<Program> {
     let original = physical;
     let analysis = cq_lang_structures::contract::check(original, source)?;
     let physical_program = analysis.executable(original);
@@ -45,11 +53,18 @@ pub fn compile(physical: &cq_lang_structures::physical::Program, source: &cq_lan
     for definition in &physical.definitions {
         let name = &definition.name;
         let key = symbol_name(name);
-        if witness_plumbing.contains(key.as_str()) { continue; }
+        if witness_plumbing.contains(key.as_str()) {
+            continue;
+        }
         let mut term = if let Some(w) = analysis.bounded_witnesses.get(&key) {
-            Term::Compact(name.clone(), Box::new(Term::Lookup {
-                provider: w.right.clone(), keys: w.key.clone(), inner: Box::new(Term::Ref(w.left.clone())),
-            }))
+            Term::Compact(
+                name.clone(),
+                Box::new(Term::Lookup {
+                    provider: w.right.clone(),
+                    keys: w.key.clone(),
+                    inner: Box::new(Term::Ref(w.left.clone())),
+                }),
+            )
         } else if analysis.physical.hosts.contains_key(&key) {
             Term::Rows(name.clone())
         } else {
@@ -143,7 +158,11 @@ pub fn compile(physical: &cq_lang_structures::physical::Program, source: &cq_lan
 
 /// Check the supplied lowering's coverage, operators, retention and output
 /// obligations directly. The compiler is not invoked; fresh output names are free.
-pub fn check(physical: &cq_lang_structures::physical::Program, source: &cq_lang_structures::Program, target: &Program) -> syn::Result<()> {
+pub fn check(
+    physical: &cq_lang_structures::physical::Program,
+    source: &cq_lang_structures::Program,
+    target: &Program,
+) -> syn::Result<()> {
     let analysis = cq_lang_structures::contract::check(physical, source)?;
     cq_lang_sequence::contract::check(physical, source, target)?;
     let invalid = || {

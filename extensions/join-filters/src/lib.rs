@@ -122,9 +122,11 @@ impl<const WORDS: usize> MergeSidecarBuilder<i64> for BloomFilterBuilder<WORDS> 
             *word |= *other;
         }
         if let Some((min, max)) = other.filter.bounds {
-            self.filter.bounds = Some(self.filter.bounds.map_or((min, max), |(lo, hi)| {
-                (lo.min(min), hi.max(max))
-            }));
+            self.filter.bounds = Some(
+                self.filter
+                    .bounds
+                    .map_or((min, max), |(lo, hi)| (lo.min(min), hi.max(max))),
+            );
         }
     }
 }

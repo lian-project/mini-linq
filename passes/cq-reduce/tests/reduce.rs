@@ -1,12 +1,13 @@
 use cq_lang_vo as valuation;
 use cq_reduce::{Options, Reductions, check, compile};
 use cq_testkit::{corpus as scenarios, databases, valuation_semantics as evaluator};
-use valuation::cq;
 use syn::parse::Parser;
+use valuation::cq;
 
 fn parse_vo(cq: &cq::Program, text: &str) -> valuation::Program {
     (|input: syn::parse::ParseStream| valuation::Program::parse(input, cq))
-        .parse_str(text).unwrap()
+        .parse_str(text)
+        .unwrap()
 }
 #[test]
 fn reductions_preserve_answers_and_correspond_to_options() {
@@ -17,9 +18,13 @@ fn reductions_preserve_answers_and_correspond_to_options() {
         let cq = case.parse_cq().unwrap();
         let source = case.parse_vo(&cq).unwrap();
         {
-            for semijoins in [Reductions::None, Reductions::Tree, Reductions::Hypergraph] {
+            for semijoins in [
+                Reductions::None,
+                Reductions::FullReducer,
+                Reductions::FilteredFullReducer,
+            ] {
                 let options = Options { semijoins };
-                if semijoins == Reductions::Tree
+                if semijoins == Reductions::FullReducer
                     && !cq::hypergraph::Analysis::of(&cq).acyclic
                 {
                     assert!(compile(&cq, &source, &options).is_err());
@@ -45,7 +50,10 @@ fn reductions_preserve_answers_and_correspond_to_options() {
 }
 #[test]
 fn reduction_never_pushes_opaque_rust_steps() {
-    let (cq, source) = schedule("struct Q; relation R(a:i32,b:i32); answer(a) :- R(a,b), if { b > 0 };", "R@0(a,b); if { b > 0 };");
+    let (cq, source) = schedule(
+        "struct Q; relation R(a:i32,b:i32); answer(a) :- R(a,b), if { b > 0 };",
+        "R@0(a,b); if { b > 0 };",
+    );
     let options = Options {
         semijoins: Reductions::None,
     };
@@ -66,7 +74,8 @@ fn opaque_and_multi_atom_guards_remain_steps() {
         );
         let (cq, source) = schedule(&text, steps);
         let target = compile(
-            &cq, &source,
+            &cq,
+            &source,
             &Options {
                 semijoins: Reductions::None,
             },
@@ -91,8 +100,8 @@ const CHAIN: &str = "struct Chain;
     relation S(b: i32, c: i32);
     answer(a, c) :- L(a), R(a, b), S(b, c);";
 const ATOMS: &str = "L@0(a); R@1(a, b); S@2(b, c);";
-const TREE: Options = Options {
-    semijoins: Reductions::Tree,
+const FULL_REDUCER: Options = Options {
+    semijoins: Reductions::FullReducer,
 };
 
 #[test]
@@ -107,20 +116,20 @@ fn tree_reduction_pins_both_sweeps_and_rejects_missing_or_foreign_reducers() {
         reduce L@0 with R@1(a, _);
         L@0(a); R@1(a, b); S@2(b, c);",
     );
-    assert_eq!(compile(&cq, &source, &TREE).unwrap(), expected);
+    assert_eq!(compile(&cq, &source, &FULL_REDUCER).unwrap(), expected);
     assert_eq!(compile(&cq, &source, &Options::default()).unwrap(), source);
-    assert!(check(&cq, &source, &source, &TREE).is_err());
+    assert!(check(&cq, &source, &source, &FULL_REDUCER).is_err());
     let mut foreign = expected;
     foreign
         .valuation
         .steps
         .insert(0, syn::parse_quote!(reduce L@0 with R@1(a, _);));
     valuation::contract::check(&cq, &foreign).unwrap();
-    assert!(check(&cq, &source, &foreign, &TREE).is_err());
+    assert!(check(&cq, &source, &foreign, &FULL_REDUCER).is_err());
 }
 
 #[test]
-fn all_guard_kinds_keep_their_schedule_around_tree_reductions() {
+fn all_guard_kinds_keep_their_schedule_around_full_reducer_reductions() {
     let query = CHAIN.replace(
         "S(b, c);",
         "S(b, c), if { b > 0 }, if { a != c }, if { a > 0 };",
@@ -129,7 +138,7 @@ fn all_guard_kinds_keep_their_schedule_around_tree_reductions() {
         &query,
         "L@0(a); if { a > 0 }; R@1(a,b); if { b > 0 }; S@2(b,c); if { a != c };",
     );
-    for semijoins in [Reductions::None, Reductions::Tree] {
+    for semijoins in [Reductions::None, Reductions::FullReducer] {
         let options = Options { semijoins };
         let target = compile(&cq, &source, &options).unwrap();
         let retained: Vec<_> = target
@@ -151,12 +160,12 @@ fn computed_and_opaque_guards_keep_their_schedule() {
         answer(a) :- L(a), let d: i32 = a + 1, if { d > 0 }, if matches!(a, 1 | 2);",
         "L@0(a); let d: i32 = a + 1; if { d > 0 }; if matches!(a, 1 | 2);",
     );
-    let options = Options { ..TREE };
+    let options = Options { ..FULL_REDUCER };
     assert_eq!(compile(&cq, &source, &options).unwrap(), source);
 }
 
 #[test]
-fn reduced_scenario_fixtures_pin_the_tree_schedule() {
+fn reduced_scenario_fixtures_pin_the_full_reducer_schedule() {
     for name in ["ya_composite", "ya_deep", "ya_delivery", "ya_disconnected"] {
         let source = scenarios::SCENARIOS
             .iter()
@@ -168,31 +177,36 @@ fn reduced_scenario_fixtures_pin_the_tree_schedule() {
             .unwrap();
         let cq = source.parse_cq().unwrap();
         assert_eq!(
-            compile(&cq, &source.parse_vo(&cq).unwrap(), &TREE).unwrap(),
+            compile(&cq, &source.parse_vo(&cq).unwrap(), &FULL_REDUCER).unwrap(),
             reduced.parse_vo(&cq).unwrap(),
             "{name}"
         );
     }
 }
 
-fn reject(cq: &cq::Program, source: &valuation::Program, target: &valuation::Program, options: &Options) {
+fn reject(
+    cq: &cq::Program,
+    source: &valuation::Program,
+    target: &valuation::Program,
+    options: &Options,
+) {
     assert!(check(cq, source, target, options).is_err());
 }
 
 #[test]
 fn correspondence_checks_domains_erasure_and_each_reduction_obligation() {
     let (cq, source) = schedule(CHAIN, ATOMS);
-    let good = compile(&cq, &source, &TREE).unwrap();
-    reject(&cq, &good, &good, &TREE);
+    let good = compile(&cq, &source, &FULL_REDUCER).unwrap();
+    reject(&cq, &good, &good, &FULL_REDUCER);
     let mut invalid = source.clone();
     invalid.valuation.steps[0] = syn::parse_quote!(L@9(a););
-    reject(&cq, &invalid, &good, &TREE);
-    reject(&cq, &source, &invalid, &TREE);
+    reject(&cq, &invalid, &good, &FULL_REDUCER);
+    reject(&cq, &source, &invalid, &FULL_REDUCER);
     let (cycle_cq, cycle) = schedule(
         "struct Cycle; relation R(a:i32,b:i32); relation S(b:i32,c:i32); relation T(a:i32,c:i32); answer(a,b,c) :- R(a,b), S(b,c), T(a,c);",
         "R@0(a,b); S@1(b,c); T@2(a,c);",
     );
-    reject(&cycle_cq, &cycle, &cycle, &TREE);
+    reject(&cycle_cq, &cycle, &cycle, &FULL_REDUCER);
     let mut reordered = source.clone();
     reordered.valuation.steps.swap(0, 1);
     valuation::contract::check(&cq, &reordered).unwrap();
@@ -201,32 +215,32 @@ fn correspondence_checks_domains_erasure_and_each_reduction_obligation() {
     for position in 0..4 {
         let mut missing = good.clone();
         missing.valuation.steps.remove(position);
-        reject(&cq, &source, &missing, &TREE);
+        reject(&cq, &source, &missing, &FULL_REDUCER);
     }
     let mut wrong = good.clone();
     wrong.valuation.steps[0] = syn::parse_quote!(reduce R@1 with L@0(_););
-    reject(&cq, &source, &wrong, &TREE);
+    reject(&cq, &source, &wrong, &FULL_REDUCER);
     let mut nonedge = good.clone();
     nonedge
         .valuation
         .steps
         .insert(0, syn::parse_quote!(reduce L@0 with S@2(_, _);));
-    reject(&cq, &source, &nonedge, &TREE);
+    reject(&cq, &source, &nonedge, &FULL_REDUCER);
     let mut duplicate = good.clone();
     duplicate
         .valuation
         .steps
         .insert(0, good.valuation.steps[0].clone());
-    reject(&cq, &source, &duplicate, &TREE);
+    reject(&cq, &source, &duplicate, &FULL_REDUCER);
     let mut phase = good.clone();
     phase.valuation.steps.swap(1, 2);
-    reject(&cq, &source, &phase, &TREE);
+    reject(&cq, &source, &phase, &FULL_REDUCER);
     let mut upward = good.clone();
     upward.valuation.steps.swap(0, 1);
-    reject(&cq, &source, &upward, &TREE);
+    reject(&cq, &source, &upward, &FULL_REDUCER);
     let mut downward = good.clone();
     downward.valuation.steps.swap(2, 3);
-    reject(&cq, &source, &downward, &TREE);
+    reject(&cq, &source, &downward, &FULL_REDUCER);
 }
 
 #[test]
@@ -249,12 +263,12 @@ fn full_reducer_accepts_independent_sibling_orders() {
             "reduce R@3 with A@0(a,_); reduce R@3 with B@1(b,_); reduce R@3 with C@2(c,_); reduce C@2 with R@3(_,_,c); reduce B@1 with R@3(_,b,_); reduce A@0 with R@3(a,_,_); {atoms}"
         ),
     );
-    assert_ne!(compile(&cq, &source, &TREE).unwrap(), alternative);
-    check(&cq, &source, &alternative, &TREE).unwrap();
+    assert_ne!(compile(&cq, &source, &FULL_REDUCER).unwrap(), alternative);
+    check(&cq, &source, &alternative, &FULL_REDUCER).unwrap();
 }
 
-const HYPERGRAPH: Options = Options {
-    semijoins: Reductions::Hypergraph,
+const FILTERED_FULL_REDUCER: Options = Options {
+    semijoins: Reductions::FilteredFullReducer,
 };
 
 fn direct_reductions(steps: &[valuation::Step]) -> Vec<valuation::Step> {
@@ -276,7 +290,7 @@ fn cyclic_body_keeps_exact_block_cuts_and_reduces_acyclic_branches() {
          S@1(b,c); T@2(a,c);",
     );
     assert!(!cq::hypergraph::Analysis::of(&cq).acyclic);
-    let target = compile(&cq, &source, &HYPERGRAPH).unwrap();
+    let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
     assert_eq!(
         direct_reductions(&target.valuation.steps),
         vec![
@@ -284,21 +298,26 @@ fn cyclic_body_keeps_exact_block_cuts_and_reduces_acyclic_branches() {
             syn::parse_quote!(reduce T@2 with block@3(a);),
         ]
     );
-    let valuation::Step::Block(block, _) = target.valuation.steps.iter()
-        .find(|step| matches!(step, valuation::Step::Block(..))).unwrap() else {
+    let valuation::Step::Block(block, _) = target
+        .valuation
+        .steps
+        .iter()
+        .find(|step| matches!(step, valuation::Step::Block(..)))
+        .unwrap()
+    else {
         unreachable!()
     };
     assert_eq!(block.placement, valuation::blocks::Placement::Hoisted);
     // Acyclic does not by itself justify indexing unfiltered supports.
     assert!(direct_reductions(&block.branches[0].steps).is_empty());
     assert!(direct_reductions(&block.branches[1].steps).is_empty());
-    check(&cq, &source, &target, &HYPERGRAPH).unwrap();
-    assert!(compile(&cq, &source, &TREE).is_err());
-    reject(&cq, &source, &source, &TREE);
+    check(&cq, &source, &target, &FILTERED_FULL_REDUCER).unwrap();
+    assert!(compile(&cq, &source, &FULL_REDUCER).is_err());
+    reject(&cq, &source, &source, &FULL_REDUCER);
     for position in 0..2 {
         let mut missing = target.clone();
         missing.valuation.steps.remove(position);
-        assert!(check(&cq, &source, &missing, &HYPERGRAPH).is_err());
+        assert!(check(&cq, &source, &missing, &FILTERED_FULL_REDUCER).is_err());
     }
     let mut extra = target.clone();
     extra
@@ -306,7 +325,7 @@ fn cyclic_body_keeps_exact_block_cuts_and_reduces_acyclic_branches() {
         .steps
         .insert(0, syn::parse_quote!(reduce R@0 with S@1(b,_);));
     valuation::contract::check(&cq, &extra).unwrap();
-    assert!(check(&cq, &source, &extra, &HYPERGRAPH).is_err());
+    assert!(check(&cq, &source, &extra, &FILTERED_FULL_REDUCER).is_err());
 }
 
 #[test]
@@ -323,7 +342,7 @@ fn cyclic_branches_keep_block_cuts_and_plan_descendants_independently() {
          } | {U@0.1.0(a);};",
     );
     assert!(cq::hypergraph::Analysis::of(&cq).acyclic);
-    let target = compile(&cq, &source, &HYPERGRAPH).unwrap();
+    let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
     assert!(direct_reductions(&target.valuation.steps).is_empty());
     let valuation::Step::Block(block, _) = &target.valuation.steps[0] else {
         unreachable!()
@@ -335,19 +354,23 @@ fn cyclic_branches_keep_block_cuts_and_plan_descendants_independently() {
             syn::parse_quote!(reduce T@0.0.2 with block@0.0.3(a);),
         ]
     );
-    let valuation::Step::Block(nested, _) = block.branches[0].steps.iter()
-        .find(|step| matches!(step, valuation::Step::Block(..))).unwrap() else {
+    let valuation::Step::Block(nested, _) = block.branches[0]
+        .steps
+        .iter()
+        .find(|step| matches!(step, valuation::Step::Block(..)))
+        .unwrap()
+    else {
         unreachable!()
     };
     assert!(direct_reductions(&nested.branches[0].steps).is_empty());
-    check(&cq, &source, &target, &HYPERGRAPH).unwrap();
+    check(&cq, &source, &target, &FILTERED_FULL_REDUCER).unwrap();
     for position in 0..2 {
         let mut missing = target.clone();
         let valuation::Step::Block(block, _) = &mut missing.valuation.steps[0] else {
             unreachable!()
         };
         block.branches[0].steps.remove(position);
-        assert!(check(&cq, &source, &missing, &HYPERGRAPH).is_err());
+        assert!(check(&cq, &source, &missing, &FILTERED_FULL_REDUCER).is_err());
     }
     let mut extra = target.clone();
     let valuation::Step::Block(block, _) = &mut extra.valuation.steps[0] else {
@@ -357,7 +380,7 @@ fn cyclic_branches_keep_block_cuts_and_plan_descendants_independently() {
         .steps
         .insert(0, syn::parse_quote!(reduce R@0.0.0 with S@0.0.1(b,_);));
     valuation::contract::check(&cq, &extra).unwrap();
-    assert!(check(&cq, &source, &extra, &HYPERGRAPH).is_err());
+    assert!(check(&cq, &source, &extra, &FILTERED_FULL_REDUCER).is_err());
 }
 
 #[test]
@@ -369,11 +392,18 @@ fn acyclic_body_retains_tree_reductions_and_additional_block_cuts() {
         "R@0(a,b); block @2(b) hoisted {U@2.0.0(b);} | {V@2.1.0(b);}; S@1(b,c);",
     );
     assert!(cq::hypergraph::Analysis::of(&cq).acyclic);
-    let target = compile(&cq, &source, &HYPERGRAPH).unwrap();
-    check(&cq, &source, &target, &HYPERGRAPH).unwrap();
+    let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
+    check(&cq, &source, &target, &FILTERED_FULL_REDUCER).unwrap();
     assert!(
         direct_reductions(&target.valuation.steps).len()
-            < direct_reductions(&compile(&cq, &source, &TREE).unwrap().valuation.steps).len() + 2
+            < direct_reductions(
+                &compile(&cq, &source, &FULL_REDUCER)
+                    .unwrap()
+                    .valuation
+                    .steps
+            )
+            .len()
+                + 2
     );
     for cut in [
         syn::parse_quote!(reduce R@0 with block@2(b);),
@@ -388,7 +418,7 @@ fn acyclic_body_retains_tree_reductions_and_additional_block_cuts() {
             .position(|step| step == &cut)
             .unwrap();
         missing.valuation.steps.remove(position);
-        assert!(check(&cq, &source, &missing, &HYPERGRAPH).is_err());
+        assert!(check(&cq, &source, &missing, &FILTERED_FULL_REDUCER).is_err());
     }
 }
 
@@ -400,24 +430,30 @@ fn cyclic_body_without_blocks_has_no_hypergraph_reductions() {
         "R@0(a,b); S@1(b,c); T@2(a,c);",
     );
     assert!(!cq::hypergraph::Analysis::of(&cq).acyclic);
-    assert_eq!(compile(&cq, &source, &HYPERGRAPH).unwrap(), source);
-    check(&cq, &source, &source, &HYPERGRAPH).unwrap();
+    assert_eq!(
+        compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap(),
+        source
+    );
+    check(&cq, &source, &source, &FILTERED_FULL_REDUCER).unwrap();
     let mut extra = source.clone();
     extra
         .valuation
         .steps
         .insert(0, syn::parse_quote!(reduce R@0 with S@1(b,_);));
     valuation::contract::check(&cq, &extra).unwrap();
-    assert!(check(&cq, &source, &extra, &HYPERGRAPH).is_err());
+    assert!(check(&cq, &source, &extra, &FILTERED_FULL_REDUCER).is_err());
 }
 
 #[test]
 fn filtered_reducer_omits_unfiltered_dangling_checks_without_assuming_keys() {
     let (cq, source) = schedule(CHAIN, ATOMS);
-    assert_eq!(compile(&cq, &source, &HYPERGRAPH).unwrap(), source);
-    check(&cq, &source, &source, &HYPERGRAPH).unwrap();
-    let full = compile(&cq, &source, &TREE).unwrap();
-    assert!(check(&cq, &source, &full, &HYPERGRAPH).is_err());
+    assert_eq!(
+        compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap(),
+        source
+    );
+    check(&cq, &source, &source, &FILTERED_FULL_REDUCER).unwrap();
+    let full = compile(&cq, &source, &FULL_REDUCER).unwrap();
+    assert!(check(&cq, &source, &full, &FILTERED_FULL_REDUCER).is_err());
     // The join still rejects dangling tuples; omission does not claim they exist.
     for seed in 0..16 {
         let database = databases::binary_database(&cq, seed);
@@ -453,8 +489,8 @@ fn filtered_supports_run_point_before_domain_and_propagate_to_unfiltered_parents
     source.valuation.steps.insert(2, fact);
     // Ranks read recorded restrictions: record them as `cq-order` does.
     cq_order::restrict(&cq, &mut source).unwrap();
-    let target = compile(&cq, &source, &HYPERGRAPH).unwrap();
-    check(&cq, &source, &target, &HYPERGRAPH).unwrap();
+    let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
+    check(&cq, &source, &target, &FILTERED_FULL_REDUCER).unwrap();
     let reductions = direct_reductions(&target.valuation.steps);
     let supports: Vec<_> = reductions
         .iter()
@@ -477,10 +513,10 @@ fn filtered_supports_run_point_before_domain_and_propagate_to_unfiltered_parents
         .unwrap();
     let mut wrong = target.clone();
     wrong.valuation.steps.swap(first, first + 1);
-    assert!(check(&cq, &source, &wrong, &HYPERGRAPH).is_err());
+    assert!(check(&cq, &source, &wrong, &FILTERED_FULL_REDUCER).is_err());
     let mut missing = target.clone();
     missing.valuation.steps.remove(first);
-    assert!(check(&cq, &source, &missing, &HYPERGRAPH).is_err());
+    assert!(check(&cq, &source, &missing, &FILTERED_FULL_REDUCER).is_err());
     for seed in 0..16 {
         let database = databases::binary_database(&cq, seed);
         assert_eq!(
@@ -503,8 +539,8 @@ fn leaf_only_filter_never_flows_back_into_its_own_subtree() {
     };
     source.valuation.steps.insert(1, step);
     cq_order::restrict(&cq, &mut source).unwrap();
-    let target = compile(&cq, &source, &HYPERGRAPH).unwrap();
-    check(&cq, &source, &target, &HYPERGRAPH).unwrap();
+    let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
+    check(&cq, &source, &target, &FILTERED_FULL_REDUCER).unwrap();
     let reductions = direct_reductions(&target.valuation.steps);
     assert_eq!(
         reductions,
@@ -532,8 +568,8 @@ fn range_side_streams_against_point_driving_component_without_reverse_index() {
         source.valuation.steps.insert(clause, step);
     }
     cq_order::restrict(&cq, &mut source).unwrap();
-    let target = compile(&cq, &source, &HYPERGRAPH).unwrap();
-    check(&cq, &source, &target, &HYPERGRAPH).unwrap();
+    let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
+    check(&cq, &source, &target, &FILTERED_FULL_REDUCER).unwrap();
     assert_eq!(
         direct_reductions(&target.valuation.steps),
         vec![syn::parse_quote!(reduce R@2 with P@0(k,_);)]
@@ -549,7 +585,7 @@ fn range_side_streams_against_point_driving_component_without_reverse_index() {
         .valuation
         .steps
         .insert(first + 1, syn::parse_quote!(reduce P@0 with R@2(k,_);));
-    assert!(check(&cq, &source, &reverse, &HYPERGRAPH).is_err());
+    assert!(check(&cq, &source, &reverse, &FILTERED_FULL_REDUCER).is_err());
     for seed in 0..16 {
         let database = databases::binary_database(&cq, seed);
         assert_eq!(
@@ -563,21 +599,19 @@ fn range_side_streams_against_point_driving_component_without_reverse_index() {
 fn reductions_preserve_generators_as_opaque_non_targets() {
     use quote::ToTokens;
     let (cq, source) = schedule(
-        "struct Q; relation R(a:i32); relation S(a:i32); relation answer(b:i32); answer(b) :- R(a), S(a), for b in 0..a;", "R@0(a); S@1(a); for b in 0..a;"
+        "struct Q; relation R(a:i32); relation S(a:i32); relation answer(b:i32); answer(b) :- R(a), S(a), for b in 0..a;",
+        "R@0(a); S@1(a); for b in 0..a;",
     );
     for semijoins in [
         Reductions::None,
-        Reductions::Tree,
-        Reductions::Hypergraph,
-        Reductions::Masks,
+        Reductions::FullReducer,
+        Reductions::FilteredFullReducer,
+        Reductions::PartialReducer,
     ] {
         let options = Options { semijoins };
         let target = compile(&cq, &source, &options).unwrap();
         check(&cq, &source, &target, &options).unwrap();
-        assert_eq!(
-            parse_vo(&cq, &target.to_token_stream().to_string()),
-            target
-        );
+        assert_eq!(parse_vo(&cq, &target.to_token_stream().to_string()), target);
         assert!(matches!(
             target.valuation.steps.last(),
             Some(valuation::Step::For(..))
@@ -602,7 +636,11 @@ fn reductions_keep_literal_occurrences_without_literal_columns() {
         answer(x) :- R(7,x), S(x), T(9);
     };
     let source = parse_vo(&cq, "valuation { T@2(); R@0(x); S@1(x); }");
-    for semijoins in [Reductions::None, Reductions::Tree, Reductions::Hypergraph] {
+    for semijoins in [
+        Reductions::None,
+        Reductions::FullReducer,
+        Reductions::FilteredFullReducer,
+    ] {
         let options = Options { semijoins };
         let target = compile(&cq, &source, &options).unwrap();
         check(&cq, &source, &target, &options).unwrap();
@@ -617,7 +655,11 @@ fn negation_is_preserved_but_never_used_as_reduction_support_or_target() {
          relation K(a:i32); answer(x,z) :- R(x,y), S(y,z), !K(x);",
         "R@0(x,y); !K(x); S@1(y,z);",
     );
-    for semijoins in [Reductions::None, Reductions::Tree, Reductions::Hypergraph] {
+    for semijoins in [
+        Reductions::None,
+        Reductions::FullReducer,
+        Reductions::FilteredFullReducer,
+    ] {
         let options = Options { semijoins };
         let target = compile(&cq, &source, &options).unwrap();
         check(&cq, &source, &target, &options).unwrap();
@@ -648,15 +690,15 @@ fn negation_is_preserved_but_never_used_as_reduction_support_or_target() {
 }
 
 #[test]
-fn masks_checks_edge_premises_and_child_versions_without_schedule_equality() {
+fn partial_reducer_checks_edge_premises_and_child_versions_without_schedule_equality() {
     let (cq, source) = schedule(
-        "struct Masks; relation A(a:i32); relation B(a:i32,b:i32);
+        "struct PartialReducer; relation A(a:i32); relation B(a:i32,b:i32);
          relation C(b:i32,c:i32); relation D(c:i32,k:i32);
          answer(a) :- A(a), B(a,b), C(b,c), D(c,7);",
         "A@0(a); B@1(a,b); C@2(b,c); D@3(c);",
     );
     let options = Options {
-        semijoins: Reductions::Masks,
+        semijoins: Reductions::PartialReducer,
     };
     let target = compile(&cq, &source, &options).unwrap();
     check(&cq, &source, &target, &options).unwrap();
@@ -678,7 +720,10 @@ fn masks_checks_edge_premises_and_child_versions_without_schedule_equality() {
             syn::parse_str(&format!("valuation {{ {reductions} }}")).unwrap();
         changed.valuation.steps.splice(0..0, prefix.steps);
         valuation::contract::check(&cq, &changed).unwrap();
-        assert!(check(&cq, &source, &changed, &options).is_err(), "{reductions}");
+        assert!(
+            check(&cq, &source, &changed, &options).is_err(),
+            "{reductions}"
+        );
     }
     let (unfiltered_cq, unfiltered) = schedule(CHAIN, ATOMS);
     let mut unsupported = unfiltered.clone();
@@ -691,15 +736,15 @@ fn masks_checks_edge_premises_and_child_versions_without_schedule_equality() {
 }
 
 #[test]
-fn masks_checks_sibling_priority_but_allows_independent_subtree_interleavings() {
+fn partial_reducer_checks_sibling_priority_but_allows_independent_subtree_interleavings() {
     let (cq, source) = schedule(
-        "struct Masks; relation A(a:i32,b:i32); relation B(a:i32,c:i32);
+        "struct PartialReducer; relation A(a:i32,b:i32); relation B(a:i32,c:i32);
          relation C(c:i32,k:i32); relation D(b:i32,d:i32); relation E(d:i32,k:i32);
          answer(a,b) :- A(a,b), B(a,c), C(c,7), D(b,d), E(d,9);",
         "A@0(a,b); B@1(a,c); C@2(c); D@3(b,d); E@4(d);",
     );
     let options = Options {
-        semijoins: Reductions::Masks,
+        semijoins: Reductions::PartialReducer,
     };
     let mut target = compile(&cq, &source, &options).unwrap();
     assert!(matches!(
@@ -735,7 +780,11 @@ fn correlated_blocks_are_not_independent_reduction_operands() {
         "R@0(a,b);
          block @2(b) correlated {U@2.0.0(b);} | {V@2.1.0(b);}; S@1(b,c);",
     );
-    for semijoins in [Reductions::Tree, Reductions::Hypergraph, Reductions::Masks] {
+    for semijoins in [
+        Reductions::FullReducer,
+        Reductions::FilteredFullReducer,
+        Reductions::PartialReducer,
+    ] {
         let options = Options { semijoins };
         let target = compile(&cq, &source, &options).unwrap();
         check(&cq, &source, &target, &options).unwrap();
@@ -751,7 +800,7 @@ fn correlated_blocks_are_not_independent_reduction_operands() {
 }
 
 #[test]
-fn masks_never_uses_an_outer_block_as_cut_support() {
+fn partial_reducer_never_uses_an_outer_block_as_cut_support() {
     let (cq, source) = schedule(
         "struct OuterBlock; relation U(a:i32); relation V(a:i32);
          relation R(a:i32,b:i32); relation S(b:i32,k:i32);
@@ -760,7 +809,7 @@ fn masks_never_uses_an_outer_block_as_cut_support() {
          R@1(a,b); S@2(b);",
     );
     let options = Options {
-        semijoins: Reductions::Masks,
+        semijoins: Reductions::PartialReducer,
     };
     let target = compile(&cq, &source, &options).unwrap();
     check(&cq, &source, &target, &options).unwrap();

@@ -108,8 +108,12 @@ pub fn lineages(
                     .map(|m| (symbol_name(&m.target), symbol_name(&m.source)))
                     .collect(),
             }),
-            Operator::Select(s) | Operator::Point(_, s) => result.get(&symbol_name(&s.input)).cloned(),
-            Operator::Bounded(b) if b.closed_window() => result.get(&symbol_name(&b.read.right)).cloned(),
+            Operator::Select(s) | Operator::Point(_, s) => {
+                result.get(&symbol_name(&s.input)).cloned()
+            }
+            Operator::Bounded(b) if b.closed_window() => {
+                result.get(&symbol_name(&b.read.right)).cloned()
+            }
             Operator::Project(p) => result.get(&symbol_name(&p.input)).cloned().map(|mut l| {
                 l.columns.retain(|c, _| facts.headings[&name].contains(c));
                 l
@@ -279,12 +283,19 @@ pub fn condition_column(op: &Operator) -> Option<String> {
             .condition
             .point_columns()
             .and_then(|terms| terms.into_iter().next()),
-        Operator::Bounded(_) => crate::executable::selection(op)?.condition.range_bounds().map(|(c, _)| c),
+        Operator::Bounded(_) => crate::executable::selection(op)?
+            .condition
+            .range_bounds()
+            .map(|(c, _)| c),
         _ => None,
     }
 }
 
-pub(crate) fn check(physical: &crate::physical::Program, program: &Program, facts: &Analysis) -> syn::Result<()> {
+pub(crate) fn check(
+    physical: &crate::physical::Program,
+    program: &Program,
+    facts: &Analysis,
+) -> syn::Result<()> {
     let defs: BTreeMap<_, _> = physical
         .program
         .definitions

@@ -49,7 +49,10 @@ type Result<T, E = String> = std::result::Result<T, E>;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let out: PathBuf = args.next().unwrap_or_else(|| "target/certify-validate".into()).into();
+    let out: PathBuf = args
+        .next()
+        .unwrap_or_else(|| "target/certify-validate".into())
+        .into();
     let seeds: u64 = args
         .next()
         .map(|s| s.parse().expect("FUZZ_SEEDS is a number"))
@@ -58,19 +61,34 @@ fn main() {
         std::fs::remove_dir_all(&out).expect("clear output directory");
     }
     std::fs::create_dir_all(out.join("cases")).expect("create output directory");
-    let mut export = Export { out, manifest: String::new(), unsupported: String::new() };
+    let mut export = Export {
+        out,
+        manifest: String::new(),
+        unsupported: String::new(),
+    };
     std::panic::set_hook(Box::new(|_| {}));
 
-    for scenario in cq_testkit::SCENARIOS.iter().chain(cq_testkit::blocks::SCENARIOS) {
+    for scenario in cq_testkit::SCENARIOS
+        .iter()
+        .chain(cq_testkit::blocks::SCENARIOS)
+    {
         let name = format!("scenario-{}", scenario.name);
         let program = scenario.parse_cq().expect("corpus CQ parses");
-        let database = scenario.case().map(|case| int_database(&case.database())).unwrap_or_default();
+        let database = scenario
+            .case()
+            .map(|case| int_database(&case.database()))
+            .unwrap_or_default();
         export.source(&name, &program, &database, &BTreeMap::new());
     }
     for case in cq_testkit::CASES.iter().chain(cq_testkit::blocks::CASES) {
         let name = format!("case-{}", case.name);
         let program = case.parse_cq().expect("authored CQ parses");
-        export.source(&name, &program, &int_database(&case.database()), &BTreeMap::new());
+        export.source(
+            &name,
+            &program,
+            &int_database(&case.database()),
+            &BTreeMap::new(),
+        );
     }
     for seed in 0..seeds {
         let name = format!("fuzz-{seed}");
@@ -88,7 +106,8 @@ fn main() {
         }
     }
     std::fs::write(export.out.join("manifest.tsv"), &export.manifest).expect("write manifest");
-    std::fs::write(export.out.join("unsupported.tsv"), &export.unsupported).expect("write unsupported");
+    std::fs::write(export.out.join("unsupported.tsv"), &export.unsupported)
+        .expect("write unsupported");
     println!(
         "certify_export: {} plans, {} unsupported",
         export.manifest.lines().count(),
@@ -139,20 +158,28 @@ impl Export {
         database: &BTreeMap<String, Vec<Vec<String>>>,
         parameters: &BTreeMap<String, String>,
     ) {
-        self.write(&format!("{name}.cq.tokens"), &quote::ToTokens::to_token_stream(program).to_string());
+        self.write(
+            &format!("{name}.cq.tokens"),
+            &quote::ToTokens::to_token_stream(program).to_string(),
+        );
         let cq_file = match cq_document(program, database, parameters) {
             Ok(text) => self.write(&format!("{name}.cq.sexp"), &text),
             Err(reason) => return self.unsupported(name, "*", &format!("CQ_NF: {reason}")),
         };
         let mut plans: Vec<(String, Result<ra::Program>)> = Vec::new();
-        match guarded(|| cq_planning::compile_prefix_with_steps(program, &cq_planning::PlanOptions::default())) {
+        match guarded(|| {
+            cq_planning::compile_prefix_with_steps(program, &cq_planning::PlanOptions::default())
+        }) {
             Ok((target, ..)) => plans.push(("prefix".into(), Ok(target))),
             Err(reason) => plans.push(("prefix".into(), Err(reason))),
         }
         for planner in Planner::ALL {
             match guarded(|| cq_planners::compile_with_steps(program, planner)) {
                 Ok((target, _, _, lowered, _)) => {
-                    if matches!(planner, Planner::Hypergraph | Planner::Transfer | Planner::Le) {
+                    if matches!(
+                        planner,
+                        Planner::Hypergraph | Planner::Transfer | Planner::Le
+                    ) {
                         plans.push((format!("{}.lowered", planner.name()), Ok(lowered)));
                     }
                     plans.push((planner.name().into(), Ok(target)));
@@ -179,7 +206,11 @@ impl Export {
                         &format!("{name}.{planner}.ra.tokens"),
                         &quote::ToTokens::to_token_stream(&plan).to_string(),
                     );
-                    writeln!(self.manifest, "{name}\t{planner}\t{cq_file}\t{ra_file}\t{verdict}\t{detail}").unwrap();
+                    writeln!(
+                        self.manifest,
+                        "{name}\t{planner}\t{cq_file}\t{ra_file}\t{verdict}\t{detail}"
+                    )
+                    .unwrap();
                 }
                 Err(reason) => self.unsupported(name, &planner, &format!("RA': {reason}")),
             }

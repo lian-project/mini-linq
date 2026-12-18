@@ -3,7 +3,7 @@
 mod support;
 
 use cq_gpu_sequence_runtime::{Codec, ColumnDescriptor, EncodedColumn, Pool, Result};
-use gpu_datalog_runtime::RadixRunParams;
+use gpu_relational_runtime::RadixDirectoryRunParams;
 use std::sync::Arc;
 
 #[test]
@@ -14,7 +14,7 @@ fn radix_source_layout_uses_measured_field_and_sort_bits() -> Result<()> {
         // The upload initialized exactly these immutable rows.
         unsafe { ColumnDescriptor::new(encoded, values.len()) }
     }).collect::<Result<Vec<_>>>()?;
-    let params = RadixRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 1024, block_threads: 256 };
+    let params = RadixDirectoryRunParams { ratio: 4, radix_bits: 0, merge_tile_rows: 1024, block_threads: 256 };
     let layout = cq_gpu_sequence_runtime::radix_layout::<(u32, u32), (), u64, u64, ()>(
         &pool, params, &keys, &[], None, support::AUX.selection,
     )?;

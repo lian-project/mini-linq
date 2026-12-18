@@ -62,7 +62,10 @@ pub fn required_columns(
             Operator::Bounded(_) => {
                 let s = crate::executable::selection(&definition.operator)
                     .expect("STR-Executable: an executable bounded read is a closed window");
-                require(&s.input, columns.union(&s.condition.columns()).cloned().collect());
+                require(
+                    &s.input,
+                    columns.union(&s.condition.columns()).cloned().collect(),
+                );
             }
             Operator::Project(p) => require(&p.input, columns),
             Operator::Group(group) => {
@@ -151,7 +154,11 @@ pub fn reconstructible_constants(select: &syntax::algebra::Select) -> BTreeMap<S
 
 /// Formal rule STR-Existential: A projected full-key index can replace payload
 /// enumeration with membership when every observed column is a key or constant.
-pub(super) fn check(physical: &crate::physical::Program, program: &Program, analysis: &Analysis) -> syn::Result<()> {
+pub(super) fn check(
+    physical: &crate::physical::Program,
+    program: &Program,
+    analysis: &Analysis,
+) -> syn::Result<()> {
     // Formal rule STR-E-Filtered: Check shared projections, permitted readers, proven constants and downstream coverage.
     let required = required_columns(physical, &analysis.physical);
     for (name, filtered) in &analysis.filtered {
@@ -162,7 +169,9 @@ pub(super) fn check(physical: &crate::physical::Program, program: &Program, anal
             .find(|d| symbol_name(&d.name) == *name)
             .unwrap();
         let select = match &definition.operator {
-            Operator::Select(_) | Operator::Point(..) | Operator::Bounded(_) => crate::executable::selection(&definition.operator),
+            Operator::Select(_) | Operator::Point(..) | Operator::Bounded(_) => {
+                crate::executable::selection(&definition.operator)
+            }
             Operator::Union(_) => None,
             Operator::Rename(rename) if rename.constants.is_none() => None,
             _ => {
@@ -312,7 +321,11 @@ pub(super) fn check(physical: &crate::physical::Program, program: &Program, anal
     Ok(())
 }
 
-pub(super) fn layouts(physical: &crate::physical::Program, _program: &Program, analysis: &Analysis) -> BTreeMap<String, Vec<String>> {
+pub(super) fn layouts(
+    physical: &crate::physical::Program,
+    _program: &Program,
+    analysis: &Analysis,
+) -> BTreeMap<String, Vec<String>> {
     let required = required_columns(physical, &analysis.physical);
     let mut layouts: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for definition in &physical.program.definitions {

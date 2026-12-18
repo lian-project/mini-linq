@@ -866,7 +866,7 @@ fn constraints_on_prefix_values_compose_with_total_guards_and_later_atoms() {
 /// rows rather than a reconstructed tuple buffer.
 struct IndexedRows {
     source: Vec<(i32, i32, i32)>,
-    index: cq_storage::RadixRun<(i32,), usize>,
+    index: cq_storage::RadixSplineRun<(i32,), usize>,
     scans: Cell<usize>,
     reads: Cell<usize>,
 }
@@ -874,7 +874,7 @@ struct IndexedRows {
 impl IndexedRows {
     fn new(mut source: Vec<(i32, i32, i32)>) -> Self {
         cq_load::canonicalize(&mut source);
-        let index = cq_storage::RadixRun::from_pairs(
+        let index = cq_storage::RadixSplineRun::from_pairs(
             source
                 .iter()
                 .enumerate()
@@ -912,7 +912,7 @@ impl<'a> cq_storage::rows::Columns for IndexedPayload<'a> {
 #[derive(Clone, Copy)]
 struct IndexedCursor<'a> {
     source: &'a [(i32, i32, i32)],
-    rows: <&'a cq_storage::RadixRun<(i32,), usize> as IndexRead>::Cursor,
+    rows: <&'a cq_storage::RadixSplineRun<(i32,), usize> as IndexRead>::Cursor,
 }
 
 impl<'a> Iterator for IndexedCursor<'a> {
@@ -982,11 +982,7 @@ fn compiled_declared_column_reads_native_source_rows_without_fallback() {
     assert_eq!(result, [(10, 7, 100), (11, 7, 101), (20, 8, 200)]);
     assert_eq!(
         *visits.borrow(),
-        [
-            (10, 7, 100),
-            (11, 7, 101),
-            (20, 8, 200),
-        ]
+        [(10, 7, 100), (11, 7, 101), (20, 8, 200),]
     );
     assert_eq!((owner.scans.get(), owner.reads.get()), (0, left.len()));
 }

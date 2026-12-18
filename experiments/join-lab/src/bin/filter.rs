@@ -1,7 +1,7 @@
 //! `filter`: multi-version mask prefilter vs per-version binary search,
 //! synthetic class-A deltas, CPU oracle on every configuration.
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::filter::filter_kernels as kernels;
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ fn time(pool: &Arc<Pool>, repeat: usize, mut launch: impl FnMut() -> Result<()>)
 }
 
 fn main() -> Result<()> {
-    let pool = gpu_datalog_runtime::thread_pool()?;
+    let pool = gpu_relational_runtime::thread_pool()?;
     let stream = pool.stream();
     let module = unsafe { kernels::load(pool.context())? };
     let config = |blocks| LaunchConfig1D::new(blocks, 256, 0);

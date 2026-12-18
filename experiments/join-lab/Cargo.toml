@@ -6,7 +6,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-gpu-datalog-runtime = { path = "../../backends/gpu/datalog-runtime" }
+gpu-relational-runtime = { path = "../../backends/gpu/relational-runtime" }
 cq-gpu-runtime = { path = "../../backends/gpu/printer-runtime" }
 cuda-device.workspace = true
 cuda-core.workspace = true

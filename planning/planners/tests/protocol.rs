@@ -24,8 +24,8 @@ fn every_planner_runs_through_the_named_facade() {
     verify!(le);
     verify!(prefix connected, coarse);
     verify!(prefix connected, fine);
-    verify!(prefix greedy, coarse);
-    verify!(prefix greedy, fine);
+    verify!(prefix min_arity, coarse);
+    verify!(prefix min_arity, fine);
     verify!(elimination, coarse);
     verify!(elimination, fine);
     verify!();
@@ -57,7 +57,7 @@ fn explicit_queue_and_borrowed_leaf_with_partial_binding() {
     let input = || rows.as_slice();
     let expected = Rows::from([vec![10], vec![5]]);
     let answer: Rows = cq_planners::order! {
-        arguments { prefix greedy, fine };
+        arguments { prefix min_arity, fine };
         pipeline {
             mini_linq::passes::index_demands,
             mini_linq::passes::lower,

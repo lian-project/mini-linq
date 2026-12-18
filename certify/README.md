@@ -314,8 +314,8 @@ Per planner, 200 seeds (no rejections, timeouts or malformed inputs):
 | le.lowered | 241 | 19 |
 | prefix_connected_coarse | 246 | 19 |
 | prefix_connected_fine | 246 | 19 |
-| prefix_greedy_coarse | 246 | 19 |
-| prefix_greedy_fine | 246 | 19 |
+| prefix_min_arity_coarse | 246 | 19 |
+| prefix_min_arity_fine | 246 | 19 |
 | elimination_coarse | 246 | 19 |
 | elimination_fine | 246 | 19 |
 
@@ -459,8 +459,8 @@ them). A warm run takes 2–10 s per pipeline.
 | `order(le)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(prefix connected, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(prefix connected, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(prefix greedy, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(prefix greedy, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(prefix min_arity, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(prefix min_arity, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(elimination, coarse)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(elimination, fine)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `passes::plan(no_reduce)` | 56 | 0 | 2 | 0 | 0 | 0 |
@@ -487,7 +487,7 @@ Before commit 93f41ad7, `union_project` failed to compile under the three
   Their head arguments `::core::clone::Clone::clone(x)` use the encoder's
   identity reading (`FORMAT.md`).
 * **Observation failures, fixed by 93f41ad7:** `union_project` under `order(prefix connected,
-  fine)`, `order(prefix greedy, fine)` and `order(elimination, fine)`. The real
+  fine)`, `order(prefix min_arity, fine)` and `order(elimination, fine)`. The real
   compile failed in the plan pass: `result r16: union block #2 branch 0:
   projection correlations differ from source`, raised by
   `cq_planners_plan::check` (`cq-lang-ra/src/structural.rs:1267`, the
@@ -1222,8 +1222,8 @@ does not emit:
 
 | `pipeline { .. }` | accept (exact / normal forms) | reject | out of fragment | observation failure |
 |---|---|---|---|---|
-| `plan = order(written, fine); physical = [canon_prefixes, smallest_intersections]` | 59 (51 / 8) | 0 | 2 | 0 |
-| `physical = [canon_prefixes, lazy_semijoins, merge_joins]` | 59 (59 / 0) | 0 | 2 | 0 |
+| `plan = order(written, fine); physical = [eager_distinct, smallest_intersections]` | 59 (51 / 8) | 0 | 2 | 0 |
+| `physical = [eager_distinct, lazy_semijoins, merge_joins]` | 59 (59 / 0) | 0 | 2 | 0 |
 | `physical = [build_host_reads]` | 59 (59 / 0) | 0 | 2 | 0 |
 
 * `smallest_intersections` moves independent definitions ahead of a
@@ -1497,7 +1497,7 @@ the input lengths CBMC finishes within the per-harness limit.
 | routing range `route_index(k, P) < P`; disjoint key count overflow | Kani, all values | proved |
 | membership law of `DenseMembership`/`AdaptiveMembership` (budget 2^24) and `HashSet` | Kani, 1 key | bounded |
 | BE-Code for `sequence::Dense` | Kani, up to 4 values | bounded |
-| `Packed` canon (PL-PackedCanon), prefix-ordered canon (BE-CanonOrdered), `merge` co-iteration, `HashIndex` lookup and batched probe, `BTreeMap` provider, rank directory, `RadixRun` lookup/merge (f64 spline), `AdaptiveKeySet`, `AttachedDenseMembership`, sharded routed lookup | Kani | **not established**: at 1-2 input rows CBMC (Kani 0.68) exceeded 9 GB or 20-30 min, so these harnesses are not in the default set |
+| `Packed` canon (PL-PackedCanon), prefix-ordered canon (BE-CanonOrdered), `merge` co-iteration, `HashIndex` lookup and batched probe, `BTreeMap` provider, rank directory, `RadixSplineRun` lookup/merge (f64 spline), `AdaptiveKeySet`, `AttachedDenseMembership`, sharded routed lookup | Kani | **not established**: at 1-2 input rows CBMC (Kani 0.68) exceeded 9 GB or 20-30 min, so these harnesses are not in the default set |
 | RT-ScanCodec, Rayon task joins, hashbrown for arbitrary hashes, the loader (`db_sets`, `stored`) | – | trusted |
 
 No law checked turned out false.
@@ -1834,8 +1834,8 @@ before dead columns, with the same payloads.
 | `order(le)` | 16 / 0 / 13 | 16 / 0 / 13 | 16 / 0 / 13 | 0 |
 | `order(prefix connected, coarse)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
 | `order(prefix connected, fine)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
-| `order(prefix greedy, coarse)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
-| `order(prefix greedy, fine)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
+| `order(prefix min_arity, coarse)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
+| `order(prefix min_arity, fine)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
 | `order(elimination, coarse)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
 | `order(elimination, fine)` | 16 / 0 / 13 | 13 / 3 / 13 | 16 / 0 / 13 | 0 |
 | `passes::plan(no_reduce)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |

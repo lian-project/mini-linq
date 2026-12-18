@@ -8,7 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cq_lang_sequence::structures::{self, physical::{self, Operator}};
+use cq_lang_sequence::structures::{
+    self,
+    physical::{self, Operator},
+};
 use cq_lang_sequence::{Definition, Guard, Len, Machine, Program, Term};
 use cq_syntax::symbol_name;
 use syn::Ident;
@@ -78,12 +81,15 @@ pub(crate) fn boundaries(
         // device representation; machines whose child level runs host Rust
         // need none (BE-RustRepresentation).
         if !child.host_rust
-            && !structures_analysis.layouts.get(result).is_some_and(|columns| {
-                columns.iter().all(|column| {
-                    facts.representation.identity.contains(column)
-                        || facts.representation.encoded.contains(column)
+            && !structures_analysis
+                .layouts
+                .get(result)
+                .is_some_and(|columns| {
+                    columns.iter().all(|column| {
+                        facts.representation.identity.contains(column)
+                            || facts.representation.encoded.contains(column)
+                    })
                 })
-            })
         {
             continue;
         }
@@ -95,19 +101,23 @@ pub(crate) fn boundaries(
             .expect("checked result");
         if !structures_analysis.filtered.contains_key(result)
             && !physical_result.operator.operands().iter().any(|input| {
-                physical
-                    .program
-                    .definitions
-                    .iter()
-                    .any(|source| {
-                        source.name == **input && matches!(source.operator, Operator::Guard(_))
-                    })
+                physical.program.definitions.iter().any(|source| {
+                    source.name == **input && matches!(source.operator, Operator::Guard(_))
+                })
             })
         {
             continue;
         }
         if !host_feeds.contains(&symbol_name(&definition.name))
-            || !reads_at(&definition.term, Some(result), &structures_analysis, facts, catalog, &host, &host)
+            || !reads_at(
+                &definition.term,
+                Some(result),
+                &structures_analysis,
+                facts,
+                catalog,
+                &host,
+                &host,
+            )
         {
             continue;
         }
@@ -290,9 +300,32 @@ pub(crate) fn advise(
     let mut advice = Vec::new();
     for (i, d) in definitions.iter().enumerate() {
         let result = facts.results.get(&symbol_name(&d.name)).map(String::as_str);
-        let host_reads = reads_at(&d.term, result, &structures_analysis, facts, catalog, &host, &host);
-        let descendant_reads = reads_at(&d.term, result, &structures_analysis, facts, catalog, &producer, &publication)
-            || reads_at(&d.term, result, &structures_analysis, facts, catalog, &publication, &publication);
+        let host_reads = reads_at(
+            &d.term,
+            result,
+            &structures_analysis,
+            facts,
+            catalog,
+            &host,
+            &host,
+        );
+        let descendant_reads = reads_at(
+            &d.term,
+            result,
+            &structures_analysis,
+            facts,
+            catalog,
+            &producer,
+            &publication,
+        ) || reads_at(
+            &d.term,
+            result,
+            &structures_analysis,
+            facts,
+            catalog,
+            &publication,
+            &publication,
+        );
         // BE-Length permits a growing publication at host, not at a separated
         // level. In particular, equal-support choice arms may have different
         // lengths; do not invent a capacity to make their split dispatch fit.
@@ -303,7 +336,9 @@ pub(crate) fn advise(
                 facts.lengths.get(&symbol_name(&d.name)),
                 Some(Len::Unknown(None))
             )
-            && !facts.witness_cut_publications.contains_key(&symbol_name(&d.name));
+            && !facts
+                .witness_cut_publications
+                .contains_key(&symbol_name(&d.name));
         let at_host = matches!(d.term, Term::Rows(_))
             || requires_host(&d.term, &opaque)
             || (host_reads && (!descendant_reads || growing_store));
@@ -333,7 +368,15 @@ pub(crate) fn advise(
                 let definition = &definitions[source];
                 let result = facts.results.get(&symbol_name(name)).map(String::as_str);
                 if !requires_host(&definition.term, &opaque)
-                    && !reads_at(&definition.term, result, &structures_analysis, facts, catalog, &host, &host)
+                    && !reads_at(
+                        &definition.term,
+                        result,
+                        &structures_analysis,
+                        facts,
+                        catalog,
+                        &host,
+                        &host,
+                    )
                     && (reads_at(
                         &definition.term,
                         result,
@@ -369,7 +412,14 @@ pub(crate) fn advise(
                     || facts
                         .results
                         .get(&symbol_name(&d.name))
-                        .is_some_and(|result| rebuilds_native_provider(physical, structures, &structures_analysis, result))
+                        .is_some_and(|result| {
+                            rebuilds_native_provider(
+                                physical,
+                                structures,
+                                &structures_analysis,
+                                result,
+                            )
+                        })
                     || has_row_work(
                         &d.term,
                         definitions,
@@ -394,7 +444,15 @@ pub(crate) fn advise(
                     } else {
                         level
                     };
-                    reads_at(&d.term, result, &structures_analysis, facts, catalog, read_level, level)
+                    reads_at(
+                        &d.term,
+                        result,
+                        &structures_analysis,
+                        facts,
+                        catalog,
+                        read_level,
+                        level,
+                    )
                 });
             // Keep an impossible candidate visible to the catalog checker.
             levels[i] = Some(match selected {
@@ -597,11 +655,21 @@ fn rebuilds_native_provider(
                         && {
                             use structures::provider::NativeAbi;
                             let abi = structures_analysis.facts(&keyed.provider).abi;
-                            (selected && entry.name == definition.name && abi == Some(NativeAbi::RadixRelation))
-                                || (matches!(abi, Some(NativeAbi::Range | NativeAbi::Radix | NativeAbi::RadixRelation))
-                                    && builds.is_some_and(|layouts| {
-                                        layouts.iter().any(|(_, provider)| *provider != keyed.provider)
-                                    }))
+                            (selected
+                                && entry.name == definition.name
+                                && abi == Some(NativeAbi::RadixRelation))
+                                || (matches!(
+                                    abi,
+                                    Some(
+                                        NativeAbi::Range
+                                            | NativeAbi::Radix
+                                            | NativeAbi::RadixRelation
+                                    )
+                                ) && builds.is_some_and(|layouts| {
+                                    layouts
+                                        .iter()
+                                        .any(|(_, provider)| *provider != keyed.provider)
+                                }))
                         }
                 });
             }
@@ -685,7 +753,15 @@ fn reads_at(
                         level.len() > 1,
                         |registered| registered.iter().any(|registered| at(registered, level)),
                     )
-            }) && reads_at(inner, result, structures_analysis, facts, catalog, level, canon_level)
+            }) && reads_at(
+                inner,
+                result,
+                structures_analysis,
+                facts,
+                catalog,
+                level,
+                canon_level,
+            )
         }
         Term::Canon(inner) => {
             facts.obligations.iter().all(|obligation| {
@@ -706,7 +782,15 @@ fn reads_at(
                         answer_index.as_ref(),
                         |registered| registered.iter().any(|level| at(level, canon_level)),
                     )
-            }) && reads_at(inner, result, structures_analysis, facts, catalog, level, canon_level)
+            }) && reads_at(
+                inner,
+                result,
+                structures_analysis,
+                facts,
+                catalog,
+                level,
+                canon_level,
+            )
         }
         Term::Map(_, inner)
         | Term::Compact(_, inner)
@@ -715,13 +799,37 @@ fn reads_at(
         | Term::Group(_, inner)
         | Term::Store { inner, .. }
         | Term::PartitionK { inner, .. }
-        | Term::Tile { inner, .. } => reads_at(inner, result, structures_analysis, facts, catalog, level, canon_level),
-        Term::Union(arms) => arms
-            .iter()
-            .all(|term| reads_at(term, result, structures_analysis, facts, catalog, level, canon_level)),
-        Term::Choose(arms) => arms
-            .iter()
-            .all(|(_, term)| reads_at(term, result, structures_analysis, facts, catalog, level, canon_level)),
+        | Term::Tile { inner, .. } => reads_at(
+            inner,
+            result,
+            structures_analysis,
+            facts,
+            catalog,
+            level,
+            canon_level,
+        ),
+        Term::Union(arms) => arms.iter().all(|term| {
+            reads_at(
+                term,
+                result,
+                structures_analysis,
+                facts,
+                catalog,
+                level,
+                canon_level,
+            )
+        }),
+        Term::Choose(arms) => arms.iter().all(|(_, term)| {
+            reads_at(
+                term,
+                result,
+                structures_analysis,
+                facts,
+                catalog,
+                level,
+                canon_level,
+            )
+        }),
         Term::Ref(_) | Term::Rows(_) => true,
     }
 }
@@ -882,7 +990,11 @@ fn host_operations(
         .program
         .definitions
         .iter()
-        .filter(|definition| facts.representation.requires_host(&structures_analysis.physical, definition))
+        .filter(|definition| {
+            facts
+                .representation
+                .requires_host(&structures_analysis.physical, definition)
+        })
         .map(|definition| symbol_name(&definition.name))
         .collect();
     let witnesses: Vec<_> = structures_analysis
@@ -903,8 +1015,8 @@ fn host_operations(
 mod tests {
     use super::*;
     include!("../tests/support/mod.rs");
-    use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
     use cq_lang_sequence::structures::Providers;
+    use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
     use cq_lang_sequence::{Catalog, LevelNode};
 
     fn machine() -> Machine {
@@ -1017,7 +1129,8 @@ mod tests {
                 representation { identity [a]; }
             };
             let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+            let structures_analysis =
+                cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
             assert_eq!(
                 host_operations(&physical, &structures_analysis, &facts).contains("selected"),
                 host_only
@@ -1025,8 +1138,12 @@ mod tests {
             let mut encoded = source.clone();
             encoded.representation.identity.clear();
             encoded.representation.encoded.insert("a".into());
-            let encoded_facts = cq_lang_sequence::contract::check(&physical, &structures, &encoded).unwrap();
-            assert!(host_operations(&physical, &structures_analysis, &encoded_facts).contains("selected"));
+            let encoded_facts =
+                cq_lang_sequence::contract::check(&physical, &structures, &encoded).unwrap();
+            assert!(
+                host_operations(&physical, &structures_analysis, &encoded_facts)
+                    .contains("selected")
+            );
         }
     }
 
@@ -1038,16 +1155,20 @@ mod tests {
         ] {
             let (physical, structures, source) = filtered_codes(quote::quote!(i32), condition);
             let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+            let structures_analysis =
+                cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
             assert!(!host_operations(&physical, &structures_analysis, &facts).contains("selected"));
-            let advice = advise(&physical, &structures, 
+            let advice = advise(
+                &physical,
+                &structures,
                 &source,
                 &machine(),
                 true,
                 &facts,
                 &source,
                 &catalog(Vec::new()),
-            ).unwrap();
+            )
+            .unwrap();
             assert!(advice.iter().any(|advice| matches!(advice,
                 Advice::Grade { name, level, .. }
                     if name == "selected" && level.iter().map(symbol_name).collect::<Vec<_>>()
@@ -1063,16 +1184,20 @@ mod tests {
         ] {
             let (physical, structures, source) = filtered_codes(quote::quote!(String), condition);
             let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+            let structures_analysis =
+                cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
             assert!(!host_operations(&physical, &structures_analysis, &facts).contains("selected"));
-            let advice = advise(&physical, &structures, 
+            let advice = advise(
+                &physical,
+                &structures,
                 &source,
                 &machine(),
                 true,
                 &facts,
                 &source,
                 &catalog(Vec::new()),
-            ).unwrap();
+            )
+            .unwrap();
             assert!(advice.iter().any(|advice| matches!(advice,
                 Advice::Grade { name, level, .. }
                     if name == "selected" && level.iter().map(symbol_name).collect::<Vec<_>>()
@@ -1093,17 +1218,21 @@ mod tests {
                 .apply(&physical, &structures, &source)
                 .unwrap();
             let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+            let structures_analysis =
+                cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
             let selected = &physical.program.definitions[1].operator;
             assert!(row_predicate(selected));
-            let advice = advise(&physical, &structures, 
+            let advice = advise(
+                &physical,
+                &structures,
                 &source,
                 &machine(),
                 true,
                 &facts,
                 &source,
                 &catalog(Vec::new()),
-            ).unwrap();
+            )
+            .unwrap();
             assert!(advice.iter().any(|advice| matches!(advice,
                 Advice::Grade { name, level, .. }
                     if name == "selected" && level.iter().map(symbol_name).collect::<Vec<_>>()
@@ -1115,7 +1244,8 @@ mod tests {
     fn membership_placement_does_not_infer_host_from_right_payload_type() {
         let (physical, structures, source) = membership();
         let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+        let structures_analysis =
+            cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
         let target = machine();
         let available = catalog(vec![
             vec!["host".into(), "device".into()],
@@ -1126,11 +1256,22 @@ mod tests {
         // the payload's spelling nor its absence from the key requires host Rust.
         assert!(!host_operations(&physical, &structures_analysis, &facts).contains("r"));
         assert!(
-            !boundaries(&physical, &structures, &source, &target, &facts, &available).unwrap()
+            !boundaries(&physical, &structures, &source, &target, &facts, &available)
+                .unwrap()
                 .iter()
                 .any(|advice| matches!(advice, Advice::Publish { name, .. } if name == "answer"))
         );
-        let advice = advise(&physical, &structures, &source, &target, true, &facts, &source, &available).unwrap();
+        let advice = advise(
+            &physical,
+            &structures,
+            &source,
+            &target,
+            true,
+            &facts,
+            &source,
+            &available,
+        )
+        .unwrap();
         // STR-RowsByValue: the single-reader canon `answer` is not stored, so
         // like a canon pipe it executes at the provider's deepest level and
         // its output store is published at device.
@@ -1148,15 +1289,19 @@ mod tests {
     fn host_only_provider_reads_keep_integer_membership_at_host() {
         let (physical, structures, source) = membership();
         let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
-        let advice = advise(&physical, &structures, 
+        let structures_analysis =
+            cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+        let advice = advise(
+            &physical,
+            &structures,
             &source,
             &machine(),
             true,
             &facts,
             &source,
             &catalog(vec![vec!["host".into()]]),
-        ).unwrap();
+        )
+        .unwrap();
         assert!(advice.iter().any(|advice| matches!(advice,
             Advice::Grade { name, level, .. }
                 if name == "answer" && level.iter().map(symbol_name).collect::<Vec<_>>()
@@ -1166,15 +1311,31 @@ mod tests {
     #[test]
     fn unsupported_authored_provider_read_grade_is_not_replaced() {
         let (physical, structures, source) = membership();
-        let source =
-            crate::rewrites::grade(&physical, &structures, &source, quote::quote!(target, answer at host)).unwrap();
+        let source = crate::rewrites::grade(
+            &physical,
+            &structures,
+            &source,
+            quote::quote!(target, answer at host),
+        )
+        .unwrap();
         let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+        let structures_analysis =
+            cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
         let available = catalog(vec![
             vec!["host".into(), "device".into()],
             vec!["host".into(), "device".into(), "block".into()],
         ]);
-        let advice = advise(&physical, &structures, &source, &machine(), true, &facts, &source, &available).unwrap();
+        let advice = advise(
+            &physical,
+            &structures,
+            &source,
+            &machine(),
+            true,
+            &facts,
+            &source,
+            &available,
+        )
+        .unwrap();
         assert!(
             !advice
                 .iter()
@@ -1280,19 +1441,33 @@ mod tests {
         ] {
             let (physical, structures, source) = native_program(abi.clone(), ty, input);
             let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+            let structures_analysis =
+                cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
             let mut available = catalog(descendant.clone());
             available.register(
                 syn::parse_quote!(native = Native { reads [exact, range, membership], build inferred #abi };),
                 native_levels,
             );
-            assert_eq!(rebuilds_native_provider(&physical, &structures, &structures_analysis, "r"), rebuilds);
+            assert_eq!(
+                rebuilds_native_provider(&physical, &structures, &structures_analysis, "r"),
+                rebuilds
+            );
             assert!(
                 crate::catalog::check(&physical, &structures, &source, &facts, &available)
                     .err()
                     .is_none_or(|error| !error.to_string().contains("PL-Catalog"))
             );
-            let advice = advise(&physical, &structures, &source, &machine(), true, &facts, &source, &available).unwrap();
+            let advice = advise(
+                &physical,
+                &structures,
+                &source,
+                &machine(),
+                true,
+                &facts,
+                &source,
+                &available,
+            )
+            .unwrap();
             let expected = if rebuilds {
                 vec!["host", "device"]
             } else {
@@ -1314,14 +1489,16 @@ mod tests {
             quote::quote!(),
         );
         let facts = cq_lang_sequence::contract::check(&physical, &structures, &source).unwrap();
-            let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+        let structures_analysis =
+            cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
         let levels = vec![vec!["host".into(), "device".into()]];
         let mut available = catalog(levels.clone());
         available.register(
             syn::parse_quote!(native = Native { reads [exact, range, membership], build inferred, abi range };),
             levels,
         );
-        let error = crate::catalog::check(&physical, &structures, &source, &facts, &available).unwrap_err();
+        let error =
+            crate::catalog::check(&physical, &structures, &source, &facts, &available).unwrap_err();
         assert!(error.to_string().contains("PL-Catalog"), "{error}");
     }
 }

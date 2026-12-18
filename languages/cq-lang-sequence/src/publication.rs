@@ -194,7 +194,9 @@ fn defer_single_consumer_rows(
         .enumerate()
         .map(|(index, definition)| (symbol_name(&definition.name), (index, &definition.term)))
         .collect();
-    let physical: BTreeMap<_, _> = physical.program.definitions
+    let physical: BTreeMap<_, _> = physical
+        .program
+        .definitions
         .iter()
         .map(|definition| (symbol_name(&definition.name), &definition.operator))
         .collect();

@@ -14,7 +14,8 @@ use syn::parse::Parser;
 
 fn parse_vo(source: &cq::Program, tokens: proc_macro2::TokenStream) -> valuation::Program {
     (|input: syn::parse::ParseStream| valuation::Program::parse(input, source))
-        .parse2(tokens).unwrap()
+        .parse2(tokens)
+        .unwrap()
 }
 
 fn cq(tokens: proc_macro2::TokenStream) -> cq::Program {
@@ -38,14 +39,17 @@ fn fine_membership_ties_keep_the_auxiliary_holding_order() {
         split: Split::Fine,
     };
     let target = cq_order::compile(&source, &options).unwrap();
-    let expected = parse_vo(&source, quote! {
-        valuation {
-            L@0(a,_); S@3(a,_);
-            L@0(a,b); R@1(b,_);
-            R@1(b,c); N@2(c,_); S@3(a,c);
-            N@2(c,d);
-        }
-    });
+    let expected = parse_vo(
+        &source,
+        quote! {
+            valuation {
+                L@0(a,_); S@3(a,_);
+                L@0(a,b); R@1(b,_);
+                R@1(b,c); N@2(c,_); S@3(a,c);
+                N@2(c,d);
+            }
+        },
+    );
     valuation::contract::check(&source, &expected).unwrap();
     cq_order::check(&source, &expected, &options).unwrap();
     assert_eq!(target, expected);
@@ -54,26 +58,38 @@ fn fine_membership_ties_keep_the_auxiliary_holding_order() {
 #[test]
 fn written_connected_preserves_legal_boundaries_and_repairs_only_invariants() {
     let cases = [
-        (normal(quote! {
-            struct BindingBoundary;
-            relation R(a:i32,b:i32); relation S(b:i32,c:i32);
-            answer(a,c,amount) :- R(a,b), S(b,c), let amount:i32 = *a + 1;
-        }), vec![0, 1, 2]),
-        (normal(quote! {
-            struct FilterBoundary;
-            relation R(a:i32); relation Membership(a:i32); relation S(a:i32,b:i32);
-            answer(a,b) :- R(a), Membership(a), if allowed(a), S(a,b);
-        }), vec![0, 1, 2, 3]),
-        (normal(quote! {
-            struct EarliestCheck;
-            relation R(a:i32,b:i32); relation S(b:i32,c:i32); relation Check(a:i32,b:i32);
-            answer(a,c,amount) :- R(a,b), let amount:i32 = *a + 1, S(b,c), Check(a,b);
-        }), vec![0, 3, 1, 2]),
-        (normal(quote! {
-            struct ConnectedAcrossBinding;
-            relation R(a:i32); relation S(b:i32); relation T(a:i32,b:i32);
-            answer(a,b,amount) :- R(a), S(b), let amount:i32 = *a + 1, T(a,b);
-        }), vec![0, 3, 1, 2]),
+        (
+            normal(quote! {
+                struct BindingBoundary;
+                relation R(a:i32,b:i32); relation S(b:i32,c:i32);
+                answer(a,c,amount) :- R(a,b), S(b,c), let amount:i32 = *a + 1;
+            }),
+            vec![0, 1, 2],
+        ),
+        (
+            normal(quote! {
+                struct FilterBoundary;
+                relation R(a:i32); relation Membership(a:i32); relation S(a:i32,b:i32);
+                answer(a,b) :- R(a), Membership(a), if allowed(a), S(a,b);
+            }),
+            vec![0, 1, 2, 3],
+        ),
+        (
+            normal(quote! {
+                struct EarliestCheck;
+                relation R(a:i32,b:i32); relation S(b:i32,c:i32); relation Check(a:i32,b:i32);
+                answer(a,c,amount) :- R(a,b), let amount:i32 = *a + 1, S(b,c), Check(a,b);
+            }),
+            vec![0, 3, 1, 2],
+        ),
+        (
+            normal(quote! {
+                struct ConnectedAcrossBinding;
+                relation R(a:i32); relation S(b:i32); relation T(a:i32,b:i32);
+                answer(a,b,amount) :- R(a), S(b), let amount:i32 = *a + 1, T(a,b);
+            }),
+            vec![0, 3, 1, 2],
+        ),
     ];
     for (source, expected) in cases {
         let target = plan(&source, Heuristic::WrittenConnected, Split::Coarse);
@@ -96,7 +112,7 @@ fn fully_bound_checks_precede_later_expansions_and_introducing_lets() {
         Heuristic::Written,
         Heuristic::Filtered,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
@@ -105,15 +121,26 @@ fn fully_bound_checks_precede_later_expansions_and_introducing_lets() {
             for (position, facts) in analysis.order.iter().enumerate() {
                 let bound = &analysis.provided_before[position];
                 if facts.introduces(bound) {
-                    assert!(!analysis.order[position + 1..].iter().any(|later| {
-                        !later.preprocessing && later.ready(bound) && !later.introduces(bound)
-                    }), "{heuristic:?}/{split:?}: {}", target.to_token_stream());
+                    assert!(
+                        !analysis.order[position + 1..].iter().any(|later| {
+                            !later.preprocessing && later.ready(bound) && !later.introduces(bound)
+                        }),
+                        "{heuristic:?}/{split:?}: {}",
+                        target.to_token_stream()
+                    );
                 }
             }
             if split == Split::Coarse && heuristic != Heuristic::Elimination {
-                assert!(matches!(&target.valuation.steps[0], valuation::Step::Atom(a, _) if a.relation == "Seed"));
-                assert!(matches!(&target.valuation.steps[1], valuation::Step::Atom(a, _) if a.relation == "Check"));
-                assert!(matches!(&target.valuation.steps[2], valuation::Step::Let(..)));
+                assert!(
+                    matches!(&target.valuation.steps[0], valuation::Step::Atom(a, _) if a.relation == "Seed")
+                );
+                assert!(
+                    matches!(&target.valuation.steps[1], valuation::Step::Atom(a, _) if a.relation == "Check")
+                );
+                assert!(matches!(
+                    &target.valuation.steps[2],
+                    valuation::Step::Let(..)
+                ));
             }
         }
     }
@@ -133,14 +160,22 @@ fn drainage_omits_only_empty_checks_discharged_by_the_same_introduction() {
         valuation::Step::Atom(atom, _) if atom.relation == "R"));
     for rows in [vec![], vec![vec![3]], vec![vec![3], vec![4], vec![5]]] {
         let database = std::collections::BTreeMap::from([
-            ("R".into(), std::collections::BTreeSet::from([vec![1], vec![2]])),
+            (
+                "R".into(),
+                std::collections::BTreeSet::from([vec![1], vec![2]]),
+            ),
             ("S".into(), rows.into_iter().collect()),
         ]);
-        assert_eq!(evaluator::evaluate(&cq, &source, &database),
-            cq_oracle::evaluate_cq(&cq, &database));
+        assert_eq!(
+            evaluator::evaluate(&cq, &source, &database),
+            cq_oracle::evaluate_cq(&cq, &database)
+        );
     }
     let mut redundant = source.clone();
-    redundant.valuation.steps.insert(0, syn::parse_quote!(S@1(_);));
+    redundant
+        .valuation
+        .steps
+        .insert(0, syn::parse_quote!(S@1(_);));
     assert!(valuation::contract::check(&cq, &redundant).is_err());
 
     let cq: cq::Program = syn::parse_quote! {
@@ -162,12 +197,19 @@ fn drainage_moves_membership_steps_without_changing_their_columns() {
         relation S(a:i32,c:i32); relation Extra(d:i32);
         answer(a,b,c,d) :- L(a,b), R(b,c), Extra(d), S(a,c);
     };
-    let mut source = parse_vo(&cq, quote! { valuation { L@0(a,b); R@1(b,c); Extra@2(d); S@3(a,c); } });
+    let mut source = parse_vo(
+        &cq,
+        quote! { valuation { L@0(a,b); R@1(b,c); Extra@2(d); S@3(a,c); } },
+    );
     let original = source.valuation.steps[3].clone();
     cq_order::drain_ready_checks(&cq, &mut source).unwrap();
     valuation::contract::check(&cq, &source).unwrap();
-    let valuation::Step::Atom(check, _) = &source.valuation.steps[2] else { panic!() };
-    let valuation::Step::Atom(provider, _) = original else { panic!() };
+    let valuation::Step::Atom(check, _) = &source.valuation.steps[2] else {
+        panic!()
+    };
+    let valuation::Step::Atom(provider, _) = original else {
+        panic!()
+    };
     assert_eq!(check.clause, provider.clause);
     assert_eq!(check.relation, provider.relation);
     assert_eq!(check.columns, provider.columns);
@@ -188,8 +230,13 @@ fn authored_checks_are_corrected_recorded_and_preserve_answers() {
     });
     let target = cq_order::compile_explicit(
         &source,
-        &[syn::parse_quote!(Seed), syn::parse_quote!(Expand), syn::parse_quote!(Check)],
-    ).unwrap();
+        &[
+            syn::parse_quote!(Seed),
+            syn::parse_quote!(Expand),
+            syn::parse_quote!(Check),
+        ],
+    )
+    .unwrap();
     assert_eq!(sequence(&source, &target), [0, 2, 1]);
     let recorded = parse_vo(&source, target.to_token_stream());
     assert_eq!(recorded, target);
@@ -214,11 +261,18 @@ fn authored_partial_checks_drain_without_widening_their_projection() {
     });
     let target = cq_order::compile_explicit(
         &source,
-        &[syn::parse_quote!(Seed), syn::parse_quote!(Expand),
-          syn::parse_quote!(Check@2(x)), syn::parse_quote!(Check@2)],
-    ).unwrap();
+        &[
+            syn::parse_quote!(Seed),
+            syn::parse_quote!(Expand),
+            syn::parse_quote!(Check@2(x)),
+            syn::parse_quote!(Check@2),
+        ],
+    )
+    .unwrap();
     assert_eq!(sequence(&source, &target), [0, 2, 1, 2]);
-    let valuation::Step::Atom(probe, _) = &target.valuation.steps[1] else { panic!() };
+    let valuation::Step::Atom(probe, _) = &target.valuation.steps[1] else {
+        panic!()
+    };
     assert_eq!(probe.variables().count(), 1);
     assert!(matches!(probe.columns[1], valuation::Column::Dropped(_)));
     valuation::contract::check(&source, &target).unwrap();
@@ -235,7 +289,8 @@ fn elimination_corpus_grows_connected_and_preserves_answers() {
                 assert_eq!(
                     evaluator::evaluate(&source, &target, &database),
                     cq_oracle::evaluate_cq(&source, &database),
-                    "{}/{split:?}", case.name,
+                    "{}/{split:?}",
+                    case.name,
                 );
             }
         }
@@ -357,19 +412,34 @@ fn step_order_rejects_invalid_columns_and_phases_but_accepts_advised_roots() {
     // Advice may choose a different root, but cannot bypass a connected
     // expansion in favor of a disconnected one.
     for order in [
-        vec![syn::parse_quote!(Seed), syn::parse_quote!(R@1(x)),
-             syn::parse_quote!(S), syn::parse_quote!(R@1)],
-        vec![syn::parse_quote!(S), syn::parse_quote!(Seed),
-             syn::parse_quote!(R@1(x,y)), syn::parse_quote!(R@1)],
+        vec![
+            syn::parse_quote!(Seed),
+            syn::parse_quote!(R@1(x)),
+            syn::parse_quote!(S),
+            syn::parse_quote!(R@1),
+        ],
+        vec![
+            syn::parse_quote!(S),
+            syn::parse_quote!(Seed),
+            syn::parse_quote!(R@1(x,y)),
+            syn::parse_quote!(R@1),
+        ],
     ] {
         let plan = cq_order::compile_explicit(&source, &order).unwrap();
-        let error = cq_order::check_advice(&source, &plan, &order).unwrap_err().to_string();
+        let error = cq_order::check_advice(&source, &plan, &order)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("I3"), "{error}");
     }
     cq_order::compile_explicit(
         &source,
-        &[syn::parse_quote!(S), syn::parse_quote!(R@1), syn::parse_quote!(Seed)],
-    ).unwrap();
+        &[
+            syn::parse_quote!(S),
+            syn::parse_quote!(R@1),
+            syn::parse_quote!(Seed),
+        ],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -401,12 +471,22 @@ fn duplicate_occurrences_are_rejected_before_scheduling() {
     });
     let legal_prefix = cq_order::compile_explicit(
         &source,
-        &[syn::parse_quote!(R), syn::parse_quote!(S), syn::parse_quote!(S@2(y))],
-    ).unwrap_err();
+        &[
+            syn::parse_quote!(R),
+            syn::parse_quote!(S),
+            syn::parse_quote!(S@2(y)),
+        ],
+    )
+    .unwrap_err();
     let illegal_prefix = cq_order::compile_explicit(
         &source,
-        &[syn::parse_quote!(S), syn::parse_quote!(S@2), syn::parse_quote!(R)],
-    ).unwrap_err();
+        &[
+            syn::parse_quote!(S),
+            syn::parse_quote!(S@2),
+            syn::parse_quote!(R),
+        ],
+    )
+    .unwrap_err();
     // Duplicate selector resolution takes precedence over the illegal schedule.
     assert_eq!(legal_prefix.to_string(), illegal_prefix.to_string());
 }
@@ -419,9 +499,16 @@ fn fine_advice_uses_the_vo_subatom_checker() {
         relation R(x:i32,y:i32,z:i32,w:i32);
         answer(x,y,z,w) :- Seed(x), R(x,y,z,w);
     };
-    let invalid = parse_vo(&source, quote! { valuation { Seed@0(x); R@1(x,y,z,_); R@1(x,y,z,w); } });
+    let invalid = parse_vo(
+        &source,
+        quote! { valuation { Seed@0(x); R@1(x,y,z,_); R@1(x,y,z,w); } },
+    );
     assert!(valuation::contract::check(&source, &invalid).is_err());
-    let order = [syn::parse_quote!(Seed), syn::parse_quote!(R@1(x,y,z)), syn::parse_quote!(R@1)];
+    let order = [
+        syn::parse_quote!(Seed),
+        syn::parse_quote!(R@1(x,y,z)),
+        syn::parse_quote!(R@1),
+    ];
     let planned = cq_order::compile_explicit(&source, &order).unwrap();
     assert!(valuation::contract::check(&source, &planned).is_err());
     assert!(cq_order::check_advice(&source, &planned, &order).is_err());
@@ -435,11 +522,19 @@ fn valid_advice_preserves_its_valuation() {
         relation R(x:i32,y:i32);
         answer(x,y) :- Seed(x), R(x,y);
     });
-    let expected = parse_vo(&source, quote! { valuation { Seed@0(x); R@1(x,_); R@1(x,y); } });
+    let expected = parse_vo(
+        &source,
+        quote! { valuation { Seed@0(x); R@1(x,_); R@1(x,y); } },
+    );
     let actual = cq_order::compile_explicit(
         &source,
-        &[syn::parse_quote!(Seed), syn::parse_quote!(R@1(x)), syn::parse_quote!(R@1)],
-    ).unwrap();
+        &[
+            syn::parse_quote!(Seed),
+            syn::parse_quote!(R@1(x)),
+            syn::parse_quote!(R@1),
+        ],
+    )
+    .unwrap();
     assert_eq!(actual, expected);
 }
 
@@ -574,7 +669,10 @@ fn explicit_block_order_preserves_branches_and_checks_dependencies() {
         answer(x,y) :- R(x), { let y:i32 = *x + 1, S(y) }
             | { let y:i32 = *x + 2, S(y) };
     });
-    assert!(advice_refused(&opaque, &[syn::parse_quote!(block@1), syn::parse_quote!(R)]));
+    assert!(advice_refused(
+        &opaque,
+        &[syn::parse_quote!(block@1), syn::parse_quote!(R)]
+    ));
 }
 
 fn triangle() -> cq::Program {
@@ -610,7 +708,9 @@ fn plan(source: &cq::Program, heuristic: Heuristic, split: Split) -> valuation::
 fn refused(source: &cq::Program, heuristic: Heuristic, split: Split) -> String {
     let options = Options { heuristic, split };
     let plan = cq_order::compile(source, &options).unwrap();
-    cq_order::check(source, &plan, &options).unwrap_err().to_string()
+    cq_order::check(source, &plan, &options)
+        .unwrap_err()
+        .to_string()
 }
 
 /// Advice resolution or CK-StepAdvice refuses the advice.
@@ -845,7 +945,7 @@ fn a_bound_key_is_checked_by_every_atom_holding_it() {
 #[test]
 fn prefix_rankings_place_clauses_in_the_pinned_sequences() {
     // Each case pins the clause sequence under `Written`, then under the
-    // three prefix rankings (`Connected`, `GreedyWidth`, `Auto`).
+    // two prefix rankings (`Connected`, `MinArity`).
     let cases = [
         (chain(), [0, 1, 2].as_slice(), [0, 1, 2].as_slice()),
         (triangle(), &[0, 1, 2], &[0, 1, 2]),
@@ -889,7 +989,7 @@ fn prefix_rankings_place_clauses_in_the_pinned_sequences() {
         for (heuristic, expected) in [
             (Heuristic::Written, *written),
             (Heuristic::Prefix(Ranking::Connected), *prefix),
-            (Heuristic::Prefix(Ranking::GreedyWidth), *prefix),
+            (Heuristic::Prefix(Ranking::MinArity), *prefix),
         ] {
             if expected.is_empty() {
                 refused(source, heuristic, Split::Coarse);
@@ -950,7 +1050,7 @@ fn fine_order_places_literal_only_occurrences_before_dependent_bindings() {
     for heuristic in [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         plan(&normal, heuristic, Split::Fine);
@@ -1081,7 +1181,7 @@ fn every_heuristic_and_split_ends_each_clause_fully_covered() {
     let heuristics = [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ];
     for source in &cases {
@@ -1127,12 +1227,7 @@ fn shared_scenarios_preserve_answers_and_reject_changed_schedules() {
                 Split::Coarse
             };
             if !case.name.ends_with("_reduced") && split == fixture_split {
-                assert_eq!(
-                    target,
-                    case.parse_vo(&source).unwrap(),
-                    "{}",
-                    case.name
-                );
+                assert_eq!(target, case.parse_vo(&source).unwrap(), "{}", case.name);
             }
             for seed in 0..4 {
                 let database = databases::binary_database(&source, seed);
@@ -1197,7 +1292,7 @@ fn correspondence_checks_each_obligation_and_accepts_free_rankings() {
     let alternative = expected(&source, quote! { S@1(y,z); R@0(x,y); T@2(z,w); });
     for heuristic in [
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         let options = Options {
@@ -1218,7 +1313,7 @@ fn ready_rust_checks_cannot_cross_introducing_bindings() {
         for heuristic in [
             Heuristic::Written,
             Heuristic::Prefix(Ranking::Connected),
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Elimination,
         ] {
             for split in [Split::Coarse, Split::Fine] {
@@ -1268,7 +1363,7 @@ fn closed_rust_is_a_capture_and_never_opens_the_plan() {
     for heuristic in [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Filtered,
         Heuristic::Elimination,
     ] {
@@ -1355,7 +1450,7 @@ fn partial_atoms_supply_rust_free_variables() {
     for heuristic in [
         Heuristic::Written,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         let target = plan(&source, heuristic, Split::Fine);
@@ -1382,11 +1477,7 @@ fn shared_free_variables_can_be_supplied_by_any_admissible_atom() {
     });
     let changed = expected(&source, quote! { S@1(x); R@0(x,z); let y:bool=x.flag; });
     valuation::contract::check(&source, &changed).unwrap();
-    plan(
-        &source,
-        Heuristic::Prefix(Ranking::GreedyWidth),
-        Split::Coarse,
-    );
+    plan(&source, Heuristic::Prefix(Ranking::MinArity), Split::Coarse);
 }
 
 #[test]
@@ -1405,7 +1496,7 @@ fn unsolved_equality_classes_do_not_count_as_connectivity() {
         });
         for heuristic in [
             Heuristic::Prefix(Ranking::Connected),
-            Heuristic::Prefix(Ranking::GreedyWidth),
+            Heuristic::Prefix(Ranking::MinArity),
             Heuristic::Filtered,
         ] {
             let target = plan(&source, heuristic, Split::Coarse);
@@ -1459,8 +1550,12 @@ fn filtered_order_starts_with_point_then_grows_connected_before_disconnected_ran
     cq_order::check(
         &source,
         &written,
-        &Options { heuristic: Heuristic::Filtered, split: Split::Coarse },
-    ).unwrap();
+        &Options {
+            heuristic: Heuristic::Filtered,
+            split: Split::Coarse,
+        },
+    )
+    .unwrap();
 }
 
 #[test]
@@ -1496,15 +1591,12 @@ fn generator_planners_preserve_chain_dependencies_and_before() {
         Heuristic::Written,
         Heuristic::Filtered,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
             let planned = plan(&source, heuristic, split);
-            assert_eq!(
-                parse_vo(&source, planned.to_token_stream()),
-                planned
-            );
+            assert_eq!(parse_vo(&source, planned.to_token_stream()), planned);
             let generator = planned
                 .valuation
                 .steps
@@ -1542,12 +1634,16 @@ fn ready_negation_moves_before_opaque_rust_but_never_before_its_binder() {
     for heuristic in [
         Heuristic::Filtered,
         Heuristic::Prefix(Ranking::Connected),
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
             let planned = plan(&source, heuristic, split);
-            assert_eq!(sequence(&source, &planned), [0, 2, 1, 3], "{heuristic:?}/{split:?}");
+            assert_eq!(
+                sequence(&source, &planned),
+                [0, 2, 1, 3],
+                "{heuristic:?}/{split:?}"
+            );
         }
     }
     for split in [Split::Coarse, Split::Fine] {
@@ -1658,14 +1754,18 @@ fn a_union_whose_arm_needs_a_nested_domain_is_correlated() {
         .parse()
         .unwrap();
     assert_eq!(
-        plan(&source, Heuristic::Prefix(Ranking::Connected), Split::Coarse),
+        plan(
+            &source,
+            Heuristic::Prefix(Ranking::Connected),
+            Split::Coarse
+        ),
         expected(&source, steps),
     );
     for heuristic in [
         Heuristic::Written,
         Heuristic::WrittenConnected,
         Heuristic::Filtered,
-        Heuristic::Prefix(Ranking::GreedyWidth),
+        Heuristic::Prefix(Ranking::MinArity),
         Heuristic::Elimination,
     ] {
         for split in [Split::Coarse, Split::Fine] {
@@ -1684,7 +1784,10 @@ fn known_placement_resolves_its_negation_read_and_bindings_first() {
     let plan = cq_order::compile(&source, &Options::default()).unwrap();
     for refused in ["N@2 at 1", "N@2 at 3", "S@1 at 2", "N@0 at 2"] {
         let known: cq_order::Known = syn::parse_str(refused).unwrap();
-        assert!(known.place(&source, &mut plan.clone()).is_err(), "{refused}");
+        assert!(
+            known.place(&source, &mut plan.clone()).is_err(),
+            "{refused}"
+        );
     }
     let known: cq_order::Known = syn::parse_str("N@2 at 2").unwrap();
     let mut placed = plan.clone();

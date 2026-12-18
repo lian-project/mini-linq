@@ -36,7 +36,10 @@ pub(crate) fn check_shard(executables: &[ExecutableCase], shard: usize) {
     assert_eq!(executables.len(), 25);
     assert_eq!(
         executables.iter().map(|case| case.seed).collect::<Vec<_>>(),
-        (0..200).filter(|ordinal| ordinal % 8 == shard).map(|ordinal| ordinal as u64 * 2).collect::<Vec<_>>(),
+        (0..200)
+            .filter(|ordinal| ordinal % 8 == shard)
+            .map(|ordinal| ordinal as u64 * 2)
+            .collect::<Vec<_>>(),
     );
     let mut coverage = fuzz::Coverage::default();
     let mut returned = 0;

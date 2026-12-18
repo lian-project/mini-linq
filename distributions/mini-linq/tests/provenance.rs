@@ -47,8 +47,10 @@ fn realize(ra: &cq_lang_ra::Program, decisions: &str) -> TokenStream {
     let sequence = cq_sequence_lowering::compile(&physical, &structures).unwrap();
     cq_sequence_lowering::check(&physical, &structures, &sequence).unwrap();
     let machine = cq_sequence_pull::machine();
-    let analysis = cq_lang_sequence::check_grading(&physical, &structures, &sequence, &machine).unwrap();
-    let expression = cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
+    let analysis =
+        cq_lang_sequence::check_grading(&physical, &structures, &sequence, &machine).unwrap();
+    let expression =
+        cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
     quote!((#expression).into_iter())
 }
 
@@ -58,7 +60,7 @@ fn admissible_values_and_literal_reads_refine_the_written_order() {
     for heuristic in [
         cq_order::Heuristic::Written,
         cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+        cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
         cq_order::Heuristic::Elimination,
     ] {
         for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
@@ -150,7 +152,8 @@ fn canonical_projection_before_an_opaque_guard_enumerates_fan_out_linearly() {
         p = project b keep {y}; output p as answer(y);
     });
     let analysis = cq_lang_vo::contract::check(&normalized, &vo).unwrap();
-    cq_relational_lowering::check_reference(&normalized, &vo.valuation.steps, &analysis, &ra).unwrap();
+    cq_relational_lowering::check_reference(&normalized, &vo.valuation.steps, &analysis, &ra)
+        .unwrap();
     let optimized = realize(&ra, "decisions {project=canon;}");
     let written = written_expression(source, "decisions {}");
     run_cases(&[quote!({
@@ -215,7 +218,7 @@ fn hypergraph_programs(
     let (reference, steps) = cq_relational_lowering::compile(normal, &reference_vo).unwrap();
     cq_relational_lowering::check(normal, &reference_vo, &reference, &steps).unwrap();
     let reductions = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     let reduced = cq_reduce::compile(normal, &written_vo, &reductions).unwrap();
     cq_reduce::check(normal, &written_vo, &reduced, &reductions).unwrap();
@@ -331,9 +334,15 @@ fn seed_997_literal_occurrences_are_preserved_before_rust() {
         cq_lang_vo::syntax::constraint::Term::Literal(Box::new(syn::parse_quote!(99)));
     cq_lang_ra::contract::check(&changed).unwrap();
     let analysis = cq_lang_vo::contract::check(&normal, &written_vo).unwrap();
-    assert!(cq_relational_lowering::check_reference(
-        &normal, &written_vo.valuation.steps, &analysis, &changed,
-    ).is_err());
+    assert!(
+        cq_relational_lowering::check_reference(
+            &normal,
+            &written_vo.valuation.steps,
+            &analysis,
+            &changed,
+        )
+        .is_err()
+    );
     assert!(cq_lang_ra::check_rewrite(&reference, &changed).is_err());
     let written = realize(&reference, "");
     let hypergraph = realize(&target, "");
@@ -362,7 +371,7 @@ fn total_generators_preserve_answers_across_plans() {
         for heuristic in [
             cq_order::Heuristic::Written,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            cq_order::Heuristic::Prefix(cq_order::Ranking::GreedyWidth),
+            cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
         ] {
             for split in [cq_order::Split::Coarse, cq_order::Split::Fine] {
@@ -402,7 +411,7 @@ fn total_generators_preserve_answers_across_plans() {
 #[test]
 fn seed_105_positional_join_filters_accept_custom_single_level_providers() {
     // Permanent seed 105 corpus input, including every opaque Rust expression.
-    // External hypergraph = WrittenCoarse + Tree + simplify_reductions.
+    // External hypergraph = WrittenCoarse + FullReducer + simplify_reductions.
     let source = r#"
 struct Fuzz;
 relation r0(c0: i32);
@@ -483,15 +492,16 @@ answer(((v1.to_owned() + v1.to_owned()) - (-(v0.to_owned()))), v1) :- r3(v0, v0)
     );
     custom.structures.declare(&[custom_index]).unwrap();
     cq_lang_structures::record_join_filter_policies(&selected_physical, &mut custom).unwrap();
-    cq_lang_structures::check_rewrite(
-        &selected_physical, &selected, &selected_physical, &custom,
-    ).unwrap();
+    cq_lang_structures::check_rewrite(&selected_physical, &selected, &selected_physical, &custom)
+        .unwrap();
     cq_structure_selection::check(&selected_physical, &custom).unwrap();
     let sequence = cq_sequence_lowering::compile(&selected_physical, &custom).unwrap();
     cq_sequence_lowering::check(&selected_physical, &custom, &sequence).unwrap();
     let machine = cq_sequence_pull::machine();
-    let analysis = cq_lang_sequence::check_grading(&selected_physical, &custom, &sequence, &machine).unwrap();
-    let expression = cq_sequence_pull::translate(&selected_physical, &custom, &sequence, &analysis).unwrap();
+    let analysis =
+        cq_lang_sequence::check_grading(&selected_physical, &custom, &sequence, &machine).unwrap();
+    let expression =
+        cq_sequence_pull::translate(&selected_physical, &custom, &sequence, &analysis).unwrap();
     let emitted = quote!(#expression).to_string();
     assert!(!emitted.contains("BuildWithSidecar"));
     assert!(emitted.contains("Keys :: distinct_keys"));

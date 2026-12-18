@@ -27,7 +27,7 @@ pub fn generic(r: &[Edge], s: &[Edge], t: &[Edge]) -> Rows {
     collect(triangle! {
         r,s,t;
         plan = cq_planners::order(written, fine);
-        physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections];
+        physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
     })
 }
 

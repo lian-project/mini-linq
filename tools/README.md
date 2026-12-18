@@ -10,7 +10,7 @@ export CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_PROFILE_TEST_DEBUG=line-ta
 # 12 jobs: at 6 a cold root build held 6 busy cores with 200+ ready units queued
 # (509 s); cq-planners cold went 66 -> 41 s from 6 to 12 (build-profile-report.md).
 export CARGO_BUILD_JOBS=12
-# Quick tier: 15 bounded compiler/runtime/architecture contracts.
+# Quick tier: bounded compiler/runtime/architecture contracts.
 nice -n 10 bash tools/test_regressions.sh --tier quick
 # Or just the named regression(s) covering the change.
 nice -n 10 bash tools/test_regressions.sh mini-linq/physical_query
@@ -95,28 +95,27 @@ checker refusals; never wording, never downstream. (5) Seam data is a side
 table returned by the lowering. (6) Read before you measure applies to merge
 batches, where the full gates and the baseline run once.
 Per-step gate for a single-IR change (owner declared, scope check zero):
-the owner crate's tests with expected-output fixtures (a step that changes the stage protocol, Structures or Sequence APIs also runs the GPU host-side checks: `cargo build --lib -p cq-gpu-tpch` (its build script generates and checks all advised queries; binaries and lib tests need oxide finalization and run only in gpu_gate.sh) and the GPU Datalog/Sequence crates' host tests) (input program ->
+the owner crate's tests with expected-output fixtures (a step that changes the stage protocol, Structures or Sequence APIs also runs the GPU host-side checks: `cargo build --lib -p cq-gpu-tpch` (its build script generates and checks all advised queries; binaries and lib tests need oxide finalization and run only in gpu_gate.sh) and the GPU Sequence crates' host tests) (input program ->
 expected printed program, and the checker), the IR-level census (re-lower
 every recorded plan and compare printed plans against the base; no
 codegen), and `check_ir_scope.py`. Nothing else: a later layer cannot have
 changed. Expanded gate, root/package suites, compile-tpch and the GPU gate
 run once per merge batch, by Main, and the batch includes `cargo test -p cq-workload-corpus` (its registrations follow the current physical plans, so an upstream policy change can make a registered configuration ineligible).
 After each merge batch Main runs the performance baseline: CPU TPC-H SF1
-default/par, CPU DOOP xalan mini/mini-par, and (GPU available) GPU TPC-H SF1
-advised and `doop-gpu` xalan, paired against the previous batch's main under
+default/par and (GPU available) GPU TPC-H SF1 advised,
+paired against the previous batch's main under
 the timing protocol, so a regression is attributed to one batch.
 
 
 The regression inventory includes GPU compiler host-only tests, but performs no
 GPU device execution. The constant-capture test lives with the GPU compiler;
 core has no GPU dev-dependency. When a merge batch can affect
-GPU code (any shared compiler crate, `backends/gpu`, or the Datalog
-pipelines), Main also runs `bash tools/gpu_gate.sh` once for the batch: the GPU
-Datalog, Sequence, TPC-H, `cq-gpu-runtime` and `gpu-device-columns` crate suites, a separate untimed
-`gpu-datalog-runtime` suite with `--features gpu-datalog-runtime/radix-counters`,
-the advised H05 SF10 benchmark (including its existing 10.35 ms ceiling), the
-`doop-gpu`/`srd-doop-gpu` builds, and `doop-gpu` on Cassandra, which compares all
-26 complete output tuple sets against `doop-mini`. The remote bundle preserves
+GPU code (any shared compiler crate, `backends/gpu` or `applications/tpch/gpu`),
+Main also runs `bash tools/gpu_gate.sh` once for the batch: the Sequence,
+TPC-H, `cq-gpu-runtime`, `gpu-device-columns` and `gpu-relational-runtime`
+crate suites, a separate untimed `gpu-relational-runtime` suite with
+`--features gpu-relational-runtime/radix-counters`, and the advised H05 SF10
+benchmark (including its existing 10.35 ms ceiling). The remote bundle preserves
 the same default-feature and counter-enabled test steps as distinct harnesses;
 counter instrumentation is not enabled for benchmark binaries.
 It holds `/tmp/mini_linq-gpu.lock` for the whole run. H05 timing and exactness
@@ -165,7 +164,7 @@ lock. CPU timing holds the exclusive lock only for the measurement itself.
 print the recorded plans (checked VO, Structures, Sequence, GPU realization)
 and read the expanded Rust of every kernel or rule the change touches, for both
 the baseline and the candidate. Write down what changed and why each change is
-right given the other planning decisions (evidence roots, L&E phases, Masks,
+right given the other planning decisions (evidence roots, L&E phases, PartialReducer,
 join filters, blocked scans, admission/canon, providers). Measure only after that
 review finds nothing wrong; a timing result on an unreviewed plan carries no
 information. Plan-level changes (join order, delta plans, reductions, filters)
@@ -252,6 +251,10 @@ cache and context-owned GPU base-column residency are proposals, not implemented
 by this timing-check cutover. Loader benchmarks must continue measuring real
 fresh loads; never hide `Dataset::clone` or remove loading from an upload-inclusive
 metric and call it a cache speedup.
+
+**Optional cross-engine comparisons.** The DOOP programs, input preparation
+tools and loader tests below belong to SRDatalog. Run these commands from its
+checkout, not from Mini-Linq. They are not prerequisites for the relational gates.
 
 **DOOP binary input snapshots.** For repeated runs, convert raw TSV once.
 Use a new destination outside the source tree. Micro DOOP and generated
@@ -428,23 +431,38 @@ still independent of Cargo's build directory. The preexisting workload corpus/e2
 
 ## Workspace ownership
 
-- **Root:** core, all portable `features/` packages, the formal example, the
+`python3 tools/check_dependencies.py --planner-inventory` prints JSON for the
+portable workspace. It combines Cargo pass edges, public API snapshots and the
+facade, planner, rewrite and provider registrations. `policy_boundaries` describes
+where the stock choices live and which interfaces let a caller replace them.
+This is an inventory, not a claim that all optimizations are interchangeable.
+The `tools/fixtures/external` consumer in `check_external.py` compares a positive
+join's independently selected connected order and final Rust against the defaults.
+
+- **Root:** core, portable relational consumers, the formal example, the
   correspondence-performance fixture and native CPU benchmarks. One lockfile
   resolves their compatible dependency constraints; workspace membership is not
   an architectural dependency edge. `check_dependencies.py` still rejects every
   core-to-feature dependency, including build, dev, optional and renamed edges.
 - **`backends/gpu`:** the independent pinned Rust/oxide/CUDA toolchain,
-  dependency setup and GPU build profiles remain unchanged.
+  dependency setup and GPU build profiles. Shared keys, radix operations
+  and other relational primitives live in `gpu-relational-runtime`.
 - **`backends/metal`:** Metal/framework-dependent consumers share one workspace.
   They cannot build on the Linux CPU gate host. The portable native index
-  benchmark is a root member even though its source remains under `mac/`.
+  benchmark is a root member under `benchmarks/metal/index-bench/native`.
 - **External packaging fixtures:** standalone positive, negative and sibling
   workspaces are deliberate input to the relocation/isolation tests, not
   production build groups. The external gate reconstructs consumer-only
   workspaces outside the checkout and substitutes Cargo-packaged core crates.
 
-Root `default-members` contains 114 of the 119 packages (including the host-only
-benchmark checker), excluding these five whose
+SRDatalog is a separate downstream repository. Neither the root nor the GPU,
+Metal or Kani workspaces may depend on its engine, applications or `cq-cost`
+adapter, including via Git, test dependencies or a renamed package. This also
+applies to the Sequence runtime. `cq-cost-model` remains relational. The
+Datalog, parallel, DOOP and recursive oracle regressions run in SRDatalog;
+Mini-Linq's `cq-xtask` golden and differential oracles remain here.
+
+Root `default-members` excludes five packages whose
 **dev-dependencies** explicitly enable `cq-storage/counters`:
 `mini-linq`, `cq-load`, `own-dialect`, `cq-rewrites`, and `cq-sequence-tasks`.
 No normal dependency or default feature enables another instrumentation feature.
@@ -473,6 +491,10 @@ GPU and Metal runs remain separate; a shared target directory is not a substitut
 for their toolchain and platform boundaries.
 
 ## Consolidation measurements (2026-11-03)
+
+These measurements and the post-rebase figures below describe the former
+combined workspace. Use `bash tools/test_regressions.sh --list` for the current
+inventory; historical target counts do not describe the split repositories.
 
 Measured in `/data/mini_linq-wt/ws-consolidate` using the environment above.
 Each cold quick run starts with empty worktree build directories; its warm run
@@ -586,19 +608,8 @@ The 15-target quick tier passed in **21.939 seconds** (external gate time
 seconds. Build settings were the environment above with workspace target directories.
 Evidence: `target/regression-logs/20261102T080342Z-c3d8ecfd/results.tsv`.
 
-Three named Datalog targets are now in both the default inventory and quick tier:
-
-| Target | Cargo test selection | Warm wall time |
-| --- | --- | --- |
-| `cq-datalog/execution` | `--test execution` (default features) | 0.103 s |
-| `cq-datalog/execution@all-features` | `-p cq-datalog --test execution --all-features` | 0.104 s |
-| `cq-datalog/counters@counters` | `-p cq-datalog --test counters --features counters` | 0.184 s |
-
-Each is below the approximately 30-second warm cutoff. The three-target warm
-gate took **0.51 seconds**; evidence:
-`target/regression-logs/20261102T080317Z-cae1a4ae/results.tsv`.
-The initial build/warmup gate took 98.21 seconds and is not claimed as warm.
-`--tier quick --list` prints the complete inventory: these three Datalog targets,
+The pre-split run included three Datalog targets now owned by SRDatalog.
+`--tier quick --list` prints the current relational inventory:
 storage access/representation/counter laws, index demands, macro inputs, print
 expressions, CQ program/normal/guard tests, and the three architecture scenarios.
 
@@ -644,8 +655,7 @@ fixed-seed cases × 4 CPU routes) and `cq-xtask/fuzz-full` (2,000 cases, rotatin
 logged seed, every CPU route), both in this opt-in tier. `cq-rewrites/rewrite_stages`
 runs the generated stage differential and checker mutants through the six Physical
 rewrites; its Cargo target is `test = false`, so only an explicit `--test` runs
-it. The consolidated default inventory has **137 deterministic targets**, and
-140 rows including fuzz. Seven explicit helper-package rows preserve tests
+it. Explicit helper-package rows preserve tests
 previously selected through nested workspace default members; one host-only GPU
 compiler row preserves the constant-capture test relocated from the core. The historical
 impact/quick measurements above predate these inventory additions and tier
@@ -658,7 +668,6 @@ sweeps (through Physical lowering) are explicit commands rather than rows:
 ```sh
 cargo test -p mini-linq --test stage_differential -- --ignored
 cargo test -p mini-linq --test checker_mutants -- --include-ignored
-cargo test --manifest-path applications/oracle/Cargo.toml --test random_programs random_programs_quick -- --ignored
 cargo test -p cq-testkit --features duckdb -- --ignored
 cargo run --manifest-path backends/gpu/Cargo.toml -p cq-gpu-fuzz -- SEED CASES
 ```
@@ -667,9 +676,8 @@ The GPU lane needs CUDA and stays a manual command. The harness takes the GPU
 lock itself; do not wrap it in `flock`. Generated consumers build through
 `cargo +1.99.1 oxide build --arch sm_89 --materialize-cubin -- --release`,
 then execute under the same GPU lock. CQ compares both the CPU Physical route
-and explicitly downloaded GPU rows with the source oracle. Datalog is attempted
-even when CQ fails, and each lane reports its result, generated source directory,
-and gate time before the harness returns failure if either lane failed.
+and explicitly downloaded GPU rows with the source oracle. The recursive
+generator and its GPU lane are tested separately in SRDatalog.
 
 ## Warm shared-directory indicator
 
@@ -737,8 +745,7 @@ private dataset upload and bundle builds have finished.
 
 ```sh
 wt=/data/mini_linq-wt/remote-gpu
-bash "$wt/tools/remote_gpu/bundle.sh" "$wt" "$wt/target/remote-gpu/gate.tar.zst" \
-  --bench cq-gpu-tpch doop-gpu srd-doop-gpu
+bash "$wt/tools/remote_gpu/bundle.sh" "$wt" "$wt/target/remote-gpu/gate.tar.zst"
 # Once, before uploading the dataset (or reuse an already generated SHA256SUMS):
 bash "$wt/tools/remote_gpu/make_data_manifest.sh" "$wt/target/remote-gpu/SHA256SUMS" /data
 ```
@@ -751,16 +758,21 @@ uses `nice -n 10`; it never takes the GPU lock or runs a built executable.
 `--bench` binary names. Rustdoc's separate `--no-run --persist-doctests` path
 compiles doctests without execution. Compile-fail checks happen locally.
 
-For a benchmark-only revision whose tests need not be built, add `--no-tests`:
+The default build requires only Mini-Linq. For a mixed benchmark, explicitly
+request `doop-gpu` or `srd-doop-gpu` and point `SRDATALOG_ROOT` at the
+corresponding Rust checkout. These binaries build under its own GPU manifest
+and lock, and the archive records the additional commit. For a benchmark-only
+revision whose tests need not be built, add `--no-tests`:
 
 ```sh
+export SRDATALOG_ROOT=/path/to/srdatalog
 bash "$wt/tools/remote_gpu/bundle.sh" /path/to/reference-worktree \
   "$wt/target/remote-gpu/reference-bench.tar.zst" --no-tests \
   --bench cq-gpu-tpch doop-gpu srd-doop-gpu
 ```
 
-This skips both test-harness and doctest compilation; the three default binaries,
-additional named binaries, source snapshot, generated runtime fixtures and
+This skips both test-harness and doctest compilation; `cq-gpu-tpch`, `bench-check`,
+additional named binaries, the Mini-Linq source snapshot, generated runtime fixtures and
 runtime dependencies are still included. Its manifest records empty `tests` and
 `steps` arrays: it is not a GPU-gate bundle. Use `--gate-bundles none`, or exclude
 that bundle's index when mixing it with full-gate bundles. Session preflight
@@ -813,15 +825,16 @@ repo, revision and manifest digest. The downloader's Python dependencies are
 prepared locally in the bundle; there is no pod-side pip install.
 
 On a fresh pod `pod_gate.sh --results DIR` links the embedded worktree path to
-the unpacked `source/`, `/data/tpch-gpu` to `/workspace/data/tpch-gpu`, and
-`/data/doop-bench/doop-data` to `/workspace/data/doop-bench/doop-data`. Existing
+the unpacked `source/` and `/data/tpch-gpu` to `/workspace/data/tpch-gpu`.
+Mixed bundles also mirror `/data/doop-bench/doop-data` from the volume. Existing
 unrelated directories/links are never overwritten. A previous bundle's worktree
 symlink can be switched to the next bundle. Test harnesses run from their
 original package directories, preserving runtime source/fixture reads.
 
 The pod runner validates bundle hashes, an sm_89 device reported by `nvidia-smi`,
-and driver CUDA >= 13.0, then executes `crates`, `tpch-h05-sf10-ceiling` and
-`doop-cassandra-exact`. The DOOP build is already complete locally. It prints the
+and driver CUDA >= 13.0, then executes `crates`, `radix-counters` and
+`tpch-h05-sf10-ceiling`. A full bundle with `doop-gpu` also runs
+`doop-cassandra-exact` against the CPU reference. It prints the
 same `gpu-gate PASS|FAIL NAME Ns` lines as `gpu_gate.sh`; per-step logs,
 `gpu-gate-h05-sf10.json`, device information and `status.json` survive in DIR.
 Failures exit nonzero. `--bench NAME ARGS...` instead executes one packaged
@@ -956,7 +969,8 @@ the pod.
 Build the two binaries separately (the builder keeps their feature sets and
 hashes), then package SRDatalog and prepared inputs:
 
-Regenerate `applications/doop/srd-gpu/src/advice_cost.dl` with the ignored
+Set `SRDATALOG_ROOT` as above. In that checkout, regenerate
+`applications/doop/srd-gpu/src/advice_cost.dl` with the ignored
 `cq-cost --test doop_order` oracle (`DOOP_PREPARED` selects bloat and
 `DOOP_ORACLE_ADVICE` names that absolute output path). Its text is wrapped
 verbatim in `engine!` by the crate build script. Retain the oracle report with

@@ -34,9 +34,9 @@ use syn::{Ident, Token, token};
 
 pub use cq_syntax::{CommaList, Occurrence, symbol_name};
 pub mod access;
-pub mod unary;
-pub mod dump;
 pub mod blocks;
+pub mod dump;
+pub mod unary;
 pub use blocks::Placement;
 pub mod restrict;
 pub use restrict::Restrict;
@@ -229,7 +229,10 @@ pub struct Analysis {
 
 pub mod contract {
     /// Formal rule WF-VO: Check NF and the local valuation schedule with coverage and reduction premises.
-    pub fn check(cq: &super::cq::Program, program: &super::Program) -> syn::Result<super::Analysis> {
+    pub fn check(
+        cq: &super::cq::Program,
+        program: &super::Program,
+    ) -> syn::Result<super::Analysis> {
         let analysis = super::order::analyze(cq, program)?;
         super::access::check_scope(cq, program, &analysis)?;
         super::order::check(program, &analysis)?;
@@ -255,10 +258,7 @@ fn analyze(cq: &cq::Program, program: &Program) -> syn::Result<Analysis> {
 }
 
 fn analyze_reference(cq: &cq::Program, steps: &[Step]) -> syn::Result<Analysis> {
-    let schema = cq
-        .inputs()
-        .map(|d| (symbol_name(&d.name), d))
-        .collect();
+    let schema = cq.inputs().map(|d| (symbol_name(&d.name), d)).collect();
     analyze_steps(
         &cq.query.body,
         steps,
@@ -417,11 +417,20 @@ fn analyze_steps(
                 None => Occurrence::new(restriction.clause()),
             };
             let (sources, implied) = restrict::check(body, restriction, &expected_path, started)?;
-            let source = if sources.len() < 2 { sources.first().copied() } else {
-                sources.iter().copied().find(|id| !analysis.predicate_source.iter().any(|(&j,s)| {
-                    s == id && matches!(&steps[j], Step::Restrict(r,_)
+            let source = if sources.len() < 2 {
+                sources.first().copied()
+            } else {
+                sources
+                    .iter()
+                    .copied()
+                    .find(|id| {
+                        !analysis.predicate_source.iter().any(|(&j, s)| {
+                            s == id
+                                && matches!(&steps[j], Step::Restrict(r,_)
                         if r.clause == restriction.clause && r.predicate == restriction.predicate)
-                })).or_else(|| sources.first().copied())
+                        })
+                    })
+                    .or_else(|| sources.first().copied())
             };
             if let Some(source) = source {
                 analysis.predicate_source.insert(step_number, source);
@@ -461,7 +470,9 @@ fn analyze_steps(
                 }
                 let correlated = block.placement == blocks::Placement::Correlated;
                 order.atom = true;
-                order.provides.extend(block.source.variables().map(|(_, v)| symbol_name(v)));
+                order
+                    .provides
+                    .extend(block.source.variables().map(|(_, v)| symbol_name(v)));
                 if correlated {
                     order.required.extend(facts.free.keys().cloned());
                 }
@@ -469,7 +480,9 @@ fn analyze_steps(
                     order.required.extend(required.iter().cloned());
                 }
                 order.required.extend(
-                    order.provides.iter()
+                    order
+                        .provides
+                        .iter()
                         .filter(|name| facts.free.contains_key(*name) && let_bound.contains(*name))
                         .cloned(),
                 );
@@ -504,7 +517,12 @@ fn analyze_steps(
                         &branch.steps,
                         branch_context.clone(),
                         branch_seed.clone(),
-                        facts.interface.keys().chain(facts.free.keys()).cloned().collect(),
+                        facts
+                            .interface
+                            .keys()
+                            .chain(facts.free.keys())
+                            .cloned()
+                            .collect(),
                         Some((expected_path.clone(), j)),
                         schema,
                         &types,
@@ -564,10 +582,12 @@ fn analyze_steps(
             Step::Atom(subatom, _) => {
                 let clause = subatom.clause();
                 order.atom = true;
-                order.provides.extend(subatom.variables().map(|(_, v)| symbol_name(v)));
-                order.required.extend(
-                    order.provides.intersection(&let_bound).cloned(),
-                );
+                order
+                    .provides
+                    .extend(subatom.variables().map(|(_, v)| symbol_name(v)));
+                order
+                    .required
+                    .extend(order.provides.intersection(&let_bound).cloned());
                 let expected_path = match &parent {
                     Some((path, branch)) => path.child(*branch, clause),
                     None => Occurrence::new(clause),
@@ -660,7 +680,9 @@ fn analyze_steps(
                 analysis.introduces.push(Vec::new());
             }
             Step::Constraint(constraint, _) => {
-                order.required.extend(constraint.variables().map(symbol_name));
+                order
+                    .required
+                    .extend(constraint.variables().map(symbol_name));
                 let clause = constraints
                     .iter()
                     .find(|(clause, expected)| {
@@ -699,7 +721,11 @@ fn analyze_steps(
             }
             Step::Negation(negation, _) => {
                 order.required.extend(
-                    negation.atom.variables().map(symbol_name).filter(|v| logical.contains(v)),
+                    negation
+                        .atom
+                        .variables()
+                        .map(symbol_name)
+                        .filter(|v| logical.contains(v)),
                 );
                 let Some((&clause, _)) = negations.iter().find(|(clause, expected)| {
                     !placed_negations.contains(*clause) && ***expected == *negation
@@ -911,7 +937,9 @@ pub struct Program {
 
 impl Program {
     pub fn parse(input: syn::parse::ParseStream<'_>, _cq: &cq::Program) -> syn::Result<Self> {
-        Ok(Self { valuation: input.parse()? })
+        Ok(Self {
+            valuation: input.parse()?,
+        })
     }
 }
 

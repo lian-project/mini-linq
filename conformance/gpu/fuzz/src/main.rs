@@ -2,11 +2,7 @@
 //! Source publication, build, and execution share one GPU flock guard, so another
 //! harness cannot replace the shared binary between compilation and execution.
 use std::{fmt::Write as _, path::Path, process::Command};
-#[allow(dead_code)]
-#[path = "../../../../applications/oracle/src/random_programs.rs"]
-mod datalog;
 
-const GPU_DL: &str = "incremental = cq_datalog::passes::incremental(driver(delta_first);); storage_rewrites = [cq_gpu_datalog::device_storage]; cq = pipeline { physical = [cq_gpu_sequence::capture_constants]; structures = [cq_gpu_datalog::bind_inputs, cq_gpu_sequence::bind_runs]; sequence = mini_linq::passes::sequence; stage = cq_gpu_sequence::stage; decompose = [cq_gpu_sequence::decompose]; grade = cq_gpu_sequence::machine_grade; print = cq_gpu_sequence::translate_arena; }; terminals = [cq_gpu_sequence::translate_arena => batch]; round = [cq_gpu_datalog::bind_round(binding = 5)]; print = cq_gpu_datalog::print_rounds;";
 const GPU_CQ: &str = "physical = [cq_gpu_sequence::capture_constants]; structures = [cq_gpu_sequence::bind_runs, cq_gpu_sequence::select_catalog]; sequence = mini_linq::passes::sequence; stage = cq_gpu_sequence::stage; decompose = [cq_gpu_sequence::decompose]; grade = cq_gpu_sequence::machine_grade; print = cq_gpu_sequence::translate;";
 
 fn cq_source(seed: u64, count: usize) -> String {
@@ -107,13 +103,16 @@ fn run(root: &Path, lane: &str, seed: u64, source: String) -> bool {
         .join("backends/gpu/target/fuzz")
         .join(format!("{lane}-{seed}"));
     std::fs::create_dir_all(directory.join("src")).unwrap();
-    let mut manifest = datalog::manifest(root);
+    let mut manifest = String::from(
+        "[package]\nname = \"cq-generated-batch\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[workspace]\n[dependencies]\n",
+    );
     for (name, path) in [
-        ("cq-gpu-datalog", "datalog/facade"),
+        ("mini-linq", "../../distributions/mini-linq"),
+        ("cq-storage", "../../runtime/cq-storage"),
         ("cq-gpu-sequence", "sequence"),
         ("cq-gpu-sequence-runtime", "sequence-runtime"),
         ("cq-gpu-runtime", "printer-runtime"),
-        ("gpu-datalog-runtime", "datalog-runtime"),
+        ("gpu-relational-runtime", "relational-runtime"),
         ("gpu-compress", "compress"),
         ("gpu-compress-host", "compress-host"),
     ] {
@@ -149,7 +148,7 @@ fn run(root: &Path, lane: &str, seed: u64, source: String) -> bool {
         .unwrap();
     let success = build.success()
         && gpu_command(root)
-            .arg(root.join("backends/gpu/target/fuzz-build/release/datalog-generated-batch"))
+            .arg(root.join("backends/gpu/target/fuzz-build/release/cq-generated-batch"))
             .status()
             .unwrap()
             .success();
@@ -214,14 +213,7 @@ fn main() {
         .join("../../..")
         .canonicalize()
         .unwrap();
-    let cq_passed = run(&root, "r3", seed, cq_source(seed, count));
-    let datalog_passed = run(
-        &root,
-        "d2",
-        seed,
-        datalog::batch_source(seed, count, &[("gpu", GPU_DL)]),
-    );
-    assert!(cq_passed && datalog_passed, "GPU fuzz lane failure");
+    assert!(run(&root, "r3", seed, cq_source(seed, count)), "GPU CQ fuzz lane failure");
 }
 
 #[cfg(test)]

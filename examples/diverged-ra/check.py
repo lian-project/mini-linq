@@ -19,7 +19,7 @@ EXPECTED = {
     "cq-physical-lowering": "passes", "cq-structure-selection": "passes",
     "cq-physical-realization": "passes", "cq-print": "passes",
     "cq-sequence-lowering": "passes", "cq-sequence-pull": "backends/cpu",
-    "cq-storage": "runtime",
+    "cq-storage": "runtime", "cq-evidence": "runtime",
 }
 TEST_ONLY = {"cq-testkit": "testkit", "cq-lang-cq": "languages", "cq-lang-vo": "languages"}
 LOCAL = {"ra-theta": HERE / "ra-theta", "theta-passes": HERE / "theta-passes", "diverged-ra": HERE}

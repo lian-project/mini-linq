@@ -41,7 +41,7 @@ fn rewrites(
     ) -> syn::Result<cq_lang_physical::Program>;
     let steps: [(&str, Rewrite); 4] = [
         ("physical:merge_joins", rw::merge_joins),
-        ("physical:canon_prefixes", rw::canon_prefixes),
+        ("physical:eager_distinct", rw::eager_distinct),
         ("physical:smallest", rw::smallest_intersections),
         ("physical:lazy_semijoins", rw::lazy_semijoins),
     ];

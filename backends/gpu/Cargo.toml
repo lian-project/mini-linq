@@ -11,19 +11,10 @@ members = [
     "sequence",
     "sequence/ir",
     "sequence-runtime",
-    "datalog-runtime",
-    "datalog",
-    "datalog/facade",
-    "datalog/macros",
-    "../../applications/ddisasm/gpu",
-    "../../applications/ddisasm-full/gpu",
-    "../../applications/doop/gpu",
-    "../../applications/polonius/gpu",
-    "../../applications/doop/srd-gpu",
+    "relational-runtime",
     "../../applications/tpch/gpu",
     "../../conformance/gpu/fuzz",
     "../../experiments/join-lab",
-    "../../applications/codeql-blocks/gpu",
     "../../examples/gpu",
 ]
 # Vendored dependency patch, not a workspace crate.
@@ -61,7 +52,7 @@ lto = false
 # concurrently; a single unit serializes LLVM across the dependency chain.
 codegen-units = 16
 
-# Proc macros and their pass crates run the whole Datalog/CQ compiler during
+# Proc macros and their pass crates run the whole CQ compiler during
 # expansion; Cargo's build-override default (opt-level 0) leaves them unoptimized.
 [profile.release.build-override]
 opt-level = 3

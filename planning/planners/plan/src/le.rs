@@ -44,12 +44,17 @@ impl Scope {
                 clause: atom.full.clause.clone(),
                 paren: Default::default(),
                 access: None,
-                columns: atom.full.columns.iter().map(|column| match column {
-                    vo::Column::Variable(v) if self.bound.contains(&symbol_name(v)) => {
-                        vo::Column::Variable(v.clone())
-                    }
-                    _ => vo::Column::Dropped(Default::default()),
-                }).collect(),
+                columns: atom
+                    .full
+                    .columns
+                    .iter()
+                    .map(|column| match column {
+                        vo::Column::Variable(v) if self.bound.contains(&symbol_name(v)) => {
+                            vo::Column::Variable(v.clone())
+                        }
+                        _ => vo::Column::Dropped(Default::default()),
+                    })
+                    .collect(),
             };
             // An empty preliminary probe cannot constrain a later introduction:
             // that occurrence's expansion already establishes nonemptiness.
@@ -128,8 +133,9 @@ pub(super) fn compile(cq: &cq::Program, source: &vo::Program) -> syn::Result<vo:
         let graph = cq::hypergraph::Analysis::of_body(body, &context);
         // A drained zero-column guard may precede the stream, but does not
         // replace the written outer occurrence or own an expansion phase.
-        let outer = body.iter().position(|item|
-            matches!(item, cq::BodyItem::Positive { .. } | cq::BodyItem::Block(_)));
+        let outer = body.iter().position(|item| {
+            matches!(item, cq::BodyItem::Positive { .. } | cq::BodyItem::Block(_))
+        });
         let mut state = Scope {
             atoms: BTreeMap::new(),
             ears: Vec::new(),
@@ -155,8 +161,11 @@ pub(super) fn compile(cq: &cq::Program, source: &vo::Program) -> syn::Result<vo:
                             clause: atom.clause.clone(),
                             paren: Default::default(),
                             access: None,
-                            columns: occurrence.variables().cloned()
-                                .map(vo::Column::Variable).collect(),
+                            columns: occurrence
+                                .variables()
+                                .cloned()
+                                .map(vo::Column::Variable)
+                                .collect(),
                         },
                         key: atom
                             .variables()
@@ -171,7 +180,7 @@ pub(super) fn compile(cq: &cq::Program, source: &vo::Program) -> syn::Result<vo:
             }
         }
         // Formal rule O-LeEarOrder: Visit GYO absorption children first, then remaining inner occurrences in written order.
-        // GYO ears first, followed by the Masks tree's cyclic-core clauses.
+        // GYO ears first, followed by the PartialReducer tree's cyclic-core clauses.
         for step in &graph.gyo_steps {
             if let cq::hypergraph::GyoStep::Absorb { child, .. } = step {
                 if state.atoms.contains_key(child) && !state.ears.contains(child) {
@@ -282,11 +291,15 @@ mod tests {
     use super::*;
 
     fn fixture(tokens: proc_macro2::TokenStream) -> (cq::Program, vo::Program) {
-        syn::parse::Parser::parse2(|input: syn::parse::ParseStream| {
-            let cq = input.parse()?;
-            let vo = vo::Program::parse(input, &cq)?;
-            Ok((cq, vo))
-        }, tokens).unwrap()
+        syn::parse::Parser::parse2(
+            |input: syn::parse::ParseStream| {
+                let cq = input.parse()?;
+                let vo = vo::Program::parse(input, &cq)?;
+                Ok((cq, vo))
+            },
+            tokens,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -312,7 +325,10 @@ mod tests {
         vo::contract::check(&cq, &source).unwrap();
         let target = compile(&cq, &source).unwrap();
         let analysis = vo::contract::check(&cq, &target).unwrap();
-        let introducing: Vec<_> = target.valuation.steps.iter()
+        let introducing: Vec<_> = target
+            .valuation
+            .steps
+            .iter()
             .zip(&analysis.introduces)
             .filter_map(|(step, introduced)| match step {
                 vo::Step::Atom(atom, _) if !introduced.is_empty() => Some(atom.clause()),
@@ -320,8 +336,9 @@ mod tests {
             })
             .collect();
         assert_eq!(introducing, [0, 1, 2, 3]);
-        assert!(target.valuation.steps.iter().all(|step|
-            !matches!(step, vo::Step::Atom(atom, _) if atom.variables().next().is_none())));
+        assert!(target.valuation.steps.iter().all(
+            |step| !matches!(step, vo::Step::Atom(atom, _) if atom.variables().next().is_none())
+        ));
         check(&cq, &target).unwrap();
     }
 

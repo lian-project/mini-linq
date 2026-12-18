@@ -56,7 +56,10 @@ fn aggregate_reference(sales: &[(i32, i32, i32)]) -> Rows {
 
 #[test]
 fn aggregate_matches_authored_set_folds_and_empty_input() {
-    for Sale in [vec![(1, 1, 10, 0), (1, 2, -5, 1), (2, 3, 7, 2), (1, 1, 10, 3)], vec![]] {
+    for Sale in [
+        vec![(1, 1, 10, 0), (1, 2, -5, 1), (2, 3, 7, 2), (1, 1, 10, 3)],
+        vec![],
+    ] {
         let projected: Vec<_> = Sale.iter().map(|&(d, id, a, _)| (d, id, a)).collect();
         check_refinement(
             || aggregate_reference(&projected),
@@ -188,7 +191,11 @@ fn scalar_reference(outer: &[(i32,)], inner: &[(i32, i32)]) -> Rows {
 #[test]
 fn scalar_refines_the_written_cardinality_check_and_default() {
     let A = [(1,), (2,)];
-    for S in [vec![(1, 7, 0), (1, 7, 1)], vec![], vec![(1, 7, 0), (1, 8, 1)]] {
+    for S in [
+        vec![(1, 7, 0), (1, 7, 1)],
+        vec![],
+        vec![(1, 7, 0), (1, 8, 1)],
+    ] {
         let projected: Vec<_> = S.iter().map(|&(x, y, _)| (x, y)).collect();
         let result = check_refinement(
             || scalar_reference(&A, &projected),

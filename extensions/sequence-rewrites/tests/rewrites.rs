@@ -1,8 +1,8 @@
+use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
 use cq_lang_sequence::{Graded, OutputProtocol, Program, Term, check_rewrite, contract};
 use cq_sequence_plan::rewrites::{choose, grade, output, store, store_level, tile};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
 
 fn parse_program(tokens: TokenStream) -> (Physical, Structures, Program) {
     use syn::parse::Parser;
@@ -29,7 +29,13 @@ fn program(body: TokenStream) -> (Physical, Structures, Program) {
     })
 }
 
-fn apply(pass: Rewrite, physical: &Physical, structures: &Structures, source: &Program, advice: TokenStream) -> Program {
+fn apply(
+    pass: Rewrite,
+    physical: &Physical,
+    structures: &Structures,
+    source: &Program,
+    advice: TokenStream,
+) -> Program {
     let target = pass(physical, structures, source, advice).unwrap();
     contract::check(physical, structures, &target).unwrap();
     check_rewrite(physical, structures, source, physical, structures, &target).unwrap();
@@ -56,7 +62,10 @@ fn store_materializes_a_named_producer_and_is_idempotent() {
         target.sequence.definitions[2],
         source.sequence.definitions[2]
     );
-    assert_eq!(apply(store, &physical, &structures, &target, quote!(b)), target);
+    assert_eq!(
+        apply(store, &physical, &structures, &target, quote!(b)),
+        target
+    );
     for advice in [quote!(), quote!(missing), quote!(a, b)] {
         assert!(store(&physical, &structures, &source, advice).is_err());
     }
@@ -64,7 +73,8 @@ fn store_materializes_a_named_producer_and_is_idempotent() {
 
 #[test]
 fn store_flatten_and_select_results() {
-    let (physical, structures, source) = program(quote!(a = rows r; b = flatten tile 8 a; c = flatten tile 4 b;));
+    let (physical, structures, source) =
+        program(quote!(a = rows r; b = flatten tile 8 a; c = flatten tile 4 b;));
     let target = apply(store_level, &physical, &structures, &source, quote!(b));
     assert_eq!(
         target.sequence.definitions[1].term,
@@ -103,8 +113,12 @@ fn tile_wraps_and_preserves_lengths() {
             syn::parse2::<Term>(expected).unwrap()
         );
         assert_eq!(
-            contract::check(&physical, &structures, &source).unwrap().lengths,
-            contract::check(&physical, &structures, &target).unwrap().lengths
+            contract::check(&physical, &structures, &source)
+                .unwrap()
+                .lengths,
+            contract::check(&physical, &structures, &target)
+                .unwrap()
+                .lengths
         );
     }
     for advice in [
@@ -137,12 +151,24 @@ fn tile_requires_capacity_for_unknown_store() {
 #[test]
 fn choose_uses_exhaustive_equal_support_alternatives() {
     let (physical, structures, source) = program(quote!(a = rows r; b = canon a; d = a;));
-    let target = apply(choose, &physical, &structures, &source, quote!(d, len r < 64 => a, else => b));
+    let target = apply(
+        choose,
+        &physical,
+        &structures,
+        &source,
+        quote!(d, len r < 64 => a, else => b),
+    );
     assert_eq!(
         target.sequence.definitions[2].term,
         syn::parse2::<Term>(quote!(choose [len r < 64 => a, else => b])).unwrap()
     );
-    let target = apply(choose, &physical, &structures, &source, quote!(d, workers < 2 => a, else => b));
+    let target = apply(
+        choose,
+        &physical,
+        &structures,
+        &source,
+        quote!(d, workers < 2 => a, else => b),
+    );
     assert_eq!(
         target.sequence.definitions[2].term,
         syn::parse2::<Term>(quote!(choose [workers < 2 => a, else => b])).unwrap()
@@ -159,10 +185,26 @@ fn choose_uses_exhaustive_equal_support_alternatives() {
         assert!(choose(&physical, &structures, &source, advice).is_err());
     }
     let (physical, structures, different) = program(quote!(a = rows r; b = fold count a; d = a;));
-    assert!(choose(&physical, &structures, &different, quote!(d, len r < 64 => a, else => b)).is_err());
+    assert!(
+        choose(
+            &physical,
+            &structures,
+            &different,
+            quote!(d, len r < 64 => a, else => b)
+        )
+        .is_err()
+    );
     // The alternatives agree with one another, but changing the final support is forbidden.
     let (physical, structures, changed) = program(quote!(a = rows r; b = a; d = fold count a;));
-    assert!(choose(&physical, &structures, &changed, quote!(d, len r < 64 => a, else => b)).is_err());
+    assert!(
+        choose(
+            &physical,
+            &structures,
+            &changed,
+            quote!(d, len r < 64 => a, else => b)
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -178,10 +220,7 @@ fn output_sets_each_protocol_and_enforces_capacity() {
     }
     let (physical, structures, unbounded) = program(quote!(a = store rows r;));
     let target = apply(output, &physical, &structures, &unbounded, quote!(reserve));
-    assert_eq!(
-        target.sequence.output,
-        Some(OutputProtocol::Reserve)
-    );
+    assert_eq!(target.sequence.output, Some(OutputProtocol::Reserve));
     assert_eq!(target.sequence.definitions, unbounded.sequence.definitions);
     for (body, advice) in [
         (quote!(a = rows r;), quote!(reserve)),
@@ -198,9 +237,27 @@ fn output_sets_each_protocol_and_enforces_capacity() {
 #[test]
 fn grade_extends_and_updates_without_resolving_machine() {
     let (physical, structures, source) = program(quote!(a = rows r; b = store a;));
-    let first = apply(grade, &physical, &structures, &source, quote!(custom, a at host));
-    let second = apply(grade, &physical, &structures, &first, quote!(custom, b at device.block.lane));
-    let target = apply(grade, &physical, &structures, &second, quote!(custom, a at device));
+    let first = apply(
+        grade,
+        &physical,
+        &structures,
+        &source,
+        quote!(custom, a at host),
+    );
+    let second = apply(
+        grade,
+        &physical,
+        &structures,
+        &first,
+        quote!(custom, b at device.block.lane),
+    );
+    let target = apply(
+        grade,
+        &physical,
+        &structures,
+        &second,
+        quote!(custom, a at device),
+    );
     let expected: Graded =
         syn::parse2(quote!(graded custom { a at device; b at device.block.lane; })).unwrap();
     assert_eq!(target.graded, Some(expected));
@@ -233,22 +290,45 @@ fn every_pass_checks_the_source_contract() {
 #[test]
 fn evidence_advice_is_checked_replayable_metadata() {
     let (physical, structures, source) = program(quote!(out = store rows r;));
-    let target = apply(cq_sequence_plan::rewrites::evidence, &physical, &structures, &source, quote!(evidence from authored("extensions/sequence-rewrites/tests/rewrites.rs fixture") {
-        count R = 0;
-        foreign_key R [a] -> r [a];
-        selectivity out = 0 / 1;
-        bounds R.a = 42 ..= -42;
-        sorted R [a];
-    }));
+    let target = apply(
+        cq_sequence_plan::rewrites::evidence,
+        &physical,
+        &structures,
+        &source,
+        quote!(evidence from authored("extensions/sequence-rewrites/tests/rewrites.rs fixture") {
+            count R = 0;
+            foreign_key R [a] -> r [a];
+            selectivity out = 0 / 1;
+            bounds R.a = 42 ..= -42;
+            sorted R [a];
+        }),
+    );
     assert_eq!(target.sequence, source.sequence);
     assert_eq!(target.graded, source.graded);
     assert_eq!(target.evidence.count("R"), Some(0));
-    assert_eq!(contract::check(&physical, &structures, &target).unwrap().evidence, target.evidence);
     assert_eq!(
-        cq_sequence_plan::rewrites::record_evidence(&physical, &structures, &target, &target.evidence).unwrap(),
+        contract::check(&physical, &structures, &target)
+            .unwrap()
+            .evidence,
+        target.evidence
+    );
+    assert_eq!(
+        cq_sequence_plan::rewrites::record_evidence(
+            &physical,
+            &structures,
+            &target,
+            &target.evidence
+        )
+        .unwrap(),
         target
     );
-    let extended = apply(cq_sequence_plan::rewrites::evidence, &physical, &structures, &target, quote!(evidence from vo("original VO append fixture") { count R = 123; }));
+    let extended = apply(
+        cq_sequence_plan::rewrites::evidence,
+        &physical,
+        &structures,
+        &target,
+        quote!(evidence from vo("original VO append fixture") { count R = 123; }),
+    );
     assert_eq!(
         &extended.evidence.facts[..target.evidence.facts.len()],
         &target.evidence.facts

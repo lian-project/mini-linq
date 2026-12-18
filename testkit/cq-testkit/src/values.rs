@@ -266,7 +266,10 @@ pub fn evaluate_equality(e: &cq_syntax::Equality, row: &Binding) -> bool {
 
 /// An occurrence constant compares its source column with a literal or with a
 /// closed capture supplied in the external binding map.
-pub fn evaluate_occurrence_constant(c: &cq_syntax::algebra::OccurrenceConstant, row: &Binding) -> bool {
+pub fn evaluate_occurrence_constant(
+    c: &cq_syntax::algebra::OccurrenceConstant,
+    row: &Binding,
+) -> bool {
     use cq_syntax::constraint::Term;
     let right = match &c.value {
         Term::Variable(v) => row[&symbol_name(v)],

@@ -43,22 +43,48 @@ fn every_catalog_case_axis_value_and_pair_is_exercised() {
     for &(query, configurations, source) in CASES {
         // Inspect the actual thin binary source, not a second claimed query list.
         let file = syn::parse_file(source).expect("valid matrix entry point");
-        let query_modules: Vec<_> = file.items.iter().filter_map(|item| {
-            let syn::Item::Mod(module) = item else { return None };
-            module.attrs.iter().find_map(|attribute| {
-                if !attribute.path().is_ident("path") { return None; }
-                let syn::Meta::NameValue(value) = &attribute.meta else { return None };
-                let syn::Expr::Lit(value) = &value.value else { return None };
-                let syn::Lit::Str(path) = &value.lit else { return None };
-                path.value().contains("/queries/").then(|| (module.ident.to_string(), path.value()))
+        let query_modules: Vec<_> = file
+            .items
+            .iter()
+            .filter_map(|item| {
+                let syn::Item::Mod(module) = item else {
+                    return None;
+                };
+                module.attrs.iter().find_map(|attribute| {
+                    if !attribute.path().is_ident("path") {
+                        return None;
+                    }
+                    let syn::Meta::NameValue(value) = &attribute.meta else {
+                        return None;
+                    };
+                    let syn::Expr::Lit(value) = &value.value else {
+                        return None;
+                    };
+                    let syn::Lit::Str(path) = &value.lit else {
+                        return None;
+                    };
+                    path.value()
+                        .contains("/queries/")
+                        .then(|| (module.ident.to_string(), path.value()))
+                })
             })
-        }).collect();
-        assert_eq!(query_modules, vec![(query.to_owned(), format!("../../../src/queries/retail/{query}.rs"))]);
+            .collect();
+        assert_eq!(
+            query_modules,
+            vec![(
+                query.to_owned(),
+                format!("../../../src/queries/retail/{query}.rs")
+            )]
+        );
         included.push(query);
         rows.extend_from_slice(configurations);
     }
     // verify_catalog rejects duplicates as well as missing or extra query names.
     matrix::verify_catalog("retail", &included);
     matrix::verify_cover(&rows);
-    eprintln!("{} disjoint query binaries, {} configuration cases", included.len(), rows.len());
+    eprintln!(
+        "{} disjoint query binaries, {} configuration cases",
+        included.len(),
+        rows.len()
+    );
 }

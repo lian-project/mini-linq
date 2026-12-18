@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-type SnapshotAlias<K, V> = cq_storage::RadixRun<K, V>;
+type SnapshotAlias<K, V> = cq_storage::RadixSplineRun<K, V>;
 
 struct NativeHost {
     source: Vec<(i64, i64)>,
@@ -102,10 +102,7 @@ fn retained_host_alias_uses_native_copy_cursor_without_rebuilding_or_reprobing()
 #[test]
 fn noncopy_native_cursor_uses_declared_snapshot_fallback_on_set_inputs() {
     let left = [(2_i64,), (1,), (4,)];
-    let right = BTreeMap::from([
-        ((1_i64,), vec![(10_i64,), (11,)]),
-        ((2,), vec![(20,)]),
-    ]);
+    let right = BTreeMap::from([((1_i64,), vec![(10_i64,), (11,)]), ((2,), vec![(20,)])]);
     let expected = vec![(2, 20), (1, 10), (1, 11)];
     let visits = &RefCell::new(Vec::new());
     let answers: BTreeSet<_> = query!(&left, &right, visits, [],

@@ -36,8 +36,16 @@ fn main() {
     let mut registries = std::array::from_fn::<_, 8, _>(|_| {
         String::from("const EXECUTABLES: &[ExecutableCase] = &[\n")
     });
-    let mut seeds = [Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-        Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    let mut seeds = [
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ];
     for ordinal in 0..200 {
         let seed = ordinal * 2;
         let shard = ordinal as usize % consumers.len();
@@ -87,16 +95,24 @@ fn main() {
         )
         .unwrap();
     }
-    for (shard, (mut consumers, mut registry)) in
-        consumers.into_iter().zip(registries).enumerate()
+    for (shard, (mut consumers, mut registry)) in consumers.into_iter().zip(registries).enumerate()
     {
         registry.push_str("];\n");
         consumers.push_str(&registry);
-        std::fs::write(directory.join(format!("refinement_{shard:02}.rs")), consumers).unwrap();
+        std::fs::write(
+            directory.join(format!("refinement_{shard:02}.rs")),
+            consumers,
+        )
+        .unwrap();
     }
-    let metadata = seeds.iter().map(|seeds| format!("&{seeds:?}")).collect::<Vec<_>>().join(",");
+    let metadata = seeds
+        .iter()
+        .map(|seeds| format!("&{seeds:?}"))
+        .collect::<Vec<_>>()
+        .join(",");
     std::fs::write(
         directory.join("refinement_seeds.rs"),
         format!("const SHARD_SEEDS: &[&[u64]] = &[{metadata}];\n"),
-    ).unwrap();
+    )
+    .unwrap();
 }

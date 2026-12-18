@@ -30,13 +30,25 @@ fn selected_run_filter_borrows_nonclone_keys_and_ignores_unneeded_columns() {
     #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
     struct Key(i64);
     struct Unused;
-    type Summary = (cq_load::NoBounds<Key>, MinMax<i64>, cq_load::NoBounds<Unused>);
+    type Summary = (
+        cq_load::NoBounds<Key>,
+        MinMax<i64>,
+        cq_load::NoBounds<Unused>,
+    );
     let left = ZoneRows::from_rows::<Summary>(
-        vec![(Key(1), 7_i64, Unused), (Key(3), 8, Unused), (Key(9), 9, Unused)],
+        vec![
+            (Key(1), 7_i64, Unused),
+            (Key(3), 8, Unused),
+            (Key(9), 9, Unused),
+        ],
         NonZeroUsize::new(2).unwrap(),
     );
     let right = ZoneRows::from_rows::<Summary>(
-        vec![(Key(1), 2_i64, Unused), (Key(1), 3, Unused), (Key(9), 0, Unused)],
+        vec![
+            (Key(1), 2_i64, Unused),
+            (Key(1), 3, Unused),
+            (Key(9), 0, Unused),
+        ],
         NonZeroUsize::new(2).unwrap(),
     );
     let actual: BTreeSet<_> = mini_linq::passes::select! {
@@ -59,7 +71,7 @@ fn selected_run_filter_borrows_nonclone_keys_and_ignores_unneeded_columns() {
             out = let canon project j keep {y,z}; return out as answer(y,z);
         }
     }.into_iter().map(|(y,z)| (*y,*z)).collect();
-    assert_eq!(actual, BTreeSet::from([(7,2),(7,3)]));
+    assert_eq!(actual, BTreeSet::from([(7, 2), (7, 3)]));
 }
 
 macro_rules! run {
@@ -140,7 +152,13 @@ fn filter_corpus_agrees_with_independent_exact_join() {
             expected
         );
         assert_eq!(
-            run!(left, right, always_true = AlwaysTrue, inferred, own_push::push),
+            run!(
+                left,
+                right,
+                always_true = AlwaysTrue,
+                inferred,
+                own_push::push
+            ),
             expected
         );
         assert_eq!(
@@ -170,7 +188,13 @@ fn filter_corpus_agrees_with_independent_exact_join() {
             expected
         );
         assert_eq!(
-            run!(left, right, always_true = AlwaysTrue, inferred, own_push::push),
+            run!(
+                left,
+                right,
+                always_true = AlwaysTrue,
+                inferred,
+                own_push::push
+            ),
             expected
         );
     }

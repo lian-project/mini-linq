@@ -1,3 +1,14 @@
+Query Catalog
+=============
+
+Browse definitions, SQL peers, device plans and runners:
+https://github.com/lian-project/queries/blob/main/catalog/README.md
+
+The fixture queries live in src/queries/{classic,retail,extended,typed}.
+See sql/ for their SQL peers and src/generate.rs for synthetic inputs.
+The separate src/tpch.rs inventory selects dbgen workloads. Their H and D
+selectors are derived cases; only Q6 and Q19 are full TPC-H workers.
+
 TPC-H-shaped retail CPU configurations
 ======================================
 
@@ -176,5 +187,5 @@ Additional checks:
   retains all stages, aggregate heads, preprocessing, and materialization.
 - mini-linq-macros library tests: 15 passed. The generic plan parser now accepts
   no_reduce with explicit reduce advice (needed by H21 and D27); skip still must
-  name an existing Masks reduction, so no_reduce + skip is rejected semantically.
+  name an existing PartialReducer reduction, so no_reduce + skip is rejected semantically.
 - python3 doc/formal/check.py: 243 rules inventoried; no conformance claim.

@@ -106,7 +106,6 @@ pub struct Body {
     pub return_semi: Token![;],
 }
 
-
 impl Body {
     /// PH-HeadDedup: the recorded return-boundary answer dedup
     /// obligation (`return canon` or `return dedup`), which Structures types
@@ -114,7 +113,6 @@ impl Body {
     pub fn head_dedup(&self) -> bool {
         self.return_canon.is_some() || self.return_dedup.is_some()
     }
-
 }
 
 /// Formal rule CTX-Consumer: The invoking consumer owns the returned set boundary.
@@ -511,9 +509,15 @@ pub struct Row {
 
 impl Row {
     fn join(mut left: Self, mut right: Self, membership: bool) -> Self {
-        left.logical_type_ids.retain(|c, id| !right.bindings.contains_key(c) || right.logical_type_ids.get(c) == Some(id));
-        if membership { return left; }
-        right.logical_type_ids.retain(|c, id| !left.bindings.contains_key(c) || left.logical_type_ids.get(c) == Some(id));
+        left.logical_type_ids.retain(|c, id| {
+            !right.bindings.contains_key(c) || right.logical_type_ids.get(c) == Some(id)
+        });
+        if membership {
+            return left;
+        }
+        right.logical_type_ids.retain(|c, id| {
+            !left.bindings.contains_key(c) || left.logical_type_ids.get(c) == Some(id)
+        });
         right.bindings.extend(left.bindings);
         right.computed.extend(left.computed);
         right.types.extend(left.types);
@@ -740,10 +744,7 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
                             return error(binding, format!("`{host}` has no column `{source}`"));
                         };
                         if !sources.insert(source) {
-                            return error(
-                                binding,
-                                "rename source columns must occur exactly once",
-                            );
+                            return error(binding, "rename source columns must occur exactly once");
                         }
                     }
                 }
@@ -762,9 +763,14 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
                 let r = &b.read;
                 let left = r.left.as_ref().map(of).transpose()?.unwrap_or_default();
                 let right = of(&r.right)?;
-                b.check(&left, &right, &logical, &program.captures, |id,t| {
-                    let definitions = bound_definitions.get_or_init(|| program.definitions.iter()
-                        .map(|d| (symbol_name(&d.name), &d.operator)).collect());
+                b.check(&left, &right, &logical, &program.captures, |id, t| {
+                    let definitions = bound_definitions.get_or_init(|| {
+                        program
+                            .definitions
+                            .iter()
+                            .map(|d| (symbol_name(&d.name), &d.operator))
+                            .collect()
+                    });
                     bounded::restricted(&r.right, id, t, definitions, &analysis)
                 })?;
                 let rhs = symbol_name(&r.right);
@@ -772,11 +778,22 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
                     deps.push(symbol_name(l));
                     let mut k: Vec<_> = r.key.iter().map(symbol_name).collect();
                     k.sort();
-                    analysis.key_reads.entry(rhs.clone()).or_default().push((name.clone(), k.clone()));
-                    analysis.keyed_reads.entry(rhs.clone()).or_default().push((name.clone(), k, cq_syntax::SupplyKind::Stream));
+                    analysis
+                        .key_reads
+                        .entry(rhs.clone())
+                        .or_default()
+                        .push((name.clone(), k.clone()));
+                    analysis.keyed_reads.entry(rhs.clone()).or_default().push((
+                        name.clone(),
+                        k,
+                        cq_syntax::SupplyKind::Stream,
+                    ));
                 } else if b.closed_window() {
-                    analysis.keyed_reads.entry(rhs.clone()).or_default()
-                        .push((name.clone(), vec![symbol_name(&r.search.column)], cq_syntax::SupplyKind::Range));
+                    analysis.keyed_reads.entry(rhs.clone()).or_default().push((
+                        name.clone(),
+                        vec![symbol_name(&r.search.column)],
+                        cq_syntax::SupplyKind::Range,
+                    ));
                 }
                 deps.push(rhs);
                 Row::join(left, right, r.membership)
@@ -844,7 +861,11 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
                         .or_default()
                         .push((name.clone(), columns));
                 }
-                Row::join(left, right, matches!(definition.operator, Operator::Semi(..) | Operator::Anti(..)))
+                Row::join(
+                    left,
+                    right,
+                    matches!(definition.operator, Operator::Semi(..) | Operator::Anti(..)),
+                )
             }
             Operator::Select(s) | Operator::Point(_, s) => {
                 s.condition.check()?;
@@ -918,7 +939,8 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
                     let source = symbol_name(source);
                     let ty = &b.annotation.as_ref()?.ty;
                     (row.types.get(&source) == Some(ty))
-                        .then(|| row.logical_type_ids.get(&source).copied()).flatten()
+                        .then(|| row.logical_type_ids.get(&source).copied())
+                        .flatten()
                 });
                 for (ident, ty) in b.binding_types() {
                     let c = symbol_name(&ident);
@@ -1202,7 +1224,12 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
         }
     }
     analysis.disjoint = disjoint_unions(module, &analysis.headings);
-    let unique = uniqueness(module, &analysis.headings, &analysis.disjoint, |definition, _| definition.canon.is_some());
+    let unique = uniqueness(
+        module,
+        &analysis.headings,
+        &analysis.disjoint,
+        |definition, _| definition.canon.is_some(),
+    );
     // Formal rule PH-CanonPlacement: Refuse duplicate valuations at groups and noncanonical returns.
     for definition in &program.definitions {
         if let Operator::Group(group) = &definition.operator
@@ -1216,7 +1243,10 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
         && program.return_canon.is_none()
         && !analysis.consumer_canonical
     {
-        return error(&program.returned, "return requires canonical complete input valuations");
+        return error(
+            &program.returned,
+            "return requires canonical complete input valuations",
+        );
     }
     // Formal rule PH-HeadDedup: answers that may collapse distinct canonical
     // valuations record their dedup obligation; an extra one is harmless.
@@ -1433,26 +1463,47 @@ pub fn disjoint_unions(
     headings: &BTreeMap<String, Vec<String>>,
 ) -> BTreeSet<String> {
     let definitions = &program.program.definitions;
-    if !definitions.iter().any(|d| matches!(d.operator, Operator::Union(_)))
-        || !definitions.iter().any(|d| matches!(d.operator, Operator::Anti(..)))
+    if !definitions
+        .iter()
+        .any(|d| matches!(d.operator, Operator::Union(_)))
+        || !definitions
+            .iter()
+            .any(|d| matches!(d.operator, Operator::Anti(..)))
     {
         return BTreeSet::new();
     }
-    let positions: BTreeMap<_, _> = definitions.iter().enumerate()
-        .map(|(index, definition)| (symbol_name(&definition.name), index)).collect();
-    let mut unions: Vec<_> = definitions.iter().enumerate().filter_map(|(index, definition)| {
-        let Operator::Union(union) = &definition.operator else { return None };
-        let arms: Vec<_> = union.operands.iter().map(|arm| positions[&symbol_name(arm)]).collect();
-        let pairs: Vec<_> = arms.iter().enumerate().flat_map(|(right, &r)| {
-            arms[..right].iter().map(move |&l| (l, r, false))
-        }).collect();
-        Some((index, pairs))
-    }).collect();
+    let positions: BTreeMap<_, _> = definitions
+        .iter()
+        .enumerate()
+        .map(|(index, definition)| (symbol_name(&definition.name), index))
+        .collect();
+    let mut unions: Vec<_> = definitions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, definition)| {
+            let Operator::Union(union) = &definition.operator else {
+                return None;
+            };
+            let arms: Vec<_> = union
+                .operands
+                .iter()
+                .map(|arm| positions[&symbol_name(arm)])
+                .collect();
+            let pairs: Vec<_> = arms
+                .iter()
+                .enumerate()
+                .flat_map(|(right, &r)| arms[..right].iter().map(move |&l| (l, r, false)))
+                .collect();
+            Some((index, pairs))
+        })
+        .collect();
     // For each anti, bit 0 follows its surviving rows and bit 1 follows rows
     // of its right operand. Reuse one array; no path search or per-pair sets.
     let mut lineage = vec![0_u8; definitions.len()];
     for (excluded, definition) in definitions.iter().enumerate() {
-        let Operator::Anti(_, anti) = &definition.operator else { continue };
+        let Operator::Anti(_, anti) = &definition.operator else {
+            continue;
+        };
         let blocker = positions[&symbol_name(&anti.right)];
         let columns: Vec<_> = anti.columns.iter().map(symbol_name).collect();
         lineage.fill(0);
@@ -1463,10 +1514,22 @@ pub fn disjoint_unions(
             }
             let of = |input: &Ident| lineage[positions[&symbol_name(input)]];
             let inherited = match &definition.operator {
-                Operator::Bounded(b) => b.read.left.as_ref().map_or(0, of) | if b.read.membership { 0 } else { of(&b.read.right) },
-                Operator::Probe(_, keyed) | Operator::Merge(_, keyed) => of(&keyed.left) | of(&keyed.right),
+                Operator::Bounded(b) => {
+                    b.read.left.as_ref().map_or(0, of)
+                        | if b.read.membership {
+                            0
+                        } else {
+                            of(&b.read.right)
+                        }
+                }
+                Operator::Probe(_, keyed) | Operator::Merge(_, keyed) => {
+                    of(&keyed.left) | of(&keyed.right)
+                }
                 Operator::Semi(_, keyed) | Operator::Anti(_, keyed) => of(&keyed.left),
-                Operator::Union(union) => union.operands.iter().fold(3, |mask, input| mask & of(input)),
+                Operator::Union(union) => union
+                    .operands
+                    .iter()
+                    .fold(3, |mask, input| mask & of(input)),
                 Operator::Unit(_) | Operator::Rename(_) | Operator::Group(_) => 0,
                 operator => operator.input().map_or(0, of),
             };
@@ -1481,9 +1544,15 @@ pub fn disjoint_unions(
             }
         }
     }
-    unions.into_iter().filter_map(|(index, pairs)| {
-        pairs.iter().all(|(_, _, proved)| *proved).then(|| symbol_name(&definitions[index].name))
-    }).collect()
+    unions
+        .into_iter()
+        .filter_map(|(index, pairs)| {
+            pairs
+                .iter()
+                .all(|(_, _, proved)| *proved)
+                .then(|| symbol_name(&definitions[index].name))
+        })
+        .collect()
 }
 
 /// Derive duplicate-free results and their column keys from Physical operators,
@@ -1517,7 +1586,6 @@ pub fn uniqueness(
     keys
 }
 
-
 /// Inherit an already established uniqueness key through one operator.
 /// Canonical boundaries are applied by the caller after this transfer.
 /// `disjoint` is the checked operator-disjointness fact for this result.
@@ -1550,23 +1618,39 @@ pub fn inherited_key<'a>(
         // Formal rule PH-UniqueSelect: Closed equalities make their columns constant across retained rows.
         Operator::Select(s) | Operator::Point(_, s) => {
             use cq_syntax::constraint::{Comparison, Constraint, Term};
-            key(&s.input).map(|input_key| input_key.iter().filter(|column| {
-                !(s.condition.equalities.iter().any(|equality| {
-                    symbol_name(&equality.left) == **column
-                        && matches!(equality.right, cq_syntax::EqualityValue::Literal(_))
-                }) || s.condition.constraints.iter().any(|constraint| {
-                    let Constraint::Compare { left, comparison: Comparison::Eq(_), right } = constraint else {
-                        return false;
-                    };
-                    match (left, right) {
-                        (Term::Variable(variable), Term::Literal(_) | Term::Closed(_))
-                        | (Term::Literal(_) | Term::Closed(_), Term::Variable(variable)) => {
-                            symbol_name(variable) == **column
-                        }
-                        _ => false,
-                    }
-                }))
-            }).cloned().collect())
+            key(&s.input).map(|input_key| {
+                input_key
+                    .iter()
+                    .filter(|column| {
+                        !(s.condition.equalities.iter().any(|equality| {
+                            symbol_name(&equality.left) == **column
+                                && matches!(equality.right, cq_syntax::EqualityValue::Literal(_))
+                        })
+                            || s.condition.constraints.iter().any(|constraint| {
+                                let Constraint::Compare {
+                                    left,
+                                    comparison: Comparison::Eq(_),
+                                    right,
+                                } = constraint
+                                else {
+                                    return false;
+                                };
+                                match (left, right) {
+                                    (
+                                        Term::Variable(variable),
+                                        Term::Literal(_) | Term::Closed(_),
+                                    )
+                                    | (
+                                        Term::Literal(_) | Term::Closed(_),
+                                        Term::Variable(variable),
+                                    ) => symbol_name(variable) == **column,
+                                    _ => false,
+                                }
+                            }))
+                    })
+                    .cloned()
+                    .collect()
+            })
         }
         // Formal rule PH-UniqueFilter: Guard and scalar extension preserve the input key.
         Operator::Bind(b) if b.for_token.is_none() => key(&b.input).map(<[String]>::to_vec),
@@ -1576,12 +1660,18 @@ pub fn inherited_key<'a>(
         Operator::Project(p) => {
             // Formal rule PH-UniqueProject: Retaining every key column preserves uniqueness.
             // Formal rule PH-UniqueProjectDrop: Losing a key column loses the proof.
-            key(&p.input).filter(|key| key.iter().all(|k| heading.contains(k))).map(<[String]>::to_vec)
+            key(&p.input)
+                .filter(|key| key.iter().all(|k| heading.contains(k)))
+                .map(<[String]>::to_vec)
         }
         Operator::Group(group) => {
             // Formal rule PH-UniqueGroup: One row per grouping tuple; captures are fixed.
-            let mut keys: Vec<_> = group.keys.iter().map(symbol_name)
-                .filter(|key| heading.contains(key)).collect();
+            let mut keys: Vec<_> = group
+                .keys
+                .iter()
+                .map(symbol_name)
+                .filter(|key| heading.contains(key))
+                .collect();
             keys.sort();
             Some(keys)
         }
@@ -1812,7 +1902,10 @@ fn same_logical_operator(source: &Operator, target: &Operator) -> bool {
         (Operator::Unit(s), Operator::Unit(t)) => s == t,
         (Operator::Rename(s), Operator::Rename(t)) => s == t,
         (Operator::Bounded(s), Operator::Bounded(t)) => s == t,
-        (Operator::Select(s) | Operator::Point(_, s), Operator::Select(t) | Operator::Point(_, t)) => s == t,
+        (
+            Operator::Select(s) | Operator::Point(_, s),
+            Operator::Select(t) | Operator::Point(_, t),
+        ) => s == t,
         (Operator::Bind(s), Operator::Bind(t)) => s == t,
         (Operator::Guard(s), Operator::Guard(t)) => s == t,
         (Operator::Project(s), Operator::Project(t)) => s == t,

@@ -209,11 +209,10 @@ fn positional_advice_requires_a_positional_host() {
         ),
         ("push_positions", "own_push::push"),
     ] {
-        failure(
-            compiler.compile(
-                name,
-                &format!(
-                    r#"mini_linq::passes::select! {{
+        failure(compiler.compile(
+            name,
+            &format!(
+                r#"mini_linq::passes::select! {{
             arguments {{ positional(R) }};
             pipeline {{ {printer} }};
             physical {{
@@ -223,9 +222,8 @@ fn positional_advice_requires_a_positional_host() {
                 out = let canon project s keep {{x}}; return out as answer(x);
             }}
         }}"#
-                ),
             ),
-        );
+        ));
     }
 }
 
@@ -261,10 +259,7 @@ fn lookup_witness_and_expansion_are_refused() {
             "lookup_witness",
             "s share = lookup r [k] first s force p; s repr = tuples witness { r [k] at s as ::cq_storage::RunCursor<'_, _> };",
         ),
-        (
-            "lookup_expand",
-            "p stage = batch 4 expand;",
-        ),
+        ("lookup_expand", "p stage = batch 4 expand;"),
     ] {
         let source = format!(
             r#"own_push::push! {{

@@ -116,7 +116,11 @@ mod tests {
                 sketch.insert(hash(value as i64 * 7919 - 13));
             }
             let count = sketch.count() as f64;
-            let error = if distinct == 0 { count } else { (count - distinct as f64).abs() / distinct as f64 };
+            let error = if distinct == 0 {
+                count
+            } else {
+                (count - distinct as f64).abs() / distinct as f64
+            };
             // 1.04 / sqrt(4096) is 1.6%; four standard errors.
             assert!(error <= 0.065, "{distinct} counted as {count}");
         }
@@ -124,9 +128,17 @@ mod tests {
 
     #[test]
     fn merged_sketches_count_the_union() {
-        let (mut left, mut right, mut both) = (Sketch::<256>::default(), Sketch::<256>::default(), Sketch::<256>::default());
+        let (mut left, mut right, mut both) = (
+            Sketch::<256>::default(),
+            Sketch::<256>::default(),
+            Sketch::<256>::default(),
+        );
         for value in 0..4_000i64 {
-            let target = if value % 2 == 0 { &mut left } else { &mut right };
+            let target = if value % 2 == 0 {
+                &mut left
+            } else {
+                &mut right
+            };
             target.insert(hash(value));
             both.insert(hash(value));
         }

@@ -1,4 +1,4 @@
-//! GPU machine instance of segmented grouped monoid folds.
+//! GPU machine instance of dense and segmented grouped monoid folds.
 //! Kernel programs are retained per context for the active query scope; each
 //! fold binds them to its caller's current stream and allocator.
 use crate::{pointer, release, temporary, Auxiliary, Geometry, Result};
@@ -73,12 +73,12 @@ pub trait AggregateRepresentation<const OPTIONAL: bool> {
     const MAX: i128;
 }
 
-impl<T: gpu_datalog_runtime::Scalar> AggregateRepresentation<false> for T {
+impl<T: gpu_relational_runtime::Scalar> AggregateRepresentation<false> for T {
     const MIN: i128 = T::MIN;
     const MAX: i128 = T::MAX;
 }
 
-impl<T: gpu_datalog_runtime::Scalar> AggregateRepresentation<true> for Option<T> {
+impl<T: gpu_relational_runtime::Scalar> AggregateRepresentation<true> for Option<T> {
     const MIN: i128 = T::MIN;
     const MAX: i128 = T::MAX;
 }
@@ -90,7 +90,7 @@ pub trait Nullable: Sized {
     fn value_lane(&self) -> i64;
     fn present(&self) -> bool;
 }
-impl<T: gpu_datalog_runtime::Scalar<Logical = T>> Nullable for Option<T> {
+impl<T: gpu_relational_runtime::Scalar<Logical = T>> Nullable for Option<T> {
     #[inline(always)]
     fn from_lanes(value: i64, present: bool) -> Self {
         if present { Some(T::decode(value as i128)) } else { None }
@@ -324,11 +324,12 @@ impl<F> GroupedRows<F> {
     }
 }
 
+/// Group-by aggregation by direct addressing or by sorted segments.
 /// Formal rule GPU-KeyedGridFold: this recorded provider owns the checked
 /// frame/scratch decision. Its printer emits both protocols, not a cost choice.
-pub struct SegmentedGroup;
+pub struct GroupProvider;
 
-impl SegmentedGroup {
+impl GroupProvider {
     pub fn dense_frame(rows: usize, bounds: &[gpu_device_columns::Bounds], aggregates: usize, aux: &Auxiliary) -> Result<Option<DenseFrame>> {
         aux.validate()?;
         if rows > u32::MAX as usize { return Err("invalid grouped input extent".into()); }
@@ -336,7 +337,7 @@ impl SegmentedGroup {
         Ok(DenseFrame::from_bounds(bounds, aggregates, aux.group_reduce))
     }
 
-    /// Execute the recorded segmented accumulator over row-major arguments.
+    /// Execute the recorded keyed accumulator over row-major arguments.
     ///
     /// # Safety
     /// The input and flags must satisfy [`fold`]'s canonical-valuation,

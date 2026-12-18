@@ -71,12 +71,14 @@ pub fn load(root: &Path, _config: &str) -> Result<Data, Box<dyn Error>> {
             root.join("lineitem.parquet"),
             Default::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         part: PartLoader::parquet_interned_refined::<relation_refinement!(Part)>(
             root.join("part.parquet"),
             Default::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         dictionaries,
     })
 }
@@ -139,7 +141,7 @@ crate::tpch_runtime::configuration!(default, $, {}, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(generic_smallest, $,
-    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::canon_prefixes, ::cq_rewrites::smallest_intersections]; }, {
+    { plan = ::cq_planners::order(written, fine); physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections]; }, {
     query_body!();
 });
 crate::tpch_runtime::configuration!(transfer, $, { plan = ::cq_planners::order(transfer); }, {

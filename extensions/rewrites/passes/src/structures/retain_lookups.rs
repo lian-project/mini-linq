@@ -7,7 +7,11 @@ use proc_macro2::TokenStream;
 /// and identical host layouts at both demands; the language independently proves
 /// provider identity, key preservation and non-escape.
 /// Existing representation choices are preserved, including positions carriers.
-pub fn retain_lookups(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn retain_lookups(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     if !arguments.is_empty() {
         return Err(syn::Error::new_spanned(
             arguments,

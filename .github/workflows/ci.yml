@@ -15,14 +15,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check workspace, planner and backend dependencies
         run: PYTHONPATH=tools python3 -m unittest tools/test_check_dependencies.py
-      - name: Check standalone CQ evidence and nested SRDatalog routes
+      - name: Check standalone CQ evidence and relational cost bounds
         run: |
           cargo test --locked -p cq-planning --test declared_evidence
-          cargo test --locked -p cq-datalog-fork --test round --test correspondence
+          cargo test --locked -p cq-cost-model --test cost_bounds --test separation
+      - name: Check package isolation and regression selection
+        run: PYTHONPATH=tools python3 -m unittest tools/test_check_external.py tools/test_regression_scheduler.py tools/test_regression_impact.py
 
   workspace:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    # Separate target trees keep packaged and isolated builds off the same
+    # disk as the default test suite. Report independent failures together.
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [isolation, regressions, packaging, review, tests, workloads]
     env:
       CARGO_INCREMENTAL: "0"
       # Debug info dominates the size of the many test and isolation targets.
@@ -47,12 +55,15 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
       - name: Install cargo-expand (stacked-IR expansion regression)
+        if: matrix.gate == 'regressions' || matrix.gate == 'packaging' || matrix.gate == 'tests'
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-expand
       - name: Check formatting
+        if: matrix.gate == 'review'
         run: cargo fmt --all --check
       - name: Fetch locked dependencies for isolated and packaged gates
+        if: matrix.gate == 'isolation' || matrix.gate == 'packaging' || matrix.gate == 'regressions'
         run: |
           cargo fetch --locked
           # Portable core and all feature closures now share the root lock.
@@ -64,6 +75,7 @@ jobs:
           : > "$RUNNER_TEMP/syn-derive-closure/src/lib.rs"
           cargo fetch --manifest-path "$RUNNER_TEMP/syn-derive-closure/Cargo.toml"
       - name: Select closed-core CI packages
+        if: matrix.gate == 'review'
         # Clippy retains its former core/course scope. Behavioral tests use
         # non-instrumented default members plus explicit package regressions.
         run: |
@@ -79,28 +91,35 @@ jobs:
               output.write("CORE_PACKAGES=" + " ".join("-p " + package for package in packages) + "\n")
           PY
       - name: Verify component dependency boundaries
+        if: matrix.gate == 'isolation'
         # Explicit package regression rows cover instrumented facade consumers.
         run: python3 tools/check_dependencies.py --isolate
-      - name: Drop isolation build artifacts
-        run: rm -rf target/component-isolation && df -h /
       - name: Test restored compiler regressions
+        if: matrix.gate == 'regressions'
         run: bash tools/test_regressions.sh
       - name: Test packaged public API outside the checkout
+        if: matrix.gate == 'packaging'
         run: python3 tools/check_external.py
       - name: Check reviewed public API snapshots
+        if: matrix.gate == 'review'
         run: python3 tools/check_public_api.py
       - name: Test portable default members without instrumentation unification
+        if: matrix.gate == 'tests'
         run: cargo test --locked
       - name: Check closed-core Clippy
+        if: matrix.gate == 'review'
         run: cargo clippy $CORE_PACKAGES --all-targets --locked -- -D warnings
       - name: Check formal source correspondence
+        if: matrix.gate == 'review'
         run: python3 doc/formal/check.py
       - name: Check workload goldens
+        if: matrix.gate == 'workloads'
         run: cargo xtask golden
       - name: Run seeded differential fuzzing
+        if: matrix.gate == 'workloads'
         run: cargo xtask fuzz --cases 200
       - name: Upload regression diagnostics
-        if: always()
+        if: always() && matrix.gate == 'regressions'
         uses: actions/upload-artifact@v4
         with:
           name: regression-diagnostics

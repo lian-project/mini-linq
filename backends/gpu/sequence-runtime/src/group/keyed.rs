@@ -247,7 +247,7 @@ mod tests {
             ];
             let run = |input: &[i64], specs: &[Aggregate], mask: Option<&Buffer<u32>>| -> Result<_> {
                 let input = Buffer::from_host(pool.clone(), input)?;
-                unsafe { SegmentedGroup::fold(pool.clone(), &input, mask, input.len()/5, &[true],
+                unsafe { GroupProvider::fold(pool.clone(), &input, mask, input.len()/5, &[true],
                     specs, Vec::new(), &Auxiliary::SUPPORTED) }
             };
             let rows = run(&input, &specs, None)?.with_decoder(|v: &[i64], p: &[u8]| -> Result<_> {

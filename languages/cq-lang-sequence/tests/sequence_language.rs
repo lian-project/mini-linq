@@ -5,7 +5,14 @@ use cq_lang_sequence::*;
 use quote::{ToTokens, quote};
 
 fn check_stack_rewrite(source: &Program, target: &Program) -> syn::Result<()> {
-    contract::check_rewrite(&source.physical, &source.structures, &source.program, &target.physical, &target.structures, &target.program)
+    contract::check_rewrite(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &target.physical,
+        &target.structures,
+        &target.program,
+    )
 }
 
 fn program(body: proc_macro2::TokenStream) -> Program {
@@ -497,11 +504,8 @@ fn deferred_rows_reject_retained_rows_and_multiple_native_builds() {
             .declare(&additional.providers.declarations)
             .unwrap();
         if multiple {
-            *p.physical
-                .program
-                .definitions
-                .last_mut()
-                .unwrap() = syn::parse_quote!(first = pipe probe first [a] probe,selected;);
+            *p.physical.program.definitions.last_mut().unwrap() =
+                syn::parse_quote!(first = pipe probe first [a] probe,selected;);
             p.physical
                 .program
                 .definitions
@@ -670,12 +674,9 @@ fn rewrite_rejects_equivalent_physical_join_reordering() {
         sequence { out = store canon flatten lookup r [a] rows l; }
     };
     let mut target = source.clone();
-    target.physical.program.definitions[0] =
-        syn::parse_quote!(l = let rename L {a -> a};);
-    target.physical.program.definitions[1] =
-        syn::parse_quote!(r = pipe rename R {a -> a};);
-    target.physical.program.definitions[2] =
-        syn::parse_quote!(j = let canon probe first [a] r,l;);
+    target.physical.program.definitions[0] = syn::parse_quote!(l = let rename L {a -> a};);
+    target.physical.program.definitions[1] = syn::parse_quote!(r = pipe rename R {a -> a};);
+    target.physical.program.definitions[2] = syn::parse_quote!(j = let canon probe first [a] r,l;);
     target.structures.structures.entries[2] = syn::parse_quote!(l = @provider as Provider [a];);
     target.sequence.definitions[0].term =
         syn::parse_quote!(store canon flatten lookup l [a] rows r);
@@ -750,7 +751,9 @@ fn grade(program: &mut Program, grades: proc_macro2::TokenStream) {
 }
 
 fn reject_grade(program: &Program, machine: &Machine, rule: &str) {
-    let error = common::check_grading(program, machine).unwrap_err().to_string();
+    let error = common::check_grading(program, machine)
+        .unwrap_err()
+        .to_string();
     assert!(error.contains(rule), "expected {rule}, got {error}");
 }
 
@@ -1118,13 +1121,17 @@ fn offsets_rejects_flat_input() {
 
 #[test]
 fn canon_preserves_outer_tile_partitions() {
-    let analysis = common::check(&program(quote!(a = canon tile 8 rows r; out = store rows r;))).unwrap();
+    let analysis = common::check(&program(
+        quote!(a = canon tile 8 rows r; out = store rows r;),
+    ))
+    .unwrap();
     assert_eq!(analysis.shapes["a"].len(), 2);
 }
 
 #[test]
 fn unknown_host_store_grows_but_separated_store_needs_capacity() {
-    let mut p = lookup_program(quote!(a = store lookup r [a] rows l; out = flatten lookup r [a] rows l;));
+    let mut p =
+        lookup_program(quote!(a = store lookup r [a] rows l; out = flatten lookup r [a] rows l;));
     common::check_grading(&p, &sequential()).unwrap();
     grade(&mut p, quote!(a at device; out at host;));
     reject_grade(&p, &device(), "BE-Length");
@@ -1202,10 +1209,7 @@ fn worker_guards_roundtrip_and_preserve_support_without_claiming_size() {
 fn choose_unknown_lengths_need_capacity_only_when_stored() {
     let body = quote!(choose [len r < 3 => rows r, else => canon rows r]);
     let p = program(quote!(a = #body;));
-    assert_eq!(
-        common::check(&p).unwrap().lengths["a"],
-        Len::Unknown(None)
-    );
+    assert_eq!(common::check(&p).unwrap().lengths["a"], Len::Unknown(None));
     let mut stored = program(quote!(a = store #body;));
     common::check_grading(&stored, &sequential()).unwrap();
     grade(&mut stored, quote!(a at device;));
@@ -1257,7 +1261,13 @@ fn references_must_be_earlier_and_unique() {
 fn annotation_contract_is_available() {
     let p = program(quote!(a = store rows r;));
     cq_stage::Annotation::check(&p.program, (&p.physical, &p.structures)).unwrap();
-    <cq_lang_sequence::Program as cq_stage::Annotation<_>>::check_rewrite((&p.physical, &p.structures), &p.program, (&p.physical, &p.structures), &p.program).unwrap();
+    <cq_lang_sequence::Program as cq_stage::Annotation<_>>::check_rewrite(
+        (&p.physical, &p.structures),
+        &p.program,
+        (&p.physical, &p.structures),
+        &p.program,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -1381,9 +1391,9 @@ fn rust_without_identity_representation_stays_host() {
 #[test]
 fn device_bind_requires_one_scalar_result_even_with_identity_inputs() {
     for (binding, columns) in [
-        (quote!(for n:i32 = (0..*a)), quote!(a,n)),
+        (quote!(for n:i32 = (0..*a)), quote!(a, n)),
         (quote!(():() = (())), quote!(a)),
-        (quote!((n,m):(i32,i32) = ((*a, -*a))), quote!(a,n,m)),
+        (quote!((n,m):(i32,i32) = ((*a, -*a))), quote!(a, n, m)),
     ] {
         let mut p: Program = syn::parse_quote! {
             physical {
@@ -1579,7 +1589,12 @@ fn leaf_flatten_is_sequential_but_parent_fold_needs_collaboration() {
     };
     let mut p = lookup_program(quote!(a = flatten lookup r [a] rows l;));
     grade(&mut p, quote!(a at pool.task;));
-    assert!(common::check_grading(&p, &tasks).unwrap().collectives.is_empty());
+    assert!(
+        common::check_grading(&p, &tasks)
+            .unwrap()
+            .collectives
+            .is_empty()
+    );
     let mut p = program(quote!(a = fold count rows r; out = store rows r;));
     grade(&mut p, quote!(a at pool; out at host;));
     reject_grade(&p, &tasks, "BE-Collective");
@@ -1631,7 +1646,9 @@ fn host_retained_probe_stores_rows_without_requiring_range_offsets() {
     );
     let tiled = lookup_program(quote!(a = store tile 8 flatten lookup r [a] rows l;));
     assert_eq!(
-        common::check_grading(&tiled, &sequential()).unwrap().capabilities[&key],
+        common::check_grading(&tiled, &sequential())
+            .unwrap()
+            .capabilities[&key],
         Capability::Exact
     );
 }
@@ -1662,13 +1679,17 @@ fn row_stores_need_exact_and_collective_or_distributed_reads_need_range() {
     let mut distributed = lookup_program(quote!(a = store tile 8 flatten lookup r [a] rows l;));
     grade(&mut distributed, quote!(a at device;));
     assert_eq!(
-        common::check_grading(&distributed, &device()).unwrap().capabilities[&key],
+        common::check_grading(&distributed, &device())
+            .unwrap()
+            .capabilities[&key],
         Capability::Range
     );
     let mut collective = streaming;
     grade(&mut collective, quote!(a at device.block;));
     assert_eq!(
-        common::check_grading(&collective, &device()).unwrap().capabilities[&key],
+        common::check_grading(&collective, &device())
+            .unwrap()
+            .capabilities[&key],
         Capability::Range
     );
 }
@@ -1729,7 +1750,9 @@ fn empty_key_membership_reads_the_whole_relation_without_an_index_obligation() {
         .unwrap();
         let analysis = common::check(&program).unwrap();
         assert_eq!(
-            structures::contract::check(&program.physical, &program.structures).unwrap().read_accesses["r"][&Vec::<String>::new()],
+            structures::contract::check(&program.physical, &program.structures)
+                .unwrap()
+                .read_accesses["r"][&Vec::<String>::new()],
             cq_lang_structures::ReadAccess::Whole
         );
         assert!(!analysis.obligations.iter().any(|obligation| matches!(
@@ -1926,9 +1949,12 @@ fn evidence_forms_round_trip_without_changing_lengths_or_capabilities() {
     assert_eq!(before.obligations, after.obligations);
     let unique = |program: &structures::physical::Program| {
         let facts = structures::physical::contract::check(program).unwrap();
-        structures::physical::uniqueness(program, &facts.headings, &facts.disjoint, |definition, _| {
-            definition.canon.is_some()
-        })
+        structures::physical::uniqueness(
+            program,
+            &facts.headings,
+            &facts.disjoint,
+            |definition, _| definition.canon.is_some(),
+        )
     };
     assert_eq!(unique(&source.physical), unique(&target.physical));
     check_stack_rewrite(&source, &target).unwrap();
@@ -2069,7 +2095,10 @@ fn grouped_program(keys: proc_macro2::TokenStream, body: proc_macro2::TokenStrea
     program
 }
 
-fn nonunique_grouped_program(keys: proc_macro2::TokenStream, body: proc_macro2::TokenStream) -> Program {
+fn nonunique_grouped_program(
+    keys: proc_macro2::TokenStream,
+    body: proc_macro2::TokenStream,
+) -> Program {
     let mut program = grouped_program(keys, body);
     program.physical.program.definitions.insert(
         1,
@@ -2205,61 +2234,118 @@ fn shared_checker_invalidates_changed_terms_structures_and_evidence() {
         out = store canon flatten lookup r [a] rows l;
     });
     let mut checker = contract::Checker::default();
-    let first = checker.check(&source.physical, &source.structures, &source.program).unwrap();
-    assert_eq!(checker.check(&source.physical, &source.structures, &source.program).unwrap().shapes, first.shapes);
+    let first = checker
+        .check(&source.physical, &source.structures, &source.program)
+        .unwrap();
+    assert_eq!(
+        checker
+            .check(&source.physical, &source.structures, &source.program)
+            .unwrap()
+            .shapes,
+        first.shapes
+    );
 
     let mut changed = source.clone();
     changed.sequence.definitions.last_mut().unwrap().term = syn::parse_quote!(store rows missing);
-    assert!(checker.check(&changed.physical, &changed.structures, &changed.program).is_err());
+    assert!(
+        checker
+            .check(&changed.physical, &changed.structures, &changed.program)
+            .is_err()
+    );
 
     let mut changed = source.clone();
     changed.structures.structures.entries.clear();
-    assert!(checker.check(&changed.physical, &changed.structures, &changed.program).is_err());
+    assert!(
+        checker
+            .check(&changed.physical, &changed.structures, &changed.program)
+            .is_err()
+    );
 
     let mut changed = source.clone();
     changed.evidence = syn::parse_quote!(evidence from authored("languages/cq-lang-sequence/tests/sequence_language.rs fixture") { count missing = 10; });
-    assert!(checker.check(&changed.physical, &changed.structures, &changed.program).is_err());
-    assert_eq!(checker.check(&source.physical, &source.structures, &source.program).unwrap().shapes, first.shapes);
+    assert!(
+        checker
+            .check(&changed.physical, &changed.structures, &changed.program)
+            .is_err()
+    );
+    assert_eq!(
+        checker
+            .check(&source.physical, &source.structures, &source.program)
+            .unwrap()
+            .shapes,
+        first.shapes
+    );
 }
 
 #[test]
 fn shared_checker_retains_source_analysis_across_candidate_exploration() {
     let source = program(quote!(out = store rows r;));
-    let mut checker = contract::Checker::new(&source.physical, &source.structures, &source.program).unwrap();
-    let original = checker.check_shared(&source.physical, &source.structures, &source.program).unwrap();
+    let mut checker =
+        contract::Checker::new(&source.physical, &source.structures, &source.program).unwrap();
+    let original = checker
+        .check_shared(&source.physical, &source.structures, &source.program)
+        .unwrap();
     assert!(std::rc::Rc::ptr_eq(
         &original,
-        &checker.check_shared(&source.physical, &source.structures, &source.program.clone()).unwrap(),
+        &checker
+            .check_shared(
+                &source.physical,
+                &source.structures,
+                &source.program.clone()
+            )
+            .unwrap(),
     ));
     for width in 1..8 {
         let mut candidate = source.clone();
         candidate.sequence.definitions[0].term =
             syn::parse2(quote!(store flatten tile #width rows r)).unwrap();
-        checker.check_rewrite_in(&source.physical, &source.structures, &source.program, &candidate.physical, &candidate.structures, &candidate.program).unwrap();
-        checker.check_shared(&candidate.physical, &candidate.structures, &candidate.program).unwrap();
+        checker
+            .check_rewrite_in(
+                &source.physical,
+                &source.structures,
+                &source.program,
+                &candidate.physical,
+                &candidate.structures,
+                &candidate.program,
+            )
+            .unwrap();
+        checker
+            .check_shared(
+                &candidate.physical,
+                &candidate.structures,
+                &candidate.program,
+            )
+            .unwrap();
     }
     assert!(std::rc::Rc::ptr_eq(
         &original,
-        &checker.check_shared(&source.physical, &source.structures, &source.program).unwrap(),
+        &checker
+            .check_shared(&source.physical, &source.structures, &source.program)
+            .unwrap(),
     ));
 
     let mut output = source.clone();
     output.sequence.output = Some(OutputProtocol::Reserve);
-    let reserved = checker.check_shared(&output.physical, &output.structures, &output.program).unwrap();
+    let reserved = checker
+        .check_shared(&output.physical, &output.structures, &output.program)
+        .unwrap();
     assert!(!std::rc::Rc::ptr_eq(&original, &reserved));
     assert_eq!(
         reserved.output,
         Some(("out".into(), OutputProtocol::Reserve))
     );
     output.sequence.output = Some(OutputProtocol::Count);
-    let counted = checker.check_shared(&output.physical, &output.structures, &output.program).unwrap();
+    let counted = checker
+        .check_shared(&output.physical, &output.structures, &output.program)
+        .unwrap();
     assert!(!std::rc::Rc::ptr_eq(&reserved, &counted));
-    assert_eq!(
-        counted.output,
-        Some(("out".into(), OutputProtocol::Count))
-    );
+    assert_eq!(counted.output, Some(("out".into(), OutputProtocol::Count)));
     output.sequence.output = Some(OutputProtocol::Bounded);
-    assert!(checker.check_shared(&output.physical, &output.structures, &output.program).is_err());
+    assert!(
+        checker
+            .check_shared(&output.physical, &output.structures, &output.program)
+            .is_err()
+    );
 }
 
 #[test]
@@ -2269,16 +2355,25 @@ fn shared_checker_rechecks_evidence_and_complete_opaque_prefix_syntax() {
         r host scan = @reader as Reader<{ opaque!(left) }> [];
         r rows = @sort as ::cq_storage::dedup::Sort; r canon = rows;
     });
-    let mut checker = contract::Checker::new(&source.physical, &source.structures, &source.program).unwrap();
-    let original = checker.check_shared(&source.physical, &source.structures, &source.program).unwrap();
+    let mut checker =
+        contract::Checker::new(&source.physical, &source.structures, &source.program).unwrap();
+    let original = checker
+        .check_shared(&source.physical, &source.structures, &source.program)
+        .unwrap();
 
     let mut advice = source.clone();
     advice.evidence = syn::parse_quote!(evidence from authored("languages/cq-lang-sequence/tests/sequence_language.rs fixture") { count R = 10; });
-    let advised = checker.check_shared(&advice.physical, &advice.structures, &advice.program).unwrap();
+    let advised = checker
+        .check_shared(&advice.physical, &advice.structures, &advice.program)
+        .unwrap();
     assert_eq!(advised.evidence.count("R"), Some(10));
     assert_eq!(advised.obligations, original.obligations);
     advice.evidence = syn::parse_quote!(evidence from authored("languages/cq-lang-sequence/tests/sequence_language.rs fixture") { count missing = 10; });
-    assert!(checker.check_shared(&advice.physical, &advice.structures, &advice.program).is_err());
+    assert!(
+        checker
+            .check_shared(&advice.physical, &advice.structures, &advice.program)
+            .is_err()
+    );
 
     let mut changed = source.clone();
     changed.structures.structures = syn::parse_quote!(structures { providers { reader = Reader<{ opaque!(right) }> { reads [exact, range, membership], build typed }; sort = ::cq_storage::dedup::Sort { reads [distinct, comparator_rows], build inferred, shared }; }
@@ -2287,9 +2382,22 @@ fn shared_checker_rechecks_evidence_and_complete_opaque_prefix_syntax() {
     });
     assert!(!std::rc::Rc::ptr_eq(
         &original,
-        &checker.check_shared(&changed.physical, &changed.structures, &changed.program).unwrap(),
+        &checker
+            .check_shared(&changed.physical, &changed.structures, &changed.program)
+            .unwrap(),
     ));
-    assert!(checker.check_rewrite_in(&source.physical, &source.structures, &source.program, &changed.physical, &changed.structures, &changed.program).is_err());
+    assert!(
+        checker
+            .check_rewrite_in(
+                &source.physical,
+                &source.structures,
+                &source.program,
+                &changed.physical,
+                &changed.structures,
+                &changed.program
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -2297,13 +2405,49 @@ fn shared_structural_proof_does_not_cache_machine_grading() {
     let mut source = program(quote!(out = store rows r;));
     grade(&mut source, quote!(out at host;));
     let mut checker = contract::Checker::default();
-    checker.check_grading(&source.physical, &source.structures, &source.program, &device()).unwrap();
+    checker
+        .check_grading(
+            &source.physical,
+            &source.structures,
+            &source.program,
+            &device(),
+        )
+        .unwrap();
     let original = source.clone();
     grade(&mut source, quote!(out at unknown;));
-    checker.check_rewrite_in(&original.physical, &original.structures, &original.program, &source.physical, &source.structures, &source.program).unwrap();
-    assert!(checker.check_grading(&source.physical, &source.structures, &source.program, &device()).is_err());
+    checker
+        .check_rewrite_in(
+            &original.physical,
+            &original.structures,
+            &original.program,
+            &source.physical,
+            &source.structures,
+            &source.program,
+        )
+        .unwrap();
+    assert!(
+        checker
+            .check_grading(
+                &source.physical,
+                &source.structures,
+                &source.program,
+                &device()
+            )
+            .is_err()
+    );
     let invalid = program(quote!(out = store rows missing;));
-    assert!(checker.check_rewrite_in(&invalid.physical, &invalid.structures, &invalid.program, &invalid.physical, &invalid.structures, &invalid.program).is_err());
+    assert!(
+        checker
+            .check_rewrite_in(
+                &invalid.physical,
+                &invalid.structures,
+                &invalid.program,
+                &invalid.physical,
+                &invalid.structures,
+                &invalid.program
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -2635,13 +2779,16 @@ fn keyed_partial_groups_merge_globally_unique_contiguous_parts() {
     );
     // A local canon forgets the original global key; without key-disjoint
     // routing it cannot certify a partial fold across the contiguous parts.
-    reject(&grouped_program(
-        quote!(k),
-        quote!(
-            input = store rows r;
-            out = store group grouped canon tile 4 input;
+    reject(
+        &grouped_program(
+            quote!(k),
+            quote!(
+                input = store rows r;
+                out = store group grouped canon tile 4 input;
+            ),
         ),
-    ), "BE-GroupPartial");
+        "BE-GroupPartial",
+    );
     // Key routing still represents independent groups, not host map merging.
     let routed = grouped_program(
         quote!(k),

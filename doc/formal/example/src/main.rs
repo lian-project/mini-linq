@@ -43,17 +43,19 @@ fn main() {
     let expected_vo = syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream<'_>| valuation::Program::parse(input, &planned.normal),
         quote::quote! {
-        valuation {
-            reduce S@1 with R@0(_, k, tag, _);
-            reduce T@2 with S@1(_, _, z);
-            reduce S@1 with T@2(z, _);
-            reduce R@0 with S@1(k, tag, _);
-            R@0(x, k, tag, unused);
-            S@1(k, tag, z);
-            T@2(z, y);
-            where y > 0;
-        }
-    }).unwrap();
+            valuation {
+                reduce S@1 with R@0(_, k, tag, _);
+                reduce T@2 with S@1(_, _, z);
+                reduce S@1 with T@2(z, _);
+                reduce R@0 with S@1(k, tag, _);
+                R@0(x, k, tag, unused);
+                S@1(k, tag, z);
+                T@2(z, y);
+                where y > 0;
+            }
+        },
+    )
+    .unwrap();
     assert_eq!(planned.valuation, expected_vo);
     let declarations = &source.declarations;
     let expected_ra: ra::Plan = syn::parse_quote! {

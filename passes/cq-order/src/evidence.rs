@@ -32,9 +32,9 @@
 //! top-level occurrence, with top-level blocks, or without a dominating
 //! functional root keep the ordinary default order. Facts remain in the source's
 //! checked `DeclaredEvidence`; VO neither duplicates them nor accepts inline facts.
-use std::collections::{BTreeMap, BTreeSet};
 use cq_evidence::{Claim, Source};
 use cq_syntax::declared_evidence::EvidenceView;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Advice, BodyItem, Clause, Normal, Options, check, clauses, cq, le, order_advised, ready, rust,
@@ -69,7 +69,9 @@ impl<'a> Scope<'a> {
         for (clause, item) in body.iter().enumerate() {
             if let BodyItem::Positive { atom } = item {
                 let name = symbol_name(&atom.relation);
-                let binding = evidence.bindings.iter()
+                let binding = evidence
+                    .bindings
+                    .iter()
                     .find(|binding| symbol_name(&binding.relation) == name)?;
                 if binding.view != EvidenceView::Full {
                     return None;
@@ -77,7 +79,10 @@ impl<'a> Scope<'a> {
                 let relation = evidence.document.relations.get(&binding.source)?;
                 let rows = relation.rows.as_ref()?;
                 if rows.claim != Claim::Equal
-                    || !matches!(rows.source, Source::Exact | Source::Declared | Source::Calibrated)
+                    || !matches!(
+                        rows.source,
+                        Source::Exact | Source::Declared | Source::Calibrated
+                    )
                 {
                     return None;
                 }
@@ -85,14 +90,25 @@ impl<'a> Scope<'a> {
                 let declaration = declarations.get(&name)?;
                 keys.insert(
                     clause,
-                    relation.keys.iter().filter_map(|key| {
-                        key.columns.iter().map(|column| {
-                            let binding = binding.columns.iter()
-                                .find(|binding| binding.source == *column)?;
-                            declaration.columns.iter()
-                                .position(|declared| declared.name == binding.column)
-                        }).collect::<Option<Vec<_>>>()
-                    }).collect(),
+                    relation
+                        .keys
+                        .iter()
+                        .filter_map(|key| {
+                            key.columns
+                                .iter()
+                                .map(|column| {
+                                    let binding = binding
+                                        .columns
+                                        .iter()
+                                        .find(|binding| binding.source == *column)?;
+                                    declaration
+                                        .columns
+                                        .iter()
+                                        .position(|declared| declared.name == binding.column)
+                                })
+                                .collect::<Option<Vec<_>>>()
+                        })
+                        .collect(),
                 );
             }
         }
@@ -244,19 +260,13 @@ impl<'a> Scope<'a> {
 }
 
 /// Front: check WF-NF and the source's dataset correspondence, then [`order`] (total).
-pub fn compile(
-    source: &cq::Program,
-    options: &Options,
-) -> syn::Result<valuation::Program> {
+pub fn compile(source: &cq::Program, options: &Options) -> syn::Result<valuation::Program> {
     let normal = Normal::check(source)?;
     Ok(order(normal, options))
 }
 
 /// Formal rule O-EvidenceLe: Read equality row counts and surviving key declarations through checked file-document bindings; stream the largest-count dominating functional root with unchanged filter/written ties, otherwise keep the default.
-pub fn order(
-    source: Normal<'_>,
-    options: &Options,
-) -> valuation::Program {
+pub fn order(source: Normal<'_>, options: &Options) -> valuation::Program {
     let default = super::order(source, options);
     let scope = Scope::of(source.program());
     let reads = scope.as_ref().and_then(|scope| {
@@ -287,7 +297,10 @@ pub fn order(
                     reads: reads
                         .into_iter()
                         .map(|(clause, columns)| {
-                            (clause, columns.map(|columns| columns.iter().map(symbol_name).collect()))
+                            (
+                                clause,
+                                columns.map(|columns| columns.iter().map(symbol_name).collect()),
+                            )
                         })
                         .collect(),
                 };

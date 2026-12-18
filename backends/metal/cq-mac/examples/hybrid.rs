@@ -1,6 +1,6 @@
 //! Actual shared-memory GPU construction followed by ordinary CPU index reads.
 use cq_mac::{IndexSpec, MacContext, MaintainedIndex, MaintenancePolicy, Payload};
-use cq_storage::{Build, HashIndex, IndexRead, RadixRun};
+use cq_storage::{Build, HashIndex, IndexRead, RadixSplineRun};
 use std::{hint::black_box, time::Instant};
 
 fn timed<T>(f: impl FnOnce() -> T) -> (T, f64) {
@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect::<Vec<_>>();
     let (run, build_ms) = timed(|| context.build(&source, spec, None));
     let run = run?;
-    let (radix, radix_ms) = timed(|| RadixRun::from_pairs(rows.iter().copied()));
+    let (radix, radix_ms) = timed(|| RadixSplineRun::from_pairs(rows.iter().copied()));
     // HashIndex is lazy; force materialization inside its measured region.
     let (hash, hash_ms) = timed(|| {
         let index = HashIndex::build(rows.iter().copied());
@@ -100,7 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let snapshot = snapshot?;
             append_ms += elapsed;
             prefix.extend_from_slice(batch);
-            let reference = RadixRun::from_pairs(prefix.iter().copied());
+            let reference = RadixSplineRun::from_pairs(prefix.iter().copied());
             for &key in &queries {
                 assert_eq!(
                     snapshot.lookup(&key).collect::<Vec<_>>(),

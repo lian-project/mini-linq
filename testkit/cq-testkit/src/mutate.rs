@@ -461,7 +461,11 @@ pub fn physical(
             Op::Bounded(b) => {
                 let mut changed = b.clone();
                 changed.read.search.bounds.pop();
-                with(Operator::DropConstraint, "drop search endpoint", Op::Bounded(changed));
+                with(
+                    Operator::DropConstraint,
+                    "drop search endpoint",
+                    Op::Bounded(changed),
+                );
             }
             Op::Select(s) | Op::Point(_, s) => {
                 for (operator, what, theta) in theta_variants(&s.condition) {
@@ -497,11 +501,14 @@ pub fn physical(
                             &format!("drop constant {i}"),
                             Op::Rename(m),
                         );
-                        if let cq_syntax::constraint::Term::Literal(l) = &constants.bindings[i].value
+                        if let cq_syntax::constraint::Term::Literal(l) =
+                            &constants.bindings[i].value
                         {
                             let mut m = r.clone();
                             m.constants.as_mut().unwrap().bindings[i].value =
-                                cq_syntax::constraint::Term::Literal(Box::new(parse_quote!((#l) + 1)));
+                                cq_syntax::constraint::Term::Literal(Box::new(
+                                    parse_quote!((#l) + 1),
+                                ));
                             with(
                                 Operator::ShiftBound,
                                 &format!("constant {i} + 1"),

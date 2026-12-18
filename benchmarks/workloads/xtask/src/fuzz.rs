@@ -17,10 +17,10 @@
 mod compiler;
 use cq_testkit::fuzz as model;
 use cq_testkit::values::Value;
-#[path = "fuzz/routes.rs"]
-mod routes;
 #[path = "fuzz/captures.rs"]
 mod captures;
+#[path = "fuzz/routes.rs"]
+mod routes;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -87,7 +87,7 @@ impl Config {
                 if self.merge { "apply" } else { "omit" },
             ),
             (
-                "physical/canon_prefixes",
+                "physical/eager_distinct",
                 if self.canon { "apply" } else { "omit" },
             ),
             (
@@ -130,25 +130,57 @@ impl Config {
 fn route_configuration(route: &str) -> String {
     let (plan, physical, structures, execution) = match route {
         "" | "default" => ("", "", "", ""),
-        "par" => ("", "", "", "decompose = [::cq_sequence_tasks_macros::plan]; grade = ::cq_sequence_tasks_macros::tasks; print = ::cq_sequence_tasks_macros::translate_tasks;"),
-        "radix" => ("", "", "::cq_rewrites::radix_runs,", ""),
-        "radix_retained" => ("", "", "::cq_rewrites::radix_runs, ::cq_rewrites::retain_lookups,", ""),
+        "par" => (
+            "",
+            "",
+            "",
+            "decompose = [::cq_sequence_tasks_macros::plan]; grade = ::cq_sequence_tasks_macros::tasks; print = ::cq_sequence_tasks_macros::translate_tasks;",
+        ),
+        "radix" => ("", "", "::cq_rewrites::radix_spline_runs,", ""),
+        "radix_retained" => (
+            "",
+            "",
+            "::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups,",
+            "",
+        ),
         "built_hash" => ("", "::cq_rewrites::build_host_reads", "", ""),
-        "built_radix" => ("", "::cq_rewrites::build_host_reads", "::cq_rewrites::radix_runs,", ""),
+        "built_radix" => (
+            "",
+            "::cq_rewrites::build_host_reads",
+            "::cq_rewrites::radix_spline_runs,",
+            "",
+        ),
         "no-reduce" | "advised" => ("plan = ::mini_linq::passes::plan(no_reduce);", "", "", ""),
         "transfer" => ("plan = ::cq_planners::order(transfer);", "", "", ""),
         "le" => ("plan = ::cq_planners::order(le);", "", "", ""),
-        "le_runs" => ("plan = ::cq_planners::order(le);", "", "::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups,", ""),
-        "push" => ("", "", "", "print_input = structures; print = ::own_push::push;"),
+        "le_runs" => (
+            "plan = ::cq_planners::order(le);",
+            "",
+            "::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups,",
+            "",
+        ),
+        "push" => (
+            "",
+            "",
+            "",
+            "print_input = structures; print = ::own_push::push;",
+        ),
         _ => panic!("unrecognized CPU route {route}"),
     };
-    format!("pipeline {{ {plan} physical = [{physical}]; structures = [{structures}]; {execution} }}")
+    format!(
+        "pipeline {{ {plan} physical = [{physical}]; structures = [{structures}]; {execution} }}"
+    )
 }
 
 impl std::fmt::Display for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.route != "advised" {
-            return write!(f, "route={}, host={}", self.route, ["slice", "hashmap", "btreemap"][self.host]);
+            return write!(
+                f,
+                "route={}, host={}",
+                self.route,
+                ["slice", "hashmap", "btreemap"][self.host]
+            );
         }
         write!(f, "route={}, ", self.route)?;
         for (i, (axis, value)) in self.axes().into_iter().enumerate() {
@@ -188,7 +220,12 @@ fn eligible_inner(case: &Case, c: Config) -> Result<bool> {
 pub fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
     let full = arguments.iter().any(|arg| arg == "--full");
     let (mut count, mut seed) = if full {
-        (2000usize, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos() as u64)
+        (
+            2000usize,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos() as u64,
+        )
     } else {
         (64usize, DEFAULT_SEED)
     };
@@ -224,11 +261,16 @@ pub fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
     let mut route_coverage = model::RouteCoverage::default();
     let mut distribution = BTreeMap::<String, usize>::new();
     let mut rejected = 0;
-    println!("fuzz: tier={} cases={count} seed={seed} run_id={seed} routes={routes:?} batches={BATCH}", if full { "full" } else { "quick" });
+    println!(
+        "fuzz: tier={} cases={count} seed={seed} run_id={seed} routes={routes:?} batches={BATCH}",
+        if full { "full" } else { "quick" }
+    );
     let progress = root.join("target/fuzz/preflight-current.txt");
     std::fs::create_dir_all(progress.parent().ok_or("preflight parent")?)?;
-    std::fs::write(root.join(format!("target/fuzz/run-{seed}.txt")),
-        format!("seed={seed}\nrun_id={seed}\ncases={count}\nroutes={routes:?}\n"))?;
+    std::fs::write(
+        root.join(format!("target/fuzz/run-{seed}.txt")),
+        format!("seed={seed}\nrun_id={seed}\ncases={count}\nroutes={routes:?}\n"),
+    )?;
     let mut runner = Runner::new(root, duckdb)?;
     let mut compile_time = Duration::ZERO;
     let mut execute_time = Duration::ZERO;
@@ -238,232 +280,272 @@ pub fn run(arguments: Vec<String>, root: &Path) -> Result<()> {
     let hosts = if full { 3 } else { 1 };
     let executions = count * routes.len() * hosts;
     for first in (0..count).step_by(BATCH) {
-    let mut cases = Vec::with_capacity(BATCH * routes.len() * hosts);
-    let mut originals = BTreeMap::new();
-    for index in first..(first + BATCH).min(count) {
-        let profile = if full { model::Profile::full() } else { model::Profile::quick() };
-        let case = model::generate_with(seed.wrapping_add(index as u64), &profile);
-        coverage.observe(&case);
-        originals.insert(case.seed, case.clone());
-        for host in 0..hosts {
-        let case = if host == 0 { case.clone() } else { native_case(&case) };
-        for &route in routes {
-        let mut config_seed = cq_testkit::random::SplitMix64::new(case.seed ^ 0x434f_4e46_4947);
-        let mut attempts = 0;
-        let config = loop {
-            attempts += 1;
-            if attempts > 256 {
-                return Err(format!("no legal advice at seed {} host={host}", case.seed).into());
-            }
-            let config = if route == "advised" {
-                Config { route, host, push: false, ..Config::sample(&mut config_seed) }
+        let mut cases = Vec::with_capacity(BATCH * routes.len() * hosts);
+        let mut originals = BTreeMap::new();
+        for index in first..(first + BATCH).min(count) {
+            let profile = if full {
+                model::Profile::full()
             } else {
-                Config { route, host, push: route == "push", ..Default::default() }
+                model::Profile::quick()
             };
-            std::fs::write(
-                &progress,
-                format!(
-                    "case {index} seed {}\npipeline {config}\n{}\n",
-                    case.seed,
-                    case.cq()
-                ),
-            )?;
-            match eligible(&case, config) {
-                Ok(true) => break config,
-                Ok(false) if route == "advised" => rejected += 1,
-                Ok(false) => return Err(format!("route capability rejected: seed={} {config}", case.seed).into()),
-                Err(error) => {
-                    let fingerprint = diagnostic(&*error);
-                    let mut minimal = case.clone();
-                    for rows in &mut minimal.data {
-                        rows.clear();
+            let case = model::generate_with(seed.wrapping_add(index as u64), &profile);
+            coverage.observe(&case);
+            originals.insert(case.seed, case.clone());
+            for host in 0..hosts {
+                let case = if host == 0 {
+                    case.clone()
+                } else {
+                    native_case(&case)
+                };
+                for &route in routes {
+                    let mut config_seed =
+                        cq_testkit::random::SplitMix64::new(case.seed ^ 0x434f_4e46_4947);
+                    let mut attempts = 0;
+                    let config = loop {
+                        attempts += 1;
+                        if attempts > 256 {
+                            return Err(format!(
+                                "no legal advice at seed {} host={host}",
+                                case.seed
+                            )
+                            .into());
+                        }
+                        let config = if route == "advised" {
+                            Config {
+                                route,
+                                host,
+                                push: false,
+                                ..Config::sample(&mut config_seed)
+                            }
+                        } else {
+                            Config {
+                                route,
+                                host,
+                                push: route == "push",
+                                ..Default::default()
+                            }
+                        };
+                        std::fs::write(
+                            &progress,
+                            format!(
+                                "case {index} seed {}\npipeline {config}\n{}\n",
+                                case.seed,
+                                case.cq()
+                            ),
+                        )?;
+                        match eligible(&case, config) {
+                            Ok(true) => break config,
+                            Ok(false) if route == "advised" => rejected += 1,
+                            Ok(false) => {
+                                return Err(format!(
+                                    "route capability rejected: seed={} {config}",
+                                    case.seed
+                                )
+                                .into());
+                            }
+                            Err(error) => {
+                                let fingerprint = diagnostic(&*error);
+                                let mut minimal = case.clone();
+                                for rows in &mut minimal.data {
+                                    rows.clear();
+                                }
+                                shrink_atoms(&mut minimal, |candidate| {
+                                    eligible(candidate, config)
+                                        .is_err_and(|error| diagnostic(&*error) == fingerprint)
+                                });
+                                report(
+                                    root,
+                                    &minimal,
+                                    config,
+                                    "preflight",
+                                    &format!("compiler preflight: {error}"),
+                                )?;
+                                return Err(format!(
+                                    "fuzz compiler failure at case {index}, seed {}",
+                                    case.seed
+                                )
+                                .into());
+                            }
+                        }
+                    };
+                    *distribution
+                        .entry(format!("route/{route}/host/{host}"))
+                        .or_default() += 1;
+                    if route == "advised" {
+                        for (axis, value) in config.axes() {
+                            *distribution
+                                .entry(format!("advised/{axis}/{value}"))
+                                .or_default() += 1;
+                        }
                     }
-                    shrink_atoms(&mut minimal, |candidate| {
-                        eligible(candidate, config)
-                            .is_err_and(|error| diagnostic(&*error) == fingerprint)
-                    });
-                    report(
-                        root,
-                        &minimal,
-                        config,
-                        "preflight",
-                        &format!("compiler preflight: {error}"),
-                    )?;
-                    return Err(format!(
-                        "fuzz compiler failure at case {index}, seed {}",
-                        case.seed
-                    )
-                    .into());
+                    cases.push((case.clone(), config));
                 }
             }
-        };
-        *distribution.entry(format!("route/{route}/host/{host}")).or_default() += 1;
-        if route == "advised" {
-            for (axis, value) in config.axes() {
-                *distribution.entry(format!("advised/{axis}/{value}")).or_default() += 1;
+        }
+        let batch_size = BATCH * routes.len();
+        for (batch_index, batch) in cases.chunks(batch_size).enumerate() {
+            let offset = first * routes.len() * hosts + batch_index * batch_size;
+            let started = Instant::now();
+            if let Err(error) = runner.compile(batch) {
+                let (mut minimal, config) = match runner.isolate_compile_failure(batch) {
+                    Ok(case) => case,
+                    Err(isolation) => {
+                        for (case, config) in batch {
+                            report(
+                                root,
+                                case,
+                                *config,
+                                "cpu-compile",
+                                &format!(
+                                    "batch-only compilation failure; could not minimize independently: {isolation}\n{error}"
+                                ),
+                            )?;
+                        }
+                        return Err(isolation);
+                    }
+                };
+                let fingerprint =
+                    diagnostic(&*runner.compile(&[(minimal.clone(), config)]).unwrap_err());
+                for rows in &mut minimal.data {
+                    rows.clear();
+                }
+                shrink_atoms(&mut minimal, |candidate| {
+                    matches!(eligible(candidate, config), Ok(true))
+                        && runner
+                            .compile(&[(candidate.clone(), config)])
+                            .is_err_and(|error| diagnostic(&*error) == fingerprint)
+                });
+                let minimized_error = runner.compile(&[(minimal.clone(), config)]).unwrap_err();
+                report(
+                    root,
+                    &minimal,
+                    config,
+                    "cpu-compile",
+                    &format!("Rust compilation: {minimized_error}"),
+                )?;
+                return Err(format!("fuzz Rust compilation failed; seed {}", minimal.seed).into());
             }
-        }
-        cases.push((case.clone(), config));
-        }
-        }
-    }
-    let batch_size = BATCH * routes.len();
-    for (batch_index, batch) in cases.chunks(batch_size).enumerate() {
-        let offset = first * routes.len() * hosts + batch_index * batch_size;
-        let started = Instant::now();
-        if let Err(error) = runner.compile(batch) {
-            let (mut minimal, config) = match runner.isolate_compile_failure(batch) {
-                Ok(case) => case,
-                Err(isolation) => {
+            compile_time += started.elapsed();
+            let started = Instant::now();
+            let actual = match runner
+                .execute(batch.iter().enumerate().map(|(id, (case, _))| (id, case)))
+            {
+                Ok(actual) => actual,
+                Err(error) => {
+                    for (id, (case, config)) in batch.iter().enumerate() {
+                        if runner.execute(std::iter::once((id, case))).is_err() {
+                            let mut minimal = case.clone();
+                            shrink_rows(&mut minimal, |candidate| {
+                                runner.execute(std::iter::once((id, candidate))).is_err()
+                            });
+                            report(
+                                root,
+                                &minimal,
+                                *config,
+                                "cpu-execution",
+                                &format!("consumer execution: {error}"),
+                            )?;
+                            return Err(
+                                format!("fuzz consumer failure at seed {}", case.seed).into()
+                            );
+                        }
+                    }
+                    // If only a batch reproduces it, retain all implicated queries
+                    // instead of pretending a single-case minimization succeeded.
                     for (case, config) in batch {
                         report(
                             root,
                             case,
                             *config,
-                            "cpu-compile",
+                            "cpu-execution",
                             &format!(
-                                "batch-only compilation failure; could not minimize independently: {isolation}\n{error}"
+                                "batch-only consumer failure; could not minimize independently: {error}"
                             ),
                         )?;
                     }
-                    return Err(isolation);
+                    return Err(error);
                 }
             };
-            let fingerprint =
-                diagnostic(&*runner.compile(&[(minimal.clone(), config)]).unwrap_err());
-            for rows in &mut minimal.data {
-                rows.clear();
-            }
-            shrink_atoms(&mut minimal, |candidate| {
-                matches!(eligible(candidate, config), Ok(true))
-                    && runner
-                        .compile(&[(candidate.clone(), config)])
-                        .is_err_and(|error| diagnostic(&*error) == fingerprint)
-            });
-            let minimized_error = runner.compile(&[(minimal.clone(), config)]).unwrap_err();
-            report(
-                root,
-                &minimal,
-                config,
-                "cpu-compile",
-                &format!("Rust compilation: {minimized_error}"),
-            )?;
-            return Err(format!("fuzz Rust compilation failed; seed {}", minimal.seed).into());
-        }
-        compile_time += started.elapsed();
-        let started = Instant::now();
-        let actual = match runner
-            .execute(batch.iter().enumerate().map(|(id, (case, _))| (id, case)))
-        {
-            Ok(actual) => actual,
-            Err(error) => {
-                for (id, (case, config)) in batch.iter().enumerate() {
-                    if runner.execute(std::iter::once((id, case))).is_err() {
+            execute_time += started.elapsed();
+            for (id, (case, config)) in batch.iter().enumerate() {
+                let started = Instant::now();
+                let expected = match runner.reference(id, case) {
+                    Ok(rows) => rows,
+                    Err(error) => {
                         let mut minimal = case.clone();
-                        shrink_rows(&mut minimal, |candidate| {
-                            runner.execute(std::iter::once((id, candidate))).is_err()
-                        });
+                        loop {
+                            let before = size(&minimal);
+                            shrink_rows(&mut minimal, |candidate| {
+                                runner.reference(id, candidate).is_err()
+                            });
+                            if !minimal.requires_rust_oracle() {
+                                shrink_atoms(&mut minimal, |candidate| {
+                                    reference(candidate, runner.duckdb).is_err()
+                                });
+                            }
+                            if size(&minimal) == before {
+                                break;
+                            }
+                        }
                         report(
                             root,
                             &minimal,
                             *config,
-                            "cpu-execution",
-                            &format!("consumer execution: {error}"),
+                            "reference",
+                            &format!("reference evaluation: {error}"),
                         )?;
-                        return Err(format!("fuzz consumer failure at seed {}", case.seed).into());
+                        return Err(format!("fuzz oracle failure at seed {}", case.seed).into());
                     }
-                }
-                // If only a batch reproduces it, retain all implicated queries
-                // instead of pretending a single-case minimization succeeded.
-                for (case, config) in batch {
-                    report(
-                        root,
-                        case,
-                        *config,
-                        "cpu-execution",
-                        &format!(
-                            "batch-only consumer failure; could not minimize independently: {error}"
-                        ),
-                    )?;
-                }
-                return Err(error);
-            }
-        };
-        execute_time += started.elapsed();
-        for (id, (case, config)) in batch.iter().enumerate() {
-            let started = Instant::now();
-            let expected = match runner.reference(id, case) {
-                Ok(rows) => rows,
-                Err(error) => {
+                };
+                oracle_time += started.elapsed();
+                nonempty += usize::from(expected.as_ref().is_ok_and(|rows| !rows.is_empty()));
+                rust_cases += usize::from(case.requires_rust_oracle());
+                let got = &actual[id];
+                if !refines(got, &expected) {
                     let mut minimal = case.clone();
+                    shrink_rows(&mut minimal, |candidate| runner.mismatch(id, candidate));
+                    // Atom shrinking recompiles candidates. Each accepted candidate
+                    // gets a fresh runtime comparison against independently printed SQL.
                     loop {
                         let before = size(&minimal);
-                        shrink_rows(&mut minimal, |candidate| {
-                            runner.reference(id, candidate).is_err()
+                        shrink_atoms(&mut minimal, |candidate| {
+                            matches!(eligible(candidate, *config), Ok(true))
+                                && runner.compile(&[(candidate.clone(), *config)]).is_ok()
+                                && runner.mismatch(0, candidate)
                         });
-                        if !minimal.requires_rust_oracle() {
-                            shrink_atoms(&mut minimal, |candidate| reference(candidate, runner.duckdb).is_err());
-                        }
+                        runner.compile(&[(minimal.clone(), *config)])?;
+                        shrink_rows(&mut minimal, |candidate| runner.mismatch(0, candidate));
                         if size(&minimal) == before {
                             break;
                         }
                     }
+                    let expected = runner.reference(0, &minimal)?;
+                    let got = runner.execute(std::iter::once((0, &minimal)))?;
                     report(
                         root,
                         &minimal,
                         *config,
-                        "reference",
-                        &format!("reference evaluation: {error}"),
+                        "cpu-execution",
+                        &format!("expected {expected:?}, actual {got:?}"),
                     )?;
-                    return Err(format!("fuzz oracle failure at seed {}", case.seed).into());
+                    return Err(format!(
+                        "fuzz mismatch at case {}, seed {}",
+                        offset + id,
+                        case.seed
+                    )
+                    .into());
                 }
-            };
-            oracle_time += started.elapsed();
-            nonempty += usize::from(expected.as_ref().is_ok_and(|rows| !rows.is_empty()));
-            rust_cases += usize::from(case.requires_rust_oracle());
-            let got = &actual[id];
-            if !refines(got, &expected) {
-                let mut minimal = case.clone();
-                shrink_rows(&mut minimal, |candidate| runner.mismatch(id, candidate));
-                // Atom shrinking recompiles candidates. Each accepted candidate
-                // gets a fresh runtime comparison against independently printed SQL.
-                loop {
-                    let before = size(&minimal);
-                    shrink_atoms(&mut minimal, |candidate| {
-                        matches!(eligible(candidate, *config), Ok(true))
-                            && runner.compile(&[(candidate.clone(), *config)]).is_ok()
-                            && runner.mismatch(0, candidate)
-                    });
-                    runner.compile(&[(minimal.clone(), *config)])?;
-                    shrink_rows(&mut minimal, |candidate| runner.mismatch(0, candidate));
-                    if size(&minimal) == before {
-                        break;
-                    }
-                }
-                let expected = runner.reference(0, &minimal)?;
-                let got = runner.execute(std::iter::once((0, &minimal)))?;
-                report(
-                    root,
-                    &minimal,
-                    *config,
-                    "cpu-execution",
-                    &format!("expected {expected:?}, actual {got:?}"),
-                )?;
-                return Err(
-                    format!("fuzz mismatch at case {}, seed {}", offset + id, case.seed).into(),
-                );
+                route_coverage.record(config.route, &originals[&case.seed], true);
             }
-            route_coverage.record(config.route, &originals[&case.seed], true);
+            println!(
+                "fuzz: {}/{} passed; compilation {:.2}s, execution {:.2}s, references {:.2}s",
+                offset + batch.len(),
+                executions,
+                compile_time.as_secs_f64(),
+                execute_time.as_secs_f64(),
+                oracle_time.as_secs_f64()
+            );
         }
-        println!(
-            "fuzz: {}/{} passed; compilation {:.2}s, execution {:.2}s, references {:.2}s",
-            offset + batch.len(),
-            executions,
-            compile_time.as_secs_f64(),
-            execute_time.as_secs_f64(),
-            oracle_time.as_secs_f64()
-        );
-    }
     }
     println!("query distribution: {coverage}");
     println!("configuration distribution: {distribution:?}");
@@ -496,10 +578,14 @@ fn reference(case: &Case, duckdb: bool) -> Result<Answers> {
     let _ = duckdb;
     #[cfg(feature = "oracle")]
     if duckdb && !case.requires_rust_oracle() {
-        let sql = cq_testkit::duckdb::evaluate_fuzz(case).map_err(crate::testkit_error)?
-            .into_iter().collect::<Answers>();
+        let sql = cq_testkit::duckdb::evaluate_fuzz(case)
+            .map_err(crate::testkit_error)?
+            .into_iter()
+            .collect::<Answers>();
         if sql != expected {
-            return Err(format!("reference oracles disagree: model={expected:?}, DuckDB={sql:?}").into());
+            return Err(
+                format!("reference oracles disagree: model={expected:?}, DuckDB={sql:?}").into(),
+            );
         }
     }
     Ok(expected)
@@ -697,18 +783,29 @@ impl Runner {
         let mut reference_ids = BTreeMap::new();
         for (id, (case, _)) in cases.iter().enumerate() {
             let route = cases[id].1.route.replace('-', "_");
-            writeln!(source, "{id} => {{ counter_{route}(); case_{id}::run(data) }},").unwrap();
+            writeln!(
+                source,
+                "{id} => {{ counter_{route}(); case_{id}::run(data) }},"
+            )
+            .unwrap();
             if case.requires_rust_oracle() {
-                let reference_id = *reference_ids.entry((case.seed, cases[id].1.host))
+                let reference_id = *reference_ids
+                    .entry((case.seed, cases[id].1.host))
                     .or_insert(id + REFERENCE_OFFSET);
-                writeln!(source, "{} => case_{reference_id}::run(data),", id + REFERENCE_OFFSET).unwrap();
+                writeln!(
+                    source,
+                    "{} => case_{reference_id}::run(data),",
+                    id + REFERENCE_OFFSET
+                )
+                .unwrap();
             }
         }
         source.push_str("_ => panic!(\"unknown case {id}\"), } }\n");
         for (id, (case, config)) in cases.iter().enumerate() {
             source.push_str(&consumer_case(id, case, *config));
             if case.requires_rust_oracle()
-                && reference_ids[&(case.seed, config.host)] == id + REFERENCE_OFFSET {
+                && reference_ids[&(case.seed, config.host)] == id + REFERENCE_OFFSET
+            {
                 source.push_str(&consumer_case(
                     id + REFERENCE_OFFSET,
                     case,
@@ -787,7 +884,10 @@ impl Runner {
                 }
                 let status = words.next();
                 if status == Some("INVARIANT") {
-                    return Ok(Err(format!("INVARIANT {}", words.next().ok_or("missing invariant rule")?)));
+                    return Ok(Err(format!(
+                        "INVARIANT {}",
+                        words.next().ok_or("missing invariant rule")?
+                    )));
                 }
                 if matches!(status, Some("PANIC" | "DUPLICATES")) {
                     return Ok(Err(status.unwrap().into()));
@@ -797,7 +897,8 @@ impl Runner {
                 }
                 let count: usize = words.next().ok_or("missing result row count")?.parse()?;
                 let types = case.output_types();
-                let values = words.enumerate()
+                let values = words
+                    .enumerate()
                     .map(|(index, text)| types[index % types.len()].column.parse(text))
                     .collect::<Vec<_>>();
                 if values.len() != count * case.output_arity() {
@@ -806,8 +907,10 @@ impl Runner {
                 if case.output_arity() == 0 {
                     return Ok(Ok(vec![Vec::new(); count]));
                 }
-                let mut rows = values.chunks(case.output_arity())
-                    .map(<[Value]>::to_vec).collect::<Vec<_>>();
+                let mut rows = values
+                    .chunks(case.output_arity())
+                    .map(<[Value]>::to_vec)
+                    .collect::<Vec<_>>();
                 rows.sort();
                 Ok(Ok(rows))
             })
@@ -827,9 +930,14 @@ impl Runner {
     fn reference(&self, id: usize, case: &Case) -> Result<ConsumerResult> {
         let expected = reference(case, self.duckdb)?;
         if case.requires_rust_oracle() {
-            let written = self.execute(std::iter::once((id + REFERENCE_OFFSET, case)))?.remove(0);
+            let written = self
+                .execute(std::iter::once((id + REFERENCE_OFFSET, case)))?
+                .remove(0);
             if written.as_ref().ok() != Some(&expected) {
-                return Err(format!("reference oracles disagree: model={expected:?}, written={written:?}").into());
+                return Err(format!(
+                    "reference oracles disagree: model={expected:?}, written={written:?}"
+                )
+                .into());
             }
         }
         Ok(Ok(expected))
@@ -839,7 +947,8 @@ impl Runner {
 fn counter_probe(route: &str) -> String {
     let configuration = route_configuration(route);
     let name = route.replace('-', "_");
-    format!(r#"
+    format!(
+        r#"
 fn counter_{name}() {{
     static COUNTS: [std::sync::atomic::AtomicUsize; 3] = [const {{ std::sync::atomic::AtomicUsize::new(0) }}; 3];
     fn closed_value(slot: usize) -> i32 {{
@@ -863,36 +972,72 @@ fn counter_{name}() {{
         crate::invariant(count.load(std::sync::atomic::Ordering::SeqCst) == 1, "C2-CLOSED-CAPTURE");
     }}
 }}
-"#)
+"#
+    )
 }
 
 fn consumer_case(id: usize, case: &Case, c: Config) -> String {
     let mut code = format!("\nmod case_{id} {{\n");
-    let (cq, slots) = if c.reference { (case.written_cq(), 0) } else { captures::instrument(&case.cq()) };
+    let (cq, slots) = if c.reference {
+        (case.written_cq(), 0)
+    } else {
+        captures::instrument(&case.cq())
+    };
     writeln!(code, "static CAPTURES: [std::sync::atomic::AtomicUsize; {slots}] = [const {{ std::sync::atomic::AtomicUsize::new(0) }}; {slots}];\nfn count_capture<T>(slot: usize, value: T) -> T {{ CAPTURES[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed); value }}").unwrap();
     code.push_str("pub(super) fn run(data: &crate::Data) -> Vec<Vec<String>> {\n");
-    code.push_str("for count in &CAPTURES { count.store(0, std::sync::atomic::Ordering::Relaxed); }\n");
+    code.push_str(
+        "for count in &CAPTURES { count.store(0, std::sync::atomic::Ordering::Relaxed); }\n",
+    );
     for (i, relation) in case.query.schema.iter().enumerate() {
-        let fields = relation.types.iter().enumerate()
+        let fields = relation
+            .types
+            .iter()
+            .enumerate()
             .map(|(j, ty)| format!("row[{j}].parse::<{}>().unwrap(),", ty.rust()))
             .collect::<String>();
         if c.host == 0 {
             writeln!(code, "let input_{i} = data[{i}].iter().map(|row| ({fields})).collect::<Vec<_>>();\nlet {} = input_{i}.as_slice();", relation.name).unwrap();
         } else {
             let keys = relation.key.len().max(1);
-            let key_types = relation.types[..keys].iter().map(|ty| format!("{},", ty.rust())).collect::<String>();
-            let key = relation.types[..keys].iter().enumerate().map(|(j, ty)| format!("row[{j}].parse::<{}>().unwrap(),", ty.rust())).collect::<String>();
-            let tail = relation.types.iter().enumerate().skip(keys)
+            let key_types = relation.types[..keys]
+                .iter()
+                .map(|ty| format!("{},", ty.rust()))
+                .collect::<String>();
+            let key = relation.types[..keys]
+                .iter()
+                .enumerate()
+                .map(|(j, ty)| format!("row[{j}].parse::<{}>().unwrap(),", ty.rust()))
+                .collect::<String>();
+            let tail = relation
+                .types
+                .iter()
+                .enumerate()
+                .skip(keys)
                 .map(|(j, ty)| format!("row[{j}].parse::<{}>().unwrap(),", ty.rust()))
                 .collect::<String>();
             writeln!(code, "let mut input_{i} = std::collections::{}::<({key_types}), Vec<_>>::new();\nfor row in &data[{i}] {{ input_{i}.entry(({key})).or_default().push(({tail})); }}\nlet {} = &input_{i};", if c.host == 1 { "HashMap" } else { "BTreeMap" }, relation.name).unwrap();
         }
     }
     for (name, value) in case.parameters() {
-        writeln!(code, "let {name}: {} = {};", value.column_type().rust(), value.rust_literal()).unwrap();
+        writeln!(
+            code,
+            "let {name}: {} = {};",
+            value.column_type().rust(),
+            value.rust_literal()
+        )
+        .unwrap();
     }
-    let fields = case.output_types().iter().enumerate()
-        .map(|(i, ty)| if ty.optional { format!("row.{i}.as_ref().expect(\"nonempty aggregate group\").to_string(),") } else { format!("row.{i}.to_string(),") })
+    let fields = case
+        .output_types()
+        .iter()
+        .enumerate()
+        .map(|(i, ty)| {
+            if ty.optional {
+                format!("row.{i}.as_ref().expect(\"nonempty aggregate group\").to_string(),")
+            } else {
+                format!("row.{i}.to_string(),")
+            }
+        })
         .collect::<String>();
     let invocation = if c.reference {
         format!(
@@ -902,7 +1047,10 @@ fn consumer_case(id: usize, case: &Case, c: Config) -> String {
     } else {
         let configuration = if c.route == "advised" {
             let source = syn::parse_str(&cq).expect("preflight checked CQ");
-            c.pipeline().configuration(&source).expect("checked pipeline").to_string()
+            c.pipeline()
+                .configuration(&source)
+                .expect("checked pipeline")
+                .to_string()
         } else {
             route_configuration(c.route)
         };
@@ -955,14 +1103,26 @@ mod tests {
         let pipeline = config.pipeline();
         assert_eq!(pipeline.plan, 0);
         assert!(!pipeline.merge && !pipeline.canon && !pipeline.smallest);
-        let case = model::generate_with(0, &model::Profile { max_rows: 3, ..model::Profile::quick() });
+        let case = model::generate_with(
+            0,
+            &model::Profile {
+                max_rows: 3,
+                ..model::Profile::quick()
+            },
+        );
         assert!(case.requires_rust_oracle());
         assert!(reference(&case, false).is_ok());
     }
 
     #[test]
     fn total_generator_still_uses_compiled_reference_not_duckdb() {
-        let mut case = model::generate_with(60, &model::Profile { max_rows: 3, ..model::Profile::quick() });
+        let mut case = model::generate_with(
+            60,
+            &model::Profile {
+                max_rows: 3,
+                ..model::Profile::quick()
+            },
+        );
         assert!(case.query.bindings[0].generator.is_some());
         case.query.bindings[0].expression = model::Expr::Constant(2);
         assert!(case.requires_rust_oracle());
@@ -1013,7 +1173,13 @@ mod tests {
 
     #[test]
     fn row_shrinking_keeps_only_the_witness() {
-        let mut case = model::generate_with(1, &model::Profile { max_rows: 3, ..model::Profile::quick() });
+        let mut case = model::generate_with(
+            1,
+            &model::Profile {
+                max_rows: 3,
+                ..model::Profile::quick()
+            },
+        );
         case.data[0] = vec![
             vec![Value::I32(3); case.query.schema[0].arity()],
             vec![Value::I32(7); case.query.schema[0].arity()],
@@ -1028,15 +1194,28 @@ mod tests {
 
     #[test]
     fn row_shrinking_revisits_earlier_rows_after_later_deletions() {
-        let mut case = model::generate_with(1, &model::Profile { max_rows: 3, ..model::Profile::quick() });
+        let mut case = model::generate_with(
+            1,
+            &model::Profile {
+                max_rows: 3,
+                ..model::Profile::quick()
+            },
+        );
         case.data[0] = (0..3)
             .map(|value| vec![Value::I32(value); case.query.schema[0].arity()])
             .collect();
         shrink_rows(&mut case, |candidate| {
-            let contains = |value| candidate.data[0].iter().any(|row| row[0] == Value::I32(value));
+            let contains = |value| {
+                candidate.data[0]
+                    .iter()
+                    .any(|row| row[0] == Value::I32(value))
+            };
             contains(2) && (contains(0) || !contains(1))
         });
-        assert_eq!(case.data[0], vec![vec![Value::I32(2); case.query.schema[0].arity()]]);
+        assert_eq!(
+            case.data[0],
+            vec![vec![Value::I32(2); case.query.schema[0].arity()]]
+        );
     }
 
     #[test]
@@ -1090,17 +1269,32 @@ mod tests {
                     types: vec![ColumnType::I64, ColumnType::I32, ColumnType::I64],
                     key: vec![2, 0],
                 }],
-                atoms: vec![model::Atom { relation: 0, terms: (0..3).map(model::Term::Var).collect() }],
-                negations: vec![], bindings: vec![], guards: vec![],
-                constraints: vec![], blocks: vec![], folds: vec![],
+                atoms: vec![model::Atom {
+                    relation: 0,
+                    terms: (0..3).map(model::Term::Var).collect(),
+                }],
+                negations: vec![],
+                bindings: vec![],
+                guards: vec![],
+                constraints: vec![],
+                blocks: vec![],
+                folds: vec![],
                 head: (0..3).map(model::Expr::Var).collect(),
-                order: vec![], raw_names: false,
+                order: vec![],
+                raw_names: false,
             },
-            data: vec![vec![vec![Value::I64(1 << 32), Value::I32(7), Value::I64(-3)]]],
+            data: vec![vec![vec![
+                Value::I64(1 << 32),
+                Value::I32(7),
+                Value::I64(-3),
+            ]]],
         };
         let native = native_case(&case);
         assert_eq!(native.query.schema[0].key, [0, 1]);
-        assert_eq!(native.data[0][0], [Value::I64(-3), Value::I64(1 << 32), Value::I32(7)]);
+        assert_eq!(
+            native.data[0][0],
+            [Value::I64(-3), Value::I64(1 << 32), Value::I32(7)]
+        );
         assert_eq!(native.reference(), case.reference());
     }
 }

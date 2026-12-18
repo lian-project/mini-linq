@@ -20,13 +20,21 @@ fn lowered(cq: &cq::Program, source: &cq_lang_vo::Program) -> syn::Result<cq_lan
 }
 
 /// The seam check with the side table of the supplied VO's own lowering.
-fn check(cq: &cq::Program, source: &cq_lang_vo::Program, target: &cq_lang_ra::Program) -> syn::Result<()> {
+fn check(
+    cq: &cq::Program,
+    source: &cq_lang_vo::Program,
+    target: &cq_lang_ra::Program,
+) -> syn::Result<()> {
     let (_, steps) = cq_relational_lowering::compile(cq, source)?;
     cq_relational_lowering::check(cq, source, target, &steps)
 }
 
 /// Structural refinement of a VO the target was not lowered from (CK-RLStructure only).
-fn refines(cq: &cq::Program, source: &cq_lang_vo::Program, target: &cq_lang_ra::Program) -> syn::Result<()> {
+fn refines(
+    cq: &cq::Program,
+    source: &cq_lang_vo::Program,
+    target: &cq_lang_ra::Program,
+) -> syn::Result<()> {
     let analysis = cq_lang_vo::contract::check(cq, source)?;
     cq_relational_lowering::check_reference(cq, &source.valuation.steps, &analysis, target)
 }
@@ -38,7 +46,8 @@ fn vo(source: &cq::Program, steps: TokenStream) -> valuation::Program {
     syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream<'_>| valuation::Program::parse(input, source),
         quote! { valuation { #steps } },
-    ).unwrap()
+    )
+    .unwrap()
 }
 fn coarse(source: &cq::Program) -> valuation::Program {
     let steps = source
@@ -72,7 +81,10 @@ fn restricted(source: &cq::Program) -> valuation::Program {
 }
 
 // The VO contract admits equivalent equality nodes constructed through either IR variant.
-fn equality_forms(cq: &cq::Program, source: &valuation::Program) -> Vec<(cq::Program, valuation::Program)> {
+fn equality_forms(
+    cq: &cq::Program,
+    source: &valuation::Program,
+) -> Vec<(cq::Program, valuation::Program)> {
     let mut forms = Vec::new();
     for source_constraints in [false, true] {
         for step_constraints in [false, true] {
@@ -308,13 +320,17 @@ fn fine_plans_keep_existential_projection_and_semijoin_meaning() {
 #[test]
 fn semijoin_reductions_restrict_clause_relations() {
     let source = chain();
-    let target = compile(&source, &vo(&source,
-        quote! {
-            reduce R@1 with L@0(a); reduce S@2 with R@1(_, b);
-            reduce R@1 with S@2(b, _); reduce L@0 with R@1(a, _);
-            L@0(a); R@1(a, b); S@2(b, c);
-        },
-    ))
+    let target = compile(
+        &source,
+        &vo(
+            &source,
+            quote! {
+                reduce R@1 with L@0(a); reduce S@2 with R@1(_, b);
+                reduce R@1 with S@2(b, _); reduce L@0 with R@1(a, _);
+                L@0(a); R@1(a, b); S@2(b, c);
+            },
+        ),
+    )
     .unwrap();
     for seed in 0..64 {
         let database = databases::binary_database(&source, seed);
@@ -332,9 +348,12 @@ fn reduced_prefix_guards_keep_independent_support_witnesses() {
         relation R(x:i32); relation Other(y:i32); relation T(x:i32,y:i32,z:i32);
         answer(z) :- R(x), Other(y), where x > y, if 10 / (*x - *y) > 0, T(x,y,z);
     });
-    let written = vo(&source, quote! {
-        R@0(x); T@4(x,y,z); Other@1(y); where x > y; if 10 / (*x - *y) > 0;
-    });
+    let written = vo(
+        &source,
+        quote! {
+            R@0(x); T@4(x,y,z); Other@1(y); where x > y; if 10 / (*x - *y) > 0;
+        },
+    );
     let steps = &written.valuation.steps;
     let reduced = vo(
         &source,
@@ -1012,7 +1031,10 @@ fn generator_elaboration_round_trips_and_certifies_set_valued_binding() {
     let ra::Operator::Bind(binding) = &mut changed.plan.definitions[generator].operator else {
         unreachable!()
     };
-    assert_eq!(binding.annotation.as_ref().unwrap().ty, syn::parse_quote!(i32));
+    assert_eq!(
+        binding.annotation.as_ref().unwrap().ty,
+        syn::parse_quote!(i32)
+    );
     binding.for_token = None;
     assert!(check(&normal, &source, &changed).is_err());
     let mut changed = target.clone();
@@ -1343,7 +1365,10 @@ fn native_anti_obligations_reject_changed_keys_inputs_filters_and_polarity() {
                 .retain(|definition| live.contains(&definition.result.to_string()));
         }
         ra::contract::check(&changed).unwrap();
-        assert!(check(&source, &written, &changed).is_err(), "mutation {mutation}");
+        assert!(
+            check(&source, &written, &changed).is_err(),
+            "mutation {mutation}"
+        );
     }
 }
 
@@ -1417,13 +1442,28 @@ fn domain_atom_literals_restrict_their_occurrence_not_a_selection() {
         literal.contains(&"rename R { a - > a } constants { m = @ (__cq_c_0) }".to_owned()),
         "{literal:?}"
     );
-    assert!(!literal.iter().any(|operator| operator.starts_with("select")), "{literal:?}");
+    assert!(
+        !literal
+            .iter()
+            .any(|operator| operator.starts_with("select")),
+        "{literal:?}"
+    );
     let written = lower(quote! {
         struct Q;
         relation R(a: i32, m: Code in (modes));
         relation answer(a: i32);
         answer(a) :- R(a, m), where m == "AIR";
     });
-    assert!(written.iter().any(|operator| operator.starts_with("rename R { a - > a , m - > m }")), "{written:?}");
-    assert!(written.iter().any(|operator| operator.starts_with("select")), "{written:?}");
+    assert!(
+        written
+            .iter()
+            .any(|operator| operator.starts_with("rename R { a - > a , m - > m }")),
+        "{written:?}"
+    );
+    assert!(
+        written
+            .iter()
+            .any(|operator| operator.starts_with("select")),
+        "{written:?}"
+    );
 }

@@ -47,7 +47,10 @@ fn prefix_bound_checker_accepts_weaker_records_and_rejects_missing_premises() {
     let analysis = contract::check(&physical, &structures, &source).unwrap();
     assert_eq!(analysis.prefix_bounds["joined"].rows, Some(100));
     assert_eq!(analysis.prefix_bounds["last"].rows, None);
-    assert_eq!(analysis.prefix_bounds["s"].keys, vec![["a".to_owned(), "b".to_owned()].into_iter().collect()]);
+    assert_eq!(
+        analysis.prefix_bounds["s"].keys,
+        vec![["a".to_owned(), "b".to_owned()].into_iter().collect()]
+    );
     let mut partial_key = analysis.prefix_bounds.clone();
     partial_key.get_mut("s").unwrap().keys = vec![["a".to_owned()].into_iter().collect()];
     assert!(bounds::check(&physical, &Default::default(), &source, &partial_key).is_err());
@@ -106,8 +109,20 @@ fn recorded_result_counts_scale_estimates_but_not_bounds() {
         }
     };
     let analysis = contract::check(&physical, &structures, &source).unwrap();
-    assert_eq!((analysis.prefix_bounds["r"].rows, analysis.prefix_bounds["r"].estimate), (Some(10), Some(2)));
-    assert_eq!((analysis.prefix_bounds["joined"].rows, analysis.prefix_bounds["joined"].estimate), (Some(100), Some(20)));
+    assert_eq!(
+        (
+            analysis.prefix_bounds["r"].rows,
+            analysis.prefix_bounds["r"].estimate
+        ),
+        (Some(10), Some(2))
+    );
+    assert_eq!(
+        (
+            analysis.prefix_bounds["joined"].rows,
+            analysis.prefix_bounds["joined"].estimate
+        ),
+        (Some(100), Some(20))
+    );
     assert_eq!(analysis.prefix_bounds["last"].estimate, None);
     // The checker accepts an unknown estimate and rejects any other value.
     let mut unknown = analysis.prefix_bounds.clone();
@@ -159,7 +174,21 @@ fn witness_projection_keeps_its_parent_bound_not_its_virtual_probe() {
     assert_eq!(analysis.prefix_bounds["w"].rows, Some(10));
     let facts = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
     let executable = facts.executable(&physical);
-    bounds::check(executable, &facts.bounded_witnesses, &source, &analysis.prefix_bounds).unwrap();
+    bounds::check(
+        executable,
+        &facts.bounded_witnesses,
+        &source,
+        &analysis.prefix_bounds,
+    )
+    .unwrap();
     // Without the witness premise the projection's bound has no transfer rule.
-    assert!(bounds::check(executable, &Default::default(), &source, &analysis.prefix_bounds).is_err());
+    assert!(
+        bounds::check(
+            executable,
+            &Default::default(),
+            &source,
+            &analysis.prefix_bounds
+        )
+        .is_err()
+    );
 }

@@ -2,12 +2,12 @@
 
 // Compile the real aggregate routes in the default regression inventory.
 // Evidence must reach the core hole only after aggregate surface expansion.
-#[allow(unused_imports, unused_macros, dead_code)]
-#[path = "../src/tpch_runtime.rs"]
-mod tpch_runtime;
 #[allow(dead_code)]
 #[path = "../src/queries/tpch/tpch_q06.rs"]
 mod q06_dispatch;
+#[allow(unused_imports, unused_macros, dead_code)]
+#[path = "../src/tpch_runtime.rs"]
+mod tpch_runtime;
 
 use std::{
     collections::BTreeSet,
@@ -556,13 +556,19 @@ fn tpch_evidence_names_bind_their_tables_and_count_order_is_scale_free() {
         serde_json::from_value(mappings["bindings"].clone()).unwrap();
     let declarations = vec![syn::parse_quote!(relation Orders(o_orderkey: i64);)];
     let declared = cq_workload_authored::tpch_evidence::load_sf1(&declarations)
-        .unwrap().unwrap();
-    let tables: BTreeMap<String, u64> = declared.document.relations.iter()
+        .unwrap()
+        .unwrap();
+    let tables: BTreeMap<String, u64> = declared
+        .document
+        .relations
+        .iter()
         .map(|(name, relation)| (name.clone(), relation.rows.as_ref().unwrap().value.unwrap()))
         .collect();
     assert_eq!(
         tables.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"],
+        [
+            "customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"
+        ],
     );
     let sf01 = BTreeMap::from([
         ("customer", 15_000u64),
@@ -579,7 +585,12 @@ fn tpch_evidence_names_bind_their_tables_and_count_order_is_scale_free() {
         counts.into_iter().map(|(table, _)| table).collect()
     }
     assert_eq!(
-        order(tables.iter().map(|(table, &rows)| (table.as_str(), rows)).collect()),
+        order(
+            tables
+                .iter()
+                .map(|(table, &rows)| (table.as_str(), rows))
+                .collect()
+        ),
         order(sf01.into_iter().collect()),
         "recorded SF1 counts order the tables differently from SF 0.1",
     );

@@ -11,10 +11,14 @@ fn parse_fixture(tokens: proc_macro2::TokenStream) -> syn::Result<Fixture> {
         let physical = input.parse()?;
         let annotations = ir::Program::parse(input, &physical)?;
         Ok((physical, annotations))
-    }).parse2(tokens)
+    })
+    .parse2(tokens)
 }
 
-fn parse_annotations(physical: &ir::physical::Program, tokens: proc_macro2::TokenStream) -> syn::Result<ir::Program> {
+fn parse_annotations(
+    physical: &ir::physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> syn::Result<ir::Program> {
     use syn::parse::Parser;
     (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, physical)).parse2(tokens)
 }
@@ -110,7 +114,8 @@ fn entry_retype_changes_only_one_provider_and_checks_the_result() {
     let (physical, source) = smallest_expand_source();
     let device_columns = custom("device_columns", quote!(DeviceColumns), "inferred");
     let target = retype(
-        &physical, &source,
+        &physical,
+        &source,
         quote!(providers { #device_columns } entry(4) => @device_columns as DeviceColumns),
     )
     .unwrap();
@@ -126,7 +131,8 @@ fn entry_retype_changes_only_one_provider_and_checks_the_result() {
     for selector in [quote!(entry(100)), quote!(entry(4, 5))] {
         assert!(
             retype(
-                &physical, &source,
+                &physical,
+                &source,
                 quote!(providers { #device_columns } #selector => @device_columns as DeviceColumns)
             )
             .is_err()
@@ -234,7 +240,8 @@ fn membership_bridge_source() -> Fixture {
 #[test]
 fn expand_lookups_crosses_certified_bitmap_membership_bridges() {
     let (physical, source) = membership_bridge_source();
-    let target = cq_rewrite_passes::expand_lookups(&physical, &source, quote!(256, depth 3)).unwrap();
+    let target =
+        cq_rewrite_passes::expand_lookups(&physical, &source, quote!(256, depth 3)).unwrap();
     let mut expected = source.clone();
     expected.structures.entries.extend([
         syn::parse_quote!(first stage = batch 256 expand;),
@@ -260,14 +267,18 @@ fn expand_lookups_limits_nested_frames_without_retyping_deeper_probes() {
         (quote!(256, depth 1), vec!["first"]),
         (quote!(256, depth 3), vec!["after", "first", "last"]),
     ] {
-        let target = cq_rewrite_passes::expand_lookups(&physical, &source, arguments.clone()).unwrap();
+        let target =
+            cq_rewrite_passes::expand_lookups(&physical, &source, arguments.clone()).unwrap();
         let facts = ir::contract::check(&physical, &target).unwrap();
         assert_eq!(
             facts.expands.iter().map(String::as_str).collect::<Vec<_>>(),
             expected
         );
         ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
-        assert_eq!(facts.built, ir::contract::check(&physical, &source).unwrap().built);
+        assert_eq!(
+            facts.built,
+            ir::contract::check(&physical, &source).unwrap().built
+        );
         assert_eq!(
             cq_rewrite_passes::expand_lookups(&physical, &target, arguments).unwrap(),
             target
@@ -327,14 +338,7 @@ fn missing_storage(target: &Fixture) -> Fixture {
 
 fn changed_physical(target: &Fixture) -> Fixture {
     let mut target = target.clone();
-    target.0.program.head.args = target
-        .0
-        .program
-        .head
-        .args
-        .into_iter()
-        .rev()
-        .collect();
+    target.0.program.head.args = target.0.program.head.args.into_iter().rev().collect();
     target
 }
 
@@ -387,8 +391,12 @@ fn every_selector_has_a_pinned_ir_and_independent_mutation_checks() {
         let checked = PassCase {
             source: source(),
             expected_next: Some(fixture(expected)),
-            compile: Box::new(|p: &Fixture| -> syn::Result<Fixture> { Ok((p.0.clone(), retype(&p.0, &p.1, arguments.clone())?)) }),
-            check: Box::new(|source, target| ir::check_rewrite(&source.0, &source.1, &target.0, &target.1)),
+            compile: Box::new(|p: &Fixture| -> syn::Result<Fixture> {
+                Ok((p.0.clone(), retype(&p.0, &p.1, arguments.clone())?))
+            }),
+            check: Box::new(|source, target| {
+                ir::check_rewrite(&source.0, &source.1, &target.0, &target.1)
+            }),
             mutations: vec![Box::new(missing_storage), Box::new(changed_physical)],
             answers: None,
         }
@@ -399,7 +407,10 @@ fn every_selector_has_a_pinned_ir_and_independent_mutation_checks() {
             parse_annotations(&checked.0, checked.1.to_token_stream()).unwrap(),
             checked.1
         );
-        assert_eq!(retype(&checked.0, &checked.1, arguments).unwrap(), checked.1);
+        assert_eq!(
+            retype(&checked.0, &checked.1, arguments).unwrap(),
+            checked.1
+        );
     }
 }
 
@@ -408,8 +419,15 @@ fn sorted_runs_preserves_the_observation_contract_and_records_only_eligible_type
     let checked = PassCase {
         source: source(),
         expected_next: Some(fixture(include_str!("fixtures/sorted_runs.structures"))),
-        compile: Box::new(|p: &Fixture| -> syn::Result<Fixture> { Ok((p.0.clone(), cq_rewrite_passes::sorted_runs(&p.0, &p.1, quote!())?)) }),
-        check: Box::new(|source, target| ir::check_rewrite(&source.0, &source.1, &target.0, &target.1)),
+        compile: Box::new(|p: &Fixture| -> syn::Result<Fixture> {
+            Ok((
+                p.0.clone(),
+                cq_rewrite_passes::sorted_runs(&p.0, &p.1, quote!())?,
+            ))
+        }),
+        check: Box::new(|source, target| {
+            ir::check_rewrite(&source.0, &source.1, &target.0, &target.1)
+        }),
         mutations: vec![Box::new(missing_storage), Box::new(changed_physical)],
         answers: None,
     }
@@ -429,7 +447,8 @@ fn selectors_are_by_recorded_reads_and_levels_not_old_type_spelling() {
     let result = replacement(quote!(Replacement<'_, _, _>));
     assert_eq!(
         retype(
-            &physical, &original,
+            &physical,
+            &original,
             quote!(#result r#r => @replacement as Replacement<'_, _, _>)
         )
         .unwrap(),
@@ -437,13 +456,15 @@ fn selectors_are_by_recorded_reads_and_levels_not_old_type_spelling() {
     );
     let alias = custom("alias", quote!(Alias<'_, _, _>), "typed");
     let renamed = retype(
-        &physical, &original,
+        &physical,
+        &original,
         quote!(providers { #alias } trie => @alias as Alias<'_, _, _>),
     )
     .unwrap();
     let trie = replacement(quote!(Replacement<'_, _, Inner<_>>));
     let target = retype(
-        &physical, &renamed,
+        &physical,
+        &renamed,
         quote!(#trie trie => @replacement as Replacement<'_, _, Inner<_>>),
     )
     .unwrap();
@@ -453,7 +474,8 @@ fn selectors_are_by_recorded_reads_and_levels_not_old_type_spelling() {
     );
     assert_eq!(
         retype(
-            &physical, &original,
+            &physical,
+            &original,
             quote!(#result result(r) => @replacement as Replacement<'_, _, _>)
         )
         .unwrap(),
@@ -461,7 +483,8 @@ fn selectors_are_by_recorded_reads_and_levels_not_old_type_spelling() {
     );
     assert_eq!(
         retype(
-            &physical, &original,
+            &physical,
+            &original,
             quote!(
                 providers { vec_deque = ::std::collections::VecDeque<_> { reads [], build typed }; }
                 kind(rows) => @vec_deque as ::std::collections::VecDeque<_>
@@ -490,7 +513,10 @@ fn unmatched_or_malformed_selectors_are_errors() {
         quote!(payload => @hash_index as Valid<_>;),
         quote!(),
     ] {
-        assert!(retype(&physical, &source, arguments.clone()).is_err(), "{arguments}");
+        assert!(
+            retype(&physical, &source, arguments.clone()).is_err(),
+            "{arguments}"
+        );
     }
 }
 
@@ -545,13 +571,15 @@ fn shared_host_fallbacks_cannot_disagree_after_retyping_one_kind() {
     let shared_index = custom("shared_index", quote!(Shared<'_, _, _>), "typed");
     assert!(
         retype(
-            &physical, &source,
+            &physical,
+            &source,
             quote!(providers { #shared_index } payload => @shared_index as Shared<'_, _, _>)
         )
         .is_err()
     );
     let target = retype(
-        &physical, &source,
+        &physical,
+        &source,
         quote!(providers { #shared_index } r => @shared_index as Shared<'_, _, _>),
     )
     .unwrap();
@@ -594,7 +622,8 @@ fn selection_and_keyset_retype_preserve_lineage_policy_and_physical() {
         u = pipe semi eager [x] s,t; j = pipe probe first [x] u,t;
         out = let canon project j keep {x,y}; return out as answer(x,y);
     }};
-    let (physical, source) = cq_structure_selection::compile_with(&physical, quote!(positional(L, R))).unwrap();
+    let (physical, source) =
+        cq_structure_selection::compile_with(&physical, quote!(positional(L, R))).unwrap();
     let membership = retype(
         &physical, &source,
         quote!(kind(membership) => @adaptive_keyset as ::cq_storage::AdaptiveKeySet<_,::cq_storage::I64Codec,64>),
@@ -625,7 +654,8 @@ fn selection_and_keyset_retype_preserve_lineage_policy_and_physical() {
     .unwrap();
     ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
     let target = retype(
-        &physical, &source,
+        &physical,
+        &source,
         quote!(kind(membership) => @std_hash_set as ::std::collections::HashSet<_>),
     )
     .unwrap();
@@ -641,7 +671,8 @@ fn selection_and_keyset_retype_preserve_lineage_policy_and_physical() {
         .collect();
     assert_eq!(rows, ["out"]);
     let canonical = retype(
-        &physical, &source,
+        &physical,
+        &source,
         quote!(
             providers { canonical_rows = CanonicalRows { reads [distinct], build inferred }; }
             kind(rows) => @canonical_rows as CanonicalRows
@@ -650,7 +681,9 @@ fn selection_and_keyset_retype_preserve_lineage_policy_and_physical() {
     .unwrap();
     ir::check_rewrite(&physical, &source, &physical, &canonical).unwrap();
     assert_eq!(
-        ir::contract::check(&physical, &canonical).unwrap().canonical["out"],
+        ir::contract::check(&physical, &canonical)
+            .unwrap()
+            .canonical["out"],
         ir::CanonSource::Rows(syn::parse_quote!(@canonical_rows as CanonicalRows)),
     );
     let mut row_only = source.clone();
@@ -664,7 +697,8 @@ fn selection_and_keyset_retype_preserve_lineage_policy_and_physical() {
         }
     }
     let row_only = retype(
-        &physical, &row_only,
+        &physical,
+        &row_only,
         quote!(kind(keyset) => @std_hash_set as ::std::collections::HashSet<_>),
     )
     .unwrap();

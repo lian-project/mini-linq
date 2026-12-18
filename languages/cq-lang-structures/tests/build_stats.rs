@@ -10,12 +10,17 @@ fn parse_fixture(tokens: proc_macro2::TokenStream) -> syn::Result<Fixture> {
         let physical = input.parse()?;
         let annotations = structures::Program::parse(input, &physical)?;
         Ok((physical, annotations))
-    }).parse2(tokens)
+    })
+    .parse2(tokens)
 }
 
-fn parse_annotations(physical: &structures::physical::Program, tokens: proc_macro2::TokenStream) -> syn::Result<structures::Program> {
+fn parse_annotations(
+    physical: &structures::physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> syn::Result<structures::Program> {
     use syn::parse::Parser;
-    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical)).parse2(tokens)
+    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical))
+        .parse2(tokens)
 }
 
 macro_rules! fixture_quote {
@@ -137,10 +142,18 @@ fn declarations_alone_do_not_select_statistics() {
 }
 
 fn build_provider(program: &mut Fixture) -> &mut structures::Provider {
-    program.1.structures.entries.iter_mut().find_map(|entry| match &mut entry.structure {
-        structures::Structure::Built { keyed, .. } if entry.name == "r" => Some(&mut keyed.provider),
-        _ => None,
-    }).unwrap()
+    program
+        .1
+        .structures
+        .entries
+        .iter_mut()
+        .find_map(|entry| match &mut entry.structure {
+            structures::Structure::Built { keyed, .. } if entry.name == "r" => {
+                Some(&mut keyed.provider)
+            }
+            _ => None,
+        })
+        .unwrap()
 }
 
 #[test]
@@ -148,13 +161,21 @@ fn construction_is_selected_from_declared_support_and_publication_demand() {
     for (rows, max_group) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut selected = program();
         let declaration = &mut selected.1.structures.providers.declarations[1];
-        declaration.facts.statistics_build = BuildDemand { rows: true, max_group: true };
+        declaration.facts.statistics_build = BuildDemand {
+            rows: true,
+            max_group: true,
+        };
         let maximum: StatDeclaration = syn::parse_quote!(
             maximum: max_group max_bucket_occurrences exact run_finalize max_stat host optional build single
         );
         declaration.facts.statistics.push(maximum.clone());
         if !rows {
-            selected.1.structures.publications.0.retain(|publication| publication.statistic.field != Field::Rows);
+            selected
+                .1
+                .structures
+                .publications
+                .0
+                .retain(|publication| publication.statistic.field != Field::Rows);
         }
         if max_group {
             selected.1.structures.publications.0.push(syn::parse_quote!(
@@ -172,15 +193,21 @@ fn construction_is_selected_from_declared_support_and_publication_demand() {
             Construction::Ordinary
         };
         assert_eq!(build_provider(&mut selected).construction, expected);
-        assert_eq!(parse_annotations(&selected.0, selected.1.to_token_stream()).unwrap(), selected.1);
+        assert_eq!(
+            parse_annotations(&selected.0, selected.1.to_token_stream()).unwrap(),
+            selected.1
+        );
         let mut stale = selected.clone();
         build_provider(&mut stale).construction = Construction::Statistics(BuildDemand {
-            rows: !rows, max_group,
+            rows: !rows,
+            max_group,
         });
         rejected(&stale);
         if rows || max_group {
             let mut unsupported = selected.clone();
-            unsupported.1.structures.providers.declarations[1].facts.statistics_build = BuildDemand::default();
+            unsupported.1.structures.providers.declarations[1]
+                .facts
+                .statistics_build = BuildDemand::default();
             rejected(&unsupported);
             let mut missing = selected.clone();
             missing.1.structures.publications.0.clear();
@@ -193,7 +220,10 @@ fn construction_is_selected_from_declared_support_and_publication_demand() {
 fn ordinary_protocol_does_not_require_a_statistic_builder_for_cheap_accessors() {
     let mut selected = program();
     record_constructions(&selected.0, &mut selected.1).unwrap();
-    assert_eq!(build_provider(&mut selected).construction, Construction::Ordinary);
+    assert_eq!(
+        build_provider(&mut selected).construction,
+        Construction::Ordinary
+    );
     let provider: structures::Provider = syn::parse_quote!(@index construct ordinary as Index);
     assert_eq!(provider.construction, Construction::Ordinary);
     assert!(syn::parse_str::<BuildDemand>("[rows, rows]").is_err());
@@ -253,10 +283,16 @@ fn publication_cannot_relabel_unit_precision_abi_or_producer() {
 #[test]
 fn declaration_checks_units_duplicate_slots_and_overlapping_exact_claims() {
     let mut wrong = program();
-    wrong.1.structures.providers.declarations[1].facts.statistics[0].unit = Unit::DistinctKeys;
+    wrong.1.structures.providers.declarations[1]
+        .facts
+        .statistics[0]
+        .unit = Unit::DistinctKeys;
     rejected(&wrong);
     let mut wrong = program();
-    let duplicate = wrong.1.structures.providers.declarations[1].facts.statistics[0].clone();
+    let duplicate = wrong.1.structures.providers.declarations[1]
+        .facts
+        .statistics[0]
+        .clone();
     wrong.1.structures.providers.declarations[1]
         .facts
         .statistics
@@ -264,7 +300,9 @@ fn declaration_checks_units_duplicate_slots_and_overlapping_exact_claims() {
     rejected(&wrong);
     for field in [Field::Keys, Field::MaxGroup] {
         let mut wrong = program();
-        let declaration = &mut wrong.1.structures.providers.declarations[1].facts.statistics[1];
+        let declaration = &mut wrong.1.structures.providers.declarations[1]
+            .facts
+            .statistics[1];
         declaration.field = field;
         declaration.unit = if field == Field::Keys {
             Unit::DistinctKeys

@@ -311,11 +311,22 @@ fn ordered_stab_uses_the_same_witness_for_bounds_and_residuals() {
         assert!(ix::contract::check(&changed).is_err());
     }
     let db = values::Database::from([
-        ("Points".into(), values::Rows::from([vec![1,4], vec![2,4], vec![3,4]])),
-        ("Intervals".into(), values::Rows::from([
-            vec![0,1,10,0], vec![3,1,8,1], // only the second witness qualifies
-            vec![0,2,4,1], vec![2,2,7,0], // no single qualifying witness
-        ])),
+        (
+            "Points".into(),
+            values::Rows::from([vec![1, 4], vec![2, 4], vec![3, 4]]),
+        ),
+        (
+            "Intervals".into(),
+            values::Rows::from([
+                vec![0, 1, 10, 0],
+                vec![3, 1, 8, 1], // only the second witness qualifies
+                vec![0, 2, 4, 1],
+                vec![2, 2, 7, 0], // no single qualifying witness
+            ]),
+        ),
     ]);
-    assert_eq!(oracle::evaluate_ra(&source, &db).output, values::Rows::from([vec![1,4]]));
+    assert_eq!(
+        oracle::evaluate_ra(&source, &db).output,
+        values::Rows::from([vec![1, 4]])
+    );
 }

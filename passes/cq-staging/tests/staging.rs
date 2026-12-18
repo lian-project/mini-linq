@@ -44,7 +44,9 @@ fn default_records_only_the_eligible_built_probe_outer() {
     let source = cq_structure_selection::compile(&physical).unwrap();
     let target = cq_staging::compile(&physical, &source).unwrap();
     assert_eq!(
-        structures::contract::check(&physical, &target).unwrap().stages["l"],
+        structures::contract::check(&physical, &target)
+            .unwrap()
+            .stages["l"],
         128
     );
     cq_staging::check(&physical, &source, &target).unwrap();
@@ -79,7 +81,12 @@ fn existing_boundaries_and_other_decisions_are_preserved() {
         .push(syn::parse_quote!(r stage = batch 8;));
     let target = cq_staging::compile_with(&physical, &source, quote!(batch(64))).unwrap();
     cq_staging::check(&physical, &source, &target).unwrap();
-    assert_eq!(structures::contract::check(&physical, &target).unwrap().stages["r"], 8);
+    assert_eq!(
+        structures::contract::check(&physical, &target)
+            .unwrap()
+            .stages["r"],
+        8
+    );
 }
 
 #[test]

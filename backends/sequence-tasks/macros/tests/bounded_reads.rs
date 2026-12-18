@@ -104,8 +104,11 @@ fn closed_membership_is_one_whole_witness_for_the_unit_parent() {
     // 12 meets `s <= point` on every row and `e > point` on none.
     for point in [3, 12, 0] {
         let hit = intervals.iter().any(|(_, s, e)| *s <= point && *e > point);
-        let expected: Vec<i32> =
-            if hit { sorted(parents.iter().map(|(k, _)| *k).collect()) } else { Vec::new() };
+        let expected: Vec<i32> = if hit {
+            sorted(parents.iter().map(|(k, _)| *k).collect())
+        } else {
+            Vec::new()
+        };
         let check = |rows: Vec<(&i32,)>, target: &str| {
             let rows = sorted(rows.into_iter().map(|(k,)| *k).collect());
             assert_eq!(rows, expected, "{target} at {point}");
@@ -137,7 +140,11 @@ fn keyed_band_payload_keeps_every_witness() {
     );
     assert_eq!(expected.len(), 5);
     let check = |rows: Vec<(&i32, &i32, &i32, &i32)>, target: &str| {
-        let rows = sorted(rows.into_iter().map(|(k, hi, s, e)| (*k, *hi, *s, *e)).collect());
+        let rows = sorted(
+            rows.into_iter()
+                .map(|(k, hi, s, e)| (*k, *hi, *s, *e))
+                .collect(),
+        );
         assert_eq!(rows, expected, "{target}");
     };
     let bands = bands.as_slice();
@@ -154,8 +161,9 @@ fn closed_exact_window_answers_without_its_discharged_comparison() {
     use std::collections::BTreeMap;
     // A native ordered host enforces the exact closed bounds (D3); every
     // strict and inclusive edge is decided by the window alone.
-    let map: BTreeMap<(i32,), Vec<(i32,)>> =
-        (0..20).map(|x| ((x,), vec![(x * 10,), (x * 10 + 1,)])).collect();
+    let map: BTreeMap<(i32,), Vec<(i32,)>> = (0..20)
+        .map(|x| ((x,), vec![(x * 10,), (x * 10 + 1,)]))
+        .collect();
     for (low, high) in [(3, 7), (0, 0), (19, 19), (8, 2), (-5, 25)] {
         let expected: Vec<(i32, i32)> = sorted(
             (0..20)

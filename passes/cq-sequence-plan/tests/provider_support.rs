@@ -74,7 +74,8 @@ fn catalog_retyping_preserves_live_support_obligations() {
         let (physical, source) = source(decision);
         structures::contract::check(&physical, &source).unwrap();
         let (selected_physical, selected) =
-            cq_sequence_plan::select_from_catalog(&physical, &source, &catalog(vec![capability])).unwrap();
+            cq_sequence_plan::select_from_catalog(&physical, &source, &catalog(vec![capability]))
+                .unwrap();
         assert_eq!(
             selected_provider(&selected),
             &syn::parse_quote!(@selected_alias as SelectedAlias)
@@ -82,7 +83,10 @@ fn catalog_retyping_preserves_live_support_obligations() {
         assert_eq!(selected_physical, physical);
         let facts = structures::contract::check(&selected_physical, &selected).unwrap();
         assert!(facts.provider_support("r", &["x".into()], None, capability));
-        assert!(cq_sequence_plan::select_from_catalog(&physical, &source, &catalog(Vec::new())).is_err());
+        assert!(
+            cq_sequence_plan::select_from_catalog(&physical, &source, &catalog(Vec::new()))
+                .is_err()
+        );
     }
 }
 
@@ -91,10 +95,20 @@ fn expansion_support_implies_retention_but_not_the_reverse() {
     let (retained_physical, retained) = source(
         "s share = lookup r [x] first s force p; s repr = tuples witness { r [x] at s as _ };",
     );
-    cq_sequence_plan::select_from_catalog(&retained_physical, &retained, &catalog(vec![Support::Expand])).unwrap();
+    cq_sequence_plan::select_from_catalog(
+        &retained_physical,
+        &retained,
+        &catalog(vec![Support::Expand]),
+    )
+    .unwrap();
     let (expanded_physical, expanded) = source("p stage = batch 4 expand;");
     assert!(
-        cq_sequence_plan::select_from_catalog(&expanded_physical, &expanded, &catalog(vec![Support::Retain])).is_err()
+        cq_sequence_plan::select_from_catalog(
+            &expanded_physical,
+            &expanded,
+            &catalog(vec![Support::Retain])
+        )
+        .is_err()
     );
 }
 

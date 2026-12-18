@@ -121,7 +121,10 @@ fn compiler_built_indexes_feed_the_pull_program() {
     // Distinct join witnesses project to the same answer.
     let mut fanout = s.clone();
     fanout.push((Value(11), Value(100)));
-    assert_eq!(built::run(&l, &r, &fanout).len(), oracle(&l, &r, &fanout).len());
+    assert_eq!(
+        built::run(&l, &r, &fanout).len(),
+        oracle(&l, &r, &fanout).len()
+    );
 }
 
 /// A caller-selected provider builds a user index for materialized results.

@@ -1,7 +1,7 @@
-//! Matched warm CPU reads of actual GPU/CPU MacRun, GPU/native RadixRun and hash.
+//! Matched warm CPU reads of actual GPU/CPU MacRun, GPU/native RadixSplineRun and hash.
 //! Construction, ingestion, validation and retained-cursor allocation are untimed.
 use cq_mac::{IndexSpec, MacContext, Payload};
-use cq_storage::{Build, ExactMembership, HashIndex, IndexRead, RadixRun};
+use cq_storage::{Build, ExactMembership, HashIndex, IndexRead, RadixSplineRun};
 use serde_json::{Value, json};
 use std::{error::Error, hint::black_box, path::PathBuf, time::Instant};
 
@@ -230,7 +230,7 @@ fn boundaries(context: &MacContext) -> Result<()> {
         let gpu = context.build(&source, SPEC, None)?;
         let cpu = context.build_on_cpu_radix(&source, SPEC, None)?;
         let gpu_radix = context.build_radix(&source, SPEC, None)?;
-        let radix = RadixRun::from_pairs(rows[..count].iter().map(|r| (r[0], r[1])));
+        let radix = RadixSplineRun::from_pairs(rows[..count].iter().map(|r| (r[0], r[1])));
         let hash = HashIndex::build(rows[..count].iter().map(|r| (r[0], r[1])));
         oracle.check(&gpu);
         oracle.check(&cpu);
@@ -271,7 +271,7 @@ fn main() -> Result<()> {
             let gpu = context.build(&source, SPEC, None)?;
             let cpu = context.build_on_cpu_radix(&source, SPEC, None)?;
             let gpu_radix = context.build_radix(&source, SPEC, None)?;
-            let radix = RadixRun::from_pairs(pairs());
+            let radix = RadixSplineRun::from_pairs(pairs());
             let hash = HashIndex::build(pairs());
             assert_eq!(hash.len(), n); // Force lazy construction before validation/timing.
             oracle.check(&gpu);
@@ -360,7 +360,7 @@ fn main() -> Result<()> {
         "context_setup_ms_excluded": setup_ms, "runs": options.runs, "warmups": 2,
         "args": std::env::args().collect::<Vec<_>>(),
         "timing": "single-thread CPU warm prepared reads; ingestion, all construction, full exact validation, lazy membership initialization and retained cursor reservation excluded; retained lookup/store/drain included; checksum enumeration, not output materialization",
-        "source": "same immutable shared u32 key/payload relation; GPU grouped RadixRun uses the native CPU read implementation; packed GPU/CPU MacRun controls retained",
+        "source": "same immutable shared u32 key/payload relation; GPU grouped RadixSplineRun uses the native CPU read implementation; packed GPU/CPU MacRun controls retained",
         "validation": "empty/singleton/u32-extrema boundary cases, complete stable occurrence sequences for every distinct key, misses and every timed count/checksum",
         "limits": "synthetic power-of-two key counts; randomized runtime hash seed; all five indexes retained; no CPU/GPU overlap; no cold latency, construction speedup or full-query claim",
         "results": records});

@@ -317,9 +317,7 @@ impl<K: Eq + Hash + Clone, const B: usize> BuildSidecar<K> for AdaptiveMembershi
     }
 }
 
-impl<K: Eq + Hash + Clone, const B: usize> SidecarBuilder<K>
-    for AdaptiveMembershipBuilder<K, B>
-{
+impl<K: Eq + Hash + Clone, const B: usize> SidecarBuilder<K> for AdaptiveMembershipBuilder<K, B> {
     type Output = AdaptiveMembership<K, B>;
 
     fn observe(&mut self, key: &K) {
@@ -331,7 +329,9 @@ impl<K: Eq + Hash + Clone, const B: usize> SidecarBuilder<K>
         self.membership.keys.insert(key.clone());
         let bytes = self.membership.keys.capacity() * (std::mem::size_of::<K>() + 1);
         if bytes != self.membership.bytes {
-            self.membership._allocation.grow(bytes - self.membership.bytes);
+            self.membership
+                ._allocation
+                .grow(bytes - self.membership.bytes);
             self.membership.bytes = bytes;
         }
     }
@@ -354,7 +354,9 @@ impl<K: Eq + Hash + Clone, const B: usize> MergeSidecarBuilder<K>
             self.membership.keys.insert(key);
             let bytes = self.membership.keys.capacity() * (std::mem::size_of::<K>() + 1);
             if bytes != self.membership.bytes {
-                self.membership._allocation.grow(bytes - self.membership.bytes);
+                self.membership
+                    ._allocation
+                    .grow(bytes - self.membership.bytes);
                 self.membership.bytes = bytes;
             }
         }
@@ -499,7 +501,11 @@ impl<K: OrderKey, const B: usize> ExactMembership<K> for AttachedDenseMembership
         match &self.form {
             AttachedMembershipForm::Hash { keys, .. } => keys.contains(&key.ordinal().into()),
             AttachedMembershipForm::Dense {
-                min, max, first_bit, words, ..
+                min,
+                max,
+                first_bit,
+                words,
+                ..
             } => {
                 let ordinal = key.ordinal();
                 if ordinal < *min || ordinal > *max {
@@ -584,9 +590,9 @@ impl<K: OrderKey, const B: usize> AttachedDenseMembershipBuilder<K, B> {
     }
 
     fn extend_range(&mut self, min: K::Ordinal, max: K::Ordinal) {
-        let (min, max) = self.range.map_or((min, max), |(lo, hi)| {
-            (lo.min(min), hi.max(max))
-        });
+        let (min, max) = self
+            .range
+            .map_or((min, max), |(lo, hi)| (lo.min(min), hi.max(max)));
         if self.sparse.is_none() {
             let span = TryInto::<usize>::try_into(max - min)
                 .ok()
@@ -596,9 +602,8 @@ impl<K: OrderKey, const B: usize> AttachedDenseMembershipBuilder<K, B> {
             } else {
                 let first_word = Into::<u128>::into(min) >> 6;
                 let last_word = Into::<u128>::into(max) >> 6;
-                let length = usize::try_from(last_word - first_word)
-                    .expect("bounded bitmap word span")
-                    + 1;
+                let length =
+                    usize::try_from(last_word - first_word).expect("bounded bitmap word span") + 1;
                 if length > self.words.capacity() {
                     // Amortized growth, capped by the budget plus word alignment.
                     let max_words = (B - 1) / 64 + 2;
@@ -630,7 +635,10 @@ impl<K: OrderKey, const B: usize> SidecarBuilder<K> for AttachedDenseMembershipB
     fn observe(&mut self, key: &K) {
         crate::count!(distinct_insertions);
         let ordinal = key.ordinal();
-        if !self.range.is_some_and(|(min, max)| min <= ordinal && ordinal <= max) {
+        if !self
+            .range
+            .is_some_and(|(min, max)| min <= ordinal && ordinal <= max)
+        {
             self.extend_range(ordinal, ordinal);
         }
         if self.sparse.is_some() {
@@ -669,7 +677,10 @@ impl<K: OrderKey, const B: usize> SidecarBuilder<K> for AttachedDenseMembershipB
         };
         #[cfg(feature = "counters")]
         crate::counters::build_cardinality(
-            self.words.iter().map(|word| word.count_ones() as usize).sum(),
+            self.words
+                .iter()
+                .map(|word| word.count_ones() as usize)
+                .sum(),
         );
         // VecDeque -> Vec preserves the allocation, rotating words in place.
         let words = Vec::from(self.words);
@@ -906,7 +917,10 @@ mod sidecar_tests {
                     assert!(filter.contains(key));
                 }
                 for key in [0, 1, 62, 63, 64, 65, 127, 128, 129, 191, u128::MAX] {
-                    assert_eq!(filter.contains(&key), left.contains(&key) || right.contains(&key));
+                    assert_eq!(
+                        filter.contains(&key),
+                        left.contains(&key) || right.contains(&key)
+                    );
                 }
             }
         }
@@ -937,7 +951,10 @@ mod sidecar_tests {
         assert_eq!(counts.distinct_insertions, 7);
         assert_eq!(counts.hash_computations, 0);
         assert_eq!(counts.keyset_staging_bytes_peak, 0);
-        assert_eq!(counts.bytes_retained_current, filter.retained_bytes() as u64);
+        assert_eq!(
+            counts.bytes_retained_current,
+            filter.retained_bytes() as u64
+        );
         drop(filter);
         assert_eq!(crate::counters::snapshot().bytes_retained_current, 0);
     }
@@ -957,7 +974,10 @@ mod sidecar_tests {
         assert_eq!(counts.distinct_insertions, 3);
         assert!(counts.hash_computations > 0);
         assert_eq!(counts.keyset_staging_bytes_peak, 0);
-        assert_eq!(counts.bytes_retained_current, filter.retained_bytes() as u64);
+        assert_eq!(
+            counts.bytes_retained_current,
+            filter.retained_bytes() as u64
+        );
         assert!(counts.bytes_retained_peak >= counts.bytes_retained_current);
         drop(filter);
         assert_eq!(crate::counters::snapshot().bytes_retained_current, 0);

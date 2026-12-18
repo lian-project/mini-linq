@@ -23,7 +23,11 @@ fn cq(tokens: TokenStream) -> cq::Program {
     syn::parse2(tokens).unwrap()
 }
 fn vo(source: &cq::Program, steps: TokenStream) -> valuation::Program {
-    syn::parse::Parser::parse2(|input: syn::parse::ParseStream| valuation::Program::parse(input, source), quote! { valuation { #steps } }).unwrap()
+    syn::parse::Parser::parse2(
+        |input: syn::parse::ParseStream| valuation::Program::parse(input, source),
+        quote! { valuation { #steps } },
+    )
+    .unwrap()
 }
 fn coarse(source: &cq::Program) -> valuation::Program {
     let steps = source
@@ -80,7 +84,10 @@ fn reduction_absorption_restores_native_inputs_and_removes_dead_support() {
         r4 = natural_join r1 with r0;
         output r4 as answer(k,v);
     }};
-    assert_eq!(target.to_token_stream().to_string(), expected.to_token_stream().to_string());
+    assert_eq!(
+        target.to_token_stream().to_string(),
+        expected.to_token_stream().to_string()
+    );
     let (reference, _) = cq_relational_lowering::compile(&query, &coarse(&query)).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     ra::check_rewrite(&reference, &target).unwrap();
@@ -125,7 +132,10 @@ fn bounded_join_absorbs_a_redundant_rhs_reduction_without_losing_its_window() {
         ("P".into(), [vec![1, 5]].into()),
         ("R".into(), [vec![1, 2], vec![1, 8], vec![2, 3]].into()),
     ]);
-    assert_eq!(oracle::evaluate_ra(&target, &db).output, [vec![1, 5, 2]].into());
+    assert_eq!(
+        oracle::evaluate_ra(&target, &db).output,
+        [vec![1, 5, 2]].into()
+    );
 }
 
 #[test]
@@ -154,7 +164,8 @@ fn ternary_guard_absorption_preserves_the_shared_restricted_witness() {
     // This is the final external-planner contract, not just the local
     // source-to-target absorption certificate.
     let analysis = valuation::contract::check(&query, &written).unwrap();
-    cq_relational_lowering::check_reference(&query, &written.valuation.steps, &analysis, &target).unwrap();
+    cq_relational_lowering::check_reference(&query, &written.valuation.steps, &analysis, &target)
+        .unwrap();
     let (reference, _) = cq_relational_lowering::compile(&query, &written).unwrap();
     ra::check_rewrite(&reference, &target).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
@@ -193,7 +204,10 @@ fn ternary_guard_absorption_preserves_the_shared_restricted_witness() {
         r13 = project r12 keep {d,i,t};
         output r13 as answer(d,i,t);
     }};
-    assert_eq!(target.to_token_stream().to_string(), expected.to_token_stream().to_string());
+    assert_eq!(
+        target.to_token_stream().to_string(),
+        expected.to_token_stream().to_string()
+    );
     assert_eq!(full_input(&target), full_input(&source));
     let full_stock = full_input(&source);
     let older_stock = source
@@ -404,18 +418,28 @@ fn absorption_checker_accepts_linear_pipes_but_policy_requires_a_direct_consumer
         output result as answer(k,v,w);
     }};
     let actual = cq_ra_rewrites::simplify_reductions(&source).unwrap();
-    assert_eq!(actual.to_token_stream().to_string(), source.to_token_stream().to_string());
+    assert_eq!(
+        actual.to_token_stream().to_string(),
+        source.to_token_stream().to_string()
+    );
     ra::check_rewrite(&source, &expected).unwrap();
     let mut reordered = expected;
     reordered.plan.definitions.swap(0, 2);
     ra::check_rewrite(&source, &reordered).unwrap();
-    assert_eq!(cq_ra_rewrites::simplify_reductions(&actual).unwrap(), actual);
+    assert_eq!(
+        cq_ra_rewrites::simplify_reductions(&actual).unwrap(),
+        actual
+    );
 }
 
 #[test]
 fn direct_absorption_policy_does_not_cross_even_nonmultiplying_operators() {
     for (extra, pipe, bypassed_pipe) in [
-        (quote!(), quote!(select d if (v > 0)), quote!(select p if (v > 0))),
+        (
+            quote!(),
+            quote!(select d if (v > 0)),
+            quote!(select p if (v > 0)),
+        ),
         (
             quote!(q = rename Q {v -> v};),
             quote!(semijoin d with q),
@@ -431,7 +455,8 @@ fn direct_absorption_policy_does_not_cross_even_nonmultiplying_operators() {
             pipe = #pipe;
             result = natural_join pipe with l;
             output result as answer(k,v);
-        }}).unwrap();
+        }})
+        .unwrap();
         let legal: ra::Program = syn::parse2(quote! { relational {
             relation P(k:i32,v:i32); relation L(k:i32); relation Q(v:i32);
             p = rename P {k -> k,v -> v};
@@ -440,9 +465,13 @@ fn direct_absorption_policy_does_not_cross_even_nonmultiplying_operators() {
             pipe = #bypassed_pipe;
             result = natural_join pipe with l;
             output result as answer(k,v);
-        }}).unwrap();
+        }})
+        .unwrap();
         let actual = cq_ra_rewrites::simplify_reductions(&source).unwrap();
-        assert_eq!(actual.to_token_stream().to_string(), source.to_token_stream().to_string());
+        assert_eq!(
+            actual.to_token_stream().to_string(),
+            source.to_token_stream().to_string()
+        );
         ra::check_rewrite(&source, &legal).unwrap();
     }
 }
@@ -469,7 +498,10 @@ fn direct_absorption_bypasses_all_shared_consumers_together() {
         output result as answer(k,v);
     }};
     let actual = cq_ra_rewrites::simplify_reductions(&source).unwrap();
-    assert_eq!(actual.to_token_stream().to_string(), expected.to_token_stream().to_string());
+    assert_eq!(
+        actual.to_token_stream().to_string(),
+        expected.to_token_stream().to_string()
+    );
     ra::check_rewrite(&source, &expected).unwrap();
 
     let blocked: ra::Program = syn::parse_quote! { relational {
@@ -482,7 +514,10 @@ fn direct_absorption_bypasses_all_shared_consumers_together() {
         result = natural_join a with b;
         output result as answer(k,v);
     }};
-    assert_eq!(cq_ra_rewrites::simplify_reductions(&blocked).unwrap(), blocked);
+    assert_eq!(
+        cq_ra_rewrites::simplify_reductions(&blocked).unwrap(),
+        blocked
+    );
 }
 
 #[test]
@@ -499,9 +534,13 @@ fn absorption_stops_at_canonicalization_and_shared_pipes() {
             #pipe
             result = natural_join pipe with l;
             output result as answer(k,v);
-        }}).unwrap();
+        }})
+        .unwrap();
         assert_eq!(
-            cq_ra_rewrites::simplify_reductions(&source).unwrap().to_token_stream().to_string(),
+            cq_ra_rewrites::simplify_reductions(&source)
+                .unwrap()
+                .to_token_stream()
+                .to_string(),
             source.to_token_stream().to_string()
         );
     }
@@ -518,7 +557,10 @@ fn absorption_requires_every_constrained_column_at_the_later_witness() {
         result = natural_join pipe with l;
         output result as answer(k,v);
     }};
-    assert_eq!(cq_ra_rewrites::simplify_reductions(&source).unwrap(), source);
+    assert_eq!(
+        cq_ra_rewrites::simplify_reductions(&source).unwrap(),
+        source
+    );
     let invalid: ra::Program = syn::parse_quote! { relational {
         relation P(k:i32,v:i32); relation L(k:i32,v:i32);
         p = rename P {k -> k,v -> v};
@@ -544,8 +586,12 @@ fn absorption_does_not_cross_opaque_or_negative_consumers() {
             #consumer
             result = natural_join pipe with l;
             output result as answer(k,v);
-        }}).unwrap();
-        assert_eq!(cq_ra_rewrites::simplify_reductions(&source).unwrap(), source);
+        }})
+        .unwrap();
+        assert_eq!(
+            cq_ra_rewrites::simplify_reductions(&source).unwrap(),
+            source
+        );
     }
 }
 

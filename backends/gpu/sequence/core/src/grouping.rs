@@ -8,11 +8,11 @@ use cq_lang_structures::{
 pub(crate) fn provider() -> cq_lang_structures::Provider {
     cq_lang_structures::provider::base::instance(
         "group_map",
-        syn::parse_quote!(::cq_gpu_sequence_runtime::group::SegmentedGroup),
+        syn::parse_quote!(::cq_gpu_sequence_runtime::group::GroupProvider),
     )
 }
 
-/// Select the GPU segmented accumulator before Sequence scheduling/printing.
+/// Select the GPU keyed accumulator before Sequence scheduling/printing.
 /// Global (keyless) folds have no accumulator-table record under STR-Group.
 /// Formal rule GPU-GroupProvider: bind the keyed accumulator in Structures before GPU translation.
 pub fn bind(physical: &cq_lang_structures::physical::Program, source: &Program) -> syn::Result<Program> {
@@ -59,7 +59,7 @@ pub fn check(physical: &cq_lang_structures::physical::Program, analysis: &Analys
         if !recorded.same_token(&expected) || analysis.facts(recorded).clone() != declared {
             return Err(syn::Error::new_spanned(
                 recorded,
-                "GPU-Group: keyed accumulator must record the group_map token (SegmentedGroup); apply GPU grouping binding before translation",
+                "GPU-Group: keyed accumulator must record the group_map token (GroupProvider); apply GPU grouping binding before translation",
             ));
         }
     }
@@ -96,9 +96,9 @@ mod tests {
                 };
                 return grouped as answer(#output_key total,rows);
             }
-            structures { providers { device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns }; radix_set = ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred }; #group_map }
+            structures { providers { device_columns = ::cq_gpu_runtime::DeviceColumns<_> { reads [], build typed, abi columns, bounds resident_columns }; radix_set = ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_directory_run::EncodedRow, (), ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()> { reads [distinct, resident], build inferred }; #group_map }
                 r host scan = @device_columns input { keys 0; columns [i64 => i64, i32 => i32, i64 => i64] } as ::cq_gpu_runtime::DeviceColumns<'static,(i64,i32,i64)> [];
-                valuation rows = @radix_set as ::gpu_datalog_runtime::RadixLayout<::gpu_datalog_runtime::radix_run::EncodedRow, (), ::gpu_datalog_runtime::radix_run::PackedRow, u64, ()>;
+                valuation rows = @radix_set as ::gpu_relational_runtime::RadixLayout<::gpu_relational_runtime::radix_directory_run::EncodedRow, (), ::gpu_relational_runtime::radix_directory_run::PackedRow, u64, ()>;
                 valuation canon = rows;
                 #accumulator
             }
@@ -145,7 +145,7 @@ mod tests {
             target
         };
         let target = respelled(syn::parse_quote!(
-            ::cq_gpu_sequence_runtime::group::SegmentedGroup<u32>
+            ::cq_gpu_sequence_runtime::group::GroupProvider<u32>
         ));
         let analysis = cq_lang_structures::contract::check(&physical, &target).unwrap();
         check(&physical, &analysis).unwrap();
@@ -163,7 +163,7 @@ mod tests {
             {
                 *recorded = cq_lang_structures::provider::base::instance(
                     "sorted_run",
-                    syn::parse_quote!(::cq_gpu_sequence_runtime::group::SegmentedGroup),
+                    syn::parse_quote!(::cq_gpu_sequence_runtime::group::GroupProvider),
                 );
             }
         }

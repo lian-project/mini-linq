@@ -136,7 +136,7 @@ impl Packing {
                 return Err("GPU arena and inputs must share a pool's memory".into());
             }
             let __cq_pool = __cq_arena.pool().clone();
-            let __cq_arena_packing = ::gpu_datalog_runtime::Packing::with_columns(
+            let __cq_arena_packing = ::gpu_relational_runtime::Packing::with_columns(
                 &[#(#columns),*])?;
         }
     }
@@ -146,7 +146,7 @@ impl Packing {
         let columns = &self.columns;
         quote! {{
             let __cq_arena = &mut (#arena);
-            let packing = ::gpu_datalog_runtime::Packing::with_columns(&[#(#columns),*])?;
+            let packing = ::gpu_relational_runtime::Packing::with_columns(&[#(#columns),*])?;
             unsafe { __cq_arena.reserve(packing, 0)?.finish(0, ::std::vec::Vec::new()) }
         }}
     }

@@ -1,5 +1,7 @@
 use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
-use cq_lang_sequence::{Catalog, CodecToken, LevelNode, Machine, Program, WitnessParents, WitnessSchedule, contract};
+use cq_lang_sequence::{
+    Catalog, CodecToken, LevelNode, Machine, Program, WitnessParents, WitnessSchedule, contract,
+};
 use cq_sequence_plan::{Advice, decompose};
 use quote::{ToTokens, quote};
 
@@ -71,7 +73,12 @@ fn catalog(structures: &Structures) -> Catalog {
         vec!["host".into(), "pool".into(), "task".into()],
     ];
     let mut catalog = Catalog {
-        codecs: vec![CodecToken { codec: None, codec_id: None, ordered: true, levels: levels.clone() }],
+        codecs: vec![CodecToken {
+            codec: None,
+            codec_id: None,
+            ordered: true,
+            levels: levels.clone(),
+        }],
         ..Catalog::default()
     };
     for declaration in &structures.structures.providers.declarations {
@@ -80,7 +87,12 @@ fn catalog(structures: &Structures) -> Catalog {
     catalog
 }
 
-fn replay(physical: &Physical, structures: &Structures, source: &Program, planned: &cq_sequence_plan::Planned) {
+fn replay(
+    physical: &Physical,
+    structures: &Structures,
+    source: &Program,
+    planned: &cq_sequence_plan::Planned,
+) {
     let mut replayed = source.clone();
     for advice in &planned.trace {
         let parsed: Advice = syn::parse2(advice.to_token_stream()).unwrap();
@@ -94,28 +106,61 @@ fn replay(physical: &Physical, structures: &Structures, source: &Program, planne
 fn planner_records_serial_only_under_evidence_within_one_warp() {
     for (rows, serial) in [(8usize, true), (32, true), (33, false)] {
         let (physical, structures, source) = stack(counted(rows));
-        let planned = decompose(&physical, &structures, &source, &machine(), &catalog(&structures)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine(),
+            &catalog(&structures),
+        )
+        .unwrap();
         let schedule = &contract::check(&planned.physical, &planned.structures, &planned.program)
             .unwrap()
             .witness_schedules["w"];
         if serial {
-            assert_eq!(*schedule, WitnessSchedule::Serial { window: rows as u128 }, "{rows} rows");
+            assert_eq!(
+                *schedule,
+                WitnessSchedule::Serial {
+                    window: rows as u128
+                },
+                "{rows} rows"
+            );
         } else {
-            assert!(matches!(schedule, WitnessSchedule::Cooperative { parents: Some(_) }), "{rows} rows: {schedule:?}");
+            assert!(
+                matches!(schedule, WitnessSchedule::Cooperative { parents: Some(_) }),
+                "{rows} rows: {schedule:?}"
+            );
         }
         replay(&physical, &structures, &source, &planned);
     }
     // No evidence: the witness stays cooperative and a host plan needs no cut.
     let (physical, structures, source) = stack(quote!());
-    let planned = decompose(&physical, &structures, &source, &machine(), &catalog(&structures)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine(),
+        &catalog(&structures),
+    )
+    .unwrap();
     assert!(planned.program.sequence.witnesses.is_empty());
-    assert!(!planned.trace.iter().any(|advice| matches!(advice, Advice::WitnessSerial { .. } | Advice::WitnessCut { .. })));
+    assert!(!planned.trace.iter().any(|advice| matches!(
+        advice,
+        Advice::WitnessSerial { .. } | Advice::WitnessCut { .. }
+    )));
 }
 
 #[test]
 fn forged_serial_schedules_are_rejected() {
     let (physical, structures, source) = stack(counted(8));
-    let planned = decompose(&physical, &structures, &source, &machine(), &catalog(&structures)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine(),
+        &catalog(&structures),
+    )
+    .unwrap();
     assert_eq!(planned.program.sequence.witnesses.len(), 1);
     // A narrower window than the evidence bound.
     let mut narrow = planned.program.clone();
@@ -136,15 +181,34 @@ fn witness_cut_stores_the_bag_parent_stream_without_canonicalizing() {
     let (physical, structures, source) = stack(quote!());
     let advice: Advice = syn::parse_quote!(witness_cut(w, parents));
     let (_, _, cut) = advice.apply(&physical, &structures, &source).unwrap();
-    let parents = cut.sequence.definitions.iter().find(|definition| definition.name == "parents").unwrap();
+    let parents = cut
+        .sequence
+        .definitions
+        .iter()
+        .find(|definition| definition.name == "parents")
+        .unwrap();
     assert_eq!(parents.term, syn::parse_quote!(store lx));
     assert_eq!(
-        contract::check(&physical, &structures, &cut).unwrap().witness_schedules["w"],
-        WitnessSchedule::Cooperative { parents: Some(WitnessParents::Stored("parents".into())) },
+        contract::check(&physical, &structures, &cut)
+            .unwrap()
+            .witness_schedules["w"],
+        WitnessSchedule::Cooperative {
+            parents: Some(WitnessParents::Stored("parents".into()))
+        },
     );
     // The cut needs one compact of a PH-Witness and a fresh producer.
-    assert!(syn::parse2::<Advice>(quote!(witness_cut(lx, other))).unwrap().apply(&physical, &structures, &source).is_err());
-    assert!(syn::parse2::<Advice>(quote!(witness_cut(w, l))).unwrap().apply(&physical, &structures, &source).is_err());
+    assert!(
+        syn::parse2::<Advice>(quote!(witness_cut(lx, other)))
+            .unwrap()
+            .apply(&physical, &structures, &source)
+            .is_err()
+    );
+    assert!(
+        syn::parse2::<Advice>(quote!(witness_cut(w, l)))
+            .unwrap()
+            .apply(&physical, &structures, &source)
+            .is_err()
+    );
 }
 
 /// `w` reads `s` for each row of the expansion `j` of host rows `l` by `r`.
@@ -194,17 +258,55 @@ fn a_dedicated_cut_stays_below_host_without_a_count_readback() {
         .unwrap();
     let level = |program: &Program| {
         let analysis = contract::check(&physical, &structures, program).unwrap();
-        let planned = decompose(&physical, &structures, program, &machine(), &catalog(&structures)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            program,
+            &machine(),
+            &catalog(&structures),
+        )
+        .unwrap();
         let graded = planned.program.graded.as_ref().unwrap();
-        let level = graded.grades.iter().find(|grade| grade.name == "parents").unwrap().level.len();
-        (analysis.witness_cut_publications, level, planned.program.to_token_stream().to_string())
+        let level = graded
+            .grades
+            .iter()
+            .find(|grade| grade.name == "parents")
+            .unwrap()
+            .level
+            .len();
+        (
+            analysis.witness_cut_publications,
+            level,
+            planned.program.to_token_stream().to_string(),
+        )
     };
     let (cuts, depth, planned) = level(&cut);
-    assert_eq!(cuts, [("parents".to_owned(), cq_lang_sequence::WitnessCutCapacity::Device)].into());
-    assert!(depth > 1, "a dedicated cut is not published at host: {planned}");
+    assert_eq!(
+        cuts,
+        [(
+            "parents".to_owned(),
+            cq_lang_sequence::WitnessCutCapacity::Device
+        )]
+        .into()
+    );
+    assert!(
+        depth > 1,
+        "a dedicated cut is not published at host: {planned}"
+    );
     let mut shared = cut.clone();
-    let at = shared.sequence.definitions.iter().position(|definition| definition.name == "w").unwrap();
-    shared.sequence.definitions.insert(at, syn::parse_quote!(other = store parents;));
+    let at = shared
+        .sequence
+        .definitions
+        .iter()
+        .position(|definition| definition.name == "w")
+        .unwrap();
+    shared
+        .sequence
+        .definitions
+        .insert(at, syn::parse_quote!(other = store parents;));
     let (cuts, _, planned) = level(&shared);
-    assert!(cuts.is_empty(), "a second reader makes the store an ordinary publication: {planned}");
+    assert!(
+        cuts.is_empty(),
+        "a second reader makes the store an ordinary publication: {planned}"
+    );
 }

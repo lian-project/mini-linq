@@ -183,7 +183,12 @@ impl<S: crate::InternedRelation> Loader<S> {
         S::Row: Ord,
     {
         let path = path.as_ref();
-        Self::parquet_interned_with_manifest(path, options, dictionaries, &crate::set_manifest::manifest_path(path))
+        Self::parquet_interned_with_manifest(
+            path,
+            options,
+            dictionaries,
+            &crate::set_manifest::manifest_path(path),
+        )
     }
 
     /// Intern with a caller-selected certificate; dictionaries retain the same
@@ -199,7 +204,11 @@ impl<S: crate::InternedRelation> Loader<S> {
         S::Row: Ord,
     {
         let mut source = crate::Parquet::<S::Source>::open_certified(
-            path.as_ref(), options, S::Source::COLUMNS, manifest, S::KEY_COLUMNS,
+            path.as_ref(),
+            options,
+            S::Source::COLUMNS,
+            manifest,
+            S::KEY_COLUMNS,
         )?;
         let certified_set = source.certified_set();
         let mut state = S::state();

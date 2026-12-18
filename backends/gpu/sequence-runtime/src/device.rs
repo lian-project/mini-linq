@@ -74,7 +74,7 @@ pub unsafe fn checked_scan(value: u32, scratch: *mut u32, overflow: *mut u32) ->
 ///
 /// # Safety
 /// All 32 lanes participate. `demand` and `overflow` are aligned writable
-/// device words, zeroed before the attempt and shared by all frontier passes.
+/// device words, zeroed before the attempt and shared by all resume passes.
 #[device]
 #[inline(always)]
 pub unsafe fn parent_ticket(live: bool, demand: *mut u32, overflow: *mut u32) -> u32 {

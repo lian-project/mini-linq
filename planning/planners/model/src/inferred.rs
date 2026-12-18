@@ -13,7 +13,9 @@ use crate::record::{self, ExportError, PlannerInput};
 
 pub const SCHEMA: &str = "cq.inferred-bounds.v1";
 
-fn error(message: impl Into<String>) -> ExportError { ExportError(message.into()) }
+fn error(message: impl Into<String>) -> ExportError {
+    ExportError(message.into())
+}
 
 /// Where the values of a block come from.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -21,7 +23,11 @@ pub enum Source {
     /// Columns of an input relation, aligned with the block's columns in
     /// increasing order. `key` are its columns aligned with the block's key:
     /// the block's value occurs among the rows that carry the key's value.
-    Input { relation: usize, columns: Vec<usize>, key: Vec<usize> },
+    Input {
+        relation: usize,
+        columns: Vec<usize>,
+        key: Vec<usize>,
+    },
     /// One closed value at one rule-head site. Two closed expressions need
     /// not be the same value when alternative derivations are unioned.
     Constant { rule: usize, column: usize },
@@ -43,18 +49,38 @@ pub struct Form {
 
 /// One step of a rule's cover: the atom, the head variables assigned to it,
 /// and the earlier assigned head variables it also holds.
-struct Step<'a> { atom: usize, taken: Vec<&'a str>, key: Vec<&'a str> }
+struct Step<'a> {
+    atom: usize,
+    taken: Vec<&'a str>,
+    key: Vec<&'a str>,
+}
 type Term = Vec<(Block, BTreeSet<Source>)>;
 
 /// A relation schema and its role in the input database, in declaration order.
-pub struct Relation { pub name: String, pub columns: Vec<String>, pub input: bool }
+pub struct Relation {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub input: bool,
+}
 /// How a head column obtains its value. Only copies and closed values
 /// admit a finite structural bound without more facts.
-pub enum Argument { Variable(String), Constant, Computed }
+pub enum Argument {
+    Variable(String),
+    Constant,
+    Computed,
+}
 /// A positive read, with the variable (if any) copied from each column.
-pub struct Atom { pub relation: usize, pub columns: Vec<Option<String>> }
+pub struct Atom {
+    pub relation: usize,
+    pub columns: Vec<Option<String>>,
+}
 /// A projected rule. Relation ordinals index the supplied declarations.
-pub struct Rule { pub head: usize, pub arguments: Vec<Argument>, pub atoms: Vec<Atom>, pub name: String }
+pub struct Rule {
+    pub head: usize,
+    pub arguments: Vec<Argument>,
+    pub atoms: Vec<Atom>,
+    pub name: String,
+}
 
 /// The rules of a program as the transfer reads them, and the forms computed
 /// so far. A form is final once computed: it depends on the program only.
@@ -65,27 +91,49 @@ pub struct Inferred {
     forms: BTreeMap<(usize, Vec<usize>), Form>,
 }
 
-
 impl Inferred {
     /// Construct the transfer graph from a front end's projected rules.
     pub fn new(relations: Vec<Relation>, rules: Vec<Rule>) -> record::Result<Self> {
         let mut heads = vec![Vec::new(); relations.len()];
         for (i, rule) in rules.iter().enumerate() {
-            let Some(head) = relations.get(rule.head) else { return Err(error(format!("undeclared head of {}", rule.name))); };
-            if head.columns.len() != rule.arguments.len() || rule.atoms.iter().any(|atom|
-                relations.get(atom.relation).is_none_or(|relation| relation.columns.len() != atom.columns.len())) {
-                return Err(error(format!("rule {} does not match its declarations", rule.name)));
+            let Some(head) = relations.get(rule.head) else {
+                return Err(error(format!("undeclared head of {}", rule.name)));
+            };
+            if head.columns.len() != rule.arguments.len()
+                || rule.atoms.iter().any(|atom| {
+                    relations
+                        .get(atom.relation)
+                        .is_none_or(|relation| relation.columns.len() != atom.columns.len())
+                })
+            {
+                return Err(error(format!(
+                    "rule {} does not match its declarations",
+                    rule.name
+                )));
             }
             heads[rule.head].push(i);
         }
-        Ok(Self { relations, rules, heads, forms: BTreeMap::new() })
+        Ok(Self {
+            relations,
+            rules,
+            heads,
+            forms: BTreeMap::new(),
+        })
     }
 
-    pub fn relations(&self) -> usize { self.relations.len() }
-    pub fn name(&self, relation: usize) -> &str { &self.relations[relation].name }
-    pub fn column_names(&self, relation: usize) -> &[String] { &self.relations[relation].columns }
+    pub fn relations(&self) -> usize {
+        self.relations.len()
+    }
+    pub fn name(&self, relation: usize) -> &str {
+        &self.relations[relation].name
+    }
+    pub fn column_names(&self, relation: usize) -> &[String] {
+        &self.relations[relation].columns
+    }
     /// Whether rules derive the relation.
-    pub fn derived(&self, relation: usize) -> bool { !self.heads[relation].is_empty() }
+    pub fn derived(&self, relation: usize) -> bool {
+        !self.heads[relation].is_empty()
+    }
     /// The relations the relation reads through positive atoms, transitively.
     fn reaches(&self, relation: usize) -> BTreeSet<usize> {
         let mut seen = BTreeSet::new();
@@ -93,25 +141,36 @@ impl Inferred {
         while let Some(next) = stack.pop() {
             for &rule in &self.heads[next] {
                 for atom in &self.rules[rule].atoms {
-                    if seen.insert(atom.relation) { stack.push(atom.relation); }
+                    if seen.insert(atom.relation) {
+                        stack.push(atom.relation);
+                    }
                 }
             }
         }
         seen
     }
     /// Whether the relation depends on itself through positive atoms.
-    pub fn recursive(&self, relation: usize) -> bool { self.reaches(relation).contains(&relation) }
+    pub fn recursive(&self, relation: usize) -> bool {
+        self.reaches(relation).contains(&relation)
+    }
     /// The relations mutually recursive with the relation, itself included.
     pub fn component(&self, relation: usize) -> BTreeSet<usize> {
-        let mut component: BTreeSet<usize> = self.reaches(relation).into_iter()
-            .filter(|&other| self.reaches(other).contains(&relation)).collect();
+        let mut component: BTreeSet<usize> = self
+            .reaches(relation)
+            .into_iter()
+            .filter(|&other| self.reaches(other).contains(&relation))
+            .collect();
         component.insert(relation);
         component
     }
-    pub fn index(&self, name: &str) -> Option<usize> { self.relations.iter().position(|known| known.name == name) }
+    pub fn index(&self, name: &str) -> Option<usize> {
+        self.relations.iter().position(|known| known.name == name)
+    }
 
     /// A relation with loaded rows only: its degrees are certified facts.
-    fn loaded(&self, relation: usize) -> bool { self.relations[relation].input && !self.derived(relation) }
+    fn loaded(&self, relation: usize) -> bool {
+        self.relations[relation].input && !self.derived(relation)
+    }
 
     /// The rule's cover of the head variables at `columns`: each variable is
     /// assigned to one positive atom that holds it. `Err` is why none exists.
@@ -119,32 +178,84 @@ impl Inferred {
         let mut remaining = Vec::<&str>::new();
         for &column in columns {
             match &rule.arguments[column] {
-                Argument::Variable(name) => if !remaining.contains(&name.as_str()) { remaining.push(name); },
+                Argument::Variable(name) => {
+                    if !remaining.contains(&name.as_str()) {
+                        remaining.push(name);
+                    }
+                }
                 Argument::Constant => {}
-                Argument::Computed => return Err(format!("{}: head column {} is computed from query variables",
-                    rule.name, self.relations[rule.head].columns[column])),
+                Argument::Computed => {
+                    return Err(format!(
+                        "{}: head column {} is computed from query variables",
+                        rule.name, self.relations[rule.head].columns[column]
+                    ));
+                }
             }
         }
         let mut assigned = Vec::<&str>::new();
         let mut cover = Vec::new();
         while !remaining.is_empty() {
-            let holds = |atom: &Atom, name: &str| atom.columns.iter().flatten().any(|held| held == name);
+            let holds =
+                |atom: &Atom, name: &str| atom.columns.iter().flatten().any(|held| held == name);
             let held = |atom: &Atom| remaining.iter().filter(|name| holds(atom, name)).count();
             // Most variables first, then an input before a derived relation,
             // then the least relation name and head columns held: a choice
             // the body's written order does not change. Body order decides
             // only between atoms alike in all of these.
-            let head = |name: &str| rule.arguments.iter().position(|argument| matches!(argument, Argument::Variable(held) if held == name));
-            let shape = |atom: &Atom| (self.name(atom.relation), atom.columns.iter().enumerate()
-                .filter_map(|(column, held)| held.as_deref().and_then(head).map(|head| (column, head))).collect::<Vec<_>>());
-            let (at, atom) = rule.atoms.iter().enumerate()
-                .max_by_key(|(at, atom)| (held(atom), !self.derived(atom.relation), std::cmp::Reverse((shape(atom), *at))))
+            let head = |name: &str| {
+                rule.arguments.iter().position(
+                    |argument| matches!(argument, Argument::Variable(held) if held == name),
+                )
+            };
+            let shape = |atom: &Atom| {
+                (
+                    self.name(atom.relation),
+                    atom.columns
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(column, held)| {
+                            held.as_deref().and_then(head).map(|head| (column, head))
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            };
+            let (at, atom) = rule
+                .atoms
+                .iter()
+                .enumerate()
+                .max_by_key(|(at, atom)| {
+                    (
+                        held(atom),
+                        !self.derived(atom.relation),
+                        std::cmp::Reverse((shape(atom), *at)),
+                    )
+                })
                 .filter(|(_, atom)| held(atom) > 0)
-                .ok_or_else(|| format!("{}: no positive atom holds head variable {}", rule.name, remaining[0]))?;
-            let (taken, rest): (Vec<&str>, Vec<&str>) = remaining.iter().copied().partition(|name| holds(atom, name));
-            let key = if self.loaded(atom.relation) { assigned.iter().copied().filter(|name| holds(atom, name)).collect() } else { Vec::new() };
+                .ok_or_else(|| {
+                    format!(
+                        "{}: no positive atom holds head variable {}",
+                        rule.name, remaining[0]
+                    )
+                })?;
+            let (taken, rest): (Vec<&str>, Vec<&str>) = remaining
+                .iter()
+                .copied()
+                .partition(|name| holds(atom, name));
+            let key = if self.loaded(atom.relation) {
+                assigned
+                    .iter()
+                    .copied()
+                    .filter(|name| holds(atom, name))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             assigned.extend(&taken);
-            cover.push(Step { atom: at, taken, key });
+            cover.push(Step {
+                atom: at,
+                taken,
+                key,
+            });
             remaining = rest;
         }
         Ok(cover)
@@ -155,11 +266,16 @@ impl Inferred {
         let mut reads = Vec::new();
         for &rule in &self.heads[relation] {
             let rule = &self.rules[rule];
-            let Ok(cover) = self.cover(rule, columns) else { continue; };
+            let Ok(cover) = self.cover(rule, columns) else {
+                continue;
+            };
             for step in cover {
                 let atom = &rule.atoms[step.atom];
-                if self.loaded(atom.relation) { continue; }
-                let mut assigned: Vec<usize> = step.taken.iter().map(|name| position(atom, name)).collect();
+                if self.loaded(atom.relation) {
+                    continue;
+                }
+                let mut assigned: Vec<usize> =
+                    step.taken.iter().map(|name| position(atom, name)).collect();
                 assigned.sort_unstable();
                 reads.push((atom.relation, assigned));
             }
@@ -172,51 +288,131 @@ impl Inferred {
     fn transfer(&self, rule_index: usize, columns: &[usize]) -> Result<Vec<Term>, String> {
         let rule = &self.rules[rule_index];
         let cover = self.cover(rule, columns)?;
-        let heads = |name: &str| -> Vec<usize> { columns.iter().copied()
-            .filter(|&column| matches!(&rule.arguments[column], Argument::Variable(held) if held == name)).collect() };
-        let mut terms: Vec<Term> = vec![columns.iter()
-            .filter(|&&column| matches!(rule.arguments[column], Argument::Constant))
-            .map(|&column| ((vec![column], Vec::new()), BTreeSet::from([Source::Constant { rule: rule_index, column }]))).collect()];
+        let heads = |name: &str| -> Vec<usize> {
+            columns.iter().copied()
+            .filter(|&column| matches!(&rule.arguments[column], Argument::Variable(held) if held == name)).collect()
+        };
+        let mut terms: Vec<Term> = vec![
+            columns
+                .iter()
+                .filter(|&&column| matches!(rule.arguments[column], Argument::Constant))
+                .map(|&column| {
+                    (
+                        (vec![column], Vec::new()),
+                        BTreeSet::from([Source::Constant {
+                            rule: rule_index,
+                            column,
+                        }]),
+                    )
+                })
+                .collect(),
+        ];
         for step in cover {
             let atom = &rule.atoms[step.atom];
             if self.loaded(atom.relation) {
                 // (head column, source column) of the block and of its key.
-                let mut block: Vec<(usize, usize)> = step.taken.iter()
-                    .flat_map(|name| heads(name).into_iter().map(|head| (head, position(atom, name)))).collect();
+                let mut block: Vec<(usize, usize)> = step
+                    .taken
+                    .iter()
+                    .flat_map(|name| {
+                        heads(name)
+                            .into_iter()
+                            .map(|head| (head, position(atom, name)))
+                    })
+                    .collect();
                 block.sort_unstable();
-                let mut key: Vec<(usize, usize)> = step.key.iter().map(|name| (heads(name)[0], position(atom, name))).collect();
+                let mut key: Vec<(usize, usize)> = step
+                    .key
+                    .iter()
+                    .map(|name| (heads(name)[0], position(atom, name)))
+                    .collect();
                 key.sort_unstable();
-                let source = Source::Input { relation: atom.relation,
-                    columns: block.iter().map(|&(_, source)| source).collect(), key: key.iter().map(|&(_, source)| source).collect() };
-                let placed: Block = (block.iter().map(|&(head, _)| head).collect(), key.iter().map(|&(head, _)| head).collect());
-                for term in &mut terms { term.push((placed.clone(), BTreeSet::from([source.clone()]))); }
+                let source = Source::Input {
+                    relation: atom.relation,
+                    columns: block.iter().map(|&(_, source)| source).collect(),
+                    key: key.iter().map(|&(_, source)| source).collect(),
+                };
+                let placed: Block = (
+                    block.iter().map(|&(head, _)| head).collect(),
+                    key.iter().map(|&(head, _)| head).collect(),
+                );
+                for term in &mut terms {
+                    term.push((placed.clone(), BTreeSet::from([source.clone()])));
+                }
                 continue;
             }
-            let mut assigned: Vec<usize> = step.taken.iter().map(|name| position(atom, name)).collect();
+            let mut assigned: Vec<usize> =
+                step.taken.iter().map(|name| position(atom, name)).collect();
             assigned.sort_unstable();
-            let form = self.forms.get(&(atom.relation, assigned)).ok_or("internal: form read before it was scheduled")?;
-            if let Some(reason) = &form.unknown { return Err(reason.clone()); }
+            let form = self
+                .forms
+                .get(&(atom.relation, assigned))
+                .ok_or("internal: form read before it was scheduled")?;
+            if let Some(reason) = &form.unknown {
+                return Err(reason.clone());
+            }
             let mut extended = Vec::new();
             for (blocks, sources) in &form.terms {
                 // Carry each block of the atom to the head columns of its variables.
-                let carried: Term = blocks.iter().zip(sources).map(|((block, key), sources)| {
-                    let variable = |column: usize| atom.columns[column].as_deref().expect("assigned column holds a variable");
-                    let mut pairs: Vec<(usize, usize)> = block.iter().enumerate()
-                        .flat_map(|(within, &column)| heads(variable(column)).into_iter().map(move |head| (head, within))).collect();
-                    pairs.sort_unstable();
-                    let mut keys: Vec<(usize, usize)> = key.iter().enumerate()
-                        .map(|(within, &column)| (heads(variable(column))[0], within)).collect();
-                    keys.sort_unstable();
-                    let sources = sources.iter().map(|source| match source {
-                        Source::Constant { .. } => source.clone(),
-                        Source::Input { relation, columns, key } => Source::Input { relation: *relation,
-                            columns: pairs.iter().map(|&(_, within)| columns[within]).collect(),
-                            key: keys.iter().map(|&(_, within)| key[within]).collect() },
-                    }).collect();
-                    ((pairs.into_iter().map(|(head, _)| head).collect(), keys.into_iter().map(|(head, _)| head).collect()), sources)
-                }).collect();
+                let carried: Term = blocks
+                    .iter()
+                    .zip(sources)
+                    .map(|((block, key), sources)| {
+                        let variable = |column: usize| {
+                            atom.columns[column]
+                                .as_deref()
+                                .expect("assigned column holds a variable")
+                        };
+                        let mut pairs: Vec<(usize, usize)> = block
+                            .iter()
+                            .enumerate()
+                            .flat_map(|(within, &column)| {
+                                heads(variable(column))
+                                    .into_iter()
+                                    .map(move |head| (head, within))
+                            })
+                            .collect();
+                        pairs.sort_unstable();
+                        let mut keys: Vec<(usize, usize)> = key
+                            .iter()
+                            .enumerate()
+                            .map(|(within, &column)| (heads(variable(column))[0], within))
+                            .collect();
+                        keys.sort_unstable();
+                        let sources = sources
+                            .iter()
+                            .map(|source| match source {
+                                Source::Constant { .. } => source.clone(),
+                                Source::Input {
+                                    relation,
+                                    columns,
+                                    key,
+                                } => Source::Input {
+                                    relation: *relation,
+                                    columns: pairs
+                                        .iter()
+                                        .map(|&(_, within)| columns[within])
+                                        .collect(),
+                                    key: keys.iter().map(|&(_, within)| key[within]).collect(),
+                                },
+                            })
+                            .collect();
+                        (
+                            (
+                                pairs.into_iter().map(|(head, _)| head).collect(),
+                                keys.into_iter().map(|(head, _)| head).collect(),
+                            ),
+                            sources,
+                        )
+                    })
+                    .collect();
                 for term in &terms {
-                    extended.push(term.iter().cloned().chain(carried.iter().cloned()).collect());
+                    extended.push(
+                        term.iter()
+                            .cloned()
+                            .chain(carried.iter().cloned())
+                            .collect(),
+                    );
                 }
             }
             terms = extended;
@@ -227,43 +423,73 @@ impl Inferred {
     /// Compute `F(relation, columns)` and every form it reads, as the least
     /// fixpoint of the transfers.
     fn ensure(&mut self, relation: usize, columns: &[usize]) {
-        if self.forms.contains_key(&(relation, columns.to_vec())) { return; }
+        if self.forms.contains_key(&(relation, columns.to_vec())) {
+            return;
+        }
         let mut pending = BTreeSet::new();
         let mut stack = vec![(relation, columns.to_vec())];
         while let Some(key) = stack.pop() {
-            if self.forms.contains_key(&key) || !pending.insert(key.clone()) { continue; }
+            if self.forms.contains_key(&key) || !pending.insert(key.clone()) {
+                continue;
+            }
             stack.extend(self.reads(key.0, &key.1));
         }
-        for key in &pending { self.forms.insert(key.clone(), Form::default()); }
+        for key in &pending {
+            self.forms.insert(key.clone(), Form::default());
+        }
         loop {
             let mut changed = false;
             for key in &pending {
-                if self.forms[key].unknown.is_some() { continue; }
+                if self.forms[key].unknown.is_some() {
+                    continue;
+                }
                 let (relation, columns) = (key.0, &key.1);
                 let mut terms = Vec::new();
                 let mut unknown = None;
                 // Loaded rows are their own source.
                 if self.relations[relation].input {
-                    terms.push(vec![((columns.clone(), Vec::new()), BTreeSet::from([Source::Input { relation, columns: columns.clone(), key: Vec::new() }]))]);
+                    terms.push(vec![(
+                        (columns.clone(), Vec::new()),
+                        BTreeSet::from([Source::Input {
+                            relation,
+                            columns: columns.clone(),
+                            key: Vec::new(),
+                        }]),
+                    )]);
                 }
                 for &rule in &self.heads[relation] {
                     match self.transfer(rule, columns) {
                         Ok(found) => terms.extend(found),
-                        Err(reason) => { unknown = Some(reason); break; }
+                        Err(reason) => {
+                            unknown = Some(reason);
+                            break;
+                        }
                     }
                 }
                 let form = self.forms.get_mut(key).expect("scheduled form");
-                if let Some(reason) = unknown { form.unknown = Some(reason); changed = true; continue; }
+                if let Some(reason) = unknown {
+                    form.unknown = Some(reason);
+                    changed = true;
+                    continue;
+                }
                 for mut term in terms {
                     term.sort();
-                    let (blocks, sources): (Vec<Block>, Vec<BTreeSet<Source>>) = term.into_iter().unzip();
-                    let held = form.terms.entry(blocks).or_insert_with(|| { changed = true; vec![BTreeSet::new(); sources.len()] });
+                    let (blocks, sources): (Vec<Block>, Vec<BTreeSet<Source>>) =
+                        term.into_iter().unzip();
+                    let held = form.terms.entry(blocks).or_insert_with(|| {
+                        changed = true;
+                        vec![BTreeSet::new(); sources.len()]
+                    });
                     for (held, found) in held.iter_mut().zip(sources) {
-                        for source in found { changed |= held.insert(source); }
+                        for source in found {
+                            changed |= held.insert(source);
+                        }
                     }
                 }
             }
-            if !changed { break; }
+            if !changed {
+                break;
+            }
         }
     }
 
@@ -279,28 +505,82 @@ impl Inferred {
     /// the source, `_` elsewhere.
     pub fn render(&self, relation: usize, form: &Form) -> Vec<String> {
         let named = |column: usize| self.relations[relation].columns[column].as_str();
-        form.terms.iter().map(|(blocks, sources)| blocks.iter().zip(sources).map(|((block, keyed), sources)| {
-            let alternatives: Vec<String> = sources.iter().map(|source| match source {
-                Source::Constant { rule, column } => format!("const({}:{column})", self.rules[*rule].name),
-                Source::Input { relation: input, columns, key } => {
-                    let arguments: Vec<String> = (0..self.relations[*input].columns.len()).map(|at| {
-                        let fed: Vec<&str> = block.iter().zip(columns).filter(|(_, source)| **source == at).map(|(&column, _)| named(column)).collect();
-                        let keys: Vec<String> = keyed.iter().zip(key).filter(|(_, source)| **source == at).map(|(&column, _)| format!("[{}]", named(column))).collect();
-                        if fed.is_empty() && keys.is_empty() { "_".into() }
-                        else { fed.into_iter().map(str::to_string).chain(keys).collect::<Vec<_>>().join("=") }
-                    }).collect();
-                    format!("{}({})", self.name(*input), arguments.join(","))
-                }
-            }).collect();
-            if alternatives.len() == 1 { alternatives.into_iter().next().unwrap() } else { format!("{{{}}}", alternatives.join(" | ")) }
-        }).collect::<Vec<_>>().join(", ")).collect()
+        form.terms
+            .iter()
+            .map(|(blocks, sources)| {
+                blocks
+                    .iter()
+                    .zip(sources)
+                    .map(|((block, keyed), sources)| {
+                        let alternatives: Vec<String> = sources
+                            .iter()
+                            .map(|source| match source {
+                                Source::Constant { rule, column } => {
+                                    format!("const({}:{column})", self.rules[*rule].name)
+                                }
+                                Source::Input {
+                                    relation: input,
+                                    columns,
+                                    key,
+                                } => {
+                                    let arguments: Vec<String> = (0..self.relations[*input]
+                                        .columns
+                                        .len())
+                                        .map(|at| {
+                                            let fed: Vec<&str> = block
+                                                .iter()
+                                                .zip(columns)
+                                                .filter(|(_, source)| **source == at)
+                                                .map(|(&column, _)| named(column))
+                                                .collect();
+                                            let keys: Vec<String> = keyed
+                                                .iter()
+                                                .zip(key)
+                                                .filter(|(_, source)| **source == at)
+                                                .map(|(&column, _)| format!("[{}]", named(column)))
+                                                .collect();
+                                            if fed.is_empty() && keys.is_empty() {
+                                                "_".into()
+                                            } else {
+                                                fed.into_iter()
+                                                    .map(str::to_string)
+                                                    .chain(keys)
+                                                    .collect::<Vec<_>>()
+                                                    .join("=")
+                                            }
+                                        })
+                                        .collect();
+                                    format!("{}({})", self.name(*input), arguments.join(","))
+                                }
+                            })
+                            .collect();
+                        if alternatives.len() == 1 {
+                            alternatives.into_iter().next().unwrap()
+                        } else {
+                            format!("{{{}}}", alternatives.join(" | "))
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .collect()
     }
 
-    fn direct(&mut self, facts: &InputFacts, relation: usize, columns: &[usize]) -> Result<Certified, String> {
+    fn direct(
+        &mut self,
+        facts: &InputFacts,
+        relation: usize,
+        columns: &[usize],
+    ) -> Result<Certified, String> {
         self.ensure(relation, columns);
         let form = &self.forms[&(relation, columns.to_vec())];
-        if let Some(reason) = &form.unknown { return Err(reason.clone()); }
-        let mut total = Certified { value: BigInt::zero(), citations: BTreeSet::new() };
+        if let Some(reason) = &form.unknown {
+            return Err(reason.clone());
+        }
+        let mut total = Certified {
+            value: BigInt::zero(),
+            citations: BTreeSet::new(),
+        };
         for sources in form.terms.values() {
             let mut product = BigInt::one();
             for block in sources {
@@ -320,36 +600,68 @@ impl Inferred {
     /// `D_q(C)`: a certified bound on the distinct values of the relation's
     /// projection onto `columns`. All columns give its rows. `Err` is why no
     /// bound exists.
-    pub fn support(&mut self, facts: &InputFacts, relation: usize, columns: &BTreeSet<usize>) -> Result<Certified, String> {
+    pub fn support(
+        &mut self,
+        facts: &InputFacts,
+        relation: usize,
+        columns: &BTreeSet<usize>,
+    ) -> Result<Certified, String> {
         let columns: Vec<usize> = columns.iter().copied().collect();
-        if columns.is_empty() { return Ok(Certified { value: BigInt::one(), citations: BTreeSet::new() }); }
+        if columns.is_empty() {
+            return Ok(Certified {
+                value: BigInt::one(),
+                citations: BTreeSet::new(),
+            });
+        }
         let joint = self.direct(facts, relation, &columns)?;
-        if columns.len() == 1 { return Ok(joint); }
+        if columns.len() == 1 {
+            return Ok(joint);
+        }
         // Each column alone: D_q(C) <= prod D_q({c}).
-        let mut separate = Certified { value: BigInt::one(), citations: BTreeSet::new() };
+        let mut separate = Certified {
+            value: BigInt::one(),
+            citations: BTreeSet::new(),
+        };
         for &column in &columns {
             let single = self.direct(facts, relation, &[column])?;
             separate.value *= single.value;
             separate.citations.extend(single.citations);
         }
-        Ok(if separate.value < joint.value { separate } else { joint })
+        Ok(if separate.value < joint.value {
+            separate
+        } else {
+            joint
+        })
     }
 
     /// `M_q(K) <= D_q(columns \ K)`.
-    pub fn degree(&mut self, facts: &InputFacts, relation: usize, key: &BTreeSet<usize>) -> Result<Certified, String> {
-        let rest: BTreeSet<usize> = (0..self.relations[relation].columns.len()).filter(|column| !key.contains(column)).collect();
+    pub fn degree(
+        &mut self,
+        facts: &InputFacts,
+        relation: usize,
+        key: &BTreeSet<usize>,
+    ) -> Result<Certified, String> {
+        let rest: BTreeSet<usize> = (0..self.relations[relation].columns.len())
+            .filter(|column| !key.contains(column))
+            .collect();
         self.support(facts, relation, &rest)
     }
 }
 
 /// The first column of the atom that holds the variable.
 fn position(atom: &Atom, name: &str) -> usize {
-    atom.columns.iter().position(|held| held.as_deref() == Some(name)).expect("cover assigns a held variable")
+    atom.columns
+        .iter()
+        .position(|held| held.as_deref() == Some(name))
+        .expect("cover assigns a held variable")
 }
 
 /// A certified upper bound and the input facts it cites.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Certified { pub value: BigInt, pub citations: BTreeSet<String> }
+pub struct Certified {
+    pub value: BigInt,
+    pub citations: BTreeSet<String>,
+}
 
 /// Certified upper bounds of the input relations: rows, and per column the
 /// distinct values and the most rows one value has. Indexed by declaration
@@ -365,23 +677,52 @@ impl InputFacts {
     /// `min(U_e, prod_j D_e(j))`; under a key also `M_e(k)` for each key
     /// column; 1 for a constant.
     fn support(&self, program: &Inferred, source: &Source) -> Result<Certified, String> {
-        let Source::Input { relation, columns, key } = source else {
-            return Ok(Certified { value: BigInt::one(), citations: BTreeSet::new() });
+        let Source::Input {
+            relation,
+            columns,
+            key,
+        } = source
+        else {
+            return Ok(Certified {
+                value: BigInt::one(),
+                citations: BTreeSet::new(),
+            });
         };
         let columns: BTreeSet<usize> = columns.iter().copied().collect();
-        let single = |(count, id): &(u64, String)| Certified { value: BigInt::from(*count), citations: BTreeSet::from([id.clone()]) };
-        let mut candidates: Vec<Certified> = self.rows.get(relation).map(single).into_iter().collect();
-        let distinct: Option<Vec<&(u64, String)>> = columns.iter().map(|column| self.distinct.get(&(*relation, *column))).collect();
+        let single = |(count, id): &(u64, String)| Certified {
+            value: BigInt::from(*count),
+            citations: BTreeSet::from([id.clone()]),
+        };
+        let mut candidates: Vec<Certified> =
+            self.rows.get(relation).map(single).into_iter().collect();
+        let distinct: Option<Vec<&(u64, String)>> = columns
+            .iter()
+            .map(|column| self.distinct.get(&(*relation, *column)))
+            .collect();
         if let Some(distinct) = distinct {
             candidates.push(Certified {
-                value: distinct.iter().map(|(count, _)| BigInt::from(*count)).product(),
+                value: distinct
+                    .iter()
+                    .map(|(count, _)| BigInt::from(*count))
+                    .product(),
                 citations: distinct.iter().map(|(_, id)| id.clone()).collect(),
             });
         }
         // The rows of one key value hold at most that many block values.
-        candidates.extend(key.iter().filter_map(|column| self.degree.get(&(*relation, *column))).map(single));
-        candidates.into_iter().min_by(|left, right| left.value.cmp(&right.value))
-            .ok_or_else(|| format!("no certified row or distinct fact for input {}", program.name(*relation)))
+        candidates.extend(
+            key.iter()
+                .filter_map(|column| self.degree.get(&(*relation, *column)))
+                .map(single),
+        );
+        candidates
+            .into_iter()
+            .min_by(|left, right| left.value.cmp(&right.value))
+            .ok_or_else(|| {
+                format!(
+                    "no certified row or distinct fact for input {}",
+                    program.name(*relation)
+                )
+            })
     }
 }
 
@@ -418,28 +759,58 @@ pub struct InferredReport {
 }
 
 /// Structural bounds of every derived relation from the facts of its bound inputs.
-pub fn analyze(input: &PlannerInput, evidence: &DatasetEvidence, mut inferred: Inferred, facts: &InputFacts) -> record::Result<InferredReport> {
+pub fn analyze(
+    input: &PlannerInput,
+    evidence: &DatasetEvidence,
+    mut inferred: Inferred,
+    facts: &InputFacts,
+) -> record::Result<InferredReport> {
     let mut relations = Vec::new();
-    let derived: Vec<usize> = (0..inferred.relations()).filter(|&relation| inferred.derived(relation)).collect();
+    let derived: Vec<usize> = (0..inferred.relations())
+        .filter(|&relation| inferred.derived(relation))
+        .collect();
     for relation in derived {
         let all: BTreeSet<usize> = (0..inferred.column_names(relation).len()).collect();
         let rows = inferred.support(facts, relation, &all);
-        let mut citations = rows.as_ref().map(|bound| bound.citations.clone()).unwrap_or_default();
-        let columns = all.iter().map(|&column| {
-            let distinct = inferred.support(facts, relation, &BTreeSet::from([column])).ok();
-            if let Some(bound) = &distinct { citations.extend(bound.citations.iter().cloned()); }
-            InferredColumn { column: inferred.column_names(relation)[column].clone(), distinct: distinct.map(|bound| bound.value.to_string()) }
-        }).collect();
+        let mut citations = rows
+            .as_ref()
+            .map(|bound| bound.citations.clone())
+            .unwrap_or_default();
+        let columns = all
+            .iter()
+            .map(|&column| {
+                let distinct = inferred
+                    .support(facts, relation, &BTreeSet::from([column]))
+                    .ok();
+                if let Some(bound) = &distinct {
+                    citations.extend(bound.citations.iter().cloned());
+                }
+                InferredColumn {
+                    column: inferred.column_names(relation)[column].clone(),
+                    distinct: distinct.map(|bound| bound.value.to_string()),
+                }
+            })
+            .collect();
         let form = inferred.form(relation, &all).clone();
         relations.push(InferredRelation {
-            relation: inferred.name(relation).into(), recursive: inferred.recursive(relation),
-            unknown: rows.as_ref().err().cloned(), rows: rows.ok().map(|bound| bound.value.to_string()),
-            columns, form: inferred.render(relation, &form), citations,
+            relation: inferred.name(relation).into(),
+            recursive: inferred.recursive(relation),
+            unknown: rows.as_ref().err().cloned(),
+            rows: rows.ok().map(|bound| bound.value.to_string()),
+            columns,
+            form: inferred.render(relation, &form),
+            citations,
         });
     }
     Ok(InferredReport {
-        schema: SCHEMA.into(), input_hash: input.input_hash.clone(),
-        evidence_hash: record::sha256(evidence.canonical_json().map_err(|e| error(e.to_string()))?),
-        dataset_hash: evidence.dataset.hash.clone(), relations,
+        schema: SCHEMA.into(),
+        input_hash: input.input_hash.clone(),
+        evidence_hash: record::sha256(
+            evidence
+                .canonical_json()
+                .map_err(|e| error(e.to_string()))?,
+        ),
+        dataset_hash: evidence.dataset.hash.clone(),
+        relations,
     })
 }

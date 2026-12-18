@@ -184,7 +184,8 @@ fn recursion_owns_non_copy_delta_rows_and_hoists_leaves_once() {
             relation reach(x:Name);
             reach(x) :- Seed(x); reach(y) :- reach(x), Edge(x,y);
         }
-    }.collect();
+    }
+    .collect();
     assert_eq!(aliased, result);
 }
 

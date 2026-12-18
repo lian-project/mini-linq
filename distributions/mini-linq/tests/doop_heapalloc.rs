@@ -62,7 +62,13 @@ fn default_plan(options: cq_order::Options, semijoins: cq_reduce::Reductions) ->
     let ordered = cq_order::compile(&normal, &options).unwrap();
     cq_order::check(&normal, &ordered, &options).unwrap();
     let reduced = cq_reduce::compile(&normal, &ordered, &cq_reduce::Options { semijoins }).unwrap();
-    cq_reduce::check(&normal, &ordered, &reduced, &cq_reduce::Options { semijoins }).unwrap();
+    cq_reduce::check(
+        &normal,
+        &ordered,
+        &reduced,
+        &cq_reduce::Options { semijoins },
+    )
+    .unwrap();
     let (plan, steps) = cq_relational_lowering::compile(&normal, &reduced).unwrap();
     cq_relational_lowering::check(&normal, &reduced, &plan, &steps).unwrap();
     plan
@@ -103,7 +109,7 @@ fn default_plan_is_output_bounded() {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
         split: cq_order::Split::Coarse,
     };
-    let plan = default_plan(options, cq_reduce::Reductions::Masks);
+    let plan = default_plan(options, cq_reduce::Reductions::PartialReducer);
     assert_output_bounded(&plan, "plan");
 }
 

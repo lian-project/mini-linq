@@ -82,7 +82,10 @@ mod tests {
         assert!(selective_build(7, 20, 35));
         assert!(selective_build(usize::MAX, usize::MAX, 100));
         assert!(!selective_build(usize::MAX, usize::MAX, 35));
-        assert_eq!(selective_build_statistic(u64::MAX, usize::MAX, 100), usize::BITS == 64);
+        assert_eq!(
+            selective_build_statistic(u64::MAX, usize::MAX, 100),
+            usize::BITS == 64
+        );
         assert!(!selective_build_statistic(u64::MAX, usize::MAX, 35));
     }
 }

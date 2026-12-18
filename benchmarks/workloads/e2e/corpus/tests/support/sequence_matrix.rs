@@ -34,20 +34,20 @@ macro_rules! sequence_hosts {
         sequence_row!(slice_000, $plan, $join, $intersection, [[take] slice []],
             [], [], []);
         sequence_row!(slice_111, $plan, $join, $intersection, [[take] slice []],
-            [cq_rewrites::canon_prefixes,],
+            [cq_rewrites::eager_distinct,],
             [cq_workload_passes::sorted_payload,], [cq_rewrites::lazy_semijoins,]);
         sequence_row!(positional_011, $plan, $join, $intersection, [[take] slice [positional]],
             [], [cq_workload_passes::sorted_payload,], [cq_rewrites::lazy_semijoins,]);
         sequence_row!(positional_100, $plan, $join, $intersection, [[take] slice [positional]],
-            [cq_rewrites::canon_prefixes,], [], []);
+            [cq_rewrites::eager_distinct,], [], []);
         sequence_row!(hashmap_001, $plan, $join, $intersection, [[take_hash] map []],
             [], [], [cq_rewrites::lazy_semijoins,]);
         sequence_row!(hashmap_110, $plan, $join, $intersection, [[take_hash] map []],
-            [cq_rewrites::canon_prefixes,], [cq_workload_passes::sorted_payload,], []);
+            [cq_rewrites::eager_distinct,], [cq_workload_passes::sorted_payload,], []);
         sequence_row!(btreemap_010, $plan, $join, $intersection, [[take_btree] map []],
             [], [cq_workload_passes::sorted_payload,], []);
         sequence_row!(btreemap_101, $plan, $join, $intersection, [[take_btree] map []],
-            [cq_rewrites::canon_prefixes,], [], [cq_rewrites::lazy_semijoins,]);
+            [cq_rewrites::eager_distinct,], [], [cq_rewrites::lazy_semijoins,]);
     };
     (ordered; $plan:tt, $join:tt, $intersection:tt) => {
         sequence_row!(btreemap_000, $plan, $join, $intersection, [[take_btree] map []],
@@ -55,12 +55,12 @@ macro_rules! sequence_hosts {
         sequence_row!(btreemap_011, $plan, $join, $intersection, [[take_btree] map []],
             [], [cq_workload_passes::sorted_payload,], [cq_rewrites::lazy_semijoins,]);
         sequence_row!(btreemap_111, $plan, $join, $intersection, [[take_btree] map []],
-            [cq_rewrites::canon_prefixes,], [cq_workload_passes::sorted_payload,],
+            [cq_rewrites::eager_distinct,], [cq_workload_passes::sorted_payload,],
             [cq_rewrites::lazy_semijoins,]);
         sequence_row!(btreemap_101, $plan, $join, $intersection, [[take_btree] map []],
-            [cq_rewrites::canon_prefixes,], [], [cq_rewrites::lazy_semijoins,]);
+            [cq_rewrites::eager_distinct,], [], [cq_rewrites::lazy_semijoins,]);
         sequence_row!(btreemap_110, $plan, $join, $intersection, [[take_btree] map []],
-            [cq_rewrites::canon_prefixes,], [cq_workload_passes::sorted_payload,], []);
+            [cq_rewrites::eager_distinct,], [cq_workload_passes::sorted_payload,], []);
     };
 }
 macro_rules! sequence_matrix {

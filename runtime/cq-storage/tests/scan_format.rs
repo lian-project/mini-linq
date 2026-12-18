@@ -384,7 +384,11 @@ fn checked_bounded_masks_preserve_live_prefix_domain_and_intersection() {
     for live in [0, 1, 1024, 1027, values.len()] {
         let view = column.checked_view(domain(), live).unwrap();
         for test in [TestMode::Encoded, TestMode::DecodeToCode] {
-            for prune in [PruneMode::None, PruneMode::BlockMinMax, PruneMode::VectorMinMax] {
+            for prune in [
+                PruneMode::None,
+                PruneMode::BlockMinMax,
+                PruneMode::VectorMinMax,
+            ] {
                 let first = Predicate::Window {
                     lo: Bound::Included(0i64.ordinal()),
                     hi: Bound::Unbounded,
@@ -395,15 +399,25 @@ fn checked_bounded_masks_preserve_live_prefix_domain_and_intersection() {
                 for start in (0..live).step_by(VECTOR_ROWS) {
                     let len = VECTOR_ROWS.min(live - start);
                     mask[..len].fill(1);
-                    view.intersect_mask(domain().id, start, &mut mask[..len], &first, prune, test).unwrap();
-                    view.intersect_mask(domain().id, start, &mut mask[..len], &second, prune, test).unwrap();
-                    actual.extend(mask[..len].iter().enumerate().filter_map(
-                        |(local, &yes)| (yes != 0).then_some(start + local),
-                    ));
+                    view.intersect_mask(domain().id, start, &mut mask[..len], &first, prune, test)
+                        .unwrap();
+                    view.intersect_mask(domain().id, start, &mut mask[..len], &second, prune, test)
+                        .unwrap();
+                    actual.extend(
+                        mask[..len]
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(local, &yes)| (yes != 0).then_some(start + local)),
+                    );
                 }
-                let expected: Vec<_> = values[..live].iter().enumerate().filter_map(|(row, value)| {
-                    (oracle(&first, value.ordinal()) && oracle(&second, value.ordinal())).then_some(row)
-                }).collect();
+                let expected: Vec<_> = values[..live]
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(row, value)| {
+                        (oracle(&first, value.ordinal()) && oracle(&second, value.ordinal()))
+                            .then_some(row)
+                    })
+                    .collect();
                 assert_eq!(actual, expected);
                 assert_eq!(
                     view.intersect_mask(domain().id, live, &mut [], &first, prune, test),
@@ -411,13 +425,30 @@ fn checked_bounded_masks_preserve_live_prefix_domain_and_intersection() {
                 );
             }
         }
-        let wrong = DomainId { version: domain().id.version + 1, ..domain().id };
+        let wrong = DomainId {
+            version: domain().id.version + 1,
+            ..domain().id
+        };
         assert_eq!(
-            view.intersect_mask(wrong, 0, &mut [], &Predicate::Point(0), PruneMode::None, TestMode::Encoded),
+            view.intersect_mask(
+                wrong,
+                0,
+                &mut [],
+                &Predicate::Point(0),
+                PruneMode::None,
+                TestMode::Encoded
+            ),
             Err(FormatError::Domain),
         );
         assert_eq!(
-            view.intersect_mask(domain().id, live, &mut [1], &Predicate::Point(0), PruneMode::None, TestMode::Encoded),
+            view.intersect_mask(
+                domain().id,
+                live,
+                &mut [1],
+                &Predicate::Point(0),
+                PruneMode::None,
+                TestMode::Encoded
+            ),
             Err(FormatError::Position),
         );
     }
@@ -427,8 +458,12 @@ fn checked_bounded_masks_preserve_live_prefix_domain_and_intersection() {
 fn requested_summary_capability_is_not_an_implicit_fallback() {
     for (block, vector) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut builder = ScanColumnBuilder::<u64, Bytes>::with_domain(
-            BlockRows::new(1024).unwrap(), block, vector, domain(),
-        ).unwrap();
+            BlockRows::new(1024).unwrap(),
+            block,
+            vector,
+            domain(),
+        )
+        .unwrap();
         builder.extend([1, 2, 3]);
         let column = builder.finish();
         let view = column.checked_view(domain(), 3).unwrap();
@@ -440,7 +475,14 @@ fn requested_summary_capability_is_not_an_implicit_fallback() {
             ] {
                 for initial in [[1; 3], [0; 3]] {
                     let mut mask = initial;
-                    let result = view.intersect_mask(domain().id, 0, &mut mask, &Predicate::Point(2), prune, test);
+                    let result = view.intersect_mask(
+                        domain().id,
+                        0,
+                        &mut mask,
+                        &Predicate::Point(2),
+                        prune,
+                        test,
+                    );
                     if available {
                         assert!(result.is_ok());
                         assert_eq!(mask, [0, initial[1], 0]);
@@ -450,7 +492,11 @@ fn requested_summary_capability_is_not_an_implicit_fallback() {
                 }
                 assert_eq!(
                     view.intersect_mask(domain().id, 3, &mut [], &Predicate::Point(2), prune, test),
-                    if available { Ok(Classification::Disqualified) } else { Err(FormatError::SummaryCount) },
+                    if available {
+                        Ok(Classification::Disqualified)
+                    } else {
+                        Err(FormatError::SummaryCount)
+                    },
                 );
             }
         }
@@ -471,16 +517,34 @@ fn checked_metadata_uses_only_the_selected_summary_level() {
                 for (prune, expected) in [
                     (PruneMode::None, Classification::Ambivalent),
                     (PruneMode::BlockMinMax, Classification::Ambivalent),
-                    (PruneMode::VectorMinMax, if live == 1 { Classification::Qualified } else { Classification::Disqualified }),
+                    (
+                        PruneMode::VectorMinMax,
+                        if live == 1 {
+                            Classification::Qualified
+                        } else {
+                            Classification::Disqualified
+                        },
+                    ),
                 ] {
                     let mut mask = [1; VECTOR_ROWS];
                     mask[3] = 0;
                     assert_eq!(
-                        imported.intersect_mask(domain().id, start, &mut mask, &Predicate::Point(point), prune, test),
+                        imported.intersect_mask(
+                            domain().id,
+                            start,
+                            &mut mask,
+                            &Predicate::Point(point),
+                            prune,
+                            test
+                        ),
                         Ok(expected),
                     );
                     assert_eq!(mask[3], 0);
-                    assert!(mask.iter().enumerate().all(|(index, &lane)| lane == if index == 3 { 0 } else { live }));
+                    assert!(
+                        mask.iter()
+                            .enumerate()
+                            .all(|(index, &lane)| lane == if index == 3 { 0 } else { live })
+                    );
                 }
             }
         }

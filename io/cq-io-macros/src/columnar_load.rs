@@ -76,7 +76,11 @@ fn generate(declarations: Declarations) -> syn::Result<proc_macro2::TokenStream>
             .columns
             .iter()
             .map(|field| {
-                if field.family.as_ref().is_some_and(|family| family == "bytes") {
+                if field
+                    .family
+                    .as_ref()
+                    .is_some_and(|family| family == "bytes")
+                {
                     quote!(::cq_storage::scan::Bytes)
                 } else {
                     quote!(::cq_storage::scan::Plain)

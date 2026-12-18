@@ -430,12 +430,12 @@ mod tests {
 
     #[test]
     fn routed_sidecars_publish_once_and_share_one_completed_filter() {
-        use cq_storage::{MergeSidecarBuilder, SidecarBuilder};
-        use cq_storage::{
-            AdaptiveMembership, BuildSidecar, BuildWithSidecar, ExactMembership,
-            IndexRead, ProjectedSidecar,
-        };
         use cq_storage::sharded::{Index, Sharded, route_index};
+        use cq_storage::{
+            AdaptiveMembership, BuildSidecar, BuildWithSidecar, ExactMembership, IndexRead,
+            ProjectedSidecar,
+        };
+        use cq_storage::{MergeSidecarBuilder, SidecarBuilder};
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         struct Counted<'a, B> {
@@ -474,35 +474,34 @@ mod tests {
                         ] {
                             let chunks = rows.chunks(2).map(<[_]>::to_vec).collect();
                             let router = |key: &(u64, u64), n| route_index(key, n);
-                            let parts = route_by(owned_tiles(chunks), count, |row, n| {
-                                router(&row.0, n)
-                            });
+                            let parts =
+                                route_by(owned_tiles(chunks), count, |row, n| router(&row.0, n));
                             let built = AtomicUsize::new(0);
                             let consumed = AtomicUsize::new(0);
                             let observed = AtomicUsize::new(0);
                             let finished = AtomicUsize::new(0);
-                            let (index, filter) =
-                                Sharded::build_from_parts_with_router_and_sidecar(
-                                    &parts,
-                                    |part, builder| {
-                                        built.fetch_add(1, Ordering::Relaxed);
-                                        Index::build_with_sidecar::<true, true>(
-                                            part.iter().copied().inspect(|_| {
-                                                consumed.fetch_add(1, Ordering::Relaxed);
-                                            }),
-                                            builder,
-                                        ).0
-                                    },
-                                    router,
-                                    || Counted {
-                                        inner: ProjectedSidecar::new(
-                                            AdaptiveMembership::<u64, 64>::sidecar_builder(),
-                                            |key: &(u64, u64)| &key.1,
-                                        ),
-                                        observed: &observed,
-                                        finished: &finished,
-                                    },
-                                );
+                            let (index, filter) = Sharded::build_from_parts_with_router_and_sidecar(
+                                &parts,
+                                |part, builder| {
+                                    built.fetch_add(1, Ordering::Relaxed);
+                                    Index::build_with_sidecar::<true, true>(
+                                        part.iter().copied().inspect(|_| {
+                                            consumed.fetch_add(1, Ordering::Relaxed);
+                                        }),
+                                        builder,
+                                    )
+                                    .0
+                                },
+                                router,
+                                || Counted {
+                                    inner: ProjectedSidecar::new(
+                                        AdaptiveMembership::<u64, 64>::sidecar_builder(),
+                                        |key: &(u64, u64)| &key.1,
+                                    ),
+                                    observed: &observed,
+                                    finished: &finished,
+                                },
+                            );
                             assert_eq!(built.load(Ordering::Relaxed), count);
                             assert_eq!(consumed.load(Ordering::Relaxed), rows.len());
                             assert_eq!(observed.load(Ordering::Relaxed), rows.len());
@@ -537,8 +536,8 @@ mod tests {
 
     #[test]
     fn routed_runs_share_borrowed_point_and_interval_filters() {
-        use cq_storage::{Build, IndexRead, RunFilterView, SortedRun};
         use cq_storage::sharded::{Sharded, route_index};
+        use cq_storage::{Build, IndexRead, RunFilterView, SortedRun};
 
         for count in [1, 7, 32] {
             for rows in [
@@ -546,9 +545,7 @@ mod tests {
                 vec![(1u64, 2u64), (1, 2), (1, 3), (9, 4), (u64::MAX, 5)],
             ] {
                 let chunks = rows.chunks(2).map(<[_]>::to_vec).collect();
-                let parts = route_by(owned_tiles(chunks), count, |row, n| {
-                    route_index(&row.0, n)
-                });
+                let parts = route_by(owned_tiles(chunks), count, |row, n| route_index(&row.0, n));
                 let builds = std::sync::atomic::AtomicUsize::new(0);
                 let consumed = std::sync::atomic::AtomicUsize::new(0);
                 let index = Sharded::build_from_parts_with_router(
@@ -563,7 +560,10 @@ mod tests {
                 );
                 let filter = RunFilterView::new(&index, |key| key);
                 assert_eq!(builds.load(std::sync::atomic::Ordering::Relaxed), count);
-                assert_eq!(consumed.load(std::sync::atomic::Ordering::Relaxed), rows.len());
+                assert_eq!(
+                    consumed.load(std::sync::atomic::Ordering::Relaxed),
+                    rows.len()
+                );
                 let address = &filter as *const _ as usize;
                 let answers = map_tiles(IndexedTiles::new(17, |n| n), &|_| {
                     assert_eq!(&filter as *const _ as usize, address);
@@ -587,7 +587,10 @@ mod tests {
                 expected.sort_unstable();
                 assert!(answers.iter().all(|answer| *answer == expected));
                 assert_eq!(builds.load(std::sync::atomic::Ordering::Relaxed), count);
-                assert_eq!(consumed.load(std::sync::atomic::Ordering::Relaxed), expected.len());
+                assert_eq!(
+                    consumed.load(std::sync::atomic::Ordering::Relaxed),
+                    expected.len()
+                );
             }
         }
     }

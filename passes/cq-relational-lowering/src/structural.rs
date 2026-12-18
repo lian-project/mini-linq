@@ -17,10 +17,7 @@ pub(super) fn reference(
     if steps.iter().any(|step| matches!(step, vo::Step::Block(..))) {
         return super::block_contract::reference(source, steps);
     }
-    let declarations: HashMap<_, _> = source
-        .inputs()
-        .map(|d| (symbol_name(&d.name), d))
-        .collect();
+    let declarations: HashMap<_, _> = source.inputs().map(|d| (symbol_name(&d.name), d)).collect();
     let mut schedule = Emitter::default();
     let mut relations = HashMap::new();
     for (clause, atom) in &analysis.atoms {
@@ -32,10 +29,7 @@ pub(super) fn reference(
             .filter_map(|(c, a)| cq::rust::variable(a).map(|v| (c.name.clone(), v.clone())))
             .collect::<Vec<_>>();
         let constants = super::occurrence_constants(declaration, atom, &source.query.captures);
-        relations.insert(
-            *clause,
-            schedule.atom(&atom.relation, &mapping, constants),
-        );
+        relations.insert(*clause, schedule.atom(&atom.relation, &mapping, constants));
     }
     let hypergraph = cq::hypergraph::Analysis::of(source);
     let mut prefix = None;
@@ -224,7 +218,11 @@ impl Emitter {
             input: Self::name(input),
             keep_token: Default::default(),
             attributes_brace: Default::default(),
-            attributes: attributes.iter().filter(|name| seen.insert(symbol_name(name))).cloned().collect(),
+            attributes: attributes
+                .iter()
+                .filter(|name| seen.insert(symbol_name(name)))
+                .cloned()
+                .collect(),
         })))
     }
 
@@ -348,7 +346,10 @@ impl Emitter {
         });
         self.push(ra::Operator::Union(Box::new(ra::Union {
             union_token: Default::default(),
-            operands: operands.iter().map(|operand| Self::name(*operand)).collect(),
+            operands: operands
+                .iter()
+                .map(|operand| Self::name(*operand))
+                .collect(),
             origin: Some(origin),
         })))
     }
@@ -359,7 +360,9 @@ impl Emitter {
         let attributes: Vec<Ident> = source.query.valuation_variables().cloned().collect();
         let mut output = self.project(input, &attributes);
         if let Some(group) = &source.query.group {
-            output = self.push(ra::Operator::Group(Box::new(group.operator(Self::name(output)))));
+            output = self.push(ra::Operator::Group(Box::new(
+                group.operator(Self::name(output)),
+            )));
         }
         let mut live = BTreeSet::from([output]);
         for index in (0..=output).rev() {
@@ -372,7 +375,10 @@ impl Emitter {
                     .operands
                     .iter()
                     .chain(u.origin.iter().flat_map(|o| {
-                        o.over.iter().map(|c| &c.prefix).chain(o.domain.iter().map(|d| &d.input))
+                        o.over
+                            .iter()
+                            .map(|c| &c.prefix)
+                            .chain(o.domain.iter().map(|d| &d.input))
                     }))
                     .collect(),
                 ra::Operator::Anti(a) => vec![&a.left, &a.right],

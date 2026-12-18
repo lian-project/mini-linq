@@ -1,6 +1,6 @@
 //! `join-lab caps`: machine caps of this GPU (see DESIGN.md).
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::caps::caps_kernels as kernels;
 use std::sync::Arc;
 use std::time::Instant;
@@ -88,7 +88,7 @@ fn caps(pool: &Arc<Pool>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let pool = gpu_datalog_runtime::thread_pool()?;
+    let pool = gpu_relational_runtime::thread_pool()?;
     match std::env::args().nth(1).as_deref() {
         Some("caps") | None => caps(&pool),
         Some(other) => Err(format!("unknown command {other}").into()),

@@ -63,8 +63,12 @@ fn rejected(program: &Program, rule: &str) {
 
 fn rewrite(source: &Program, target: &Program) -> syn::Result<()> {
     cq_lang_sequence::check_rewrite(
-        &source.physical, &source.structures, &source.program,
-        &target.physical, &target.structures, &target.program,
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &target.physical,
+        &target.structures,
+        &target.program,
     )
 }
 
@@ -94,13 +98,21 @@ fn dropping_the_answer_canon_is_rejected() {
         r3 = map r3 r2; __sequence_output = store r3;
     });
     rejected(&target, "BE-Output");
-    assert!(rewrite(&source, &target).unwrap_err().to_string().contains("BE-Output"));
+    assert!(
+        rewrite(&source, &target)
+            .unwrap_err()
+            .to_string()
+            .contains("BE-Output")
+    );
 }
 
 #[test]
 fn the_output_must_denote_the_returned_result() {
     // E2: `r1` has the answer's columns but is not Physical's returned `r3`.
-    rejected(&join(quote!(r1 = rows r1; __sequence_output = store r1;)), "BE-Output");
+    rejected(
+        &join(quote!(r1 = rows r1; __sequence_output = store r1;)),
+        "BE-Output",
+    );
     rejected(
         &join(quote!(r0 = rows r0; r1 = rows r1; r2 = flatten lookup r1 [a] r0;)),
         "BE-Output",

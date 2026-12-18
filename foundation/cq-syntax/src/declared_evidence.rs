@@ -8,7 +8,10 @@ use cq_evidence as evidence;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use std::{cell::RefCell, collections::BTreeSet, sync::Arc};
-use syn::{Ident, LitStr, Token, parse::{Parse, ParseStream}};
+use syn::{
+    Ident, LitStr, Token,
+    parse::{Parse, ParseStream},
+};
 
 pub mod kw {
     syn::custom_keyword!(declared_evidence);
@@ -29,7 +32,10 @@ impl Parse for EvidenceView {
             "full" => Ok(Self::Full),
             "delta" => Ok(Self::Delta),
             "subset" => Ok(Self::Subset),
-            _ => Err(syn::Error::new_spanned(name, "expected full, delta, or subset evidence view")),
+            _ => Err(syn::Error::new_spanned(
+                name,
+                "expected full, delta, or subset evidence view",
+            )),
         }
     }
 }
@@ -80,15 +86,27 @@ impl Parse for RelationBinding {
         let view = input.parse()?;
         let columns;
         syn::bracketed!(columns in input);
-        let columns = columns.parse_terminated(ColumnBinding::parse, Token![,])?
-            .into_iter().collect();
+        let columns = columns
+            .parse_terminated(ColumnBinding::parse, Token![,])?
+            .into_iter()
+            .collect();
         input.parse::<Token![;]>()?;
-        Ok(Self { relation, source, view, columns })
+        Ok(Self {
+            relation,
+            source,
+            view,
+            columns,
+        })
     }
 }
 impl ToTokens for RelationBinding {
     fn to_tokens(&self, tokens: &mut TokenStream) {
-        let Self { relation, source, view, columns } = self;
+        let Self {
+            relation,
+            source,
+            view,
+            columns,
+        } = self;
         tokens.extend(quote!(#relation = #source #view [#(#columns),*];));
     }
 }
@@ -101,10 +119,12 @@ pub struct DeclaredEvidence {
 }
 impl DeclaredEvidence {
     pub fn from_json(json: &str, bindings: Vec<RelationBinding>) -> syn::Result<Self> {
-        let document = evidence::parse_json(json).map_err(|error| {
-            syn::Error::new(proc_macro2::Span::call_site(), error.to_string())
-        })?;
-        Ok(Self { document: Arc::new(document), bindings })
+        let document = evidence::parse_json(json)
+            .map_err(|error| syn::Error::new(proc_macro2::Span::call_site(), error.to_string()))?;
+        Ok(Self {
+            document: Arc::new(document),
+            bindings,
+        })
     }
 
     /// Validate names and complete target-column coverage. Rust types remain
@@ -112,35 +132,69 @@ impl DeclaredEvidence {
     pub fn check(&self, declarations: &[RelationDecl]) -> syn::Result<()> {
         // The document is immutable behind its `Arc`: one check serves
         // every occurrence that shares it.
-        if !CHECKED.with(|checked| checked.borrow().as_ref().is_some_and(|document| Arc::ptr_eq(document, &self.document))) {
-            self.document.check().map_err(|error| syn::Error::new_spanned(self, error.to_string()))?;
+        if !CHECKED.with(|checked| {
+            checked
+                .borrow()
+                .as_ref()
+                .is_some_and(|document| Arc::ptr_eq(document, &self.document))
+        }) {
+            self.document
+                .check()
+                .map_err(|error| syn::Error::new_spanned(self, error.to_string()))?;
             CHECKED.with(|checked| *checked.borrow_mut() = Some(Arc::clone(&self.document)));
         }
         let mut seen = BTreeSet::new();
         for binding in &self.bindings {
             let name = symbol_name(&binding.relation);
             if !seen.insert(name.clone()) {
-                return Err(syn::Error::new_spanned(binding, "duplicate evidence input binding"));
+                return Err(syn::Error::new_spanned(
+                    binding,
+                    "duplicate evidence input binding",
+                ));
             }
-            let declaration = declarations.iter().find(|d| symbol_name(&d.name) == name)
-                .ok_or_else(|| syn::Error::new_spanned(binding, "evidence binds an undeclared compiler relation"))?;
-            let relation = self.document.relations.get(&binding.source)
-                .ok_or_else(|| syn::Error::new_spanned(binding, "evidence binds an unknown dataset relation"))?;
+            let declaration = declarations
+                .iter()
+                .find(|d| symbol_name(&d.name) == name)
+                .ok_or_else(|| {
+                    syn::Error::new_spanned(
+                        binding,
+                        "evidence binds an undeclared compiler relation",
+                    )
+                })?;
+            let relation = self
+                .document
+                .relations
+                .get(&binding.source)
+                .ok_or_else(|| {
+                    syn::Error::new_spanned(binding, "evidence binds an unknown dataset relation")
+                })?;
             let mut targets = BTreeSet::new();
             let mut sources = BTreeSet::new();
             for column in &binding.columns {
                 let target = symbol_name(&column.column);
                 if !targets.insert(target.clone()) || !sources.insert(&column.source) {
-                    return Err(syn::Error::new_spanned(column, "duplicate evidence column binding"));
+                    return Err(syn::Error::new_spanned(
+                        column,
+                        "duplicate evidence column binding",
+                    ));
                 }
-                if !declaration.columns.iter().any(|c| symbol_name(&c.name) == target)
+                if !declaration
+                    .columns
+                    .iter()
+                    .any(|c| symbol_name(&c.name) == target)
                     || !relation.columns.contains_key(&column.source)
                 {
-                    return Err(syn::Error::new_spanned(column, "unknown compiler or dataset evidence column"));
+                    return Err(syn::Error::new_spanned(
+                        column,
+                        "unknown compiler or dataset evidence column",
+                    ));
                 }
             }
             if targets.len() != declaration.columns.len() {
-                return Err(syn::Error::new_spanned(binding, "evidence binding must cover every compiler input column"));
+                return Err(syn::Error::new_spanned(
+                    binding,
+                    "evidence binding must cover every compiler input column",
+                ));
             }
         }
         Ok(())
@@ -166,17 +220,33 @@ impl DeclaredEvidence {
         let Some(binding) = self.bindings.iter().find(|b| b.relation == *source) else {
             return Ok(None);
         };
-        let columns = target.columns.iter().map(|column| {
-            binding.columns.iter().find(|b| b.column == column.name).cloned()
-                .ok_or_else(|| syn::Error::new_spanned(column, "projected input has no evidence column correspondence"))
-        }).collect::<syn::Result<Vec<_>>>()?;
+        let columns = target
+            .columns
+            .iter()
+            .map(|column| {
+                binding
+                    .columns
+                    .iter()
+                    .find(|b| b.column == column.name)
+                    .cloned()
+                    .ok_or_else(|| {
+                        syn::Error::new_spanned(
+                            column,
+                            "projected input has no evidence column correspondence",
+                        )
+                    })
+            })
+            .collect::<syn::Result<Vec<_>>>()?;
         let view = match (binding.view, view) {
             (EvidenceView::Subset, _) => EvidenceView::Subset,
             (EvidenceView::Delta, EvidenceView::Full) => EvidenceView::Delta,
             (_, requested) => requested,
         };
         Ok(Some(RelationBinding {
-            relation: target.name.clone(), source: binding.source.clone(), view, columns,
+            relation: target.name.clone(),
+            source: binding.source.clone(),
+            view,
+            columns,
         }))
     }
 }
@@ -204,12 +274,20 @@ impl Parse for DeclaredEvidence {
             bindings.push(body.parse()?);
         }
         let source = json.to_string();
-        let parsed = PARSED.with(|parsed| parsed.borrow().as_ref().filter(|(text, _)| *text == source).map(|(_, document)| Arc::clone(document)));
+        let parsed = PARSED.with(|parsed| {
+            parsed
+                .borrow()
+                .as_ref()
+                .filter(|(text, _)| *text == source)
+                .map(|(_, document)| Arc::clone(document))
+        });
         let document = match parsed {
             Some(document) => document,
             None => {
                 let text: LitStr = syn::parse2(json.to_token_stream())?;
-                let document = Self::from_json(&text.value(), Vec::new()).map_err(|error| syn::Error::new_spanned(&json, error))?.document;
+                let document = Self::from_json(&text.value(), Vec::new())
+                    .map_err(|error| syn::Error::new_spanned(&json, error))?
+                    .document;
                 PARSED.with(|parsed| *parsed.borrow_mut() = Some((source, Arc::clone(&document))));
                 document
             }
@@ -221,12 +299,18 @@ impl ToTokens for DeclaredEvidence {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let json: proc_macro2::Literal = PRINTED.with(|printed| {
             let mut printed = printed.borrow_mut();
-            if let Some((_, literal)) = printed.as_ref().filter(|(document, _)| Arc::ptr_eq(document, &self.document)) {
+            if let Some((_, literal)) = printed
+                .as_ref()
+                .filter(|(document, _)| Arc::ptr_eq(document, &self.document))
+            {
                 return literal.parse().expect("the text of a printed literal");
             }
             // Serialization is total for this string/integer data model. Do not
             // call check here: even malformed records must print in diagnostics.
-            let literal = proc_macro2::Literal::string(&serde_json::to_string(self.document.as_ref()).expect("evidence is JSON-serializable"));
+            let literal = proc_macro2::Literal::string(
+                &serde_json::to_string(self.document.as_ref())
+                    .expect("evidence is JSON-serializable"),
+            );
             *printed = Some((Arc::clone(&self.document), literal.to_string()));
             literal
         });
@@ -235,5 +319,9 @@ impl ToTokens for DeclaredEvidence {
     }
 }
 pub fn parse_optional(input: ParseStream<'_>) -> syn::Result<Option<DeclaredEvidence>> {
-    if input.peek(kw::declared_evidence) { input.parse().map(Some) } else { Ok(None) }
+    if input.peek(kw::declared_evidence) {
+        input.parse().map(Some)
+    } else {
+        Ok(None)
+    }
 }

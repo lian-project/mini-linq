@@ -834,11 +834,11 @@ fn inverse_dead_expansion_accepts_independent_names_but_preserves_keys_and_predi
     assert!(ra::check_rewrite(&source, &dropped_predicate).is_err());
 
     let mut changed_key = target.clone();
-    changed_key.plan.definitions.insert(
-        5, syn::parse_quote!(keyless = project matched keep {y};),
-    );
-    changed_key.plan.definitions[6].operator =
-        syn::parse_quote!(semijoin rows with keyless);
+    changed_key
+        .plan
+        .definitions
+        .insert(5, syn::parse_quote!(keyless = project matched keep {y};));
+    changed_key.plan.definitions[6].operator = syn::parse_quote!(semijoin rows with keyless);
     ra::contract::check(&changed_key).unwrap();
     assert!(ra::check_rewrite(&source, &changed_key).is_err());
 }
@@ -916,7 +916,10 @@ fn split_views_preserve_correlations_not_join_association() {
         yz = natural_join py with s;
         out = natural_join px with yz; output out as answer(x,y,z);
     }};
-    assert_eq!(syn::parse2::<ra::Program>(target.to_token_stream()).unwrap(), target);
+    assert_eq!(
+        syn::parse2::<ra::Program>(target.to_token_stream()).unwrap(),
+        target
+    );
     ra::check_rewrite(&source, &target).unwrap();
     ra::check_rewrite(&target, &source).unwrap();
     let correlated: ra::Program = syn::parse_quote! { relational {
@@ -933,12 +936,17 @@ fn split_views_preserve_correlations_not_join_association() {
 /// restricted row. `rejoin` names the row joined back (`s` restricted, `a`
 /// unrestricted); `None` is the written, unsplit branch.
 fn union_split_after_rust(keep: &str, rejoin: Option<&str>) -> ra::Program {
-    let mut text = String::from("relational { relation A(x:i32,y:i32); relation B(x:i32,y:i32); u = unit;");
+    let mut text =
+        String::from("relational { relation A(x:i32,y:i32); relation B(x:i32,y:i32); u = unit;");
     for (i, relation) in ["A", "B"].into_iter().enumerate() {
-        text += &format!("a{i} = rename {relation} {{x -> x{i}, y -> y}}; s{i} = select a{i} if (y > 0);");
+        text += &format!(
+            "a{i} = rename {relation} {{x -> x{i}, y -> y}}; s{i} = select a{i} if (y > 0);"
+        );
         let bind = format!("b{i} = bind j{i} with v: i32 = (*x{i}) scope [x{i}];");
         text += &match rejoin {
-            None => format!("j{i} = natural_join u with s{i}; {bind} p{i} = project b{i} keep {{{keep}}};"),
+            None => format!(
+                "j{i} = natural_join u with s{i}; {bind} p{i} = project b{i} keep {{{keep}}};"
+            ),
             Some(row) => format!(
                 "q{i} = project s{i} keep {{x{i}}}; j{i} = natural_join u with q{i}; {bind}
                  k{i} = natural_join b{i} with {row}{i}; p{i} = project k{i} keep {{{keep}}};"
@@ -1207,18 +1215,27 @@ fn bounded_membership_filters_the_witness_before_hiding_it() {
     }};
     ra::check_rewrite(&reference, &program).unwrap();
     let mut missing_guard = program.clone();
-    let ra::Operator::Bounded(read) = &mut missing_guard.plan.definitions[2].operator else { unreachable!() };
+    let ra::Operator::Bounded(read) = &mut missing_guard.plan.definitions[2].operator else {
+        unreachable!()
+    };
     read.predicates.pop();
-    assert!(ra::check_rewrite(&reference,&missing_guard).is_err());
+    assert!(ra::check_rewrite(&reference, &missing_guard).is_err());
 }
 
 #[test]
 fn bounded_reads_reject_unjustified_windows_or_witnesses() {
     fn rejects(edit: impl FnOnce(&mut ra::BoundedJoin)) {
         let mut p = stabbing_membership();
-        let ra::Operator::Bounded(read) = &mut p.plan.definitions[2].operator else { unreachable!() };
+        let ra::Operator::Bounded(read) = &mut p.plan.definitions[2].operator else {
+            unreachable!()
+        };
         edit(read);
-        assert!(ra::contract::check(&p).unwrap_err().to_string().contains("RA-Bounded"));
+        assert!(
+            ra::contract::check(&p)
+                .unwrap_err()
+                .to_string()
+                .contains("RA-Bounded")
+        );
     }
     rejects(|r| r.key.clear());
     rejects(|r| r.search.column = syn::parse_quote!(k));
@@ -1245,10 +1262,19 @@ fn bounded_restrictions_need_a_witness_on_the_same_right_rows() {
         output result as answer(k,v);
     }};
     let reference = ra::erase_bounded(&p).unwrap();
-    let ra::Operator::Select(group) = &reference.plan.definitions[1].operator else { panic!("grouped range selection") };
+    let ra::Operator::Select(group) = &reference.plan.definitions[1].operator else {
+        panic!("grouped range selection")
+    };
     assert_eq!(group.condition, syn::parse_quote!(v >= 7, v < 20));
     drop(reference);
-    let ra::Operator::Bounded(read) = &mut p.plan.definitions[3].operator else { unreachable!() };
+    let ra::Operator::Bounded(read) = &mut p.plan.definitions[3].operator else {
+        unreachable!()
+    };
     read.right = syn::parse_quote!(r);
-    assert!(ra::contract::check(&p).unwrap_err().to_string().contains("restriction not enforced"));
+    assert!(
+        ra::contract::check(&p)
+            .unwrap_err()
+            .to_string()
+            .contains("restriction not enforced")
+    );
 }

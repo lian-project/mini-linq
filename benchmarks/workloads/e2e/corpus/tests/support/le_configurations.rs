@@ -49,7 +49,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [9, 0, 1, 1, 0, 1, 1, 1, 1];
         pipeline_configuration! { $case, golden_scenarios; planner: [le];
         merge: [];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [cq_rewrites::smallest_intersections,];
         host: [take] slice [positional];
         payload: [cq_workload_passes::sorted_payload,];
@@ -61,7 +61,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [9, 0, 1, 1, 2, 1, 0, 1, 0];
         pipeline_configuration! { $case, golden_scenarios; planner: [le];
         merge: [];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [cq_rewrites::smallest_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
@@ -84,7 +84,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [9, 1, 1, 0, 1, 1, 1, 0, 0];
         pipeline_configuration! { $case, golden_scenarios; planner: [le];
         merge: [cq_rewrites::merge_joins,];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [];
         host: [take_hash] map [];
         payload: [cq_workload_passes::sorted_payload,];
@@ -95,7 +95,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [9, 1, 1, 1, 2, 1, 1, 0, 0];
         pipeline_configuration! { $case, golden_scenarios; planner: [le];
         merge: [cq_rewrites::merge_joins,];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [cq_rewrites::smallest_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
@@ -151,7 +151,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [10, 0, 1, 1, 0, 1, 1, 1, 1];
         pipeline_configuration! { $case, golden_scenarios; planner: [le_runs];
         merge: [];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [cq_rewrites::smallest_intersections,];
         host: [take] slice [positional];
         payload: [cq_workload_passes::sorted_payload,];
@@ -163,7 +163,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [10, 0, 1, 1, 2, 1, 0, 1, 0];
         pipeline_configuration! { $case, golden_scenarios; planner: [le_runs];
         merge: [];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [cq_rewrites::smallest_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
@@ -186,7 +186,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [10, 1, 1, 0, 1, 1, 1, 0, 0];
         pipeline_configuration! { $case, golden_scenarios; planner: [le_runs];
         merge: [cq_rewrites::merge_joins,];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [];
         host: [take_hash] map [];
         payload: [cq_workload_passes::sorted_payload,];
@@ -197,7 +197,7 @@ macro_rules! le_configuration {
         pub const CONFIG: [usize; 9] = [10, 1, 1, 1, 2, 1, 1, 0, 0];
         pipeline_configuration! { $case, golden_scenarios; planner: [le_runs];
         merge: [cq_rewrites::merge_joins,];
-        canon: [cq_rewrites::canon_prefixes,];
+        canon: [cq_rewrites::eager_distinct,];
         intersection: [cq_rewrites::smallest_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];

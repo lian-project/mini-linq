@@ -84,7 +84,11 @@ impl Known {
     /// The negation's step and its requested position in the plan without
     /// it: after read k and the bindings and filters that follow it.
     /// Formal rule O-KnownResolve: The selector names a top-level negation of a plan with WF-VO binding facts, read k exists, and the negation's logical variables are bound at the requested boundary.
-    fn resolve(&self, cq: &cq::Program, program: &valuation::Program) -> syn::Result<(usize, usize)> {
+    fn resolve(
+        &self,
+        cq: &cq::Program,
+        program: &valuation::Program,
+    ) -> syn::Result<(usize, usize)> {
         let analysis = valuation::order::analyze(cq, program)?;
         let negation = self.negation(cq)?;
         let steps = &program.valuation.steps;
@@ -113,7 +117,11 @@ impl Known {
         let index = original(at);
         let bound: BTreeSet<&String> = match analysis.bound_before.get(index) {
             Some(bound) => bound.iter().collect(),
-            None => analysis.bound_before.iter().zip(&analysis.introduces).last()
+            None => analysis
+                .bound_before
+                .iter()
+                .zip(&analysis.introduces)
+                .last()
                 .map(|(bound, introduced)| bound.iter().chain(introduced).collect())
                 .unwrap_or_default(),
         };
@@ -139,10 +147,15 @@ impl Known {
         let negation = self.negation(cq)?;
         let steps = &program.valuation.steps;
         let at = self.position(steps)?;
-        let placed = steps.iter()
+        let placed = steps
+            .iter()
             .position(|step| matches!(step, valuation::Step::Negation(n, _) if n == negation))
             .expect("checked source negation");
-        if placed > at && steps[at..placed].iter().any(|step| matches!(step, valuation::Step::Atom(..))) {
+        if placed > at
+            && steps[at..placed]
+                .iter()
+                .any(|step| matches!(step, valuation::Step::Atom(..)))
+        {
             return Err(syn::Error::new_spanned(
                 &self.relation,
                 format!(

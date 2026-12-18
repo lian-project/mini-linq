@@ -1,4 +1,4 @@
-use cq_lang_sequence::structures::{self, physical, CanonSource, Capability, Provider};
+use cq_lang_sequence::structures::{self, CanonSource, Capability, Provider, physical};
 use cq_lang_sequence::{Analysis, Catalog, Obligation, Program};
 
 pub(crate) fn check(
@@ -28,9 +28,11 @@ pub(crate) fn check(
     // Positional selection is a constructor contract, not a Membership read
     // obligation. Recheck its recorded token even when planning skips PL-Select.
     for selection in structures_analysis.selections.values() {
-        if !catalog.providers.iter().any(|entry| {
-            entry.covers(&selection.provider) && !entry.levels.is_empty()
-        }) {
+        if !catalog
+            .providers
+            .iter()
+            .any(|entry| entry.covers(&selection.provider) && !entry.levels.is_empty())
+        {
             return Err(syn::Error::new_spanned(
                 &selection.provider,
                 "PL-Catalog: recorded positional selection constructor is not admitted by the target catalog",
@@ -44,7 +46,14 @@ pub(crate) fn check(
                 capability,
                 instance,
                 ..
-            } => provider_available(&structures_analysis, analysis, catalog, provider, capability, instance),
+            } => provider_available(
+                &structures_analysis,
+                analysis,
+                catalog,
+                provider,
+                capability,
+                instance,
+            ),
             // The canon boundary is admitted at its recorded graded level only.
             Obligation::Canon {
                 canonical,
@@ -208,8 +217,8 @@ fn provider_levels(analysis: &Analysis, provider: &str) -> Vec<Vec<String>> {
 mod tests {
     use super::*;
     include!("../tests/support/mod.rs");
-    use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
     use cq_lang_sequence::structures::Declaration;
+    use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
 
     #[test]
     fn resident_host_reads_require_explicit_complete_catalog_facts() {
@@ -230,8 +239,10 @@ mod tests {
             }
         };
         let program = cq_sequence_lowering::compile(&physical, &structures).unwrap();
-        let mut analysis = cq_lang_sequence::contract::check(&physical, &structures, &program).unwrap();
-        let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
+        let mut analysis =
+            cq_lang_sequence::contract::check(&physical, &structures, &program).unwrap();
+        let structures_analysis =
+            cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
         let level = vec!["host".into(), "device".into(), "block".into()];
         for (reader, providers) in &analysis.provider_reads {
             if providers.contains("r") {
@@ -245,7 +256,8 @@ mod tests {
         let mut catalog = Catalog::default();
         catalog.register(declaration, vec![level]);
         for capability in [Capability::Exact, Capability::Range, Capability::Membership] {
-            assert!(!provider_available(&structures_analysis,
+            assert!(!provider_available(
+                &structures_analysis,
                 &analysis,
                 &catalog,
                 "r",
@@ -258,7 +270,8 @@ mod tests {
             .reads
             .push(Capability::Resident);
         for capability in [Capability::Exact, Capability::Range, Capability::Membership] {
-            assert!(provider_available(&structures_analysis,
+            assert!(provider_available(
+                &structures_analysis,
                 &analysis,
                 &catalog,
                 "r",
@@ -271,8 +284,9 @@ mod tests {
             .facts
             .reads
             .retain(|c| *c != Capability::Membership);
-        assert!(!provider_available(&structures_analysis,
-                &analysis,
+        assert!(!provider_available(
+            &structures_analysis,
+            &analysis,
             &missing,
             "r",
             &Capability::Membership,
@@ -280,15 +294,17 @@ mod tests {
         ));
         let mut wrong_level = catalog.clone();
         wrong_level.providers[0].levels = vec![vec!["host".into()]];
-        assert!(!provider_available(&structures_analysis,
-                &analysis,
+        assert!(!provider_available(
+            &structures_analysis,
+            &analysis,
             &wrong_level,
             "r",
             &Capability::Range,
             &instance
         ));
-        assert!(!provider_available(&structures_analysis,
-                &analysis,
+        assert!(!provider_available(
+            &structures_analysis,
+            &analysis,
             &catalog,
             "r",
             &Capability::Range,
@@ -327,7 +343,8 @@ mod tests {
     #[test]
     fn codec_obligations_record_the_declared_codec_and_admit_only_its_token() {
         let (physical, structures, program) = encoded();
-        let mut analysis = cq_lang_sequence::contract::check(&physical, &structures, &program).unwrap();
+        let mut analysis =
+            cq_lang_sequence::contract::check(&physical, &structures, &program).unwrap();
         let declared = cq_lang_sequence::structures::CodecId(0);
         let codecs: Vec<_> = analysis
             .obligations
@@ -476,7 +493,8 @@ mod tests {
     #[test]
     fn codec_declarations_require_recorded_ids_after_parsing() {
         let (physical, mut structures, program) = encoded();
-        let input = structures.structures
+        let input = structures
+            .structures
             .entries
             .iter_mut()
             .find_map(|entry| entry.structure.provider_mut()?.input.as_mut())
@@ -489,7 +507,8 @@ mod tests {
     fn logical_type_identity_mutations_are_rejected() {
         for logical_type_id in [None, Some(cq_lang_sequence::structures::LogicalTypeId(99))] {
             let (physical, mut structures, program) = encoded();
-            let input = structures.structures
+            let input = structures
+                .structures
                 .entries
                 .iter_mut()
                 .find_map(|entry| entry.structure.provider_mut()?.input.as_mut())
@@ -502,7 +521,8 @@ mod tests {
     #[test]
     fn canon_admission_reads_the_recorded_token_and_graded_level() {
         let (physical, mut structures, program) = encoded();
-        let mut analysis = cq_lang_sequence::contract::check(&physical, &structures, &program).unwrap();
+        let mut analysis =
+            cq_lang_sequence::contract::check(&physical, &structures, &program).unwrap();
         let sort: Declaration = syn::parse_quote!(
             sort = ::cq_storage::dedup::Sort { reads [distinct], build inferred, shared };
         );

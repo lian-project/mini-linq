@@ -39,7 +39,7 @@
 //! through [`pass_with_output_consumer`]. It never authorizes removing dedup.
 
 pub mod planning;
- pub mod route;
+pub mod route;
 
 mod realization;
 pub use realization::{Annotation, Refinement, Sequence, Structures, Valuation};
@@ -182,7 +182,9 @@ impl OutputConsumer {
             return Err(fail("ST-Consumer: duplicate output identity"));
         }
         if !reads.is_subset(&head) {
-            return Err(fail("ST-Consumer: value reads must name original head fields"));
+            return Err(fail(
+                "ST-Consumer: value reads must name original head fields",
+            ));
         }
         Ok(())
     }
@@ -206,19 +208,29 @@ impl Parse for OutputConsumer {
         body.parse::<kw::head>()?;
         let head;
         syn::bracketed!(head in body);
-        let head = head.parse_terminated(|input| input.parse::<syn::LitStr>(), Token![,])?
-            .into_iter().map(|field| field.value()).collect();
+        let head = head
+            .parse_terminated(|input| input.parse::<syn::LitStr>(), Token![,])?
+            .into_iter()
+            .map(|field| field.value())
+            .collect();
         body.parse::<Token![;]>()?;
         body.parse::<kw::value_reads>()?;
         let reads;
         syn::bracketed!(reads in body);
-        let value_reads = reads.parse_terminated(|input| input.parse::<syn::LitStr>(), Token![,])?
-            .into_iter().map(|field| field.value()).collect();
+        let value_reads = reads
+            .parse_terminated(|input| input.parse::<syn::LitStr>(), Token![,])?
+            .into_iter()
+            .map(|field| field.value())
+            .collect();
         body.parse::<Token![;]>()?;
         if !body.is_empty() {
             return Err(body.error("ST-Consumer: unexpected output consumer fields"));
         }
-        let consumer = Self { original_consumer: original_consumer.value(), head, value_reads };
+        let consumer = Self {
+            original_consumer: original_consumer.value(),
+            head,
+            value_reads,
+        };
         consumer.check()?;
         Ok(consumer)
     }
@@ -226,7 +238,11 @@ impl Parse for OutputConsumer {
 
 impl ToTokens for OutputConsumer {
     fn to_tokens(&self, output: &mut TokenStream) {
-        let Self { original_consumer, head, value_reads } = self;
+        let Self {
+            original_consumer,
+            head,
+            value_reads,
+        } = self;
         output.extend(quote!(output_consumer {
             #original_consumer; head [#(#head),*]; value_reads [#(#value_reads),*];
         }));
@@ -297,8 +313,17 @@ impl Parse for Pipeline {
             None
         };
         let output_consumer = OutputConsumer::parse_optional(input)?;
-        let planning = if input.peek(kw::planning_tables) { Some(input.parse()?) } else { None };
-        Ok(Self { passes, observer, output_consumer, planning })
+        let planning = if input.peek(kw::planning_tables) {
+            Some(input.parse()?)
+        } else {
+            None
+        };
+        Ok(Self {
+            passes,
+            observer,
+            output_consumer,
+            planning,
+        })
     }
 }
 impl ToTokens for Pipeline {
@@ -397,7 +422,13 @@ pub fn pass<In: Language, Out: Language>(
     input: TokenStream,
     f: impl FnOnce(&In, TokenStream) -> syn::Result<Out>,
 ) -> TokenStream {
-    run(input, |_| Ok(Context::default()), false, |source, args, _, _| f(source, args), |_, _| Ok(()))
+    run(
+        input,
+        |_| Ok(Context::default()),
+        false,
+        |source, args, _, _| f(source, args),
+        |_, _| Ok(()),
+    )
 }
 
 /// Run a producer with side tables consumed by later planning advice.
@@ -405,8 +436,13 @@ pub fn pass_with_planning<In: Language, Out: Language>(
     input: TokenStream,
     f: impl FnOnce(&In, TokenStream, &mut Option<planning::Planning>) -> syn::Result<Out>,
 ) -> TokenStream {
-    run(input, |_| Ok(Context::default()), false,
-        |source, args, _, planning| f(source, args, planning), |_, _| Ok(()))
+    run(
+        input,
+        |_| Ok(Context::default()),
+        false,
+        |source, args, _, planning| f(source, args, planning),
+        |_, _| Ok(()),
+    )
 }
 
 /// Run a rewrite with producer-owned side tables; never inspect future passes.
@@ -414,8 +450,13 @@ pub fn rewrite_with_planning<L: Language>(
     input: TokenStream,
     f: impl FnOnce(&L, TokenStream, Option<&planning::Planning>) -> syn::Result<L>,
 ) -> TokenStream {
-    run(input, |_| Ok(Context::default()), false,
-        |source, args, _, planning| f(source, args, planning.as_ref()), L::check_rewrite)
+    run(
+        input,
+        |_| Ok(Context::default()),
+        false,
+        |source, args, _, planning| f(source, args, planning.as_ref()),
+        L::check_rewrite,
+    )
 }
 
 /// Introduce facts named by a lower/select argument packet into a fact-free source.
@@ -431,7 +472,13 @@ pub fn pass_with_context<In: Language, Out: Language>(
     authorize: impl FnOnce(TokenStream) -> syn::Result<Context>,
     f: impl FnOnce(&In, TokenStream) -> syn::Result<Out>,
 ) -> TokenStream {
-    run(input, authorize, false, |source, args, _, _| f(source, args), |_, _| Ok(()))
+    run(
+        input,
+        authorize,
+        false,
+        |source, args, _, _| f(source, args),
+        |_, _| Ok(()),
+    )
 }
 
 /// Bind a pending outer-consumer requirement into the selected target exactly
@@ -441,7 +488,13 @@ pub fn pass_with_output_consumer<In: Language, Out: Language>(
     authorize: impl FnOnce(TokenStream) -> syn::Result<Context>,
     f: impl FnOnce(&In, TokenStream, Option<&OutputConsumer>) -> syn::Result<Out>,
 ) -> TokenStream {
-    run(input, authorize, true, |source, args, consumer, _| f(source, args, consumer), |_, _| Ok(()))
+    run(
+        input,
+        authorize,
+        true,
+        |source, args, consumer, _| f(source, args, consumer),
+        |_, _| Ok(()),
+    )
 }
 
 /// Run an L → L pass and the language's exported correspondence check.
@@ -449,7 +502,13 @@ pub fn rewrite<L: Language>(
     input: TokenStream,
     f: impl FnOnce(&L, TokenStream) -> syn::Result<L>,
 ) -> TokenStream {
-    run(input, |_| Ok(Context::default()), false, |source, args, _, _| f(source, args), L::check_rewrite)
+    run(
+        input,
+        |_| Ok(Context::default()),
+        false,
+        |source, args, _, _| f(source, args),
+        L::check_rewrite,
+    )
 }
 
 /// Delegate an invocation's checked packet to a target-owned macro path.
@@ -471,9 +530,7 @@ pub fn delegate(input: TokenStream) -> TokenStream {
         let packet: TokenStream = input.parse()?;
         Ok(quote!(#target! { #packet }))
     };
-    parser
-        .parse2(input)
-        .unwrap_or_else(error_expression)
+    parser.parse2(input).unwrap_or_else(error_expression)
 }
 
 // A checked pass is expanded in expression position. Combined checker/candidate
@@ -499,7 +556,12 @@ fn run<In: Language, Out: Language>(
     input: TokenStream,
     authorize: impl FnOnce(TokenStream) -> syn::Result<Context>,
     bind_consumer: bool,
-    f: impl FnOnce(&In, TokenStream, Option<&OutputConsumer>, &mut Option<planning::Planning>) -> syn::Result<Out>,
+    f: impl FnOnce(
+        &In,
+        TokenStream,
+        Option<&OutputConsumer>,
+        &mut Option<planning::Planning>,
+    ) -> syn::Result<Out>,
     correspondence: impl FnOnce(&In, &Out) -> syn::Result<()>,
 ) -> TokenStream {
     let result = (|| {
@@ -534,7 +596,12 @@ fn run<In: Language, Out: Language>(
         } else {
             None
         };
-        let target = f(&input.program, input.args, consumer.as_ref(), &mut input.pipeline.planning)?;
+        let target = f(
+            &input.program,
+            input.args,
+            consumer.as_ref(),
+            &mut input.pipeline.planning,
+        )?;
         if bind_consumer {
             if input.program.output_consumer().is_some()
                 || target.output_consumer() != consumer.as_ref()
@@ -600,4 +667,3 @@ fn run<In: Language, Out: Language>(
     })();
     result.unwrap_or_else(error_expression)
 }
-

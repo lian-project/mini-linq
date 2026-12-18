@@ -343,7 +343,7 @@ record_enum! {
     Reservation { unit StripeBatch; }
     FoldScope { unit Whole; tuple Tiles(tiles); }
     Meta { unit Fresh; unit Resident; }
-    Share { unit None; named Expansions { slots, min_chunks }; named Frontier { slots, min_chunks, passes }; }
+    Share { unit None; named Expansions { slots, min_chunks }; named ResumePasses { slots, min_chunks, passes }; }
     Split { unit None; tuple Output(list); tuple Level(list); }
     DirectoryPolicy { named DenseU32 { terminal_entries }; }
     ProviderAbi { unit Range; unit RadixRelation; unit Radix; unit Host; }

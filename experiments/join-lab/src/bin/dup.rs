@@ -1,7 +1,7 @@
 //! `dup CAPTURE_ROUND [raw|group|hash|subtract|hash-subtract|heap|union|all|cpu]`.
 //! Oracle accounting uses raw symbols; the GPU never receives the oracle set or witness lists.
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::dup::{DupIndex, DupWork, dup_kernels};
 use std::{fs::File, io::Read, path::Path, sync::Arc};
 
@@ -130,5 +130,5 @@ fn gpu(pool:&Arc<Pool>,c:&Case,filter:&str)->Result<()> {
 fn main()->Result<()> {
     let mut args=std::env::args().skip(1);let round=args.next().ok_or("dup CAPTURE_ROUND [all|cpu|raw|group|hash|subtract|hash-subtract|heap|union]")?;let method=args.next().unwrap_or_else(||"all".into());
     if args.next().is_some() || !["all","cpu","raw","group","hash","subtract","hash-subtract","heap","union"].contains(&method.as_str()){return Err("invalid replay method".into());}
-    println!("ROUND {round}");let c=Case::new(Path::new(&round))?;if method!="cpu"{gpu(&gpu_datalog_runtime::thread_pool()?,&c,&method)?;}Ok(())
+    println!("ROUND {round}");let c=Case::new(Path::new(&round))?;if method!="cpu"{gpu(&gpu_relational_runtime::thread_pool()?,&c,&method)?;}Ok(())
 }

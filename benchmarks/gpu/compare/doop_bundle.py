@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import time
 
-ROOT = Path(__file__).resolve().parents[3]
+MINILINQ = Path(__file__).resolve().parents[3]
 HPC = Path('/opt/nvidia/hpc_sdk/Linux_x86_64/25.9')
 
 
@@ -34,7 +34,7 @@ def environment():
     return env
 
 
-def build(stage, variant):
+def build(root, stage, variant):
     features = 'default-query' + (',advice-cost' if variant == 'advised' else '')
     dump = stage / 'plans' / variant
     dump.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ def build(stage, variant):
     with log.open('w') as stream, open('/tmp/mini_linq-timing.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_SH)
         acquired = time.monotonic()
-        result = subprocess.run(command, cwd=ROOT / 'backends/gpu', env=env,
+        result = subprocess.run(command, cwd=root / 'backends/gpu', env=env,
                                 stdout=stream, stderr=subprocess.STDOUT)
     record = dict(argv=command, features=features, seconds=time.monotonic() - acquired,
                   lock_wait_seconds=acquired - started, exit_status=result.returncode, log=str(log))
@@ -54,14 +54,14 @@ def build(stage, variant):
     if result.returncode:
         print(log.read_text())
         raise SystemExit(result.returncode)
-    target = ROOT / 'backends/gpu/target/release/srd-doop-gpu'
+    target = root / 'backends/gpu/target/release/srd-doop-gpu'
     shutil.copy2(target, stage / 'bin' / ('ours-' + variant))
     record['sha256'] = sha256(stage / 'bin' / ('ours-' + variant))
-    record['advice_sha256'] = sha256(ROOT / 'applications/doop/srd-gpu/src/advice_cost.dl') if variant == 'advised' else None
+    record['advice_sha256'] = sha256(root / 'applications/doop/srd-gpu/src/advice_cost.dl') if variant == 'advised' else None
     (stage / 'logs' / (variant + '.json')).write_text(json.dumps(record, indent=2) + '\n')
 
 
-def assemble(stage, assets, output, omit_prepared):
+def assemble(root, stage, assets, output, omit_prepared):
     for name in ('ours-written', 'ours-advised'):
         if not (stage / 'bin' / name).is_file():
             raise RuntimeError('Build first: ' + name)
@@ -93,24 +93,24 @@ def assemble(stage, assets, output, omit_prepared):
             libraries[soname] = resolved
     for soname, source in libraries.items():
         shutil.copy2(source, stage / 'lib' / soname)
-    files = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).split(b'\0')
+    files = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root).split(b'\0')
     for raw in sorted(set(files)):
         if not raw:
             continue
         relative = Path(os.fsdecode(raw))
-        if 'target' in relative.parts or '.git' in relative.parts or not (ROOT / relative).is_file():
+        if 'target' in relative.parts or '.git' in relative.parts or not (root / relative).is_file():
             continue
         destination = stage / 'source' / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / relative, destination)
-    for source in (ROOT / 'tools/remote_gpu').iterdir():
+        shutil.copy2(root / relative, destination)
+    for source in (MINILINQ / 'tools/remote_gpu').iterdir():
         if source.suffix in ('.py', '.sh'):
             shutil.copy2(source, stage / 'tools' / source.name)
     if not (stage / 'hf/huggingface_hub').is_dir():
         subprocess.run(['python3', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:',
                         '--target', str(stage / 'hf'), 'huggingface_hub==1.1.5', 'click'], check=True)
-    manifest = dict(version=1, worktree=str(ROOT), arch='sm_89',
-                    commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+    manifest = dict(version=1, worktree=str(root), arch='sm_89',
+                    commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
                     tests=[], steps=[], binaries={name: 'bin/' + name for name in ('ours-written', 'ours-advised')},
                     libraries=[dict(soname=k, source=str(v)) for k, v in libraries.items()],
                     builds=[json.loads((stage / 'logs' / (name + '.json')).read_text()) for name in ('written', 'advised')],
@@ -127,19 +127,24 @@ def assemble(stage, assets, output, omit_prepared):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--stage', type=Path, default=ROOT / 'target/remote-gpu/doop-bundle')
+    parser.add_argument('--srdatalog-root', type=Path, default=os.environ.get('SRDATALOG_ROOT'),
+                        help='Rust SRDatalog checkout (or set SRDATALOG_ROOT)')
+    parser.add_argument('--stage', type=Path, default=MINILINQ / 'target/remote-gpu/doop-bundle')
     parser.add_argument('--build', choices=['written', 'advised'])
-    parser.add_argument('--assets', type=Path, default=ROOT / 'target/remote-gpu/doop')
+    parser.add_argument('--assets', type=Path, default=MINILINQ / 'target/remote-gpu/doop')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--omit-prepared', action='store_true', help='Use driver --prepared-archive pointing at a seeded volume archive')
     args = parser.parse_args()
+    if not args.srdatalog_root or not (args.srdatalog_root / 'applications/doop/srd-gpu/Cargo.toml').is_file():
+        parser.error('supply --srdatalog-root or set SRDATALOG_ROOT to a Rust SRDatalog checkout')
+    root = args.srdatalog_root.resolve()
     args.stage = args.stage.resolve()
     for directory in ('bin', 'lib', 'logs', 'source', 'tools'):
         (args.stage / directory).mkdir(parents=True, exist_ok=True)
     if args.build:
-        build(args.stage, args.build)
+        build(root, args.stage, args.build)
     if args.output:
-        assemble(args.stage, args.assets, args.output.resolve(), args.omit_prepared)
+        assemble(root, args.stage, args.assets, args.output.resolve(), args.omit_prepared)
     if not args.build and not args.output:
         parser.error('supply --build or --output')
 

@@ -1,6 +1,11 @@
-fn parse_annotations(physical: &physical::Program, tokens: proc_macro2::TokenStream) -> ir::Program {
+fn parse_annotations(
+    physical: &physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> ir::Program {
     use syn::parse::Parser;
-    (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, physical)).parse2(tokens).unwrap()
+    (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, physical))
+        .parse2(tokens)
+        .unwrap()
 }
 
 use cq_lang_physical as physical;
@@ -54,7 +59,10 @@ fn decisions_roundtrip_and_physical_is_identical() {
     );
     assert_eq!(
         cq_structure_selection::compile_with(&source, quote!()).unwrap(),
-        (source.clone(), cq_structure_selection::compile(&source).unwrap())
+        (
+            source.clone(),
+            cq_structure_selection::compile(&source).unwrap()
+        )
     );
 }
 #[test]
@@ -185,7 +193,8 @@ fn index_only_rhs_prunes_dependent_candidates_without_changing_the_old_represent
         out = let canon project t keep {x,z}; return out as answer(x,z);
     }};
     let original = cq_structure_selection::compile(&physical).unwrap();
-    let (_, selected) = cq_structure_selection::compile_with(&physical, quote!(positional(L, H, R))).unwrap();
+    let (_, selected) =
+        cq_structure_selection::compile_with(&physical, quote!(positional(L, H, R))).unwrap();
     assert_eq!(original, selected);
 }
 
@@ -258,7 +267,10 @@ fn every_join_filter_records_one_checked_policy() {
     let facts = ir::contract::check(&physical, &selected).unwrap();
     let recorded: ir::Policy = syn::parse_quote!(policy abandon 35 of R keys key_count);
     assert_eq!(facts.join_filters["l"][0].policy, recorded);
-    assert_eq!(parse_annotations(&physical, selected.to_token_stream()), selected);
+    assert_eq!(
+        parse_annotations(&physical, selected.to_token_stream()),
+        selected
+    );
     for legal in [
         quote!(policy always),
         quote!(policy abandon 1 of R keys key_count),
@@ -307,7 +319,10 @@ fn join_filters_preserve_coverage_and_lineage() {
                     }
                 }
             }
-            assert!(ir::contract::check(&physical, &bad).is_err(), "forgery {forgery}");
+            assert!(
+                ir::contract::check(&physical, &bad).is_err(),
+                "forgery {forgery}"
+            );
         }
     }
 }
@@ -315,22 +330,46 @@ fn join_filters_preserve_coverage_and_lineage() {
 #[test]
 fn borrowed_run_filter_is_a_checked_recorded_scalar_realization() {
     let (physical, original) = join_filter_plan(false);
-    let selected = cq_structure_selection::retype(&physical, &original, quote!(
-        b => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
-    )).unwrap();
+    let selected = cq_structure_selection::retype(
+        &physical,
+        &original,
+        quote!(
+            b => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
+        ),
+    )
+    .unwrap();
     let default_facts = ir::contract::check(&physical, &selected).unwrap();
     let default_filter = &default_facts.join_filters["l"][0];
-    assert!(!default_facts.facts(&default_filter.provider).borrowed_filter);
-    assert!(!default_facts.facts(&default_filter.provider).attached_filter);
-    assert!(matches!(default_filter.policy.abandon().unwrap().keys, ir::KeySource::KeyCount(_)));
-    let selected = cq_structure_selection::retype(&physical, &selected, quote!(
-        l join_filter => @borrowed_run_filter as ::cq_storage::RunFilterView<'_, _, _>
-    )).unwrap();
+    assert!(
+        !default_facts
+            .facts(&default_filter.provider)
+            .borrowed_filter
+    );
+    assert!(
+        !default_facts
+            .facts(&default_filter.provider)
+            .attached_filter
+    );
+    assert!(matches!(
+        default_filter.policy.abandon().unwrap().keys,
+        ir::KeySource::KeyCount(_)
+    ));
+    let selected = cq_structure_selection::retype(
+        &physical,
+        &selected,
+        quote!(
+            l join_filter => @borrowed_run_filter as ::cq_storage::RunFilterView<'_, _, _>
+        ),
+    )
+    .unwrap();
     let facts = ir::contract::check(&physical, &selected).unwrap();
     let filter = &facts.join_filters["l"][0];
     assert!(facts.facts(&filter.provider).borrowed_filter);
     assert_eq!(filter.policy.statistic().unwrap(), "stat_keys");
-    assert_eq!(parse_annotations(&physical, selected.to_token_stream()), selected);
+    assert_eq!(
+        parse_annotations(&physical, selected.to_token_stream()),
+        selected
+    );
     for invalid_accessor in [false, true] {
         let mut bad = selected.clone();
         for entry in &mut bad.structures.entries {
@@ -349,10 +388,19 @@ fn borrowed_run_filter_is_a_checked_recorded_scalar_realization() {
     }
     for mutation in 0..3 {
         let mut bad = selected.clone();
-        let provider = bad.structures.providers.declarations.iter_mut()
-            .find(|provider| provider.token == "sorted_run").unwrap();
-        let statistic = provider.facts.statistics.iter_mut()
-            .find(|statistic| statistic.field == ir::stats::Field::Keys).unwrap();
+        let provider = bad
+            .structures
+            .providers
+            .declarations
+            .iter_mut()
+            .find(|provider| provider.token == "sorted_run")
+            .unwrap();
+        let statistic = provider
+            .facts
+            .statistics
+            .iter_mut()
+            .find(|statistic| statistic.field == ir::stats::Field::Keys)
+            .unwrap();
         match mutation {
             0 => statistic.placement = ir::stats::Placement::Cuda,
             1 => statistic.precision = ir::stats::Precision::Estimate,
@@ -361,17 +409,38 @@ fn borrowed_run_filter_is_a_checked_recorded_scalar_realization() {
         physical::contract::check(&physical).unwrap();
         assert!(ir::contract::check(&physical, &bad).is_err());
     }
-    assert!(cq_structure_selection::retype(&physical, &selected, quote!(
-        b => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [keys]
-    )).is_err());
-    let projected = cq_structure_selection::retype(&physical, &selected, quote!(
-        l join_filter => @join_filter_membership as ::cq_storage::DenseMembership<_, 67108864>
-    )).unwrap();
-    let changed = cq_structure_selection::retype(&physical, &projected, quote!(
-        b => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [keys]
-    )).unwrap();
+    assert!(
+        cq_structure_selection::retype(
+            &physical,
+            &selected,
+            quote!(
+                b => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [keys]
+            )
+        )
+        .is_err()
+    );
+    let projected = cq_structure_selection::retype(
+        &physical,
+        &selected,
+        quote!(
+            l join_filter => @join_filter_membership as ::cq_storage::DenseMembership<_, 67108864>
+        ),
+    )
+    .unwrap();
+    let changed = cq_structure_selection::retype(
+        &physical,
+        &projected,
+        quote!(
+            b => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [keys]
+        ),
+    )
+    .unwrap();
     let changed_facts = ir::contract::check(&physical, &changed).unwrap();
-    assert!(!changed_facts.facts(&changed_facts.join_filters["l"][0].provider).borrowed_filter);
+    assert!(
+        !changed_facts
+            .facts(&changed_facts.join_filters["l"][0].provider)
+            .borrowed_filter
+    );
 }
 
 #[test]
@@ -384,13 +453,27 @@ fn attached_join_filter_requires_explicit_unambiguous_realization() {
     let filter = &facts.join_filters["l"][0];
     assert!(facts.facts(&filter.provider).attached_filter);
     assert!(!facts.facts(&filter.provider).borrowed_filter);
-    assert_eq!(parse_annotations(&physical, selected.to_token_stream()), selected);
+    assert_eq!(
+        parse_annotations(&physical, selected.to_token_stream()),
+        selected
+    );
     let mut bad = selected.clone();
-    let provider = bad.structures.providers.declarations.iter_mut()
-        .find(|provider| provider.token == "attached_join_filter_membership").unwrap();
+    let provider = bad
+        .structures
+        .providers
+        .declarations
+        .iter_mut()
+        .find(|provider| provider.token == "attached_join_filter_membership")
+        .unwrap();
     provider.facts.borrowed_filter = true;
-    let error = ir::contract::check(&physical, &bad).err().expect("conflicting realization flags");
-    assert!(error.to_string().contains("borrowed_filter and attached_filter are mutually exclusive"));
+    let error = ir::contract::check(&physical, &bad)
+        .err()
+        .expect("conflicting realization flags");
+    assert!(
+        error
+            .to_string()
+            .contains("borrowed_filter and attached_filter are mutually exclusive")
+    );
 }
 
 #[test]
@@ -413,7 +496,8 @@ fn membership_provider_selection_is_type_blind_and_has_no_redundant_filter() {
             return result as answer(x);
         }})
         .unwrap();
-        let (physical, selected) = cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
+        let (physical, selected) =
+            cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
         assert_eq!(source, physical);
         let facts = ir::contract::check(&physical, &selected).unwrap();
         assert!(
@@ -439,7 +523,8 @@ fn join_filter_capability_selection_does_not_inspect_key_types() {
                 column.ty = syn::parse2(key_type.clone()).unwrap();
             }
         }
-        let (_, selected) = cq_structure_selection::compile_with(&source, quote!(positional(L, R, H))).unwrap();
+        let (_, selected) =
+            cq_structure_selection::compile_with(&source, quote!(positional(L, R, H))).unwrap();
         assert_eq!(original.structures, selected.structures);
     }
 }
@@ -457,9 +542,7 @@ fn join_filter_cannot_cross_an_opaque_guard() {
         index,
         syn::parse_quote!(g = pipe guard l if (panic!("must not disappear"));),
     );
-    if let physical::Operator::Probe(_, k) =
-        &mut physical.program.definitions[index + 1].operator
-    {
+    if let physical::Operator::Probe(_, k) = &mut physical.program.definitions[index + 1].operator {
         k.left = syn::parse_quote!(g);
     }
     assert!(ir::contract::check(&physical, &selected).is_err());
@@ -484,7 +567,8 @@ fn join_filters_cross_probes_only_on_scan_key_columns() {
             out = let canon project j keep {x,y,z}; return out as answer(x,y,z);
         }})
         .unwrap();
-        let (physical, selected) = cq_structure_selection::compile_with(&source, quote!(positional(L, R, H))).unwrap();
+        let (physical, selected) =
+            cq_structure_selection::compile_with(&source, quote!(positional(L, R, H))).unwrap();
         let facts = ir::contract::check(&physical, &selected).unwrap();
         let mut found: Vec<_> = facts
             .join_filters
@@ -500,7 +584,10 @@ fn join_filters_cross_probes_only_on_scan_key_columns() {
     assert!(!plan(quote!(w)).contains(&"j".to_owned()));
 }
 
-fn repeated_filter_plan(distinct_build: bool, distinct_layout: bool) -> (physical::Program, ir::Program) {
+fn repeated_filter_plan(
+    distinct_build: bool,
+    distinct_layout: bool,
+) -> (physical::Program, ir::Program) {
     let version = distinct_build.then(|| quote!(c = let project b keep {x,z};));
     let build = if distinct_build { quote!(c) } else { quote!(b) };
     let key = if distinct_layout {
@@ -528,7 +615,8 @@ fn repeated_filter_plan(distinct_build: bool, distinct_layout: bool) -> (physica
         out = let canon project j keep {x,z}; return out as answer(x,z);
     }})
     .unwrap();
-    let (physical, selected) = cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
+    let (physical, selected) =
+        cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
     assert_eq!(physical, source, "exact operators must remain");
     (physical, selected)
 }
@@ -547,7 +635,10 @@ fn equivalent_filter_witnesses_share_checked_runtime_work() {
         .collect();
     assert_eq!(witnesses.len(), 2, "retain both validation witnesses");
     assert_eq!(
-        ir::contract::check(&physical, &selected).unwrap().join_filters["l"].len(),
+        ir::contract::check(&physical, &selected)
+            .unwrap()
+            .join_filters["l"]
+            .len(),
         1
     );
     assert_eq!(
@@ -581,7 +672,10 @@ fn equivalent_filter_witnesses_share_checked_runtime_work() {
         other_conservative_filter = OtherConservativeFilter { reads [membership], build inferred };
     )]).unwrap();
     assert_eq!(
-        ir::contract::check(&physical, &different_type).unwrap().join_filters["l"].len(),
+        ir::contract::check(&physical, &different_type)
+            .unwrap()
+            .join_filters["l"]
+            .len(),
         2
     );
 }
@@ -590,7 +684,10 @@ fn equivalent_filter_witnesses_share_checked_runtime_work() {
 fn filter_build_versions_and_key_layouts_remain_distinct() {
     let (physical, versions) = repeated_filter_plan(true, false);
     assert_eq!(
-        ir::contract::check(&physical, &versions).unwrap().join_filters["l"].len(),
+        ir::contract::check(&physical, &versions)
+            .unwrap()
+            .join_filters["l"]
+            .len(),
         2
     );
     let (physical, layouts) = repeated_filter_plan(false, true);
@@ -617,7 +714,8 @@ fn filters_do_not_share_across_occurrences_of_one_host() {
         q = pipe probe first [x] m,b;
         out = let canon union p,q; return out as answer(x,y,z);
     }};
-    let (physical, selected) = cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
+    let (physical, selected) =
+        cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
     let facts = ir::contract::check(&physical, &selected).unwrap();
     assert_eq!(facts.join_filters["l"].len(), 1);
     assert_eq!(facts.join_filters["m"].len(), 1);
@@ -637,7 +735,8 @@ fn filters_preserve_distinct_scalar_key_mappings_and_markers() {
     }};
     // Keep a payload demand so the build records an enumerable HashIndex,
     // rather than membership-only HashSet storage.
-    let (physical, selected) = cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
+    let (physical, selected) =
+        cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
     let facts = ir::contract::check(&physical, &selected).unwrap();
     let filters = &facts.join_filters["l"];
     assert_eq!(filters.len(), 2);
@@ -672,18 +771,44 @@ fn blocks_are_authored_complete_printable_and_preserve_physical() {
     let (physical, target) = cq_structure_selection::compile_with(&source, block_advice()).unwrap();
     cq_structure_selection::check(&physical, &target).unwrap();
     assert_eq!(physical, source);
-    assert_eq!(parse_annotations(&physical, target.to_token_stream()), target);
+    assert_eq!(
+        parse_annotations(&physical, target.to_token_stream()),
+        target
+    );
     let facts = ir::contract::check(&physical, &target).unwrap();
     for result in ["r", "p", "g", "v", "out"] {
         assert!(matches!(facts.repr[result], ir::Repr::Positions { .. }));
     }
     let blocks = &target.encoded.blocks;
     assert_eq!(blocks.scans["r"].columns.len(), 2);
-    assert_eq!(blocks.predicates["p"].strategy, ir::blocks::Strategy::Window);
-    assert_eq!(blocks.reads["g"].fields.keys().map(String::as_str).collect::<Vec<_>>(), ["y"]);
-    assert_eq!(blocks.reads["v"].fields.keys().map(String::as_str).collect::<Vec<_>>(), ["x"]);
-    assert_eq!(blocks.reads["canon:out"].purpose, ir::encoded::ReadPurpose::PreserveCarrier);
-    assert_eq!(blocks.reads["canon:out"].fields["x"].action, ir::blocks::ReadAction::Ordinal);
+    assert_eq!(
+        blocks.predicates["p"].strategy,
+        ir::blocks::Strategy::Window
+    );
+    assert_eq!(
+        blocks.reads["g"]
+            .fields
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["y"]
+    );
+    assert_eq!(
+        blocks.reads["v"]
+            .fields
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["x"]
+    );
+    assert_eq!(
+        blocks.reads["canon:out"].purpose,
+        ir::encoded::ReadPurpose::PreserveCarrier
+    );
+    assert_eq!(
+        blocks.reads["canon:out"].fields["x"].action,
+        ir::blocks::ReadAction::Ordinal
+    );
 }
 
 #[test]
@@ -691,24 +816,45 @@ fn blocks_author_exact_summary_levels_and_source_vector_geometry() {
     use ir::{blocks as b, encoded::BufferKind};
     for (spelling, summary, prune, buffer) in [
         ("none", b::Summary::None, b::Prune::None, None),
-        ("minmax", b::Summary::BlockMinMax, b::Prune::BlockMinMax, Some(BufferKind::BlockSummaries)),
-        ("vector_minmax", b::Summary::VectorMinMax, b::Prune::VectorMinMax, Some(BufferKind::VectorSummaries)),
+        (
+            "minmax",
+            b::Summary::BlockMinMax,
+            b::Prune::BlockMinMax,
+            Some(BufferKind::BlockSummaries),
+        ),
+        (
+            "vector_minmax",
+            b::Summary::VectorMinMax,
+            b::Prune::VectorMinMax,
+            Some(BufferKind::VectorSummaries),
+        ),
     ] {
         let summary_token = syn::Ident::new(spelling, proc_macro2::Span::call_site());
         let source = block_source();
-        let (physical, target) = cq_structure_selection::compile_with(&source, quote!(blocks(R {
-            block_rows 2048; summary #summary_token;
-            columns [a: bytes u64, b: plain u64];
-        }))).unwrap();
+        let (physical, target) = cq_structure_selection::compile_with(
+            &source,
+            quote!(blocks(R {
+                block_rows 2048; summary #summary_token;
+                columns [a: bytes u64, b: plain u64];
+            })),
+        )
+        .unwrap();
         assert_eq!(physical, source);
         let blocks = &target.encoded.blocks;
         let binding = &blocks.sources[&blocks.scans["r"].source];
-        assert_eq!((binding.block_rows, binding.vector_rows, binding.summary), (2048, 1024, summary));
+        assert_eq!(
+            (binding.block_rows, binding.vector_rows, binding.summary),
+            (2048, 1024, summary)
+        );
         assert_eq!(blocks.predicates["p"].prune, prune);
         for column in binding.columns.values() {
-            let mut expected = std::collections::BTreeSet::from([BufferKind::Payload, BufferKind::Headers]);
+            let mut expected =
+                std::collections::BTreeSet::from([BufferKind::Payload, BufferKind::Headers]);
             expected.extend(buffer);
-            assert_eq!(target.encoded.obligations.declarations[&column.declaration].buffers, expected);
+            assert_eq!(
+                target.encoded.obligations.declarations[&column.declaration].buffers,
+                expected
+            );
         }
         let parsed = parse_annotations(&physical, target.to_token_stream());
         assert_eq!(parsed, target);
@@ -731,7 +877,8 @@ fn blocks_selection_rejects_column_free_predicate_leaves() {
             r = pipe rename R { a -> x, b -> y };
             p = pipe select r if (#condition);
             return canon p as answer(x,y);
-        }}).unwrap();
+        }})
+        .unwrap();
         cq_structure_selection::compile(&source).unwrap();
         assert!(cq_structure_selection::compile_with(&source, block_advice()).is_err());
     }
@@ -745,17 +892,28 @@ fn blocks_checker_rejects_column_free_leaf_in_otherwise_valid_formula() {
         p = pipe select r if (x != 3);
         return canon p as answer(x,y);
     }};
-    let (mut physical, target) = cq_structure_selection::compile_with(&source, block_advice()).unwrap();
-    let physical::Operator::Select(select) = &mut physical.program.definitions[1].operator else { unreachable!() };
+    let (mut physical, target) =
+        cq_structure_selection::compile_with(&source, block_advice()).unwrap();
+    let physical::Operator::Select(select) = &mut physical.program.definitions[1].operator else {
+        unreachable!()
+    };
     select.condition = syn::parse_quote!(x != 3, 1 != 2);
     assert!(ir::contract::check(&physical, &target).is_err());
 }
 
 #[test]
 fn blocks_retained_canonical_rows_reject_distinct_without_comparator() {
-    let (physical, mut target) = cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
-    target.structures.providers.declarations.iter_mut()
-        .find(|provider| provider.token == "sort").unwrap().facts.reads
+    let (physical, mut target) =
+        cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
+    target
+        .structures
+        .providers
+        .declarations
+        .iter_mut()
+        .find(|provider| provider.token == "sort")
+        .unwrap()
+        .facts
+        .reads
         .retain(|capability| *capability != ir::Capability::ComparatorRows);
     assert!(ir::contract::check(&physical, &target).is_err());
 }
@@ -772,7 +930,18 @@ fn blocks_reject_partial_schema_and_unknown_hosts_without_type_recognition() {
     let mut source = block_source();
     source.program.declarations[0].columns[0].ty = syn::parse_quote!(UnrelatedRustTokens);
     let (_, selected) = cq_structure_selection::compile_with(&source, block_advice()).unwrap();
-    assert_eq!(selected.encoded.blocks.sources.values().next().unwrap().columns["a"].logical, physical::syntax::LogicalTypeId(17));
+    assert_eq!(
+        selected
+            .encoded
+            .blocks
+            .sources
+            .values()
+            .next()
+            .unwrap()
+            .columns["a"]
+            .logical,
+        physical::syntax::LogicalTypeId(17)
+    );
 }
 
 #[test]
@@ -787,15 +956,23 @@ fn blocks_keep_exact_disjunction_and_cross_column_predicates() {
             r = pipe rename R { a -> x, b -> y };
             p = pipe select r if (#condition);
             return canon p as answer(x,y);
-        }}).unwrap();
-        let (physical, target) = cq_structure_selection::compile_with(&source, block_advice()).unwrap();
+        }})
+        .unwrap();
+        let (physical, target) =
+            cq_structure_selection::compile_with(&source, block_advice()).unwrap();
         assert_eq!(physical, source);
         let predicate = &target.encoded.blocks.predicates["p"];
         assert_eq!(predicate.strategy, ir::blocks::Strategy::Formula);
         assert_eq!(predicate.test, ir::blocks::Test::DecodeCodes);
         assert_eq!(predicate.prune, ir::blocks::Prune::None);
         let mut forged = target.clone();
-        forged.encoded.blocks.predicates.get_mut("p").unwrap().strategy = ir::blocks::Strategy::Point;
+        forged
+            .encoded
+            .blocks
+            .predicates
+            .get_mut("p")
+            .unwrap()
+            .strategy = ir::blocks::Strategy::Point;
         assert!(ir::contract::check(&physical, &forged).is_err());
         let mut forged = target.clone();
         forged.encoded.blocks.predicates.get_mut("p").unwrap().test = ir::blocks::Test::Encoded;
@@ -805,11 +982,29 @@ fn blocks_keep_exact_disjunction_and_cross_column_predicates() {
 
 #[test]
 fn blocks_canonical_key_demand_cannot_be_replaced_by_positions() {
-    let (physical, mut target) = cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
-    target.encoded.blocks.reads.get_mut("canon:out").unwrap().fields.clear();
+    let (physical, mut target) =
+        cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
+    target
+        .encoded
+        .blocks
+        .reads
+        .get_mut("canon:out")
+        .unwrap()
+        .fields
+        .clear();
     assert!(ir::contract::check(&physical, &target).is_err());
-    let (physical, mut target) = cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
-    target.encoded.blocks.reads.get_mut("v").unwrap().fields.get_mut("x").unwrap().action = ir::blocks::ReadAction::BorrowedScoped;
+    let (physical, mut target) =
+        cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
+    target
+        .encoded
+        .blocks
+        .reads
+        .get_mut("v")
+        .unwrap()
+        .fields
+        .get_mut("x")
+        .unwrap()
+        .action = ir::blocks::ReadAction::BorrowedScoped;
     assert!(ir::contract::check(&physical, &target).is_err());
 }
 
@@ -828,7 +1023,8 @@ fn blocks_join_and_index_boundaries_reject_before_printing() {
     // A forged target with complete source declarations still fails the language
     // checker: changing the consumer is not a printer fallback.
     let mut target = cq_structure_selection::compile(&source).unwrap();
-    let (_, selected) = cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
+    let (_, selected) =
+        cq_structure_selection::compile_with(&block_source(), block_advice()).unwrap();
     target.encoded = selected.encoded;
     target.encoded.blocks.predicates.clear();
     target.encoded.blocks.reads.clear();
@@ -841,8 +1037,14 @@ fn blocks_join_and_index_boundaries_reject_before_printing() {
 #[test]
 fn blocks_base_group_keys_and_aggregates_reject_before_printing() {
     for (group, head) in [
-        (quote!(group valuations by [x] { n: usize = count(); }), quote!(answer(x,n))),
-        (quote!(group valuations by [] { n: u64 = sum(y); }), quote!(answer(n))),
+        (
+            quote!(group valuations by [x] { n: usize = count(); }),
+            quote!(answer(x, n)),
+        ),
+        (
+            quote!(group valuations by [] { n: u64 = sum(y); }),
+            quote!(answer(n)),
+        ),
     ] {
         let source: physical::Program = syn::parse2(quote! { physical {
             relation R(a: Alias [17], b: Alias [17]);
@@ -850,7 +1052,8 @@ fn blocks_base_group_keys_and_aggregates_reject_before_printing() {
             valuations = let canon project r keep {x,y};
             grouped = pipe #group;
             return dedup grouped as #head;
-        }}).unwrap();
+        }})
+        .unwrap();
         cq_structure_selection::compile(&source).unwrap();
         assert!(cq_structure_selection::compile_with(&source, block_advice()).is_err());
     }
@@ -866,7 +1069,8 @@ fn blocks_groups_accept_owned_computed_operands() {
         grouped = pipe group valuations by [] { total: u64 = sum(value); };
         return grouped as answer(total);
     }};
-    let (physical, selected) = cq_structure_selection::compile_with(&source, block_advice()).unwrap();
+    let (physical, selected) =
+        cq_structure_selection::compile_with(&source, block_advice()).unwrap();
     cq_structure_selection::check(&physical, &selected).unwrap();
     assert_eq!(selected.encoded.blocks.reads["v"].fields.len(), 1);
     assert!(!selected.encoded.blocks.reads.contains_key("grouped"));
@@ -898,28 +1102,59 @@ fn blocks_external_consumer_preserves_witness_values_and_owned_computations() {
         head: ["group", "x", "y", "value"].map(String::from).into(),
         value_reads: ["group", "value"].map(String::from).into(),
     };
-    let (physical, selected) = cq_structure_selection::compile_with_consumer(&source, block_advice(), Some(&demand)).unwrap();
+    let (physical, selected) =
+        cq_structure_selection::compile_with_consumer(&source, block_advice(), Some(&demand))
+            .unwrap();
     assert_eq!(physical, source);
     assert!(physical.program.consumer_canonical.is_none());
     let reads = &selected.encoded.blocks.reads;
     assert!(!reads.contains_key("rows"));
     let witnesses = &reads["output:rows:carrier"];
     assert_eq!(witnesses.purpose, ir::encoded::ReadPurpose::PreserveCarrier);
-    assert_eq!(witnesses.consumer, ir::encoded::Consumer::Relational("aggregate".into()));
-    assert_eq!(witnesses.fields.keys().map(String::as_str).collect::<Vec<_>>(), ["x", "y"]);
-    assert_eq!(witnesses.fields["x"].action, ir::blocks::ReadAction::Ordinal);
+    assert_eq!(
+        witnesses.consumer,
+        ir::encoded::Consumer::Relational("aggregate".into())
+    );
+    assert_eq!(
+        witnesses
+            .fields
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["x", "y"]
+    );
+    assert_eq!(
+        witnesses.fields["x"].action,
+        ir::blocks::ReadAction::Ordinal
+    );
     let logical = &reads["output:rows:read"];
     assert_eq!(logical.purpose, ir::encoded::ReadPurpose::OpaqueRustRead);
-    assert_eq!(logical.consumer, ir::encoded::Consumer::OpaqueRust("aggregate".into()));
+    assert_eq!(
+        logical.consumer,
+        ir::encoded::Consumer::OpaqueRust("aggregate".into())
+    );
     assert!(logical.fields.is_empty());
-    assert_eq!(reads["v"].fields.keys().map(String::as_str).collect::<Vec<_>>(), ["y"]);
-    assert_eq!(parse_annotations(&physical, selected.to_token_stream()), selected);
+    assert_eq!(
+        reads["v"]
+            .fields
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["y"]
+    );
+    assert_eq!(
+        parse_annotations(&physical, selected.to_token_stream()),
+        selected
+    );
 
     // Reading a base key requires a borrowing contract, not an ordinal
     // substitution or an owned temporary passed to a borrowed-value consumer.
     let mut reads_key = demand.clone();
     reads_key.value_reads.push("x".into());
-    assert!(cq_structure_selection::compile_with_consumer(&source, block_advice(), Some(&reads_key)).is_err());
+    assert!(
+        cq_structure_selection::compile_with_consumer(&source, block_advice(), Some(&reads_key))
+            .is_err()
+    );
     let mut forged = selected.clone();
     forged.consumer = Some(reads_key);
     assert!(ir::contract::check(&physical, &forged).is_err());

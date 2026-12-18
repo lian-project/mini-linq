@@ -34,9 +34,9 @@ pub fn finish() -> Vec<IndexBytes> {
     RECORDS.with(|records| std::mem::take(&mut *records.borrow_mut()))
 }
 
-pub fn canonical(keys: &gpu_datalog_runtime::RadixLayout<
-    gpu_datalog_runtime::radix_run::EncodedRow, (),
-    gpu_datalog_runtime::radix_run::PackedRow, u64, (),
+pub fn canonical(keys: &gpu_relational_runtime::RadixLayout<
+    gpu_relational_runtime::radix_directory_run::EncodedRow, (),
+    gpu_relational_runtime::radix_directory_run::PackedRow, u64, (),
 >) {
     if enabled() {
         record_allocated("canonical", keys.keys().bytes() + keys.metadata().bytes());

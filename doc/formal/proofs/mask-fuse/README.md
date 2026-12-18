@@ -1,15 +1,15 @@
-# Masks reductions vs fused probes on a persistent index: mechanized cost model
+# PartialReducer reductions vs fused probes on a persistent index: mechanized cost model
 
-Context: `/data/design-notes/round10/BUG-inner-filter-materialization.md` (second cause, Masks).
-Masks is the bottom-up Yannakakis pass restricted to filter-carrying subtrees
-(`doc/formal/passes.tex:732-751`, R-Masks). On CPU it reduces a hash build that
+Context: `/data/design-notes/round10/BUG-inner-filter-materialization.md` (second cause, PartialReducer).
+PartialReducer is the bottom-up Yannakakis pass restricted to filter-carrying subtrees
+(`doc/formal/passes.tex:732-751`, R-PartialReducer). On CPU it reduces a hash build that
 exists anyway. The Datalog GPU path inherits it (`dl-round/src/planning.rs`:
 `no_reduce` only with step or smallest advice), and there every reduction becomes
 `let semi` + a store + a re-index per invocation.
 
 ## Model
 
-The model covers one Masks edge, with:
+The model covers one PartialReducer edge, with:
 - root rows `D`, each carrying its join key;
 - a target `A` grouped by key, with `grp x A` the match group of key `x` (any index: hash, sorted run or trie);
 - the support subtree as a predicate `B` on target rows (a constant, existence in another relation, or an already reduced subtree).
@@ -18,7 +18,7 @@ Cost is the number of target rows read; each read also pays one support probe.
 
 | Plan | Meaning | Reads |
 |---|---|---|
-| prepass | Reduce `A` before the stream, then expand the reduced groups. Covers materialized Masks, a bitmap over `A`, and an exact RPT transfer filter. Their writes (store, re-index, filter build) are not counted, which favours the prepass. | `‖A‖ + OUT` |
+| prepass | Reduce `A` before the stream, then expand the reduced groups. Covers materialized PartialReducer, a bitmap over `A`, and an exact RPT transfer filter. Their writes (store, re-index, filter build) are not counted, which favours the prepass. | `‖A‖ + OUT` |
 | fused | Each root row expands its group and probes the support per row, inside the stream kernel (L&E). | `Σ_d ‖A(d.key)‖` |
 | shared | Like fused, but each distinct root key's group is read once per invocation (grouped roots or a per-key memo). Outputs are written per root row. | `Σ_{distinct x} ‖A(x)‖ + OUT` |
 
@@ -35,8 +35,8 @@ Cost is the number of target rows read; each read also pays one support probe.
 | `fused_unbounded` | n root rows on one key whose n target rows all lack support (no answer): fused reads n², prepass n, shared ≤ n. The μ in `fused_le_mult` is tight. |
 
 Reading:
-- **What Masks protects against.** `fused_unbounded` is the dangling-expansion case R-Masks was built to avoid (`passes.tex:744-751`).
-- **What Masks costs.** `prepass_unbounded` is the semi-naive case Masks makes worse. An RPT transfer is a prepass in reads, so the same bound applies to it unless the transfer is maintained incrementally (see Not modelled).
+- **What PartialReducer protects against.** `fused_unbounded` is the dangling-expansion case R-PartialReducer was built to avoid (`passes.tex:744-751`).
+- **What PartialReducer costs.** `prepass_unbounded` is the semi-naive case PartialReducer makes worse. An RPT transfer is a prepass in reads, so the same bound applies to it unless the transfer is maintained incrementally (see Not modelled).
 - **What dominates both.** The shared plan is never worse than any prepass, and its group reads are never worse than fused. It does this without materializing anything. What it needs is per-key sharing of the support check within one invocation.
 
 ## What the theorems require from the runtime
@@ -49,8 +49,8 @@ GPU-FactorRoot provides the grouped form only at the root, only for a sorted-run
 
 ## Not modelled
 
-- **Deeper levels.** Each Masks edge is modelled on its own. For an edge below the root, "distinct keys" means distinct keys reaching that level. The bound is per edge, under that sharing premise.
-- **Incremental maintenance.** A reduction (Masks or an RPT filter) kept up to date across semi-naive iterations would cost in proportion to deltas of `A` and of the support, not ‖A‖. That would need a delta cost model.
+- **Deeper levels.** Each PartialReducer edge is modelled on its own. For an edge below the root, "distinct keys" means distinct keys reaching that level. The bound is per edge, under that sharing premise.
+- **Incremental maintenance.** A reduction (PartialReducer or an RPT filter) kept up to date across semi-naive iterations would cost in proportion to deltas of `A` and of the support, not ‖A‖. That would need a delta cost model.
 - **Device execution.** GPU balance, memory-traffic constants, the extra cost of the prepass's store and re-index, and Bloom-filter false positives (`../le-semijoin`: a Bloom filter is result-neutral only directly before an exact lookup).
 
 ## Method

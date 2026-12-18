@@ -12,7 +12,7 @@ See the [Sequence workspace](../backends/gpu/README.md) for the active
 backend's supported contracts and commands.
 
 The removed maintained-index backend is not today's GPU Datalog runtime.
-Current Datalog records ordinary `DeviceRadixRun<W, u64, ()>` full-key state
+Current Datalog records ordinary `RadixDirectoryRun<W, u64, ()>` full-key state
 and typed `RadixLayout` views (`radix_relation` / `NativeAbi::RadixRelation`),
 with read-only `fresh` admission and separate `append_sorted` publication.
 Offset, construction, prefix-read, directory and launch facts are checked

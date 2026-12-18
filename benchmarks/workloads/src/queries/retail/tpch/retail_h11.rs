@@ -56,21 +56,29 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
     assert!(CONFIGS.contains(&config), "unknown H11 configuration");
     let mut dictionaries = cq_load::Dictionaries::default();
     Ok(Data {
-        partsupp: <relation_loader!(Partsupp)>::parquet_interned_refined::<relation_refinement!(Partsupp)>(
+        partsupp: <relation_loader!(Partsupp)>::parquet_interned_refined::<
+            relation_refinement!(Partsupp),
+        >(
             root.join("partsupp.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<relation_refinement!(Supplier)>(
+        )?
+        .into_inner(),
+        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<
+            relation_refinement!(Supplier),
+        >(
             root.join("supplier.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        nation: <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
-            root.join("nation.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
+        nation:
+            <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
+                root.join("nation.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
         dictionaries,
     })
 }

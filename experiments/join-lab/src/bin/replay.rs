@@ -1,6 +1,6 @@
 //! `replay <hole-136 capture round directory> [...]`.
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::replay::{Lookups, Table, replay_kernels as kernels};
 use serde_json::Value;
 use std::{fs, io::Read, path::Path, sync::Arc};
@@ -155,7 +155,7 @@ fn round(pool: &Arc<Pool>, module: &kernels::LoadedModule, path: &Path) -> Resul
 }
 
 fn main() -> Result<()> {
-    let pool = gpu_datalog_runtime::thread_pool()?;
+    let pool = gpu_relational_runtime::thread_pool()?;
     let linked = cuda_host::load_all_ptx_bundles_merged(pool.context())?;
     let module = unsafe { kernels::from_module(linked)? };
     let paths: Vec<_> = std::env::args_os().skip(1).collect();

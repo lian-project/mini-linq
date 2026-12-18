@@ -252,7 +252,7 @@ impl Drop for QueryScope {
         RADIX_WORKSPACES.with(|cache| cache.borrow_mut().clear());
         TEMP_U32.with(|cache| cache.borrow_mut().clear());
         TEMP_U64.with(|cache| cache.borrow_mut().clear());
-        gpu_datalog_runtime::radix_run::release_set_scratch();
+        gpu_relational_runtime::radix_directory_run::release_set_scratch();
         BUILD_MODULE.with(|cache| cache.borrow_mut().take());
         gpu_device_columns::release_cached_kernels();
         NUMERIC_UPLOAD_SCRATCH.with(|cache| cache.borrow_mut().clear());
@@ -268,7 +268,7 @@ impl Drop for QueryScope {
 /// symbol codes without staging a tuple vector. Scratch capacities are reused,
 /// and all realization and upload work remains inside the provider's build timing.
 #[doc(hidden)]
-pub fn upload_numeric_columns<Row: gpu_datalog_runtime::ScalarTuple, F>(
+pub fn upload_numeric_columns<Row: gpu_relational_runtime::ScalarTuple, F>(
     pool: Arc<Pool>,
     fill: F,
     columns: &[UploadColumn],
@@ -297,7 +297,7 @@ where
 }
 
 /// The full range of a scalar lane, which must be representable in i64.
-fn scalar_bounds(column: gpu_datalog_runtime::Column) -> Result<Bounds> {
+fn scalar_bounds(column: gpu_relational_runtime::Column) -> Result<Bounds> {
     let bits = column.bits();
     let (min, max) = if column.is_signed() {
         (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)
@@ -310,7 +310,7 @@ fn scalar_bounds(column: gpu_datalog_runtime::Column) -> Result<Bounds> {
     }
 }
 
-fn upload_numeric_lanes<Row: gpu_datalog_runtime::ScalarTuple>(
+fn upload_numeric_lanes<Row: gpu_relational_runtime::ScalarTuple>(
     pool: Arc<Pool>,
     raw: &[Vec<i64>],
     records: &[UploadColumn],
@@ -606,7 +606,7 @@ pub struct KeyDescriptor {
 }
 
 /// Enclosure certified by a full-key radix input's immutable packing.
-pub fn radix_field_bounds(packing: &gpu_datalog_runtime::Packing, index: usize) -> Result<Bounds> {
+pub fn radix_field_bounds(packing: &gpu_relational_runtime::Packing, index: usize) -> Result<Bounds> {
     let field = packing.packed_fields().nth(index).ok_or("missing radix bounds field")?;
     if !(1..=32).contains(&field.bits) { return Err("invalid radix field width".into()); }
     let span = 1i64 << field.bits;
@@ -642,7 +642,7 @@ mod dense_key_tests {
 
     #[test]
     fn radix_fields_use_recorded_value_bits_not_carrier_widths() {
-        use gpu_datalog_runtime::Column;
+        use gpu_relational_runtime::Column;
         assert_eq!(super::radix_source_field(Bounds::Inclusive { min: 3, max: 127 }, Column::U32).unwrap(), (7, false));
         assert_eq!(super::radix_source_field(Bounds::Inclusive { min: -128, max: 127 }, Column::I32).unwrap(), (8, true));
         assert_eq!(super::radix_source_field(Bounds::Inclusive { min: -1, max: 0 }, Column::I32).unwrap(), (1, true));
@@ -806,7 +806,7 @@ impl RangeDescriptor {
     }
 }
 
-fn radix_source_field(bounds: Bounds, column: gpu_datalog_runtime::Column) -> Result<(u32, bool)> {
+fn radix_source_field(bounds: Bounds, column: gpu_relational_runtime::Column) -> Result<(u32, bool)> {
     let signed = column.is_signed();
     let bits = match bounds {
         Bounds::Empty => 1,
@@ -835,18 +835,18 @@ fn radix_source_field(bounds: Bounds, column: gpu_datalog_runtime::Column) -> Re
 /// `selection_geometry` is the recorded `selection` family geometry.
 pub fn radix_layout<K, V, W, O, C>(
     pool: &Arc<Pool>,
-    params: gpu_datalog_runtime::RadixRunParams,
+    params: gpu_relational_runtime::RadixDirectoryRunParams,
     keys: &[ColumnDescriptor],
     values: &[ColumnDescriptor],
     selection: Option<&RangeSelection>,
     selection_geometry: Geometry,
-) -> Result<gpu_datalog_runtime::RadixLayout<K, V, W, O, C>>
+) -> Result<gpu_relational_runtime::RadixLayout<K, V, W, O, C>>
 where
-    K: gpu_datalog_runtime::ScalarTuple,
-    V: gpu_datalog_runtime::ScalarTuple,
-    W: gpu_datalog_runtime::Word + 'static,
-    O: gpu_datalog_runtime::OffsetWord,
-    C: gpu_datalog_runtime::SourceItemColumns,
+    K: gpu_relational_runtime::ScalarTuple,
+    V: gpu_relational_runtime::ScalarTuple,
+    W: gpu_relational_runtime::Word + 'static,
+    O: gpu_relational_runtime::OffsetWord,
+    C: gpu_relational_runtime::SourceItemColumns,
 {
     let rows = keys
         .iter()
@@ -877,7 +877,7 @@ where
     let fields = keys.iter().zip(K::COLUMNS).map(|(key, &column)| {
         radix_source_field(key.bounds(), column)
     }).collect::<Result<Vec<_>>>()?;
-    let packing = gpu_datalog_runtime::RadixLayout::<K, V, W, O, C>::derive_packing_with_fields(&fields)?;
+    let packing = gpu_relational_runtime::RadixLayout::<K, V, W, O, C>::derive_packing_with_fields(&fields)?;
     let keys = keys.iter().map(ColumnDescriptor::view).collect::<Vec<_>>();
     let values = values
         .iter()
@@ -887,7 +887,7 @@ where
     // `pool`'s stream (ColumnDescriptor contract); selected positions are
     // produced on the same stream and index that prefix.
     unsafe {
-        gpu_datalog_runtime::RadixLayout::from_sources_with_packing(
+        gpu_relational_runtime::RadixLayout::from_sources_with_packing(
             pool.clone(),
             params,
             packing,
@@ -1004,7 +1004,7 @@ pub fn short_store<'a>(stores: impl IntoIterator<Item = &'a CountedStore>) -> Re
     for (index, store) in stores.into_iter().enumerate() {
         let Some(meta) = &store.meta else { continue; };
         let meta = meta.to_host_prefix(3)?;
-        gpu_datalog_runtime::record_readback();
+        gpu_relational_runtime::record_readback();
         if meta[2] != 0 {
             return Err("Sequence device count or fold overflow".into());
         }

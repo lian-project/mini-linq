@@ -72,7 +72,12 @@ pub enum Advice {
 impl Advice {
     /// Replay a checked rewrite; this never bypasses its construction checker.
     /// Return the complete stack because key-partition advice can retype providers.
-    pub fn apply(&self, physical: &physical::Program, structures: &structures::Program, source: &Program) -> syn::Result<(physical::Program, structures::Program, Program)> {
+    pub fn apply(
+        &self,
+        physical: &physical::Program,
+        structures: &structures::Program,
+        source: &Program,
+    ) -> syn::Result<(physical::Program, structures::Program, Program)> {
         self.apply_in(&mut Default::default(), physical, structures, source)
     }
 
@@ -84,7 +89,8 @@ impl Advice {
         source: &Program,
     ) -> syn::Result<(physical::Program, structures::Program, Program)> {
         let (upper, program) = self.apply_program_in(checker, physical, structures, source)?;
-        let (physical, structures) = upper.unwrap_or_else(|| (physical.clone(), structures.clone()));
+        let (physical, structures) =
+            upper.unwrap_or_else(|| (physical.clone(), structures.clone()));
         Ok((physical, structures, program))
     }
 
@@ -97,62 +103,76 @@ impl Advice {
     ) -> syn::Result<(Option<(physical::Program, structures::Program)>, Program)> {
         use crate::rewrites;
         let result = (|| {
-        if let Self::KeyPartition(arguments) = self {
-            return rewrites::key_partition_in(checker, physical, structures, source, arguments)
-                .map(|(physical, structures, program)| (Some((physical, structures)), program));
-        }
-        let result = match self {
-            Self::Evidence(evidence) => rewrites::record_evidence_in(checker, physical, structures, source, evidence),
-            Self::KeyPartition(_) => unreachable!("handled above"),
-            Self::Store(name) => rewrites::store_in(checker, physical, structures, source, quote!(#name)),
-            Self::StoreLevel(name) => rewrites::store_level_in(checker, physical, structures, source, quote!(#name)),
-            Self::Publish { name, producer } => {
-                rewrites::publish_in(checker, physical, structures, source, name, producer)
-            }
-            Self::Tile { name, n, items }
-            | Self::Partition { name, n, items }
-            | Self::Segment { name, n, items } => {
-                let n = syn::LitInt::new(&n.to_string(), name.span());
-                let arguments = if let Some(items) = items {
-                    let items = syn::LitInt::new(&items.to_string(), name.span());
-                    quote!(#name, #n, items #items)
-                } else {
-                    quote!(#name, #n)
-                };
-                match self {
-                    Self::Tile { .. } => rewrites::tile_in(checker, physical, structures, source, arguments),
-                    Self::Partition { .. } => rewrites::partition_in(checker, physical, structures, source, arguments),
-                    _ => rewrites::segment_in(checker, physical, structures, source, arguments),
-                }
-            }
-            Self::Output(protocol) => rewrites::output_in(checker, physical, structures, source, quote!(#protocol)),
-            Self::WitnessSerial { name, window } => {
-                rewrites::witness_serial_in(checker, physical, structures, source, name, *window)
-            }
-            Self::WitnessCut { name, producer } => {
-                rewrites::witness_cut_in(checker, physical, structures, source, name, producer)
-            }
-            Self::Grade {
-                name,
-                level,
-                machine,
-            } => {
-                let mut target = source.clone();
-                rewrites::grade_definitions_in(
-                    checker,
-                    physical,
-                    structures,
-                    &mut target,
-                    machine,
-                    &[cq_lang_sequence::Grade {
-                        name: name.clone(),
-                        level: level.clone(),
-                    }],
+            if let Self::KeyPartition(arguments) = self {
+                return rewrites::key_partition_in(
+                    checker, physical, structures, source, arguments,
                 )
-                .map(|()| target)
+                .map(|(physical, structures, program)| (Some((physical, structures)), program));
             }
-        };
-        result.map(|program| (None, program))
+            let result = match self {
+                Self::Evidence(evidence) => {
+                    rewrites::record_evidence_in(checker, physical, structures, source, evidence)
+                }
+                Self::KeyPartition(_) => unreachable!("handled above"),
+                Self::Store(name) => {
+                    rewrites::store_in(checker, physical, structures, source, quote!(#name))
+                }
+                Self::StoreLevel(name) => {
+                    rewrites::store_level_in(checker, physical, structures, source, quote!(#name))
+                }
+                Self::Publish { name, producer } => {
+                    rewrites::publish_in(checker, physical, structures, source, name, producer)
+                }
+                Self::Tile { name, n, items }
+                | Self::Partition { name, n, items }
+                | Self::Segment { name, n, items } => {
+                    let n = syn::LitInt::new(&n.to_string(), name.span());
+                    let arguments = if let Some(items) = items {
+                        let items = syn::LitInt::new(&items.to_string(), name.span());
+                        quote!(#name, #n, items #items)
+                    } else {
+                        quote!(#name, #n)
+                    };
+                    match self {
+                        Self::Tile { .. } => {
+                            rewrites::tile_in(checker, physical, structures, source, arguments)
+                        }
+                        Self::Partition { .. } => {
+                            rewrites::partition_in(checker, physical, structures, source, arguments)
+                        }
+                        _ => rewrites::segment_in(checker, physical, structures, source, arguments),
+                    }
+                }
+                Self::Output(protocol) => {
+                    rewrites::output_in(checker, physical, structures, source, quote!(#protocol))
+                }
+                Self::WitnessSerial { name, window } => rewrites::witness_serial_in(
+                    checker, physical, structures, source, name, *window,
+                ),
+                Self::WitnessCut { name, producer } => {
+                    rewrites::witness_cut_in(checker, physical, structures, source, name, producer)
+                }
+                Self::Grade {
+                    name,
+                    level,
+                    machine,
+                } => {
+                    let mut target = source.clone();
+                    rewrites::grade_definitions_in(
+                        checker,
+                        physical,
+                        structures,
+                        &mut target,
+                        machine,
+                        &[cq_lang_sequence::Grade {
+                            name: name.clone(),
+                            level: level.clone(),
+                        }],
+                    )
+                    .map(|()| target)
+                }
+            };
+            result.map(|program| (None, program))
         })();
         result.map_err(|errors| {
             let mut annotated = None;
@@ -183,8 +203,22 @@ pub struct Planned {
 /// Fill only execution decomposition, preserving an explicitly authored join order.
 /// Callers with an order-advice phase use this entry rather than selecting another
 /// relational order. Its result has the same checked replay and grading contract.
-pub fn decompose(physical: &physical::Program, structures: &structures::Program, program: &Program, machine: &Machine, catalog: &Catalog) -> syn::Result<Planned> {
-    decompose_in(&mut Default::default(), physical, structures, program, machine, catalog, &[])
+pub fn decompose(
+    physical: &physical::Program,
+    structures: &structures::Program,
+    program: &Program,
+    machine: &Machine,
+    catalog: &Catalog,
+) -> syn::Result<Planned> {
+    decompose_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        program,
+        machine,
+        catalog,
+        &[],
+    )
 }
 
 fn decompose_in(
@@ -204,7 +238,8 @@ fn decompose_in(
         program: program.clone(),
         trace: Vec::new(),
     };
-    let facts = checker.check_shared(&prepared.physical, &prepared.structures, &prepared.program)?;
+    let facts =
+        checker.check_shared(&prepared.physical, &prepared.structures, &prepared.program)?;
     for advice in witness_advice(&prepared, &facts)? {
         push(checker, &mut prepared, advice)?;
     }
@@ -304,7 +339,15 @@ fn decompose_in(
                 )?
             };
             stores.trace.splice(0..0, prefix_trace.iter().cloned());
-            let mut placed = prepare(checker, &stores.physical, &stores.structures, &stores.program, machine, catalog, parallel)?;
+            let mut placed = prepare(
+                checker,
+                &stores.physical,
+                &stores.structures,
+                &stores.program,
+                machine,
+                catalog,
+                parallel,
+            )?;
             stores.trace.append(&mut placed.trace);
             placed.trace = stores.trace;
             Ok::<_, syn::Error>(placed)
@@ -319,9 +362,17 @@ fn decompose_in(
         let segmentable = prepared.program.sequence.definitions.iter().any(|definition| {
             matches!(&definition.term, Term::Flatten(inner) if matches!(inner.as_ref(), Term::Lookup { .. }))
         });
-        let facts = checker.check_shared(&prepared.physical, &prepared.structures, &prepared.program)?;
-        let partition_choices = key_partition::choices(&prepared.physical, &prepared.structures, &prepared.program, &facts, policies)?;
-        let partial_groups = key_partition::has_partial_groups(&prepared.physical, &prepared.program);
+        let facts =
+            checker.check_shared(&prepared.physical, &prepared.structures, &prepared.program)?;
+        let partition_choices = key_partition::choices(
+            &prepared.physical,
+            &prepared.structures,
+            &prepared.program,
+            &facts,
+            policies,
+        )?;
+        let partial_groups =
+            key_partition::has_partial_groups(&prepared.physical, &prepared.program);
         for &(width, items) in &schedules {
             let mut best: Option<(Cost, Planned)> = None;
             for segmented in [true, false] {
@@ -353,7 +404,13 @@ fn decompose_in(
                         partial_groups,
                     ) {
                         Ok((analysis, planned)) => {
-                            let cost = Cost::from_analysis(&planned.physical, &planned.structures, &planned.program, machine, &analysis)?;
+                            let cost = Cost::from_analysis(
+                                &planned.physical,
+                                &planned.structures,
+                                &planned.program,
+                                machine,
+                                &analysis,
+                            )?;
                             if best
                                 .as_ref()
                                 .is_none_or(|(current, _)| cost.better_than(current))
@@ -391,19 +448,21 @@ fn decompose_in(
     if parallel && machine.layout.is_none() {
         // Complete host execution is an explicit final candidate, not a
         // replacement for an authored grade or an ignored admission failure.
-        let host = prepare(checker, physical, structures, program, machine, catalog, false)
-            .and_then(|mut prepared| {
-                prepared.trace.splice(0..0, prefix_trace.iter().cloned());
-                candidate(
-                    checker, &prepared, machine, catalog, None, 1, false,
-                    program, policies, false, false,
-                )
-            });
+        let host = prepare(
+            checker, physical, structures, program, machine, catalog, false,
+        )
+        .and_then(|mut prepared| {
+            prepared.trace.splice(0..0, prefix_trace.iter().cloned());
+            candidate(
+                checker, &prepared, machine, catalog, None, 1, false, program, policies, false,
+                false,
+            )
+        });
         match host {
             Ok((_, planned)) => return Ok(planned),
-            Err(failure) => candidate_error(
-                &mut error, stages, None, Some(1), Some(false), failure,
-            ),
+            Err(failure) => {
+                candidate_error(&mut error, stages, None, Some(1), Some(false), failure)
+            }
         }
     }
     Err(error
@@ -533,7 +592,9 @@ fn references(term: &Term, name: &Ident) -> usize {
     match term {
         Term::Ref(reference) => usize::from(reference == name),
         Term::Rows(_) => 0,
-        Term::Lookup { provider, inner, .. } => usize::from(provider == name) + references(inner, name),
+        Term::Lookup {
+            provider, inner, ..
+        } => usize::from(provider == name) + references(inner, name),
         Term::Map(_, inner)
         | Term::Flatten(inner)
         | Term::Compact(_, inner)
@@ -563,11 +624,28 @@ fn prepare(
         program: source.clone(),
         trace: Vec::new(),
     };
-    let source_facts = checker.check_shared(&planned.physical, &planned.structures, &planned.program)?;
-    let boundaries = placement::boundaries(&planned.physical, &planned.structures, &planned.program, machine, &source_facts, catalog)?;
+    let source_facts =
+        checker.check_shared(&planned.physical, &planned.structures, &planned.program)?;
+    let boundaries = placement::boundaries(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        machine,
+        &source_facts,
+        catalog,
+    )?;
     push_all(checker, &mut planned, boundaries)?;
     let facts = checker.check_shared(&planned.physical, &planned.structures, &planned.program)?;
-    let placement = placement::advise(&planned.physical, &planned.structures, &planned.program, machine, parallel, &facts, source, catalog)?;
+    let placement = placement::advise(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        machine,
+        parallel,
+        &facts,
+        source,
+        catalog,
+    )?;
     push_all(checker, &mut planned, placement)?;
     Ok(planned)
 }
@@ -599,8 +677,16 @@ fn candidate(
         partial_groups,
     )?;
     if !machine.root.children.is_empty() {
-        let mut decomposed =
-            decomposition::advise(checker, &planned.physical, &planned.structures, &planned.program, machine, width, items, segmented)?;
+        let mut decomposed = decomposition::advise(
+            checker,
+            &planned.physical,
+            &planned.structures,
+            &planned.program,
+            machine,
+            width,
+            items,
+            segmented,
+        )?;
         planned.trace.append(&mut decomposed.trace);
         planned.physical = decomposed.physical;
         planned.structures = decomposed.structures;
@@ -631,7 +717,9 @@ fn candidate(
             }
         ) {
             OutputProtocol::Bounded
-        } else if reserving(&machine.root) || variable_output(&planned.physical, &last.term, &planned.program) {
+        } else if reserving(&machine.root)
+            || variable_output(&planned.physical, &last.term, &planned.program)
+        {
             OutputProtocol::Reserve
         } else {
             OutputProtocol::Count
@@ -639,8 +727,19 @@ fn candidate(
         push(checker, &mut planned, Advice::Output(protocol))?;
     }
     // Formal rule PL-Closure: Each step uses a checked public rewrite; the completed trace satisfies machine grading.
-    let analysis = checker.check_grading(&planned.physical, &planned.structures, &planned.program, machine)?;
-    catalog::check(&planned.physical, &planned.structures, &planned.program, &analysis, catalog)?;
+    let analysis = checker.check_grading(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        machine,
+    )?;
+    catalog::check(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &analysis,
+        catalog,
+    )?;
     Ok((analysis, planned))
 }
 
@@ -681,7 +780,14 @@ fn push_all(
         }
         // Grades are nonsemantic; the typed checked rewrite validates the
         // complete batch once while the replay trace retains individual steps.
-        crate::rewrites::grade_definitions_in(checker, &planned.physical, &planned.structures, &mut planned.program, machine, &grades)?;
+        crate::rewrites::grade_definitions_in(
+            checker,
+            &planned.physical,
+            &planned.structures,
+            &mut planned.program,
+            machine,
+            &grades,
+        )?;
         planned.trace.extend(trace);
     }
     Ok(())
@@ -716,7 +822,12 @@ fn push(
             )
         })?;
     } else {
-        let (upper, program) = advice.apply_program_in(checker, &planned.physical, &planned.structures, &planned.program)?;
+        let (upper, program) = advice.apply_program_in(
+            checker,
+            &planned.physical,
+            &planned.structures,
+            &planned.program,
+        )?;
         if let Some((physical, structures)) = upper {
             planned.physical = physical;
             planned.structures = structures;
@@ -739,17 +850,12 @@ fn variable_output(physical: &physical::Program, term: &Term, program: &Program)
         Term::Canon(_) | Term::Compact(_, _) => true,
         Term::Rows(_) => false,
         Term::Group(name, inner) => {
-            physical
-                .program
-                .definitions
-                .iter()
-                .any(|definition| {
-                    definition.name == *name
-                        && matches!(&definition.operator,
+            physical.program.definitions.iter().any(|definition| {
+                definition.name == *name
+                    && matches!(&definition.operator,
                 cq_lang_sequence::structures::physical::Operator::Group(group)
                     if !group.keys.is_empty())
-                })
-                || variable_output(physical, inner, program)
+            }) || variable_output(physical, inner, program)
         }
         Term::Ref(name) => program
             .sequence
@@ -765,7 +871,9 @@ fn variable_output(physical: &physical::Program, term: &Term, program: &Program)
         | Term::Store { inner: t, .. }
         | Term::Lookup { inner: t, .. } => variable_output(physical, t, program),
         Term::Union(terms) => terms.iter().any(|t| variable_output(physical, t, program)),
-        Term::Choose(arms) => arms.iter().any(|(_, t)| variable_output(physical, t, program)),
+        Term::Choose(arms) => arms
+            .iter()
+            .any(|(_, t)| variable_output(physical, t, program)),
     }
 }
 
@@ -785,10 +893,13 @@ pub fn serial_witness_window(
 
 /// Formal rule PL-WitnessSchedule: A PH-Witness whose checked candidate extent is at most the serial window is scheduled serial at that extent; every other witness stays cooperative. A target refinement that needs parent identity cuts a parentless cooperative witness by the checked witness_cut rewrite in its own plan pass.
 fn witness_advice(planned: &Planned, facts: &Analysis) -> syn::Result<Vec<Advice>> {
-    let witnesses = structures::contract::check(&planned.physical, &planned.structures)?.bounded_witnesses;
+    let witnesses =
+        structures::contract::check(&planned.physical, &planned.structures)?.bounded_witnesses;
     let mut advice = Vec::new();
     for (name, schedule) in &facts.witness_schedules {
-        let cq_lang_sequence::WitnessSchedule::Cooperative { .. } = schedule else { continue };
+        let cq_lang_sequence::WitnessSchedule::Cooperative { .. } = schedule else {
+            continue;
+        };
         if let Some(window) = serial_witness_window(&witnesses[name], &facts.prefix_bounds) {
             let name = Ident::new(name, planned.program.sequence.definitions[0].name.span());
             advice.push(Advice::WitnessSerial { name, window });
@@ -806,11 +917,16 @@ mod witness_tests {
     fn planned(fanout: bool, sequence: proc_macro2::TokenStream) -> Planned {
         use syn::parse::Parser;
         let (relation, definitions, parent) = if fanout {
-            (quote!(relation R(a:u32,b:u32);), quote!(r = let rename R {a -> a,b -> b}; j = pipe probe first [a] l,r;), quote!(j))
+            (
+                quote!(relation R(a:u32,b:u32);),
+                quote!(r = let rename R {a -> a,b -> b}; j = pipe probe first [a] l,r;),
+                quote!(j),
+            )
         } else {
             (quote!(), quote!(lx = pipe select l if (x > 0);), quote!(lx))
         };
-        let provider = fanout.then(|| quote!(r host scan = @reader as Reader []; r = @provider as Provider [a];));
+        let provider = fanout
+            .then(|| quote!(r host scan = @reader as Reader []; r = @provider as Provider [a];));
         let (physical, structures, program) = (|input: syn::parse::ParseStream<'_>| {
             let physical: physical::Program = input.parse()?;
             let structures = structures::Program::parse(input, &physical)?;
@@ -834,33 +950,58 @@ mod witness_tests {
             } #sequence
         })
         .unwrap();
-        Planned { physical, structures, program, trace: Vec::new() }
+        Planned {
+            physical,
+            structures,
+            program,
+            trace: Vec::new(),
+        }
     }
 
     fn advice(planned: &Planned) -> Vec<Advice> {
-        let facts = cq_lang_sequence::contract::check(&planned.physical, &planned.structures, &planned.program).unwrap();
+        let facts = cq_lang_sequence::contract::check(
+            &planned.physical,
+            &planned.structures,
+            &planned.program,
+        )
+        .unwrap();
         witness_advice(planned, &facts).unwrap()
     }
 
     #[test]
     fn only_evidence_within_the_serial_window_plans_a_witness_schedule() {
         // Direct, Dynamic and Stored parents alike stay cooperative without evidence.
-        let direct = planned(false, quote! {
-            sequence { l = rows l; lx = map lx l; w = compact w lookup s [a] lx; result = store canon map answer w; }
-        });
+        let direct = planned(
+            false,
+            quote! {
+                sequence { l = rows l; lx = map lx l; w = compact w lookup s [a] lx; result = store canon map answer w; }
+            },
+        );
         assert!(advice(&direct).is_empty());
-        let fanout = planned(true, quote! {
-            sequence { l = rows l; w = compact w lookup s [a] flatten lookup r [a] l; result = store canon map answer w; }
-        });
+        let fanout = planned(
+            true,
+            quote! {
+                sequence { l = rows l; w = compact w lookup s [a] flatten lookup r [a] l; result = store canon map answer w; }
+            },
+        );
         assert!(advice(&fanout).is_empty());
-        let stored = planned(false, quote! {
-            sequence { l = rows l; lx = map lx l; parents = store lx; w = compact w lookup s [a] flatten tile 8 parents; result = store canon map answer w; }
-        });
+        let stored = planned(
+            false,
+            quote! {
+                sequence { l = rows l; lx = map lx l; parents = store lx; w = compact w lookup s [a] flatten tile 8 parents; result = store canon map answer w; }
+            },
+        );
         assert!(advice(&stored).is_empty());
-        let bounded = planned(false, quote! {
-            sequence { l = rows l; lx = map lx l; w = compact w lookup s [a] lx; result = store canon map answer w; }
-            evidence from authored("witness advice fixture") { count S = 32; }
-        });
-        assert_eq!(advice(&bounded), vec![syn::parse_quote!(witness_serial(w, 32))]);
+        let bounded = planned(
+            false,
+            quote! {
+                sequence { l = rows l; lx = map lx l; w = compact w lookup s [a] lx; result = store canon map answer w; }
+                evidence from authored("witness advice fixture") { count S = 32; }
+            },
+        );
+        assert_eq!(
+            advice(&bounded),
+            vec![syn::parse_quote!(witness_serial(w, 32))]
+        );
     }
 }

@@ -29,14 +29,14 @@
 use proc_macro::TokenStream;
 
 macro_rules! sequence_rewrite {
-    (@apply key_partition, $physical:expr, $structures:expr, $source:expr, $arguments:expr) => {
-        cq_sequence_plan::rewrites::key_partition($physical, $structures, $source, $arguments)
+    (@apply stack $name:ident, $physical:expr, $structures:expr, $source:expr, $arguments:expr) => {
+        cq_sequence_plan::rewrites::$name($physical, $structures, $source, $arguments)
     };
     (@apply $name:ident, $physical:expr, $structures:expr, $source:expr, $arguments:expr) => {{
         let target = cq_sequence_plan::rewrites::$name($physical, $structures, $source, $arguments)?;
         Ok(($physical.clone(), $structures.clone(), target))
     }};
-    ($name:ident, $($invalid:tt)*) => {
+    ($name:ident $(=> $result:ident)?, $($invalid:tt)*) => {
         #[doc = concat!(
             "Checked `", stringify!($name), "` rewrite. Invalid advice is rejected:\n",
             "```compile_fail\n",
@@ -59,7 +59,7 @@ macro_rules! sequence_rewrite {
             cq_stage::Sequence::<cq_lang_sequence::structures::physical::Program, cq_lang_sequence::structures::Program, cq_lang_sequence::Program>::rewrite(
                 input.into(),
                 |physical, structures, source, arguments| {
-                    sequence_rewrite!(@apply $name, physical, structures, source, arguments)
+                    sequence_rewrite!(@apply $($result)? $name, physical, structures, source, arguments)
                 },
             )
             .into()
@@ -72,7 +72,7 @@ sequence_rewrite!(store_level, a);
 sequence_rewrite!(tile, a, 0);
 sequence_rewrite!(partition, missing, 0);
 sequence_rewrite!(segment, missing, 0);
-sequence_rewrite!(key_partition, missing, publication, [], 0);
+sequence_rewrite!(key_partition => stack, missing, publication, [], 0);
 sequence_rewrite!(choose, b, len r < 4 => a, else => missing);
 sequence_rewrite!(output, bounded);
 sequence_rewrite!(grade, custom, missing at host);

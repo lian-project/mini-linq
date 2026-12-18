@@ -1436,7 +1436,7 @@ The singleton therefore records no partition-buffer insertions, while native
 provider insertions are still counted. Any preceding owned input publication
 remains an independently accounted Store.
 
-The parallel Datalog extension (Section~\ref{sec:datalog-languages}) is the
+The parallel \href{https://github.com/lian-project/srdatalog/blob/main/doc/formal/datalog.tex}{SRDatalog extension} is the
 task interpretation at the granularity of rule holes: its partitioned
 leading scan is \code{tile} of \code{rows}, its grain the tile size, its
 sharded admission BE-Canon, its publication barriers host-level

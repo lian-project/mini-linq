@@ -8,13 +8,13 @@ use cq_gpu_sequence_runtime::{
     PayloadDescriptor, PayloadKind, Pool, RangeBuilder, RangeDescriptor, RangeSelection,
     RangeWorkspace, Result, UploadBounds, UploadCodec, UploadColumn,
 };
-use gpu_datalog_runtime::{
-    radix_run::{EncodedRow, PackedRow},
-    RadixLayout, RadixRunParams,
+use gpu_relational_runtime::{
+    radix_directory_run::{EncodedRow, PackedRow},
+    RadixLayout, RadixDirectoryRunParams,
 };
 use support::AUX;
 
-const SET_PARAMS: RadixRunParams = RadixRunParams {
+const SET_PARAMS: RadixDirectoryRunParams = RadixDirectoryRunParams {
     ratio: 4,
     radix_bits: 0,
     merge_tile_rows: 1024,

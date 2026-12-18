@@ -6,8 +6,10 @@ A workload defines a question and its input. An engine computes the answer. A be
 | --- | --- | --- |
 | Generate deterministic relations | [Generator](../benchmarks/workloads/src/generate.rs) and [dataset validation](../benchmarks/workloads/src/dataset.rs) | Query, generation configuration, seed, scenario, scale and row counts |
 | Prepare TPC-H inputs | [Export script](../benchmarks/gpu/compare/export_tpch.py) and [CPU methodology](../benchmarks/workloads/tpch-methodology.txt) | Source version, scale factor, representation, ordering and input hashes |
-| Compare Datalog engines | [DOOP](../applications/doop) and [oracle](../applications/oracle) | Identical facts, rule versions, requested outputs and canonical answers |
+| Run TPC-H queries | [CPU workloads](../benchmarks/workloads) and [GPU application](../applications/tpch/gpu) | Query variant, plan, selected columns and canonical answers |
 | Compare hardware targets | [CPU storage](../benchmarks/storage), [CUDA](../benchmarks/gpu) and [Metal](../benchmarks/metal) | Machine, toolchain, build flags, warmup, repetition order and clock boundaries |
+
+For recursive workloads such as DOOP and the Datalog oracle, use [SRDatalog](https://github.com/lian-project/srdatalog). Its `applications/` directory retains the original paths. For comparisons across the split, record both the SRDatalog revision and its pinned MiniLinq revision.
 
 ## Start with correctness
 

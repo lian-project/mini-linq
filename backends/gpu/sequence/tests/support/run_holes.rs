@@ -26,7 +26,7 @@ pub fn fixture(name: &str) -> StructuresStack {
                 let types = provider.input.as_ref().expect("native fixture schema")
                     .columns.iter().map(|column| &column.storage);
                 provider.ty = syn::parse_quote!(
-                    ::gpu_datalog_runtime::RadixLayout<(#(#types,)*), (), LocalWord, u64, ()>);
+                    ::gpu_relational_runtime::RadixLayout<(#(#types,)*), (), LocalWord, u64, ()>);
                 provider.radix.as_mut().expect("native fixture advice").word = syn::parse_quote!(LocalWord);
             }
             program
@@ -42,9 +42,9 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project joined keep {x,z};
                 return result as answer(x,z);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
-                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
-                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
+                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
                 e = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [y];
             }
         },
@@ -62,10 +62,10 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project owned_z keep {out_x,out_z};
                 return result as answer(out_x,out_z);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
-                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
-                e host result(joined) = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [y];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+                e host result(joined) = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [y];
             }
         },
         "nonlinear" => syn::parse_quote! {
@@ -79,9 +79,9 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project joined keep {x,z};
                 return result as answer(x,z);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
-                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
-                e host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
+                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+                e host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
                 e = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [y];
             }
         },
@@ -98,10 +98,10 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project second keep {x,y};
                 return result as answer(x,y);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
-                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
-                left host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
-                right host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
+                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+                left host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+                right host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
                 left = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [a];
                 right = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [b];
             }
@@ -117,9 +117,9 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project allowed keep {x,y};
                 return result as answer(x,y);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
-                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
-                b host scan = @radix_relation input { keys 1; columns [i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range }; }
+                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+                b host scan = @radix_relation input { keys 1; columns [i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,),(),u64,u64,()> [];
                 b = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [x];
             }
         },
@@ -134,10 +134,10 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project allowed keep {x,y};
                 return result as answer(x,y);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
-                b host scan = @radix_relation input { keys 1; columns [i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,),(),u64,u64,()> [];
-                b host result(allowed) = @radix_relation input { keys 1; columns [i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,),(),u64,u64,()> [x];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                d host scan = @radix_relation input { keys 2; columns [i32 => i32, i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32),(),u64,u64,()> [];
+                b host scan = @radix_relation input { keys 1; columns [i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,),(),u64,u64,()> [];
+                b host result(allowed) = @radix_relation input { keys 1; columns [i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,),(),u64,u64,()> [x];
             }
         },
         "scan" => syn::parse_quote! {
@@ -148,8 +148,8 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project e keep {x,y};
                 return result as answer(x,y);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
             }
         },
         "wide_scan" => syn::parse_quote! {
@@ -160,8 +160,8 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project e keep {a,b,c,d};
                 return result as answer(a,b,c,d);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                e host scan = @radix_relation input { keys 4; columns [i32 => i32, i32 => i32, i32 => i32, i32 => i32] } radix { word u128; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32,i32,i32),(),u128,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                e host scan = @radix_relation input { keys 4; columns [i32 => i32, i32 => i32, i32 => i32, i32 => i32] } radix { word u128; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32,i32,i32),(),u128,u64,()> [];
             }
         },
         "capture" => syn::parse_quote! {
@@ -174,20 +174,20 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project bound keep {x,z};
                 return result as answer(x,z);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
             }
         },
         "filtered_whole" | "encoded_filtered_whole" => {
             let (tag, carrier, codec) = if name == "encoded_filtered_whole" {
-                (quote::quote!(Tag), quote::quote!(::gpu_datalog_runtime::Symbol<Tag, TagCodec>), quote::quote!(codec [0] TagCodec))
+                (quote::quote!(Tag), quote::quote!(::gpu_relational_runtime::Symbol<Tag, TagCodec>), quote::quote!(codec [0] TagCodec))
             } else {
                 (quote::quote!(u32), quote::quote!(u32), quote::quote!())
             };
             let edge = quote::quote!(@radix_relation input {
                 keys 2; columns [[1] #tag => #carrier #codec, [2] u16 => u16]
             } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 }
-                as ::gpu_datalog_runtime::RadixLayout<(#carrier,u16),(),u64,u64,()>);
+                as ::gpu_relational_runtime::RadixLayout<(#carrier,u16),(),u64,u64,()>);
             syn::parse_quote! {
                 physical {
                     relation Driver(v:i32 [0]) = (&driver);
@@ -202,10 +202,10 @@ pub fn fixture(name: &str) -> StructuresStack {
                 }
                 structures {
                     providers {
-                        radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation };
+                        radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation };
                         range_provider = ::cq_gpu_sequence_runtime::RangeProvider { reads [exact, range, membership], build inferred, abi range, contiguous_range };
                     }
-                    d host scan = @radix_relation input { keys 1; columns [[0] i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,),(),u64,u64,()> [];
+                    d host scan = @radix_relation input { keys 1; columns [[0] i32 => i32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,),(),u64,u64,()> [];
                     e host scan = #edge [];
                     e host result(selected) = #edge [tag];
                     selected rows = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider;
@@ -220,8 +220,8 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project e keep {y};
                 return result as answer(y);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                e host scan = @radix_relation input { keys 2; columns [i32 => i32, u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,u32),(),u64,u64,()> [];
             }
         },
         "wide3_scan" => syn::parse_quote! {
@@ -232,8 +232,8 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project input keep {a,b,c,d,e,f};
                 return result as answer(a,b,c,d,e,f);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                input host scan = @radix_relation input { keys 6; columns [i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32] } radix { word [u64;3]; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32,i32,i32,i32,i32),(),[u64;3],u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                input host scan = @radix_relation input { keys 6; columns [i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32] } radix { word [u64;3]; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32,i32,i32,i32,i32),(),[u64;3],u64,()> [];
             }
         },
         "wide4_scan" => syn::parse_quote! {
@@ -244,8 +244,8 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project input keep {a,b,c,d,e,f,g,h};
                 return result as answer(a,b,c,d,e,f,g,h);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                input host scan = @radix_relation input { keys 8; columns [i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32] } radix { word [u64;4]; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(i32,i32,i32,i32,i32,i32,i32,i32),(),[u64;4],u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                input host scan = @radix_relation input { keys 8; columns [i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32, i32 => i32] } radix { word [u64;4]; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(i32,i32,i32,i32,i32,i32,i32,i32),(),[u64;4],u64,()> [];
             }
         },
         "wide_computed" => syn::parse_quote! {
@@ -257,8 +257,8 @@ pub fn fixture(name: &str) -> StructuresStack {
                 result = pipe project computed keep {x,value};
                 return result as answer(x,value);
             }
-            structures { providers { radix_relation = ::gpu_datalog_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
-                e host scan = @radix_relation input { keys 1; columns [u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_datalog_runtime::RadixLayout<(u32,),(),u64,u64,()> [];
+            structures { providers { radix_relation = ::gpu_relational_runtime::RadixLayout<_, (), _, u64, ()> { reads [exact, range, membership, resident, distinct], build typed, abi radix_relation }; }
+                e host scan = @radix_relation input { keys 1; columns [u32 => u32] } radix { word u64; offset u64; ratio 4; radix_bits 0; merge_tile 32 } as ::gpu_relational_runtime::RadixLayout<(u32,),(),u64,u64,()> [];
             }
         },
         _ => panic!("unknown run hole {name}"),

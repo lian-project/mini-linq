@@ -10,7 +10,7 @@
 //! let r = [(1, 2), (1, 2), (2, 3)];
 //! let s = [(2, 4), (3, 5)];
 //! let answer: std::collections::BTreeSet<_> = mini_linq::compile! {
-//!     pipeline { plan = cq_planners::order(prefix greedy, fine); }
+//!     pipeline { plan = cq_planners::order(prefix min_arity, fine); }
 //!     struct Q;
 //!     relation r(x: i32, y: i32);
 //!     relation s(y: i32, z: i32);
@@ -31,8 +31,8 @@
 //! le
 //! prefix connected, coarse
 //! prefix connected, fine
-//! prefix greedy, coarse
-//! prefix greedy, fine
+//! prefix min_arity, coarse
+//! prefix min_arity, fine
 //! elimination, coarse
 //! elimination, fine
 //! ```
@@ -67,9 +67,9 @@
 //! | Written | Written clause order; coarse uses full atoms, fine splits each atom in place |
 //! | Hypergraph | Written/coarse plus the full upward/downward Yannakakis reducer when acyclic |
 //! | Transfer | Coarse connected growth within written atom runs, with predicate/binding/block boundaries fixed; forward then backward semijoins rooted at the stream |
-//! | LE | Written outer/Rust chain, early bound-key lookups in GYO ear order, demand-delayed coarse expansions, Masks reductions |
+//! | LE | Written outer/Rust chain, early bound-key lookups in GYO ear order, demand-delayed coarse expansions, PartialReducer reductions |
 //! | Prefix connected | Ready connected atoms before disconnected atoms, then written position |
-//! | Prefix greedy | Connected atoms, then smallest resulting heading width, then written position |
+//! | Prefix min_arity | Connected atoms, then smallest resulting heading arity, then written position |
 //! | Elimination | Coarse ranks atoms by elimination variables; fine enumerates the reversed elimination order so connecting variables precede leaf products |
 //!
 //! All planners use elaboration's relational selection pushdown. Hypergraph

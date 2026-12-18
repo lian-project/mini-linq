@@ -156,14 +156,14 @@ macro_rules! h16_configuration {
 }
 
 h16_configuration!(default, $, {}, [], { query_body!(); });
-h16_configuration!(radix, $, {}, [::cq_rewrites::radix_runs], { query_body!(); });
-h16_configuration!(radix_retained, $, {}, [::cq_rewrites::radix_runs, ::cq_rewrites::retain_lookups], { query_body!(); });
+h16_configuration!(radix, $, {}, [::cq_rewrites::radix_spline_runs], { query_body!(); });
+h16_configuration!(radix_retained, $, {}, [::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups], { query_body!(); });
 h16_configuration!(built_hash, $, {
     physical = [::cq_rewrites::build_host_reads];
 }, [], { query_body!(); });
 h16_configuration!(built_radix, $, {
     physical = [::cq_rewrites::build_host_reads];
-}, [::cq_rewrites::radix_runs], { query_body!(); });
+}, [::cq_rewrites::radix_spline_runs], { query_body!(); });
 h16_configuration!(par, $, {
     decompose = [::cq_sequence_tasks_macros::plan];
     grade = ::cq_sequence_tasks_macros::tasks;

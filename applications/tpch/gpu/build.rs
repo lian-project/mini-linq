@@ -1294,7 +1294,7 @@ fn compile_stage(
                         }
                         let field = syn::Index::from(*field);
                         quote!((#value).iter().fold(cq_gpu_runtime::Bounds::Empty, |bounds, row| {
-                            let value = gpu_datalog_runtime::encode_scalar(&row.#field);
+                            let value = gpu_relational_runtime::encode_scalar(&row.#field);
                             match bounds {
                                 cq_gpu_runtime::Bounds::Empty => cq_gpu_runtime::Bounds::Inclusive { min: value, max: value },
                                 cq_gpu_runtime::Bounds::Inclusive { min, max } => cq_gpu_runtime::Bounds::Inclusive {

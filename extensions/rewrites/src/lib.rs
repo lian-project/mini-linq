@@ -21,7 +21,7 @@
 //! search at runtime. No default selection changes.
 //! Use `pipeline { structures = [cq_rewrites::sorted_runs]; }`.
 //!
-//! `radix_runs` instead selects token `radix_run` (`::cq_storage::RadixRun`) for explicit
+//! `radix_spline_runs` instead selects token `radix_spline_run` (`::cq_storage::RadixSplineRun`) for explicit
 //! singleton payload builds, including owned/computed keys. Rust checks the
 //! provider's OrderKey obligations. Its radix12/error32 spline narrows exact
 //! payload search, without a hash or whole-array binary fallback. Dense-domain
@@ -35,9 +35,9 @@
 //! `items columns` (SEL-ItemLayout): column-wise (`TupleColumns<_>`) only when
 //! the payload has 2..=12 fields and some reader of the index carries part of
 //! it, otherwise contiguous rows (`Vec<_>`).
-//! Use `pipeline { structures = [cq_rewrites::radix_runs, cq_rewrites::retain_lookups]; }`.
+//! Use `pipeline { structures = [cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups]; }`.
 //!
-//! `packed_canon` takes no arguments and retypes every canonical rows record
+//! `normalized_key_distinct` takes no arguments and retypes every canonical rows record
 //! of token `sort` (`::cq_storage::dedup::Sort`) to token `packed`
 //! (`::cq_storage::dedup::Packed`), the
 //! sorted run keyed by the packed `OrderKey` of every column. The advice is
@@ -69,7 +69,7 @@
 //! let rows = [(1, 10), (1, 11), (2, 20)];
 //! let answer: Vec<_> = mini_linq::compile! {
 //!     pipeline {
-//!         physical = [cq_rewrites::canon_prefixes];
+//!         physical = [cq_rewrites::eager_distinct];
 //!     }
 //!     struct Project;
 //!     relation R(x: i32, y: i32) = (rows);
@@ -103,7 +103,7 @@
 //! | Pass | Decision written | Admissibility |
 //! |---|---|---|
 //! | `merge_joins` | `probe` becomes `merge` | Nonempty Ord key; each side is retained, a reusable host, or a merge stream ordered on that same key. Native ordered host reads still require `OrderedRead` from rustc. |
-//! | `canon_prefixes` | Adds `canon` on a projection | Drops columns without retaining an inferred uniqueness key; retained columns satisfy the language's Leibniz checks. Existing canonical boundaries remain. |
+//! | `eager_distinct` | Adds `canon` on a projection | Drops columns without retaining an inferred uniqueness key; retained columns satisfy the language's Leibniz checks. Existing canonical boundaries remain. |
 //! | `smallest_intersections` | Hoists independent relational definitions and records `probe smallest` | The public Physical `intersection` law accepts a maximal k-way probe/check chain, k >= 2, and every interposed definition can move before the chain without moving Rust or breaking dependencies. |
 //! | `lazy_semijoins` | `semi eager` becomes `semi lazy` | The right input is a reusable host and all readers sharing its key are lazy membership reads after the rewrite. Named selections must include every eager peer. |
 //! | `build_host_reads` | Reusable host rename becomes retained `let` | Has keyed stream reads, including an empty Cartesian key, and no lazy membership reader. Keys and predicates are unchanged; selection records providers afterwards and rustc checks key capabilities. Const-only point/range scans remain host scans. |
@@ -141,7 +141,7 @@
 //! let answer: Vec<_> = mini_linq::compile! {
 //!     pipeline {
 //!         plan = cq_planners::order(written, fine);
-//!         physical = [cq_rewrites::canon_prefixes, cq_rewrites::smallest_intersections];
+//!         physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
 //!     }
 //!     struct Triangle;
 //!     relation r(a:i32,b:i32) = (r);
@@ -228,7 +228,7 @@
 //!
 //! ```rust
 //! let input = [(1, 2), (1, 3)];
-//! let output: Vec<_> = cq_rewrites::canon_prefixes! {
+//! let output: Vec<_> = cq_rewrites::eager_distinct! {
 //!     arguments { projected };
 //!     pipeline { mini_linq::passes::select, mini_linq::passes::sequence, mini_linq::passes::sequential, mini_linq::passes::translate_pull };
 //!     physical {
@@ -298,15 +298,11 @@
 use proc_macro::TokenStream;
 
 macro_rules! physical_rewrites {
-    ($($name:ident => $implementation:path;)*) => {$(
+    ($($name:ident => $implementation:path $(, $resolve:path)?;)*) => {$(
         #[proc_macro]
         pub fn $name(input: TokenStream) -> TokenStream {
-            cq_stage::rewrite_with_planning::<cq_lang_physical::Program>(input.into(), |source, arguments, planning| {
-                let arguments = if stringify!($name) == "smallest_intersections" {
-                    cq_stage::planning::resolve_smallest(arguments, planning)?
-                } else {
-                    arguments
-                };
+            cq_stage::rewrite_with_planning::<cq_lang_physical::Program>(input.into(), |source, arguments, _planning| {
+                $(let arguments = $resolve(arguments, _planning)?;)?
                 $implementation(source, arguments)
             }).into()
         }
@@ -325,5 +321,5 @@ macro_rules! structures_rewrites {
     )*};
 }
 
-cq_rewrite_passes::physical_registry!(physical_rewrites);
+cq_rewrite_passes::physical_registry!(physical_rewrites, cq_stage);
 cq_rewrite_passes::structures_registry!(structures_rewrites);

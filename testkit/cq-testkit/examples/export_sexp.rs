@@ -35,7 +35,10 @@ type Result<T, E = String> = std::result::Result<T, E>;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let out: PathBuf = args.next().unwrap_or_else(|| "target/certify-export".into()).into();
+    let out: PathBuf = args
+        .next()
+        .unwrap_or_else(|| "target/certify-export".into())
+        .into();
     let seeds: u64 = args
         .next()
         .map(|s| s.parse().expect("FUZZ_SEEDS is a number"))
@@ -57,7 +60,10 @@ fn main() {
     // A panicking oracle is reported as "oracle unavailable", not printed.
     std::panic::set_hook(Box::new(|_| {}));
 
-    for scenario in cq_testkit::SCENARIOS.iter().chain(cq_testkit::blocks::SCENARIOS) {
+    for scenario in cq_testkit::SCENARIOS
+        .iter()
+        .chain(cq_testkit::blocks::SCENARIOS)
+    {
         export.scenario(scenario);
     }
     for case in cq_testkit::CASES.iter().chain(cq_testkit::blocks::CASES) {
@@ -88,12 +94,18 @@ impl Export {
 
     fn reject(&mut self, source: &'static str, name: &str, mode: &str, reason: String) {
         *self.rejected.entry(source).or_default() += 1;
-        *self.reasons.entry(format!("{source}: {reason}")).or_default() += 1;
+        *self
+            .reasons
+            .entry(format!("{source}: {reason}"))
+            .or_default() += 1;
         writeln!(self.unsupported, "{source}\t{name}\t{mode}\t{reason}").unwrap();
     }
 
     fn expect(&mut self, mode: &str, name: &str, input: &str, oracle: &str, rows: &[Vec<String>]) {
-        let mut lines: Vec<String> = rows.iter().map(|row| format!("({})", row.join(" "))).collect();
+        let mut lines: Vec<String> = rows
+            .iter()
+            .map(|row| format!("({})", row.join(" ")))
+            .collect();
         lines.sort();
         lines.dedup();
         let mut text = lines.join("\n");
@@ -101,7 +113,11 @@ impl Export {
             text.push('\n');
         }
         let expected = self.write(&format!("{name}.{mode}.{oracle}.expected"), &text);
-        writeln!(self.manifest, "{mode}\t{name}\t{input}\t{expected}\t{oracle}").unwrap();
+        writeln!(
+            self.manifest,
+            "{mode}\t{name}\t{input}\t{expected}\t{oracle}"
+        )
+        .unwrap();
     }
 
     fn scenario(&mut self, scenario: &cq_testkit::Scenario) {
@@ -110,7 +126,8 @@ impl Export {
         let database = case.database();
         let authored = int_rows(&case.expected_rows());
         let program = scenario.parse_cq().expect("corpus CQ parses");
-        let oracle = run_oracle(|| cq_semantics::evaluate_cq(&program, &database)).map(|rows| int_rows(&rows));
+        let oracle = run_oracle(|| cq_semantics::evaluate_cq(&program, &database))
+            .map(|rows| int_rows(&rows));
         self.note_oracle(&name, "cq-oracle", &oracle, &authored);
         match cq_document(&program, &int_database(&database), &BTreeMap::new()) {
             Ok(text) => {
@@ -124,8 +141,8 @@ impl Export {
             Err(reason) => self.reject("scenario CQ_NF", &name, "cq", reason),
         }
         let plan = scenario.parse_ra().expect("corpus RA parses");
-        let ra_oracle =
-            run_oracle(|| semantics::evaluate_ra(&plan, &database).output).map(|rows| int_rows(&rows));
+        let ra_oracle = run_oracle(|| semantics::evaluate_ra(&plan, &database).output)
+            .map(|rows| int_rows(&rows));
         self.note_oracle(&name, "ra-oracle", &ra_oracle, &authored);
         match ra_document(&plan, &int_database(&database), &BTreeMap::new()) {
             Ok(text) => {
@@ -145,7 +162,8 @@ impl Export {
         let database = case.database();
         let authored = int_rows(&case.expected_rows());
         let program = case.parse_cq().expect("authored CQ parses");
-        let oracle = run_oracle(|| cq_semantics::evaluate_cq(&program, &database)).map(|rows| int_rows(&rows));
+        let oracle = run_oracle(|| cq_semantics::evaluate_cq(&program, &database))
+            .map(|rows| int_rows(&rows));
         self.note_oracle(&name, "cq-oracle", &oracle, &authored);
         match cq_document(&program, &int_database(&database), &BTreeMap::new()) {
             Ok(text) => {
@@ -181,7 +199,13 @@ impl Export {
                         row.iter()
                             .zip(&types)
                             .map(|(value, ty)| {
-                                typed_value(value).map(|v| if ty.optional { format!("(some {v})") } else { v })
+                                typed_value(value).map(|v| {
+                                    if ty.optional {
+                                        format!("(some {v})")
+                                    } else {
+                                        v
+                                    }
+                                })
                             })
                             .collect()
                     })
@@ -199,24 +223,35 @@ impl Export {
         }
     }
 
-    fn note_oracle(&mut self, name: &str, oracle: &str, rows: &Result<Vec<Vec<String>>>, authored: &[Vec<String>]) {
+    fn note_oracle(
+        &mut self,
+        name: &str,
+        oracle: &str,
+        rows: &Result<Vec<Vec<String>>>,
+        authored: &[Vec<String>],
+    ) {
         match rows {
             Ok(rows) => {
                 let a: BTreeSet<_> = rows.iter().collect();
                 let b: BTreeSet<_> = authored.iter().collect();
                 if a != b {
-                    self.oracle_disagreements.push(format!("{name}: {oracle} differs from the authored answer"));
+                    self.oracle_disagreements
+                        .push(format!("{name}: {oracle} differs from the authored answer"));
                 }
             }
             Err(reason) => {
-                *self.reasons.entry(format!("{oracle} unavailable: {reason}")).or_default() += 1;
+                *self
+                    .reasons
+                    .entry(format!("{oracle} unavailable: {reason}"))
+                    .or_default() += 1;
             }
         }
     }
 
     fn finish(self) {
         std::fs::write(self.out.join("manifest.tsv"), &self.manifest).expect("write manifest");
-        std::fs::write(self.out.join("unsupported.tsv"), &self.unsupported).expect("write unsupported");
+        std::fs::write(self.out.join("unsupported.tsv"), &self.unsupported)
+            .expect("write unsupported");
         let mut summary = String::new();
         for (source, count) in &self.exported {
             writeln!(summary, "exported\t{source}\t{count}").unwrap();
@@ -247,5 +282,7 @@ fn run_oracle<T>(f: impl FnOnce() -> T) -> Result<T> {
 }
 
 fn int_rows(rows: &cq_testkit::Rows) -> Vec<Vec<String>> {
-    rows.iter().map(|row| row.iter().map(i32::to_string).collect()).collect()
+    rows.iter()
+        .map(|row| row.iter().map(i32::to_string).collect())
+        .collect()
 }

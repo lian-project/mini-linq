@@ -47,12 +47,15 @@ use structures::syntax::symbol_name;
 /// A terminal Structures → Rust pass with no arguments.
 #[proc_macro]
 pub fn push(input: TokenStream) -> TokenStream {
-    cq_stage::Structures::<physical::Program, structures::Program>::pass::<syn::Expr>(input.into(), |physical, source, arguments| {
-        if !arguments.is_empty() {
-            return error(&arguments, "own_push::push accepts no arguments");
-        }
-        compile(physical, source, None)
-    })
+    cq_stage::Structures::<physical::Program, structures::Program>::pass::<syn::Expr>(
+        input.into(),
+        |physical, source, arguments| {
+            if !arguments.is_empty() {
+                return error(&arguments, "own_push::push accepts no arguments");
+            }
+            compile(physical, source, None)
+        },
+    )
     .into()
 }
 
@@ -83,10 +86,13 @@ impl syn::parse::Parse for Consumer {
 /// paths without a canon barrier invoke the callback as rows become available.
 #[proc_macro]
 pub fn push_into(input: TokenStream) -> TokenStream {
-    cq_stage::Structures::<physical::Program, structures::Program>::pass::<syn::Expr>(input.into(), |physical, source, arguments| {
-        let consumer: Consumer = syn::parse2(arguments)?;
-        compile(physical, source, Some(&consumer.0))
-    })
+    cq_stage::Structures::<physical::Program, structures::Program>::pass::<syn::Expr>(
+        input.into(),
+        |physical, source, arguments| {
+            let consumer: Consumer = syn::parse2(arguments)?;
+            compile(physical, source, Some(&consumer.0))
+        },
+    )
     .into()
 }
 
@@ -104,7 +110,11 @@ impl<'a> std::ops::Deref for Push<'a> {
     }
 }
 
-fn compile(physical: &physical::Program, module: &structures::Program, consumer: Option<&syn::Expr>) -> syn::Result<syn::Expr> {
+fn compile(
+    physical: &physical::Program,
+    module: &structures::Program,
+    consumer: Option<&syn::Expr>,
+) -> syn::Result<syn::Expr> {
     let analysis = structures::contract::check(physical, module)?;
     // Refuse unsupported written choices even in an otherwise unused result.
     for definition in &physical.program.definitions {
@@ -350,7 +360,8 @@ impl Push<'_> {
 
     fn emit(&mut self, result: &str, sink: Tokens) -> syn::Result<Tokens> {
         let definition = self.context.physical[result];
-        if matches!(self.reprs.get(result), Some(Repr::Pipe(_))) && self.prepared_dependency(result) {
+        if matches!(self.reprs.get(result), Some(Repr::Pipe(_))) && self.prepared_dependency(result)
+        {
             if !self.consumed.insert(result.to_owned()) {
                 return error(&definition.name, "own_push: prepared pipe is read twice");
             }
@@ -449,7 +460,6 @@ impl Push<'_> {
         self.operator(result, sink)
     }
 
-
     fn operator(&mut self, result: &str, sink: Tokens) -> syn::Result<Tokens> {
         let definition = self.context.physical[result];
         if self.chunked.contains(result) {
@@ -489,7 +499,9 @@ impl Push<'_> {
             Operator::Project(project) => self.emit(&symbol_name(&project.input), sink),
             // Positional, retained and streamed bounded reads use the shared
             // prepared execution above; do not lower their tests again here.
-            Operator::Bounded(_) => unreachable!("bounded stream consumed through its prepared read"),
+            Operator::Bounded(_) => {
+                unreachable!("bounded stream consumed through its prepared read")
+            }
             Operator::Point(_, select) => {
                 let input_name = symbol_name(&select.input);
                 let hidden = self.context.idents[&input_name].clone();
@@ -650,8 +662,9 @@ impl Push<'_> {
             match &definition.operator {
                 Operator::Rename(_) => break,
                 Operator::Project(project) => current = symbol_name(&project.input),
-                Operator::Select(select)
-                | Operator::Point(_, select) => current = symbol_name(&select.input),
+                Operator::Select(select) | Operator::Point(_, select) => {
+                    current = symbol_name(&select.input)
+                }
                 _ => unreachable!("chunked stages are plain selection chains"),
             }
         }
@@ -660,9 +673,7 @@ impl Push<'_> {
         let id = temporary("position", result);
         let mut predicates = Vec::new();
         for definition in chain.iter().rev() {
-            if let Operator::Select(select)
-            | Operator::Point(_, select) = &definition.operator
-            {
+            if let Operator::Select(select) | Operator::Point(_, select) = &definition.operator {
                 let input = symbol_name(&select.input);
                 let pattern = self.positional_pattern(&input);
                 let condition = self.relational_condition(&select.condition);
@@ -763,13 +774,15 @@ mod tests {
     use super::*;
 
     fn parse_stack(tokens: Tokens) -> syn::Result<(physical::Program, structures::Program)> {
-        syn::parse::Parser::parse2(|input: syn::parse::ParseStream<'_>| {
-            let physical = input.parse()?;
-            let structures = structures::Program::parse(input, &physical)?;
-            Ok((physical, structures))
-        }, tokens)
+        syn::parse::Parser::parse2(
+            |input: syn::parse::ParseStream<'_>| {
+                let physical = input.parse()?;
+                let structures = structures::Program::parse(input, &physical)?;
+                Ok((physical, structures))
+            },
+            tokens,
+        )
     }
-
 
     #[test]
     fn canonical_consumer_expansion_has_no_local_answer_set() {

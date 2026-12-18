@@ -217,11 +217,11 @@ pub enum Share {
     /// batches publishes its expansion state to one of `slots` pool slots;
     /// idle blocks copy the state and claim batches until all are claimed.
     Expansions { slots: usize, min_chunks: usize },
-    /// GPU-FrontierResume: after its first batch, a producer may save an
+    /// GPU-ResumePasses: after its first batch, a producer may save an
     /// expansion with at least `min_chunks` remaining while a later pass
     /// exists. The dispatch runs `passes` (≥ 2) launches; each later launch
     /// partitions the batches saved by the one before among its blocks.
-    Frontier { slots: usize, min_chunks: usize, passes: u32 },
+    ResumePasses { slots: usize, min_chunks: usize, passes: u32 },
 }
 
 /// Pool slots for published expansions under `Spread`.
@@ -234,16 +234,16 @@ pub const SHARE_SLOTS: usize = 256;
 /// copies for no shorter tail (Polonius).
 pub const SHARE_MIN_CHUNKS: usize = 4;
 
-// The arena frontier layout uses `FRONTIER_SLOTS` lengths followed by an
+// The resume-pass pool layout uses `RESUME_SLOTS` lengths followed by an
 // aligned u64 prefix in the resident pool. This is not the general stealing
 // pool: 256 slots saturated in 9-94 heavy invocations per dataset of
 // #126/#132 (R10Shape-data/trace, `cq_frontier` lines), keeping their work in
 // the producing block; 1,024 slots of up to 8.2 KB descriptors are 8.4 MB
 // per pool.
-const FRONTIER_SLOTS: usize = 1024;
-// A frontier producer offers an expansion with at least this many batches
+const RESUME_SLOTS: usize = 1024;
+// A resume-pass producer offers an expansion with at least this many batches
 // left (R10Finish: s11-m8 traces).
-const FRONTIER_MIN_CHUNKS: usize = 2;
+const RESUME_MIN_CHUNKS: usize = 2;
 
 /// Formal rule GPU-Launch: grading records partition, fold completion and
 /// synchronization before emission; target realization owns launch preparation.
@@ -833,10 +833,10 @@ pub fn request_caller_owned(program: &Program, analysis: &mut crate::Analysis) -
     Ok(true)
 }
 
-/// Formal rule GPU-FrontierResume: a resident raw terminal with a single
+/// Formal rule GPU-ResumePasses: a resident raw terminal with a single
 /// expanding, fold-free spread chain can publish its unfinished intervals
 /// in one launch and resume them before the same arena attempt completes.
-fn admits_frontier(analysis: &crate::Analysis, index: usize) -> bool {
+fn admits_resume_passes(analysis: &crate::Analysis, index: usize) -> bool {
     let execution = &analysis.launches[index];
     resident_raw_terminal(analysis, index).is_some()
         && analysis.refinement.roots == Roots::Spread
@@ -846,26 +846,26 @@ fn admits_frontier(analysis: &crate::Analysis, index: usize) -> bool {
 
 /// Checked GPU-IR rewrite of the graded terminal's expansion share at an
 /// explicit arena request. Unlike caller-owned completion, an unsupported
-/// frontier is a translation error.
-pub fn request_frontier(program: &Program, analysis: &mut crate::Analysis, passes: u32) -> syn::Result<()> {
+/// resume-pass request is a translation error.
+pub fn request_resume_passes(program: &Program, analysis: &mut crate::Analysis, passes: u32) -> syn::Result<()> {
     if passes < 2 {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
-            "GPU-FrontierResume requires at least two passes",
+            "GPU-ResumePasses requires at least two passes",
         ));
     }
     let index = (0..analysis.dispatches.len()).find(|&index| {
         matches!(analysis.launches[index].share, Share::Expansions { slots: SHARE_SLOTS, .. })
-            && admits_frontier(analysis, index)
+            && admits_resume_passes(analysis, index)
     });
     let Some(index) = index else {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
-            "GPU-FrontierResume requires a resident raw arena terminal with a single expanding, fold-free spread chain and the standard expansion pool",
+            "GPU-ResumePasses requires a resident raw arena terminal with a single expanding, fold-free spread chain and the standard expansion pool",
         ));
     };
     analysis.launches[index].share =
-        Share::Frontier { slots: FRONTIER_SLOTS, min_chunks: FRONTIER_MIN_CHUNKS, passes };
+        Share::ResumePasses { slots: RESUME_SLOTS, min_chunks: RESUME_MIN_CHUNKS, passes };
     check(program, analysis)
 }
 
@@ -951,7 +951,7 @@ pub struct ChainBalance {
 /// printing: each chain's root units and strip splits, and whether the
 /// recorded expansion pool is kept. Dropping the pool records `Share::None`
 /// (the block that claimed a root tile expands all of its descendants),
-/// which is always a valid schedule; a frontier's relaunches need their
+/// which is always a valid schedule; resume passes need their
 /// descriptors.
 pub fn select_balance(execution: &Execution, chains: Vec<ChainBalance>, pool: bool) -> syn::Result<Execution> {
     let error = |message: &str| syn::Error::new(proc_macro2::Span::call_site(), format!("GPU-Launch: {message}"));
@@ -969,8 +969,8 @@ pub fn select_balance(execution: &Execution, chains: Vec<ChainBalance>, pool: bo
         }
     }
     if !pool {
-        if matches!(selected.share, Share::Frontier { .. }) {
-            return Err(error("GPU-FrontierResume keeps its descriptor pools"));
+        if matches!(selected.share, Share::ResumePasses { .. }) {
+            return Err(error("GPU-ResumePasses keeps its descriptor pools"));
         }
         selected.share = Share::None;
     }
@@ -1059,15 +1059,15 @@ pub fn check(program: &Program, analysis: &crate::Analysis) -> syn::Result<()> {
                 ));
             }
         }
-        if let Share::Frontier { slots, min_chunks, passes } = execution.share {
-            if !admits_frontier(analysis, index)
-                || slots != FRONTIER_SLOTS
+        if let Share::ResumePasses { slots, min_chunks, passes } = execution.share {
+            if !admits_resume_passes(analysis, index)
+                || slots != RESUME_SLOTS
                 || min_chunks == 0
                 || u32::try_from(min_chunks).is_err()
                 || passes < 2
             {
                 return Err(error(
-                    "GPU-FrontierResume requires a resident expanding spread arena terminal, a 1024-slot pool, a positive u32 batch threshold and at least two passes",
+                    "GPU-ResumePasses requires a resident expanding spread arena terminal, a 1024-slot pool, a positive u32 batch threshold and at least two passes",
                 ));
             }
         }

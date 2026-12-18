@@ -103,9 +103,9 @@ class SchedulerTests(unittest.TestCase):
 
     def test_feature_commands_match_identity_commands(self):
         from regression_identity import _command
-        for target, flags in (("execution@all-features", ["--all-features"]),
+        for target, flags in (("access_laws@all-features", ["--all-features"]),
                               ("counters@counters", ["--features", "counters"])):
-            row = ["cq-datalog", "manifest-feature-test", target, "Cargo.toml"]
+            row = ["cq-storage", "manifest-feature-test", target, "Cargo.toml"]
             expected = ["cargo", "test", "--locked", "--manifest-path", row[3],
                         "-p", row[0], "--test", target.split("@")[0], *flags]
             self.assertEqual(runner.command_for(*row), expected)
@@ -113,11 +113,11 @@ class SchedulerTests(unittest.TestCase):
 
     def test_feature_identity_metadata_uses_requested_features(self):
         from regression_identity import Identity
-        for target, flags in (("execution@all-features", ["--all-features"]),
-                              ("counters@counters", ["--features", "cq-datalog/counters"])):
+        for target, flags in (("access_laws@all-features", ["--all-features"]),
+                              ("counters@counters", ["--features", "cq-storage/counters"])):
             engine = Identity(runner.ROOT)
             with patch.object(engine, "_run", return_value='{"packages": []}') as command:
-                engine._metadata(["cq-datalog", "manifest-feature-test", target,
+                engine._metadata(["cq-storage", "manifest-feature-test", target,
                                   "Cargo.toml"], {})
             self.assertEqual(command.call_args.args[0][-len(flags):], flags)
 
@@ -132,7 +132,6 @@ class SchedulerTests(unittest.TestCase):
         selected = {line.split(":", 1)[0].removeprefix("SELECT ")
                     for line in output.getvalue().splitlines() if line.startswith("SELECT ")}
         self.assertEqual(selected, runner.QUICK_TARGETS)
-        self.assertEqual(len(selected), 15)
 
     def test_fuzz_requires_tier_or_explicit_selector(self):
         import regression_impact
@@ -143,7 +142,7 @@ class SchedulerTests(unittest.TestCase):
                 and (len(row) == 4 or row[4] != "fuzz")
             )
         for arguments, expected_count, expected_fuzz in (
-                ([], full_count, False), (["--tier", "quick"], 15, False),
+                ([], full_count, False), (["--tier", "quick"], len(runner.QUICK_TARGETS), False),
                 (["--changed-since", "HEAD"], full_count, False),
                 (["--tier", "fuzz"], 3, True), (["cq-xtask/fuzz-quick"], 1, True)):
             with self.subTest(arguments=arguments):

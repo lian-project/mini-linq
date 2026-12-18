@@ -13,14 +13,14 @@ pub fn sequence(input: TokenStream) -> TokenStream {
 /// Exercise a private epoch writer over the same authored fixture, with
 /// wide windows offered in one launch and resumed by other CTAs in the next.
 #[proc_macro]
-pub fn frontier_private(input: TokenStream) -> TokenStream {
+pub fn resume_passes_private(input: TokenStream) -> TokenStream {
     authored(input, true)
 }
 
-fn authored(input: TokenStream, frontier: bool) -> TokenStream {
+fn authored(input: TokenStream, resume_passes: bool) -> TokenStream {
     use syn::parse::Parser;
     let parse = |tokens: syn::parse::ParseStream<'_>| {
-        let arena = if frontier {
+        let arena = if resume_passes {
             let arg;
             syn::parenthesized!(arg in tokens);
             Some(arg.parse::<syn::Expr>()?)
@@ -35,13 +35,13 @@ fn authored(input: TokenStream, frontier: bool) -> TokenStream {
         .and_then(|structures| {
             let mut program = cq_gpu_sequence_core::runs::record_representation(&physical, &structures, &program)?;
             let mut refinement = cq_lang_gpu::Program::default();
-            if frontier {
+            if resume_passes {
                 program.sequence.output = Some(cq_lang_sequence::OutputProtocol::Reserve);
                 refinement = cq_lang_gpu::Program { previous: true, roots: cq_lang_gpu::Roots::Spread };
             }
             let mut analysis = cq_gpu_sequence::check_grading(&physical, &structures, &program, &refinement)?;
             if let Some(arena) = arena {
-                cq_lang_gpu::request_frontier(&program, &mut analysis, 3)?;
+                cq_lang_gpu::request_resume_passes(&program, &mut analysis, 3)?;
                 return cq_gpu_sequence_core::translate_arena_private(
                     &physical, &structures, &program, &analysis, &arena);
             }
@@ -179,7 +179,7 @@ mod run_holes;
 
 enum Terminal {
     Arena,
-    Head { frontier: bool },
+    Head { resume_passes: bool },
 }
 
 fn arena_hole(
@@ -252,9 +252,9 @@ fn arena_hole(
         refinement.roots = cq_lang_gpu::Roots::Spread;
     }
     let mut analysis = cq_gpu_sequence::check_grading(&planned.physical, &planned.structures, &planned.program, &refinement)?;
-    if let Terminal::Head { frontier } = request {
-        if frontier {
-            cq_lang_gpu::request_frontier(&planned.program, &mut analysis, 2)?;
+    if let Terminal::Head { resume_passes } = request {
+        if resume_passes {
+            cq_lang_gpu::request_resume_passes(&planned.program, &mut analysis, 2)?;
         }
         return cq_gpu_sequence_core::translate_arena_head(
             &planned.physical, &planned.structures, &planned.program, analysis, &syn::parse_quote!(&mut arena),
@@ -322,10 +322,10 @@ pub fn arena_hole_previous_source(input: TokenStream) -> TokenStream {
 pub fn planned_head_hole(input: TokenStream) -> TokenStream {
     use syn::parse::Parser;
     let parse = |tokens: syn::parse::ParseStream<'_>| {
-        mod kw { syn::custom_keyword!(frontier); }
-        let frontier = tokens.peek(kw::frontier);
-        if frontier {
-            tokens.parse::<kw::frontier>()?;
+        mod kw { syn::custom_keyword!(resume_passes); }
+        let resume_passes = tokens.peek(kw::resume_passes);
+        if resume_passes {
+            tokens.parse::<kw::resume_passes>()?;
             tokens.parse::<syn::Token![;]>()?;
         }
         mod previous { syn::custom_keyword!(reserve_previous); }
@@ -337,7 +337,7 @@ pub fn planned_head_hole(input: TokenStream) -> TokenStream {
             tokens.parse::<cq_lang_sequence::OutputProtocol>()?
         };
         let name = tokens.parse::<syn::Ident>()?;
-        arena_hole(&name, output, previous, Terminal::Head { frontier })
+        arena_hole(&name, output, previous, Terminal::Head { resume_passes })
     };
     match parse.parse(input) {
         Ok(expression) => expression.into_token_stream().into(),

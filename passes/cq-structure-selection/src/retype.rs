@@ -144,7 +144,11 @@ impl Parse for Retype {
 /// A built payload entry of a token declaring an item-layout argument states
 /// its layout with a trailing `items rows|columns` (STR-ItemLayout); omitting
 /// it clears the previous layout.
-pub fn retype(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn retype(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     let analysis = ir::contract::check(physical, source)?;
     // Structures readers name results of the executable graph (STR-Executable).
     let graph = analysis.executable(physical);
@@ -166,72 +170,72 @@ pub fn retype(physical: &ir::physical::Program, source: &ir::Program, arguments:
     let mut changed = false;
     for (index, entry) in target.structures.entries.iter_mut().enumerate() {
         let name = symbol_name(&entry.name);
-        let matches =
-            match request.selector {
-                Selector::Entry(selected) => {
-                    index == selected
-                        && !matches!(
-                            entry.structure,
-                            Structure::Read { .. }
-                                | Structure::Repr { .. }
-                                | Structure::Stage { .. }
-                                | Structure::Share { .. }
-                                | Structure::Dedup { .. }
-                                | Structure::HeadDedup { .. }
-                                | Structure::Native { .. }
-                        )
+        let matches = match request.selector {
+            Selector::Entry(selected) => {
+                index == selected
+                    && !matches!(
+                        entry.structure,
+                        Structure::Read { .. }
+                            | Structure::Repr { .. }
+                            | Structure::Stage { .. }
+                            | Structure::Share { .. }
+                            | Structure::Dedup { .. }
+                            | Structure::HeadDedup { .. }
+                            | Structure::Native { .. }
+                    )
+            }
+            Selector::Result(ref result) => {
+                name == symbol_name(result) && keyed_read(graph, &entry.structure)
+            }
+            Selector::JoinFilter(ref result) => {
+                name == symbol_name(result)
+                    && matches!(entry.structure, Structure::JoinFilter { .. })
+            }
+            Selector::Kind(kind) => match &entry.structure {
+                Structure::Dedup { .. } | Structure::HeadDedup { .. } => false,
+                Structure::Rows { .. } => matches!(kind, Kind::Rows),
+                Structure::Group { .. } => matches!(kind, Kind::Group),
+                Structure::Selection { .. } => matches!(kind, Kind::Selection),
+                Structure::KeySet { .. } => matches!(kind, Kind::KeySet | Kind::Membership),
+                Structure::Read { .. }
+                | Structure::Repr { .. }
+                | Structure::Stage { .. }
+                | Structure::Share { .. }
+                | Structure::Native { .. } => false,
+                Structure::JoinFilter { .. } => matches!(kind, Kind::JoinFilter),
+                Structure::Host { reader, .. } => {
+                    matches!(kind, Kind::Membership)
+                        && matches!(reader, cq_lang_structures::ReaderRef::Membership)
+                        || graph
+                            .program
+                            .definitions
+                            .iter()
+                            .any(|d| reader.result() == Some(&d.name) && kind.reads(&d.operator))
                 }
-                Selector::Result(ref result) => {
-                    name == symbol_name(result) && keyed_read(graph, &entry.structure)
-                }
-                Selector::JoinFilter(ref result) => {
-                    name == symbol_name(result)
-                        && matches!(entry.structure, Structure::JoinFilter { .. })
-                }
-                Selector::Kind(kind) => match &entry.structure {
-                    Structure::Dedup { .. } | Structure::HeadDedup { .. } => false,
-                    Structure::Rows { .. } => matches!(kind, Kind::Rows),
-                    Structure::Group { .. } => matches!(kind, Kind::Group),
-                    Structure::Selection { .. } => matches!(kind, Kind::Selection),
-                    Structure::KeySet { .. } => matches!(kind, Kind::KeySet | Kind::Membership),
-                    Structure::Read { .. }
-                    | Structure::Repr { .. }
-                    | Structure::Stage { .. }
-                    | Structure::Share { .. }
-                    | Structure::Native { .. } => false,
-                    Structure::JoinFilter { .. } => matches!(kind, Kind::JoinFilter),
-                    Structure::Host { reader, .. } => {
-                        matches!(kind, Kind::Membership)
-                            && matches!(reader, cq_lang_structures::ReaderRef::Membership)
-                            || graph.program.definitions.iter().any(|d| {
-                                reader.result() == Some(&d.name) && kind.reads(&d.operator)
+                Structure::Built { keyed, .. } => {
+                    matches!(kind, Kind::Trie) && keyed.levels.len() > 1
+                        || analysis
+                            .physical
+                            .keyed_reads
+                            .get(&name)
+                            .into_iter()
+                            .flatten()
+                            .any(|(reader, columns, _)| {
+                                if matches!(kind, Kind::Membership)
+                                    && analysis
+                                        .keysets
+                                        .contains_key(&(name.clone(), columns.clone()))
+                                {
+                                    return false;
+                                }
+                                ir::prefix_depth(&keyed.level_names(), columns).is_some()
+                                    && graph.program.definitions.iter().any(|d| {
+                                        symbol_name(&d.name) == *reader && kind.reads(&d.operator)
+                                    })
                             })
-                    }
-                    Structure::Built { keyed, .. } => {
-                        matches!(kind, Kind::Trie) && keyed.levels.len() > 1
-                            || analysis
-                                .physical
-                                .keyed_reads
-                                .get(&name)
-                                .into_iter()
-                                .flatten()
-                                .any(|(reader, columns, _)| {
-                                    if matches!(kind, Kind::Membership)
-                                        && analysis
-                                            .keysets
-                                            .contains_key(&(name.clone(), columns.clone()))
-                                    {
-                                        return false;
-                                    }
-                                    ir::prefix_depth(&keyed.level_names(), columns).is_some()
-                                        && graph.program.definitions.iter().any(|d| {
-                                            symbol_name(&d.name) == *reader
-                                                && kind.reads(&d.operator)
-                                        })
-                                })
-                    }
-                },
-            };
+                }
+            },
+        };
         if matches {
             if (request.supports.is_some() || request.items.is_some())
                 && !matches!(

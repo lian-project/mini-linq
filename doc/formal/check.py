@@ -92,7 +92,7 @@ def check_conformance(rules):
             for name in re.findall(r"\b([A-Z][A-Za-z0-9]*(?:-[A-Z][A-Za-z0-9]*)+)\b", cells[0]):
                 if name in rules:
                     continue
-                if name.split("-")[0] in {"H", "C", "S", "O", "E", "B", "D", "R", "Y", "L", "A", "G", "T", "FV", "CQ", "WF", "CK", "RA", "IX", "PH", "PL", "BE", "ST", "STR", "EXT", "GPU", "DL", "P", "CTX", "IF", "SEL", "ORD", "CT", "Plan"}:
+                if name.split("-")[0] in {"H", "C", "S", "O", "E", "B", "D", "R", "Y", "L", "A", "G", "T", "FV", "CQ", "WF", "CK", "RA", "IX", "PH", "PL", "BE", "INC", "ADM", "ST", "STR", "EXT", "GPU", "DL", "P", "CTX", "IF", "SEL", "ORD", "CT", "Plan"}:
                     raise AssertionError(f"{record.name}: unknown rule {name!r} in row {cells[0][:60]!r}")
             for path in re.findall(r"`([A-Za-z0-9_./-]+\.(?:rs|tex|md|py|tsv))(?::[0-9,\-]+)?`", line):
                 candidate = ROOT / path
@@ -192,7 +192,7 @@ def check_decode_sites():
     scopes = (
         "backends/gpu", "applications", "benchmarks/gpu", "experiments/join-lab",
         "examples/gpu", "conformance/gpu", "io/cq-load", "runtime/cq-storage",
-        "passes/cq-print", "backends/cpu/cq-sequence-pull", "frontends/datalog",
+        "passes/cq-print", "backends/cpu/cq-sequence-pull",
     )
     sources = {ROOT / entry["path"] for entry in entries}
     for scope in scopes:

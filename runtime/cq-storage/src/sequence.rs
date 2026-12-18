@@ -15,7 +15,7 @@
 //!   order reads on codes. Existing membership and exact-bucket reads keep
 //!   [`crate::ExactMembership`] and [`crate::IndexRead`].
 
-use crate::{IndexRead, KeyCodec, OrderKey, RadixRun, SortedRun};
+use crate::{IndexRead, KeyCodec, OrderKey, RadixSplineRun, SortedRun};
 
 /// An allocation-free choice between streams with the same item type.
 /// Only the selected iterator is constructed and advanced.
@@ -70,7 +70,7 @@ impl<K: Ord + Copy, V: Copy, C: KeyCodec<K>> RangeCursor<K> for SortedRun<K, V, 
 }
 
 impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: crate::ItemColumns<Row = V>> RangeCursor<K>
-    for RadixRun<K, V, C>
+    for RadixSplineRun<K, V, C>
 {
     type Item = V;
     fn items(&self) -> &[V] {
@@ -256,7 +256,7 @@ mod tests {
                 AdaptiveKeySet::<_, _, 256>::from_keys(stored.iter().copied(), I64Codec);
             let sorted =
                 SortedRun::from_pairs(stored.iter().copied().map(|key| (key, key)), I64Codec);
-            let radix = RadixRun::from_pairs(stored.iter().copied().map(|key| (key, key)));
+            let radix = RadixSplineRun::from_pairs(stored.iter().copied().map(|key| (key, key)));
             check_range_cursor(&sorted, probes).unwrap();
             check_range_cursor(&radix, probes).unwrap();
             for key in probes {

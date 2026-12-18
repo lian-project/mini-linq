@@ -1,15 +1,24 @@
-fn parse_annotations(physical: &physical::Program, tokens: proc_macro2::TokenStream) -> structures::Program {
+fn parse_annotations(
+    physical: &physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> structures::Program {
     use syn::parse::Parser;
-    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical)).parse2(tokens).unwrap()
+    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical))
+        .parse2(tokens)
+        .unwrap()
 }
 
-fn parse_fixture(tokens: proc_macro2::TokenStream) -> (cq_lang_physical::Program, cq_lang_structures::Program) {
+fn parse_fixture(
+    tokens: proc_macro2::TokenStream,
+) -> (cq_lang_physical::Program, cq_lang_structures::Program) {
     use syn::parse::Parser;
     (|input: syn::parse::ParseStream<'_>| {
         let physical = input.parse()?;
         let structures = cq_lang_structures::Program::parse(input, &physical)?;
         Ok((physical, structures))
-    }).parse2(tokens).unwrap()
+    })
+    .parse2(tokens)
+    .unwrap()
 }
 
 use cq_lang_physical as physical;
@@ -34,7 +43,10 @@ fn check(source: &physical::Program, target: &structures::Program) -> syn::Resul
     cq_structure_selection::check(source, &declared(target))
 }
 
-fn contract(physical: &physical::Program, program: &structures::Program) -> syn::Result<structures::Analysis> {
+fn contract(
+    physical: &physical::Program,
+    program: &structures::Program,
+) -> syn::Result<structures::Analysis> {
     structures::contract::check(physical, &declared(program))
 }
 
@@ -192,10 +204,7 @@ fn grouped_folds_keep_complete_valuations_and_infer_only_the_group_key() {
         ["hi", "lo", "n", "total"]
     );
     assert!(!facts.lineage.contains_key("grouped"));
-    assert_eq!(
-        parse_annotations(&source, target.to_token_stream()),
-        target
-    );
+    assert_eq!(parse_annotations(&source, target.to_token_stream()), target);
 
     let mut noncanonical = source;
     noncanonical.program.definitions[1].canon = None;
@@ -913,10 +922,7 @@ fn mixed_smallest_selects_each_retained_projection_and_checks_mutations() {
             ))
             .unwrap()
         );
-        assert_eq!(
-            parse_annotations(&source, target.to_token_stream()),
-            target
-        );
+        assert_eq!(parse_annotations(&source, target.to_token_stream()), target);
 
         let entry = target
             .structures
@@ -1089,10 +1095,7 @@ fn filtered_readers_share_one_projected_index_and_check_column_coverage() {
         keyed.filtered,
         Some(syn::parse_quote!(payload [k,value] constants {tag = "a"}))
     );
-    assert_eq!(
-        parse_annotations(&source, target.to_token_stream()),
-        target
-    );
+    assert_eq!(parse_annotations(&source, target.to_token_stream()), target);
     for replacement in [
         syn::parse_quote!(selected = @hash_index as ::cq_storage::HashIndex<'_, _, _> [k] payload [k] constants {tag = "a"};),
         syn::parse_quote!(selected = @hash_index as ::cq_storage::HashIndex<'_, _, _> [value] payload [k,value] constants {tag = "a"};),
@@ -1114,8 +1117,7 @@ fn filtered_readers_share_one_projected_index_and_check_column_coverage() {
     // Structures is representation-only, including definition order.
     assert!(structures::check_rewrite(&source, &target, &reordered, &target).is_err());
     let mut wrong_graph = source.clone();
-    wrong_graph.program.definitions[2].operator =
-        syn::parse_quote!(point select r if (tag = "b"));
+    wrong_graph.program.definitions[2].operator = syn::parse_quote!(point select r if (tag = "b"));
     assert!(structures::check_rewrite(&reordered, &target, &wrong_graph, &target).is_err());
 }
 
@@ -1202,25 +1204,31 @@ fn selection_records_context_before_choosing_dedup_types() {
         r = let canon rename R {a -> x};
         return dedup r as answer(*x % 2);
     }};
-    let (selected_physical, selected) = cq_structure_selection::compile_with(
-        &source,
-        quote::quote!(consumer = canonical,),
-    )
-    .unwrap();
+    let (selected_physical, selected) =
+        cq_structure_selection::compile_with(&source, quote::quote!(consumer = canonical,))
+            .unwrap();
     let facts = contract(&selected_physical, &selected).unwrap();
     assert!(facts.physical.consumer_canonical);
     assert!(facts.canonical.is_empty());
     assert!(facts.head_dedup.is_empty());
     assert!(selected_physical.program.definitions[0].canon.is_none());
     check(&selected_physical, &selected).unwrap();
-    assert!(structures::check_rewrite(&source, &compile(&source).unwrap(), &selected_physical, &selected).is_err());
-    let context = cq_structure_selection::context(quote::quote!(
-        positional(R), consumer = canonical,
-    ))
-    .unwrap();
+    assert!(
+        structures::check_rewrite(
+            &source,
+            &compile(&source).unwrap(),
+            &selected_physical,
+            &selected
+        )
+        .is_err()
+    );
+    let context =
+        cq_structure_selection::context(quote::quote!(positional(R), consumer = canonical,))
+            .unwrap();
     assert!(context.consumer_canonical);
     let ordinary = compile(&source).unwrap();
-    let (empty_physical, empty) = cq_structure_selection::compile_with(&source, Default::default()).unwrap();
+    let (empty_physical, empty) =
+        cq_structure_selection::compile_with(&source, Default::default()).unwrap();
     assert_eq!(empty_physical, source);
     assert_eq!(
         ordinary.to_token_stream().to_string(),
@@ -1237,10 +1245,9 @@ fn redundant_context_packets_preserve_explicit_canon() {
         return r as answer(*x % 2);
     }};
     let ordinary = compile(&source).unwrap();
-    for arguments in [
-        quote::quote!(consumer = canonical),
-    ] {
-        let (selected_physical, selected) = cq_structure_selection::compile_with(&source, arguments).unwrap();
+    for arguments in [quote::quote!(consumer = canonical)] {
+        let (selected_physical, selected) =
+            cq_structure_selection::compile_with(&source, arguments).unwrap();
         assert_eq!(selected_physical, source);
         assert_eq!(
             selected.to_token_stream().to_string(),
@@ -1372,12 +1379,26 @@ fn bounded_membership_records_its_witness_on_the_source_identity() {
         out = let canon project j keep {x,y}; return out as answer(x,y);
     }};
     let executable = structures::executable::expand(&lossy).unwrap();
-    assert_eq!(executable.bounded_witnesses["j"].predicates, ["__ph_bounded_0"]);
+    assert_eq!(
+        executable.bounded_witnesses["j"].predicates,
+        ["__ph_bounded_0"]
+    );
     assert!(executable.bounded_witnesses["j"].discharged.is_empty());
-    assert_eq!((witness.left.to_string(), witness.right.to_string()), ("l".into(), "r".into()));
-    assert_eq!(witness.key.iter().map(ToString::to_string).collect::<Vec<_>>(), ["x"]);
+    assert_eq!(
+        (witness.left.to_string(), witness.right.to_string()),
+        ("l".into(), "r".into())
+    );
+    assert_eq!(
+        witness
+            .key
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["x"]
+    );
     // An executable graph has no bounded reads left to record.
-    let again = structures::contract::check(facts.executable(&source), &declared(&selected)).unwrap();
+    let again =
+        structures::contract::check(facts.executable(&source), &declared(&selected)).unwrap();
     assert!(again.bounded_witnesses.is_empty());
     check(&source, &selected).unwrap();
 }
@@ -1397,18 +1418,30 @@ fn closed_unary_windows_stay_bounded_and_expand_idempotently() {
         }}
     };
     let source = window("w");
-    assert!(structures::executable::expand(&source).unwrap().program.is_none());
+    assert!(
+        structures::executable::expand(&source)
+            .unwrap()
+            .program
+            .is_none()
+    );
     let renamed = structures::executable::expand(&window("v")).unwrap();
     assert_eq!(tokens(renamed.program.as_ref().unwrap()), tokens(&source));
     let definition = &source.program.definitions[1];
     let select = structures::executable::selection(&definition.operator).unwrap();
-    let expected: cq_lang_physical::syntax::algebra::Select = syn::parse_quote!(select r if (z > 1));
+    let expected: cq_lang_physical::syntax::algebra::Select =
+        syn::parse_quote!(select r if (z > 1));
     assert_eq!(*select, expected);
     let selected = compile(&source).unwrap();
     let facts = contract(&source, &selected).unwrap();
-    assert!(facts.physical.keyed_reads["r"].iter().any(|(reader, columns, supply)| {
-        reader == "w" && columns == &["z"] && *supply == cq_lang_physical::syntax::SupplyKind::Range
-    }));
+    assert!(
+        facts.physical.keyed_reads["r"]
+            .iter()
+            .any(|(reader, columns, supply)| {
+                reader == "w"
+                    && columns == &["z"]
+                    && *supply == cq_lang_physical::syntax::SupplyKind::Range
+            })
+    );
     check(&source, &selected).unwrap();
 }
 
@@ -1443,7 +1476,10 @@ fn restriction_only_stored_reads_keep_their_identity() {
     }};
     let executable = structures::executable::expand(&source).unwrap();
     let expected: physical::Definition = syn::parse_quote!(w = let project s keep {x,z};);
-    assert_eq!(tokens(&executable.program(&source).program.definitions[2]), tokens(&expected));
+    assert_eq!(
+        tokens(&executable.program(&source).program.definitions[2]),
+        tokens(&expected)
+    );
     check(&source, &compile(&source).unwrap()).unwrap();
 }
 
@@ -1472,7 +1508,10 @@ fn unit_membership_probes_from_an_explicit_unit_parent() {
     let facts = contract(&source, &selected).unwrap();
     assert_eq!(tokens(facts.executable(&source)), tokens(&expected));
     let witness = &facts.bounded_witnesses["e"];
-    assert_eq!((witness.probe.as_str(), witness.left.to_string()), ("__ph_bounded_1", "__ph_bounded_0".into()));
+    assert_eq!(
+        (witness.probe.as_str(), witness.left.to_string()),
+        ("__ph_bounded_1", "__ph_bounded_0".into())
+    );
     assert_eq!(witness.predicates, ["__ph_bounded_2"]);
     assert_eq!(witness.discharged, ["__ph_bounded_2".to_string()].into());
     assert!(witness.key.is_empty());

@@ -1,6 +1,6 @@
 //! `probe [small|large|all] [distribution|all] [1|4|8|all] [method|all]`.
 use cuda_core::LaunchConfig1D;
-use gpu_datalog_runtime::{Buffer, Pool, Result};
+use gpu_relational_runtime::{Buffer, Pool, Result};
 use join_lab::probe::probe_kernels as kernels;
 use std::sync::Arc;
 
@@ -175,7 +175,7 @@ fn main() -> Result<()> {
     if args.len()>4 || !["all","small","large"].contains(&size) || (dist!="all" && !ds.contains(&dist)) || !["all","1","4","8"].contains(&r) || !["all","runs","merged","bitmap","ascending","mergepath","distinct"].contains(&method) {
         return Err("usage: probe [small|large|all] [uniform|zipf|hot|miss|hit30|all] [1|4|8|all] [runs|merged|ascending|mergepath|distinct|bitmap|all]".into());
     }
-    let pool = gpu_datalog_runtime::thread_pool()?;
+    let pool = gpu_relational_runtime::thread_pool()?;
     println!("rows\tkeys\tdist\tR\tmethod\tprobe_ms\tsort_ms\tprobe_Grows/s\tincl_sort_Grows/s\thits\tchecksum\toracle");
     for (s,n,m) in [("small",1<<20,1<<17),("large",1<<23,1<<22)] {
         if size != "all" && s != size { continue; }

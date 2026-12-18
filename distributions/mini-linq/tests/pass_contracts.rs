@@ -37,7 +37,9 @@ fn range_filters_cross_all_stages_and_new_obligations_reject_mutations() {
         .iter()
         .position(|d| matches!(d.operator, ra::Operator::Bounded(_)))
         .unwrap();
-    let ra::Operator::Bounded(read) = &ra.plan.definitions[bounded].operator else { unreachable!() };
+    let ra::Operator::Bounded(read) = &ra.plan.definitions[bounded].operator else {
+        unreachable!()
+    };
     assert!(read.left.is_none() && read.key.is_empty());
     assert_eq!(read.search.bounds.len(), 2);
     let mut changed = ra.clone();
@@ -57,7 +59,10 @@ fn range_filters_cross_all_stages_and_new_obligations_reject_mutations() {
     assert_eq!(ix.indexes.len(), 1);
     assert_eq!(
         ix.indexes[0].requirement.supply.kind(),
-        ix::SupplyKind::Ordered { column: 0, summary: None }
+        ix::SupplyKind::Ordered {
+            column: 0,
+            summary: None
+        }
     );
     assert!(ix.indexes[0].requirement.columns.is_empty());
     let mut missing = ix.clone();
@@ -93,7 +98,8 @@ fn range_filters_cross_all_stages_and_new_obligations_reject_mutations() {
         syn::parse::Parser::parse2(
             |input: syn::parse::ParseStream<'_>| cq_lang_vo::Program::parse(input, &normal),
             vo.to_token_stream(),
-        ).unwrap(),
+        )
+        .unwrap(),
         vo
     );
     assert_eq!(
@@ -179,20 +185,45 @@ fn independent_closed_windows_request_orders_on_successive_right_results() {
     let ix = cq_index_policy::compile(&ra).unwrap();
     let analysis = ra::contract::check(&ra).unwrap();
     let demands = ix::read_requirements(&ix, &analysis).unwrap();
-    let ordered: Vec<_> = ra.plan.definitions.iter().filter_map(|d| {
-        let ra::Operator::Bounded(b) = &d.operator else { return None };
-        let req = &demands[&symbol_name(&d.result)].requirement;
-        let ix::SupplyKind::Ordered { column, summary: None } = req.supply.kind()
-            else { panic!("independent closed range expected") };
-        assert!(b.left.is_none() && req.columns.is_empty());
-        assert_eq!(req.relation, b.right);
-        assert_eq!(analysis[&symbol_name(&b.right)].heading.iter().nth(column), Some(&symbol_name(&b.search.column)));
-        Some((&d.result, &b.right, symbol_name(&b.search.column), b.search.bounds.len()))
-    }).collect();
+    let ordered: Vec<_> = ra
+        .plan
+        .definitions
+        .iter()
+        .filter_map(|d| {
+            let ra::Operator::Bounded(b) = &d.operator else {
+                return None;
+            };
+            let req = &demands[&symbol_name(&d.result)].requirement;
+            let ix::SupplyKind::Ordered {
+                column,
+                summary: None,
+            } = req.supply.kind()
+            else {
+                panic!("independent closed range expected")
+            };
+            assert!(b.left.is_none() && req.columns.is_empty());
+            assert_eq!(req.relation, b.right);
+            assert_eq!(
+                analysis[&symbol_name(&b.right)].heading.iter().nth(column),
+                Some(&symbol_name(&b.search.column))
+            );
+            Some((
+                &d.result,
+                &b.right,
+                symbol_name(&b.search.column),
+                b.search.bounds.len(),
+            ))
+        })
+        .collect();
     assert_eq!(ordered.len(), 2);
-    assert_eq!(ordered[0].0, ordered[1].1, "second window must scan the first filtered result");
-    let fields: std::collections::BTreeMap<_, _> = ordered.into_iter()
-        .map(|(_, _, column, bounds)| (column, bounds)).collect();
+    assert_eq!(
+        ordered[0].0, ordered[1].1,
+        "second window must scan the first filtered result"
+    );
+    let fields: std::collections::BTreeMap<_, _> = ordered
+        .into_iter()
+        .map(|(_, _, column, bounds)| (column, bounds))
+        .collect();
     assert_eq!(fields, [("d".into(), 2), ("q".into(), 1)].into());
 }
 
@@ -275,7 +306,10 @@ fn rust_block_depends_on_free_variables_not_the_written_prefix() {
         .iter()
         .position(|step| matches!(step, cq_lang_vo::Step::Block(..)))
         .unwrap();
-    assert_eq!(index, 1, "the connected block precedes the independent S scan");
+    assert_eq!(
+        index, 1,
+        "the connected block precedes the independent S scan"
+    );
     // Both legal orders retain the block's x-only free-variable scope.
     let independent = moved.valuation.steps.remove(2);
     moved.valuation.steps.insert(0, independent);
@@ -316,8 +350,12 @@ fn mixed_disjunction_and_negation_stay_wholly_opaque() {
         );
         let mut moved = vo.clone();
         moved.valuation.steps.swap(1, 2);
-        assert!(cq_lang_vo::contract::check(&source, &moved).unwrap_err().to_string()
-            .contains("VO-Order I2"));
+        assert!(
+            cq_lang_vo::contract::check(&source, &moved)
+                .unwrap_err()
+                .to_string()
+                .contains("VO-Order I2")
+        );
     }
 }
 
@@ -372,7 +410,7 @@ fn shared_names_survive_order_reduce_and_elaborate_as_natural_join_columns() {
     let nf = cq::normal::normalize(&source).unwrap();
     let vo = cq_order::compile(&nf, &Default::default()).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     let reduced = cq_reduce::compile(&nf, &vo, &options).unwrap();
     cq_reduce::check(&nf, &vo, &reduced, &options).unwrap();
@@ -419,7 +457,7 @@ fn hypergraph_reduced_prefix_tuple_survives_elaboration_checks() {
     let written = cq_order::compile(&normal, &order).unwrap();
     cq_order::check(&normal, &written, &order).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Hypergraph,
+        semijoins: cq_reduce::Reductions::FilteredFullReducer,
     };
     let reduced = cq_reduce::compile(&normal, &written, &options).unwrap();
     cq_reduce::check(&normal, &written, &reduced, &options).unwrap();
@@ -445,7 +483,7 @@ fn reduced_plans_compute_the_authored_answers() {
         let ordered = cq_order::compile(&source, &cq_order::Options::default()).unwrap();
         let options = cq_reduce::Options {
             semijoins: if cq::hypergraph::Analysis::of(&source).acyclic {
-                cq_reduce::Reductions::Tree
+                cq_reduce::Reductions::FullReducer
             } else {
                 cq_reduce::Reductions::None
             },
@@ -546,7 +584,8 @@ fn declaration_layout_and_leaf_expressions_are_preserved_at_every_edge() {
                 cq_lang_structures::Program::parse(input, &physical)
             },
             structures.to_token_stream(),
-        ).unwrap(),
+        )
+        .unwrap(),
         structures
     );
     let replacements: [RelationDecl; 2] = [
@@ -569,9 +608,15 @@ fn declaration_layout_and_leaf_expressions_are_preserved_at_every_edge() {
         assert!(cq_physical_lowering::check(&ix, &t).is_err());
         let mut changed_physical = physical.clone();
         changed_physical.program.declarations[0] = replacement;
-        assert!(cq_lang_structures::check_rewrite(
-            &physical, &structures, &changed_physical, &structures,
-        ).is_err());
+        assert!(
+            cq_lang_structures::check_rewrite(
+                &physical,
+                &structures,
+                &changed_physical,
+                &structures,
+            )
+            .is_err()
+        );
     }
 }
 
@@ -596,7 +641,7 @@ fn output_schemas_cannot_silently_discard_leaf_values() {
 }
 
 #[test]
-fn fine_tree_reduced_filtered_split_read_passes_its_own_elaboration_check() {
+fn fine_full_reducer_reduced_filtered_split_read_passes_its_own_elaboration_check() {
     // Test-layer finding F1 (stage differential seeds 157/397/701/957).
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation r0(c0: i32, c1: i32); relation r2(c0: i32, c1: i32);
@@ -611,7 +656,7 @@ fn fine_tree_reduced_filtered_split_read_passes_its_own_elaboration_check() {
     let ordered = cq_order::compile(&normal, &order).unwrap();
     cq_order::check(&normal, &ordered, &order).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
     cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -620,9 +665,9 @@ fn fine_tree_reduced_filtered_split_read_passes_its_own_elaboration_check() {
 }
 
 #[test]
-fn masks_reduces_only_by_supports_its_restrictions_filter() {
+fn partial_reducer_reduces_only_by_supports_its_restrictions_filter() {
     // `where x < 5` restricts both covering atoms, B@1 written before it and
-    // C@3 written after it, so every Masks support is actually filtered.
+    // C@3 written after it, so every PartialReducer support is actually filtered.
     let source: cq::Program = syn::parse_quote! {
         struct Q; relation A(a: i32, b: i32); relation B(b: i32, x: i32);
         relation C(x: i32, d: i32); relation answer(a: i32, d: i32);
@@ -631,7 +676,7 @@ fn masks_reduces_only_by_supports_its_restrictions_filter() {
     let normal = cq::normal::normalize(&source).unwrap();
     let ordered = cq_order::compile(&normal, &Default::default()).unwrap();
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Masks,
+        semijoins: cq_reduce::Reductions::PartialReducer,
     };
     let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
     cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
@@ -717,8 +762,8 @@ fn a_hoisted_block_domain_is_read_only_after_vo_binds_its_free_columns() {
     };
     let normal = cq::normal::normalize(&source).unwrap();
     for semijoins in [
-        cq_reduce::Reductions::Masks,
-        cq_reduce::Reductions::Hypergraph,
+        cq_reduce::Reductions::PartialReducer,
+        cq_reduce::Reductions::FilteredFullReducer,
     ] {
         let ordered = cq_order::compile(&normal, &Default::default()).unwrap();
         let options = cq_reduce::Options { semijoins };
@@ -768,7 +813,10 @@ fn a_hoisted_block_domain_is_read_only_after_vo_binds_its_free_columns() {
                 .take_while(|step| matches!(step, Step::Restrict(..)))
                 .count();
             early.valuation.steps.insert(head, step);
-            assert!(cq_lang_vo::contract::check(&normal, &early).is_err(), "{semijoins:?}");
+            assert!(
+                cq_lang_vo::contract::check(&normal, &early).is_err(),
+                "{semijoins:?}"
+            );
         }
     }
 }
@@ -798,13 +846,17 @@ fn a_nested_domain_block_in_an_unseeded_hoisted_arm_follows_its_generator() {
             let ordered = cq_order::compile(&normal, &order)
                 .unwrap_or_else(|error| panic!("{heuristic:?}/{split:?}: {error}"));
             cq_order::check(&normal, &ordered, &order).unwrap();
-            for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::Masks] {
+            for semijoins in [
+                cq_reduce::Reductions::None,
+                cq_reduce::Reductions::PartialReducer,
+            ] {
                 let options = cq_reduce::Options { semijoins };
                 let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
                 cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
-                let (target, steps) = cq_relational_lowering::compile(&normal, &reduced).unwrap_or_else(|error| {
-                    panic!("{heuristic:?}/{split:?}/{semijoins:?}: {error}")
-                });
+                let (target, steps) = cq_relational_lowering::compile(&normal, &reduced)
+                    .unwrap_or_else(|error| {
+                        panic!("{heuristic:?}/{split:?}/{semijoins:?}: {error}")
+                    });
                 cq_relational_lowering::check(&normal, &reduced, &target, &steps).unwrap();
                 for seed in 0..16 {
                     let database = cq_testkit::databases::binary_database(&source, seed);
@@ -843,13 +895,17 @@ fn a_nested_domain_block_waits_for_both_unseeded_columns() {
             let ordered = cq_order::compile(&normal, &order)
                 .unwrap_or_else(|error| panic!("{heuristic:?}/{split:?}: {error}"));
             cq_order::check(&normal, &ordered, &order).unwrap();
-            for semijoins in [cq_reduce::Reductions::None, cq_reduce::Reductions::Masks] {
+            for semijoins in [
+                cq_reduce::Reductions::None,
+                cq_reduce::Reductions::PartialReducer,
+            ] {
                 let options = cq_reduce::Options { semijoins };
                 let reduced = cq_reduce::compile(&normal, &ordered, &options).unwrap();
                 cq_reduce::check(&normal, &ordered, &reduced, &options).unwrap();
-                let (target, steps) = cq_relational_lowering::compile(&normal, &reduced).unwrap_or_else(|error| {
-                    panic!("{heuristic:?}/{split:?}/{semijoins:?}: {error}")
-                });
+                let (target, steps) = cq_relational_lowering::compile(&normal, &reduced)
+                    .unwrap_or_else(|error| {
+                        panic!("{heuristic:?}/{split:?}/{semijoins:?}: {error}")
+                    });
                 cq_relational_lowering::check(&normal, &reduced, &target, &steps).unwrap();
                 for seed in 0..16 {
                     let database = cq_testkit::databases::binary_database(&source, seed);
@@ -876,7 +932,8 @@ fn a_predicate_after_a_domain_needing_block_restricts_earlier_atoms() {
              answer(x) :- R(x), {{ where x == 1 }} {choice} {{ S(x) }}, where x < 5, T(x);"
         ))
         .unwrap();
-        let (planned_cq, planned) = cq_planning::prefix_valuation(&source, &Default::default()).unwrap();
+        let (planned_cq, planned) =
+            cq_planning::prefix_valuation(&source, &Default::default()).unwrap();
         let restricted: Vec<_> = planned
             .valuation
             .steps
@@ -904,7 +961,7 @@ fn a_predicate_after_a_domain_needing_block_restricts_earlier_atoms() {
 }
 
 #[test]
-fn fine_tree_repeated_occurrences_pass_their_own_elaboration_check() {
+fn fine_full_reducer_repeated_occurrences_pass_their_own_elaboration_check() {
     // Test-layer finding F6 (stage differential seeds 557/877/941, minimized).
     let elimination = cq_order::Options {
         heuristic: cq_order::Heuristic::Elimination,
@@ -940,7 +997,7 @@ fn fine_tree_repeated_occurrences_pass_their_own_elaboration_check() {
         ),
     ];
     let options = cq_reduce::Options {
-        semijoins: cq_reduce::Reductions::Tree,
+        semijoins: cq_reduce::Reductions::FullReducer,
     };
     for (source, order) in cases {
         let normal = cq::normal::normalize(&source).unwrap();

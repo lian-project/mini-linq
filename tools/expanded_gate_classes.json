@@ -72,7 +72,7 @@
    "kind": "refactor"
   },
   "merge-remote": {
-   "description": "Reviewed exact P2 merge hunks relative to 0124315f: explicit provider-support trait obligations, indexed/retained host dispatch, RadixRun configurations, and preserved authored remote query orders. No blanket permission; each emitted hunk requires a source-linked exact hash and independent correctness/performance evidence.",
+   "description": "Reviewed exact P2 merge hunks relative to 0124315f: explicit provider-support trait obligations, indexed/retained host dispatch, RadixSplineRun configurations, and preserved authored remote query orders. No blanket permission; each emitted hunk requires a source-linked exact hash and independent correctness/performance evidence.",
    "kind": "intended"
   },
   "s": {
@@ -580,8 +580,8 @@
    "target": "retail_h02",
    "class": "merge-remote",
    "hunk_sha256": "ceaf18057096f607ac3710e02689618eeae539e8c37f9d66bfc6235f2db6cfed",
-   "reason": "Reviewed occurrence 7, @@ -1300,40 +1307,1080 @@: Adds radix and radix_retained executions of both authored stages. Singleton Region/Nation/Supplier/Partsupp payload HashIndex builds become exact RadixRun providers with expand/keys proofs; membership-only Region/BrassTypes and lazy MinimumCost HashIndex remain as before. The minimum uses the same Europe restriction and scaled cost, and final size-15 BRASS rows still require Some(cost.scaled()) equality and decode only at publication. This hunk also wraps the existing default BrassTypes/MinimumCost lazy builders in a local provider binding and adds the Partsupp keys proof; it does not change default join order or values.",
-   "source": "features/workloads/src/queries/retail/tpch/retail_h02.rs:106-176; features/workloads/src/tpch_runtime.rs:26-37,48-69,80-118,122-166; features/rewrites/passes/src/structures.rs:143-207; features/rewrites/passes/src/structures/retain_lookups.rs:21-86; runtime/cq-storage/src/radix_run.rs:200-221,250-263,318-332"
+   "reason": "Reviewed occurrence 7, @@ -1300,40 +1307,1080 @@: Adds radix and radix_retained executions of both authored stages. Singleton Region/Nation/Supplier/Partsupp payload HashIndex builds become exact RadixSplineRun providers with expand/keys proofs; membership-only Region/BrassTypes and lazy MinimumCost HashIndex remain as before. The minimum uses the same Europe restriction and scaled cost, and final size-15 BRASS rows still require Some(cost.scaled()) equality and decode only at publication. This hunk also wraps the existing default BrassTypes/MinimumCost lazy builders in a local provider binding and adds the Partsupp keys proof; it does not change default join order or values.",
+   "source": "features/workloads/src/queries/retail/tpch/retail_h02.rs:106-176; features/workloads/src/tpch_runtime.rs:26-37,48-69,80-118,122-166; features/rewrites/passes/src/structures.rs:143-207; features/rewrites/passes/src/structures/retain_lookups.rs:21-86; runtime/cq-storage/src/radix_spline_run.rs:200-221,250-263,318-332"
   },
   {
    "target": "retail_h02",
@@ -798,7 +798,7 @@
    "class": "merge-remote",
    "hunk_sha256": "9bc95a976497955840a70b0967666501e95a12b7071b1d1123116fb5fb2d2800",
    "reason": "Reviewed occurrence 4, @@ -605,6 +619,825 @@: Adds radix/radix_retained/built_hash/built_radix runners from the same authored positive Q3 core. Radix variants replace only the order-key payload index; membership-only customer build remains adaptive. Existing positional date/segment reads, conservative order-key join filter, final exact probes and Dedup remain. build_host_reads finds no extra host payload read here, and retained rewriting adds no witness to these new default-plan variants; default behavior changes only by separate proof hunks.",
-   "source": "features/workloads/src/queries/retail/tpch/retail_h03.rs:61-118; features/workloads/src/tpch_runtime.rs:26-37,48-69,80-118,122-166; features/rewrites/passes/src/structures.rs:143-207; features/rewrites/passes/src/structures/retain_lookups.rs:21-86; passes/cq-structure-selection/src/host_reads.rs:8-57; runtime/cq-storage/src/radix_run.rs:200-221,250-263,318-332"
+   "source": "features/workloads/src/queries/retail/tpch/retail_h03.rs:61-118; features/workloads/src/tpch_runtime.rs:26-37,48-69,80-118,122-166; features/rewrites/passes/src/structures.rs:143-207; features/rewrites/passes/src/structures/retain_lookups.rs:21-86; passes/cq-structure-selection/src/host_reads.rs:8-57; runtime/cq-storage/src/radix_spline_run.rs:200-221,250-263,318-332"
   },
   {
    "target": "retail_h03",
@@ -1015,7 +1015,7 @@
    "class": "merge-remote",
    "hunk_sha256": "19898e885348e0669f67539ac7ba92adf06498ee74e16cba09eed79514e79d3e",
    "reason": "Reviewed occurrence 7, @@ -1070,6 +1094,1577 @@: Adds radix/radix_retained/built_hash/built_radix runners preserving ASIA, the 1994 date window, customer/supplier nation equality and DISTINCT output. Radix variants select exact singleton Nation/Customer/Orders payload runs, leaving adaptive membership and Supplier composite fallback unchanged. Built variants instead eagerly materialize Supplier composite membership and consistently use (nation_key,supplier_key) for both build and probe; this is an opt-in physical-work change, not a default change. Existing conservative join filters and final exact checks remain; the new radix_retained default-plan runner adds no retained witness.",
-   "source": "features/workloads/src/queries/retail/tpch/retail_h05.rs:92-162; features/workloads/src/tpch_runtime.rs:26-37,48-69,80-118,122-166; features/rewrites/passes/src/structures.rs:143-207; features/rewrites/passes/src/structures/retain_lookups.rs:21-86; passes/cq-structure-selection/src/host_reads.rs:8-57; runtime/cq-storage/src/radix_run.rs:200-221,250-263,318-332"
+   "source": "features/workloads/src/queries/retail/tpch/retail_h05.rs:92-162; features/workloads/src/tpch_runtime.rs:26-37,48-69,80-118,122-166; features/rewrites/passes/src/structures.rs:143-207; features/rewrites/passes/src/structures/retain_lookups.rs:21-86; passes/cq-structure-selection/src/host_reads.rs:8-57; runtime/cq-storage/src/radix_spline_run.rs:200-221,250-263,318-332"
   },
   {
    "target": "retail_h05",
@@ -1189,7 +1189,7 @@
    "target": "retail_h07",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/49 @@ -89,6 +89,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/49 @@ -89,6 +89,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h07.rs:101-135; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h07.rs:137-153"
   },
   {
@@ -1231,7 +1231,7 @@
    "target": "retail_h07",
    "class": "merge-remote",
    "hunk_sha256": "f4fb3a5d31fb64bcf635e829ebe668a66b84ab7993981a73f8ed8d330515e8b9",
-   "reason": "Reviewed hunk 7/49 @@ -934,6 +958,2055 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces the five singleton payload providers keyed by supplier_nation, supplier_key, customer_nation, customer_key and order_key. built_hash is identical to default here; built_radix is identical to radix. Both Nation aliases, the FRANCE/GERMANY disjunction and inclusive shipping window remain unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 7/49 @@ -934,6 +958,2055 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces the five singleton payload providers keyed by supplier_nation, supplier_key, customer_nation, customer_key and order_key. built_hash is identical to default here; built_radix is identical to radix. Both Nation aliases, the FRANCE/GERMANY disjunction and inclusive shipping window remain unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h07.rs:101-135; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -1525,7 +1525,7 @@
    "target": "retail_h07",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 49/49 @@ -4785,6 +7003,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 49/49 @@ -4785,6 +7003,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h07.rs:101-135; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h07.rs:137-153"
   },
   {
@@ -1539,7 +1539,7 @@
    "target": "retail_h07_block",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 2/60 @@ -91,6 +91,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 2/60 @@ -91,6 +91,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h07_block.rs:101-134; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h07_block.rs:136-152"
   },
   {
@@ -1588,7 +1588,7 @@
    "target": "retail_h07_block",
    "class": "merge-remote",
    "hunk_sha256": "d00f689e00c8b72308ec29a82ebf2c935287a710ed4cdfacf9bfc7091209476b",
-   "reason": "Reviewed hunk 9/60 @@ -1162,6 +1195,2875 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces the five singleton payload providers for country-pair customer/supplier nation, Supplier, Customer and Orders; the composite country-pair provider stays HashIndex. built_hash is identical to default here and built_radix matches radix. Both union alternatives and the inclusive shipping window remain unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 9/60 @@ -1162,6 +1195,2875 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces the five singleton payload providers for country-pair customer/supplier nation, Supplier, Customer and Orders; the composite country-pair provider stays HashIndex. built_hash is identical to default here and built_radix matches radix. Both union alternatives and the inclusive shipping window remain unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h07_block.rs:101-134; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -1945,14 +1945,14 @@
    "target": "retail_h07_block",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 60/60 @@ -5805,6 +8918,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 60/60 @@ -5805,6 +8918,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h07_block.rs:101-134; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h07_block.rs:136-152"
   },
   {
    "target": "retail_h08",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/39 @@ -90,6 +90,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/39 @@ -90,6 +90,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h08.rs:121-158; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h08.rs:160-176"
   },
   {
@@ -1994,7 +1994,7 @@
    "target": "retail_h08",
    "class": "merge-remote",
    "hunk_sha256": "cde2add221554ea012203ed64a9c67ab03ffcd0208a0cf72490e62d9852623e5",
-   "reason": "Reviewed hunk 7/39 @@ -1268,6 +1298,1932 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces customer_nation, customer_key and order_key payload builds. built_hash/built_radix additionally materialize Supplier and the supplier-Nation read; the latter drops only unused supplier_region and becomes exact membership under final DISTINCT. built_radix also retypes the Supplier payload index. AMERICA, part-type and inclusive order-date predicates are unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 7/39 @@ -1268,6 +1298,1932 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces customer_nation, customer_key and order_key payload builds. built_hash/built_radix additionally materialize Supplier and the supplier-Nation read; the latter drops only unused supplier_region and becomes exact membership under final DISTINCT. built_radix also retypes the Supplier payload index. AMERICA, part-type and inclusive order-date predicates are unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h08.rs:121-158; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -2218,21 +2218,21 @@
    "target": "retail_h08",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 39/39 @@ -5025,6 +7134,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 39/39 @@ -5025,6 +7134,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h08.rs:121-158; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h08.rs:160-176"
   },
   {
    "target": "retail_h09",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/26 @@ -85,6 +85,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/26 @@ -85,6 +85,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h09.rs:115-151; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h09.rs:153-169"
   },
   {
    "target": "retail_h09",
    "class": "merge-remote",
    "hunk_sha256": "1a9dd4837e5a673bc5b813d0bd7024d95ff074ee928b50ab128f851fb32aa0a5",
-   "reason": "Reviewed hunk 2/26 @@ -654,110 +658,134 @@ (default): Default-path lazy fallback publication changes from Orders then PartSupp to PartSupp then Orders, matching the authored connected order. GreenNames still filters Part before Lineitem; all six fallback inputs, keys and payloads remain present. The new __cq_provider blocks preserve each Build expression and leave construction lazy. This is an existing/default query order change, not an optional RadixRun change.",
+   "reason": "Reviewed hunk 2/26 @@ -654,110 +658,134 @@ (default): Default-path lazy fallback publication changes from Orders then PartSupp to PartSupp then Orders, matching the authored connected order. GreenNames still filters Part before Lineitem; all six fallback inputs, keys and payloads remain present. The new __cq_provider blocks preserve each Build expression and leave construction lazy. This is an existing/default query order change, not an optional RadixSplineRun change.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h09.rs:115-151; features/workloads/src/queries/retail/tpch/retail_h09.rs:4-10,125-128,137-151; passes/cq-print/src/access.rs:284-370"
   },
   {
@@ -2316,7 +2316,7 @@
    "target": "retail_h09",
    "class": "merge-remote",
    "hunk_sha256": "f42f3dac6b9d756cbf3f0d8ccbe4d6e9efe4eb5dfe4219ae0fbab752510ef371",
-   "reason": "Reviewed hunk 14/26 @@ -2227,30 +3249,30 @@ (no_reduce): The no-reduce output pipeline now performs composite PartSupp membership before Orders membership; the same keys and three-column row survive both tests. This is the authored existing-runner order change, not RadixRun selection.",
+   "reason": "Reviewed hunk 14/26 @@ -2227,30 +3249,30 @@ (no_reduce): The no-reduce output pipeline now performs composite PartSupp membership before Orders membership; the same keys and three-column row survive both tests. This is the authored existing-runner order change, not RadixSplineRun selection.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h09.rs:115-151; features/workloads/src/queries/retail/tpch/retail_h09.rs:4-10,125-128,137-151"
   },
   {
@@ -2365,7 +2365,7 @@
    "target": "retail_h09",
    "class": "merge-remote",
    "hunk_sha256": "a0bc73bdbc63ee00c4de52617415fc4bd7706ca516711179bb38cbe50da98231",
-   "reason": "Reviewed hunk 21/26 @@ -2859,120 +3919,141 @@ (le_runs): The le_runs planner makes the same connected-order fallback change as LE: PartSupp part-key lookahead and exact composite read, Lineitem part-key expansion, later Orders/order_key membership, then Supplier/Nation. Host fallbacks remain HashIndex/KeySet rather than being silently retyped to RadixRun; __cq_provider preserves their lazy builders.",
+   "reason": "Reviewed hunk 21/26 @@ -2859,120 +3919,141 @@ (le_runs): The le_runs planner makes the same connected-order fallback change as LE: PartSupp part-key lookahead and exact composite read, Lineitem part-key expansion, later Orders/order_key membership, then Supplier/Nation. Host fallbacks remain HashIndex/KeySet rather than being silently retyped to RadixSplineRun; __cq_provider preserves their lazy builders.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h09.rs:115-151; features/workloads/src/queries/retail/tpch/retail_h09.rs:4-10,125-128,137-151; passes/cq-print/src/access.rs:284-370; features/planners/plan/src/le.rs:1-6,27-44,63-88,155-174"
   },
   {
@@ -2386,7 +2386,7 @@
    "target": "retail_h09",
    "class": "merge-remote",
    "hunk_sha256": "78a2759d4f2ff2e3955007d33c08ba81a9dd143efb4da6c9743560007a20b161",
-   "reason": "Reviewed hunk 24/26 @@ -3155,328 +4228,412 @@ (tuned): generic_smallest uses the new written/fine order to build a canonical Lineitem(order_key,part_key) projection keyed by part_key instead of crossing green Parts with every Order. The smaller-side supplier intersection still compares Lineitem(order_key,part_key) against PartSupp(part_key) and validates the opposite full key. Orders membership moves after that connected intersection, with Supplier/Nation preserved. The local built projection requires collecting its borrowed result before provider scope ends; this is a non-default configured-plan consequence, not optional RadixRun selection.",
+   "reason": "Reviewed hunk 24/26 @@ -3155,328 +4228,412 @@ (tuned): generic_smallest uses the new written/fine order to build a canonical Lineitem(order_key,part_key) projection keyed by part_key instead of crossing green Parts with every Order. The smaller-side supplier intersection still compares Lineitem(order_key,part_key) against PartSupp(part_key) and validates the opposite full key. Orders membership moves after that connected intersection, with Supplier/Nation preserved. The local built projection requires collecting its borrowed result before provider scope ends; this is a non-default configured-plan consequence, not optional RadixSplineRun selection.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h09.rs:115-151; features/workloads/src/queries/retail/tpch/retail_h09.rs:4-10,125-128,137-151; passes/cq-print/src/access.rs:284-370; features/rewrites/passes/src/physical.rs:55-143"
   },
   {
@@ -2400,14 +2400,14 @@
    "target": "retail_h09",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 26/26 @@ -3732,6 +4908,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 26/26 @@ -3732,6 +4908,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h09.rs:115-151; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_h09.rs:153-169"
   },
   {
    "target": "retail_d19",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/32 @@ -88,6 +88,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/32 @@ -88,6 +88,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d19.rs:112-146; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_d19.rs:148-164"
   },
   {
@@ -2442,7 +2442,7 @@
    "target": "retail_d19",
    "class": "merge-remote",
    "hunk_sha256": "d7105f506804242cbc6a11106109a36febd5d8b68fd1fbc5d2344fe2b5641b0a",
-   "reason": "Reviewed hunk 6/32 @@ -989,6 +1013,1396 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces Customer/customer_key and Orders/order_key payload indexes. built_hash/built_radix additionally materialize Part and Supplier exact membership without changing keys or join order. UNITED STATES and the half-open order-date interval remain unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 6/32 @@ -989,6 +1013,1396 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces Customer/customer_key and Orders/order_key payload indexes. built_hash/built_radix additionally materialize Part and Supplier exact membership without changing keys or join order. UNITED STATES and the half-open order-date interval remain unchanged. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d19.rs:112-146; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -2624,14 +2624,14 @@
    "target": "retail_d19",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 32/32 @@ -3886,6 +5427,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 32/32 @@ -3886,6 +5427,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d19.rs:112-146; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_d19.rs:148-164"
   },
   {
    "target": "retail_d27",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/18 @@ -87,6 +87,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/18 @@ -87,6 +87,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d27.rs:101-133; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_d27.rs:135-151"
   },
   {
@@ -2652,7 +2652,7 @@
    "target": "retail_d27",
    "class": "merge-remote",
    "hunk_sha256": "b3d41adc69a379dac886d27b7e0e52dce30c9db2e66da155b880a4ecdc551811",
-   "reason": "Reviewed hunk 4/18 @@ -861,6 +875,1097 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces only the Supplier/supplier_key payload build; all membership providers remain unchanged. built_hash is identical to default here, and built_radix matches radix. Brand#12, UNITED STATES and the half-open order-date window remain intact. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 4/18 @@ -861,6 +875,1097 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces only the Supplier/supplier_key payload build; all membership providers remain unchanged. built_hash is identical to default here, and built_radix matches radix. Brand#12, UNITED STATES and the half-open order-date window remain intact. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d27.rs:101-133; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -2750,14 +2750,14 @@
    "target": "retail_d27",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 18/18 @@ -3336,6 +4510,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 18/18 @@ -3336,6 +4510,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d27.rs:101-133; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_d27.rs:135-151"
   },
   {
    "target": "retail_d72_inner",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/40 @@ -89,6 +89,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/40 @@ -89,6 +89,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d72_inner.rs:11-45; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:204-206,321-335"
   },
   {
@@ -2799,7 +2799,7 @@
    "target": "retail_d72_inner",
    "class": "merge-remote",
    "hunk_sha256": "93ee008f796a44138933b6cda6fddf295f3e7192f97a6d214b7e835fd195e2c0",
-   "reason": "Reviewed hunk 7/40 @@ -1003,6 +1040,1812 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces the filtered Lineitem/order_key payload provider, not the composite PartSupp index. built_hash/built_radix additionally materialize Supplier payload and Part, Customer(customer_key,nation_key), Nation membership; built_radix also retypes Supplier. Composite stock correlation, same-nation restriction, quantity > 20.00, available > 0 and half-open shipping window remain intact. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 7/40 @@ -1003,6 +1040,1812 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces the filtered Lineitem/order_key payload provider, not the composite PartSupp index. built_hash/built_radix additionally materialize Supplier payload and Part, Customer(customer_key,nation_key), Nation membership; built_radix also retypes Supplier. Composite stock correlation, same-nation restriction, quantity > 20.00, available > 0 and half-open shipping window remain intact. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d72_inner.rs:11-45; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -3030,14 +3030,14 @@
    "target": "retail_d72_inner",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 40/40 @@ -4719,6 +6756,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 40/40 @@ -4719,6 +6756,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d72_inner.rs:11-45; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:204-206,321-335"
   },
   {
    "target": "retail_d85",
    "class": "merge-remote",
    "hunk_sha256": "427af04b370a9a4894e2334ed3e7dc6750aa05a103bda8b03282957829a6f9be",
-   "reason": "Reviewed hunk 1/59 @@ -90,6 +90,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 1/59 @@ -90,6 +90,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix configuration names, leaving default and every previous configuration listed. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d85.rs:129-167; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_d85.rs:240-256"
   },
   {
@@ -3086,7 +3086,7 @@
    "target": "retail_d85",
    "class": "merge-remote",
    "hunk_sha256": "bfd6f050c39a1d0e5fe7ec0b693ebb4ba5147291cf5e967a25a09782e25cbc84",
-   "reason": "Reviewed hunk 8/59 @@ -1298,6 +1335,2065 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixRun replaces Customer/customer_key and Orders/order_key payload builds, leaving the composite Lineitem index unchanged. built_hash/built_radix additionally materialize Part membership, Supplier payload and supplier-Nation membership; only unused supplier_name disappears and final DISTINCT remains. built_radix also retypes Supplier. available > 0, UNITED STATES and half-open order-date constraints are preserved. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
+   "reason": "Reviewed hunk 8/59 @@ -1298,6 +1335,2065 @@: Adds four separately selectable modules generated from the same authored runner, not a default-query replacement. RadixSplineRun replaces Customer/customer_key and Orders/order_key payload builds, leaving the composite Lineitem index unchanged. built_hash/built_radix additionally materialize Part membership, Supplier payload and supplier-Nation membership; only unused supplier_name disappears and final DISTINCT remains. built_radix also retypes Supplier. available > 0, UNITED STATES and half-open order-date constraints are preserved. In this capture radix_retained has the same emitted body as radix: no additional qualifying retained-witness pair is selected.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d85.rs:129-167; features/workloads/src/tpch_runtime.rs:26-37,49-70; features/rewrites/passes/src/structures.rs:130-207; passes/cq-structure-selection/src/host_reads.rs:8-57; features/rewrites/passes/src/structures/retain_lookups.rs:21-86"
   },
   {
@@ -3443,7 +3443,7 @@
    "target": "retail_d85",
    "class": "merge-remote",
    "hunk_sha256": "dabf0e8ae28b1e0407b822a5f991fd290f98425dd3f3bae6b48fa56a69c1fb7e",
-   "reason": "Reviewed hunk 59/59 @@ -6264,6 +8604,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixRun.",
+   "reason": "Reviewed hunk 59/59 @@ -6264,6 +8604,10 @@: Adds explicit selectable radix, radix_retained, built_hash and built_radix dispatch arms, leaving default and every previous arm intact. The shared configuration macro emits separate modules; this does not change the default pipeline to RadixSplineRun.",
    "source": "features/workloads/src/queries/retail/tpch/retail_d85.rs:129-167; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/queries/retail/tpch/retail_d85.rs:240-256"
   },
   {
@@ -3464,7 +3464,7 @@
    "target": "retail_h10",
    "class": "merge-remote",
    "hunk_sha256": "6d0809d211e5125124a2f32fb131c89b3a3ab9ad8d290577731fe1f7dbd02965",
-   "reason": "@@ -1186,6 +1197,564 @@ (default): Adds radix and radix_retained runners from the same H10 body. Both replace only the filtered returned-Lineitem order_key HashIndex with RadixRun and add its expand/keys proofs; Customer and Nation remain lazy hash fallbacks. Date bounds, named order/line witnesses, exact revenue/balance calculations, seven-column grouping and final dictionary publication are unchanged.",
+   "reason": "@@ -1186,6 +1197,564 @@ (default): Adds radix and radix_retained runners from the same H10 body. Both replace only the filtered returned-Lineitem order_key HashIndex with RadixSplineRun and add its expand/keys proofs; Customer and Nation remain lazy hash fallbacks. Date bounds, named order/line witnesses, exact revenue/balance calculations, seven-column grouping and final dictionary publication are unchanged.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h10.rs:95-143; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:80-169; features/rewrites/passes/src/structures.rs:123-207; passes/cq-print/src/lib.rs:801-813; passes/cq-print/src/lib.rs:1039-1093; passes/cq-print/src/access.rs:260-373"
   },
   {
@@ -3555,7 +3555,7 @@
    "target": "retail_h11",
    "class": "merge-remote",
    "hunk_sha256": "f29cc2a18a80114d4e71a3d0a3b71617aa06ef5ba2f44c87869cf33e605c738b",
-   "reason": "@@ -762,13 +765,753 @@ (default): Wraps the empty-key TotalValue fallback in a local provider binding and adds radix/radix_retained copies of H11. Their only representation difference from the current default is the supplier_key payload build becoming RadixRun with expand support. Germany code filtering, Stock materialization, separate per-part/global sums and i128 value*10000>total threshold remain unchanged.",
+   "reason": "@@ -762,13 +765,753 @@ (default): Wraps the empty-key TotalValue fallback in a local provider binding and adds radix/radix_retained copies of H11. Their only representation difference from the current default is the supplier_key payload build becoming RadixSplineRun with expand support. Germany code filtering, Stock materialization, separate per-part/global sums and i128 value*10000>total threshold remain unchanged.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h11.rs:69-118; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:80-169; features/rewrites/passes/src/structures.rs:123-207; passes/cq-print/src/lib.rs:801-813; passes/cq-print/src/lib.rs:1039-1093; passes/cq-print/src/access.rs:260-373"
   },
   {
@@ -4241,7 +4241,7 @@
    "target": "retail_h16",
    "class": "merge-remote",
    "hunk_sha256": "0097cb996576584e4d5729b66ad72d31048764d283d000ae609bc0c3e39e5452",
-   "reason": "@@ -673,6 +692,837 @@ (default): Adds four authored H16 configurations. radix/radix_retained equal default because its reads are host fallbacks. built_hash explicitly materializes BadComments and AllowedKinds membership, Partsupp part_key payloads and BadSupplier anti keys; built_radix differs from built_hash only by the Partsupp RadixRun and expand proof. The same allowed-kind/brand/size predicates and BadSupplier anti-join remain, with no string decoding or change to stage-local positional hosts.",
+   "reason": "@@ -673,6 +692,837 @@ (default): Adds four authored H16 configurations. radix/radix_retained equal default because its reads are host fallbacks. built_hash explicitly materializes BadComments and AllowedKinds membership, Partsupp part_key payloads and BadSupplier anti keys; built_radix differs from built_hash only by the Partsupp RadixSplineRun and expand proof. The same allowed-kind/brand/size predicates and BadSupplier anti-join remain, with no string decoding or change to stage-local positional hosts.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h16.rs:71-171; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:80-169; features/rewrites/passes/src/structures.rs:123-207; passes/cq-print/src/lib.rs:801-813; passes/cq-print/src/lib.rs:1039-1093; passes/cq-print/src/access.rs:260-373; passes/cq-structure-selection/src/host_reads.rs:8-57"
   },
   {
@@ -4521,7 +4521,7 @@
    "target": "retail_h20",
    "class": "merge-remote",
    "hunk_sha256": "071db250e912da7fba0d0ca5f026c97710813e3754f3e6c520e706acdf461057",
-   "reason": "@@ -1067,26 +1071,655 @@ (default): Adds keys proof for the part_key payload provider, wraps the ForestNames membership fallback, and adds radix/radix_retained runners. Their only differences from current default are RadixRun plus expand proofs for supplier_key and part_key payload builds; the composite (part_key,supplier_key) provider remains unchanged. Shipment date bounds, grouped scaled quantities, forest-name membership, Canada literal and exact i128 available*200>quantity test are preserved.",
+   "reason": "@@ -1067,26 +1071,655 @@ (default): Adds keys proof for the part_key payload provider, wraps the ForestNames membership fallback, and adds radix/radix_retained runners. Their only differences from current default are RadixSplineRun plus expand proofs for supplier_key and part_key payload builds; the composite (part_key,supplier_key) provider remains unchanged. Shipment date bounds, grouped scaled quantities, forest-name membership, Canada literal and exact i128 available*200>quantity test are preserved.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h20.rs:93-141; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:80-169; features/rewrites/passes/src/structures.rs:123-207; passes/cq-print/src/lib.rs:801-813; passes/cq-print/src/lib.rs:1039-1093; passes/cq-print/src/access.rs:260-373"
   },
   {
@@ -4647,7 +4647,7 @@
    "target": "retail_h21_positive",
    "class": "merge-remote",
    "hunk_sha256": "1f088351bd6074f40db5e701a12e7f732578e8751be059ef50f62f7afef8c3bf",
-   "reason": "@@ -755,6 +769,1270 @@ (default): Adds the default order_key provider keys obligations and four runners from the same positive-Q21 body. radix/radix_retained/built_radix retype only waiting_supplier and order_key payload builds with RadixRun and expand proofs; built_hash equals current default because those reads are already built. Preserves both aliases of the same Lineitem input, late-date predicate, Saudi/finalized code predicates, supplier inequality and distinct three-key answer. Does not add the intentionally absent Q21 NOT EXISTS/count semantics.",
+   "reason": "@@ -755,6 +769,1270 @@ (default): Adds the default order_key provider keys obligations and four runners from the same positive-Q21 body. radix/radix_retained/built_radix retype only waiting_supplier and order_key payload builds with RadixSplineRun and expand proofs; built_hash equals current default because those reads are already built. Preserves both aliases of the same Lineitem input, late-date predicate, Saudi/finalized code predicates, supplier inequality and distinct three-key answer. Does not add the intentionally absent Q21 NOT EXISTS/count semantics.",
    "source": "features/workloads/src/queries/retail/tpch/retail_h21_positive.rs:73-123; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:80-169; features/rewrites/passes/src/structures.rs:123-207; passes/cq-print/src/lib.rs:801-813; passes/cq-print/src/lib.rs:1039-1093; passes/cq-print/src/access.rs:260-373; passes/cq-structure-selection/src/host_reads.rs:8-57"
   },
   {
@@ -5046,7 +5046,7 @@
    "target": "tpch_q19",
    "class": "merge-remote",
    "hunk_sha256": "f35d94f3ee57fc7ce731df8f347ce40a9a328301e19a48f1cf7f767ccb143fbc",
-   "reason": "@@ -1009,6 +1013,1354 @@ (default): Adds keys proof for the default partkey payload build and four runners from the same Q19 aggregate body. radix/radix_retained/built_radix differ from default only by the partkey RadixRun and expand proof; built_hash equals default. Preserves interned literals, every three-branch quantity/size boundary, order/line aggregate identity, exact i128 discounted revenue and SQL empty-SUM Option semantics.",
+   "reason": "@@ -1009,6 +1013,1354 @@ (default): Adds keys proof for the default partkey payload build and four runners from the same Q19 aggregate body. radix/radix_retained/built_radix differ from default only by the partkey RadixSplineRun and expand proof; built_hash equals default. Preserves interned literals, every three-branch quantity/size boundary, order/line aggregate identity, exact i128 discounted revenue and SQL empty-SUM Option semantics.",
    "source": "features/workloads/src/queries/tpch/tpch_q19.rs:62-144; features/workloads/src/tpch_runtime.rs:26-37; features/workloads/src/tpch_runtime.rs:80-169; features/rewrites/passes/src/structures.rs:123-207; passes/cq-print/src/lib.rs:801-813; passes/cq-print/src/lib.rs:1039-1093; passes/cq-print/src/access.rs:260-373; passes/cq-structure-selection/src/host_reads.rs:8-57"
   },
   {
