@@ -1818,8 +1818,7 @@ pub fn check_rewrite(source: &Program, target: &Program) -> syn::Result<()> {
         {
             continue;
         }
-        let Some(site) = intersection(&target.program.definitions[position..], target_facts)
-        else {
+        let Some(site) = intersection(&target.program.definitions[position..], target_facts) else {
             continue;
         };
         for offset in 1..site.keys.len() {

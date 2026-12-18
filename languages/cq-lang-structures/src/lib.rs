@@ -1856,7 +1856,12 @@ pub fn check_rewrite(
 /// [`check_rewrite`] for a caller that has already checked both Structures
 /// contracts, as `cq_stage` does for a source and its target before their
 /// correspondence.
-pub fn check_rewrite_admitted(source_physical: &physical::Program, source: &Program, target_physical: &physical::Program, target: &Program) -> syn::Result<()> {
+pub fn check_rewrite_admitted(
+    source_physical: &physical::Program,
+    source: &Program,
+    target_physical: &physical::Program,
+    target: &Program,
+) -> syn::Result<()> {
     physical::check_rewrite(source_physical, target_physical)?;
     if source.consumer != target.consumer {
         return error(
