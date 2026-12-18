@@ -349,7 +349,7 @@ pub fn translate_arena(input: TokenStream) -> TokenStream {
             if let Some(passes) = resume_passes {
                 cq_lang_gpu::request_resume_passes(&source, &mut analysis, passes)?;
             }
-            cq_gpu_sequence_core::translate_arena_mode(physical, structures, &source, analysis, &arena, mode, rule.as_ref(), factorize_delta, balance_expansions, no_work_sharing)
+            cq_gpu_sequence_core::translate_arena_terminal(physical, structures, &source, analysis, &arena, mode, rule.as_ref(), factorize_delta, balance_expansions, no_work_sharing)
         };
         translate().map_err(|err| match &rule {
             Some(rule) => rule.diagnostic(err),
