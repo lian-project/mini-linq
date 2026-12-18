@@ -152,7 +152,7 @@ fn recorded_statistic_reads_use_completed_provider_and_missing_value_fallback() 
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -255,7 +255,7 @@ fn selected_construction_publishes_real_rows_and_group_maxima() {
             }
         };
         let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../runtime/cq-storage/src/lib.rs");
+            .join("../../../runtime/cq-storage/src/lib.rs");
         cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
     }
 }
@@ -324,7 +324,7 @@ fn zero_heading_exists_can_be_scanned_and_probed_against_itself() {
         }
     );
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -380,7 +380,7 @@ fn equal_support_choice_reheads_before_a_downstream_projection() {
         }
     );
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -540,7 +540,7 @@ fn worker_guards_use_serial_or_explicit_target_worker_counts() {
         }
     );
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -662,7 +662,7 @@ fn projected_membership_probes_keep_flat_rows_inside_outer_tiles() {
     }
     let source = quote!(fn main() { #(#checks)* });
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -1189,7 +1189,7 @@ fn complete_scenarios_compile_and_execute_against_authored_answers() {
         fn main() { #(#checks)* }
     };
     let runtime = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     let runtime = cq_testkit::rustc::Runtime::new(&runtime, false);
     runtime.run(&source.to_string());
     // Selection records ordered fallbacks even when the host declares an
@@ -1328,7 +1328,7 @@ fn grouped_folds_share_full_named_valuations_and_empty_identities() {
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -1377,7 +1377,7 @@ fn expansion_counters_measure_children_before_closing_predicates() {
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, true).run(&source.to_string());
 }
 
@@ -1518,7 +1518,7 @@ fn blocked_predicates_execute_exact_formulas_and_own_only_demanded_fields() {
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 
@@ -1603,7 +1603,7 @@ fn blocked_external_witnesses_dedup_equal_values_without_inverse_codecs() {
         }
     };
     let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     cq_testkit::rustc::Runtime::new(&runtime, false).run(&source.to_string());
 }
 

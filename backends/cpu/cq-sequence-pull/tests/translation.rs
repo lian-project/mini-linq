@@ -212,7 +212,7 @@ fn generators_preserve_capture_types_and_row_borrowing() {
 
 fn run(source: TokenStream) {
     let source_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     let runtime = cq_testkit::rustc::Runtime::new(&source_path, false);
     runtime.run(&source.to_string());
 }
@@ -537,7 +537,7 @@ fn runtime_choices_keep_recorded_selection_owners_alive() {
         fn main() { #(#checks)* }
     };
     let storage = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../runtime/cq-storage/src/lib.rs");
+        .join("../../../runtime/cq-storage/src/lib.rs");
     // This fixture also executes the explicitly profiled translations.
     cq_testkit::rustc::Runtime::new(&storage, true).run(&source.to_string());
 }

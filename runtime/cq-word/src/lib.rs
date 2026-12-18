@@ -268,11 +268,11 @@ fn slow_intern<S: Slots + ?Sized>(slots: &S, word: u64) -> u32 {
     find(slots, word, true).unwrap_or(MISSING)
 }
 
-/// Typed entry points for generated code (`number` = `i64`/`i32` codes,
-/// `unsigned`/`address` = `u64`/`u32` codes).
-#[doc(hidden)]
+/// Define inherent decode, rank, lookup and intern methods on a [`Slots`]
+/// handle so generated code can call them without importing a trait.
+/// The `_n` methods use `i64` words and `i32` codes; `_u` uses `u64` and `u32`.
 #[macro_export]
-macro_rules! __typed_words {
+macro_rules! typed_words {
     () => {
         #[inline(always)]
         pub fn dec_u(&self, code: u32) -> u64 {
@@ -308,10 +308,6 @@ macro_rules! __typed_words {
         }
     };
 }
-/// Inherent typed methods (`dec_u`, `dec_n`, `lookup_u`, `lookup_n`,
-/// `intern_u`, `intern_n`) for a [`Slots`] handle, so generated code calls
-/// them without importing a trait.
-pub use __typed_words as typed_words;
 
 /// The host dictionary: both bands, their static counts and event counters.
 /// Interning is lock-free, so parallel host engines share one dictionary.

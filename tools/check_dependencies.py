@@ -689,8 +689,9 @@ def copy_component(destination, name, selected, tested):
     for filename in ("LICENSE-MIT", "LICENSE-APACHE"):
         if (base / filename).exists(): shutil.copy2(base / filename, output / filename)
     manifest = tomllib.loads((base / "Cargo.toml").read_text())
-    tests = manifest.pop("test", [])
-    # Only src/tests are copied into an isolated component, not examples.
+    # Preserve explicit targets under src/ and tests/, including binary names
+    # that differ from Cargo's inferred name for src/bin/<file>.rs.
+    targets = {kind: manifest.pop(kind, []) for kind in ("bin", "test")}
     manifest.pop("example", None)
     manifest["package"].pop("metadata", None)
     # Match closure(): dependency crates do not activate their own test deps.
@@ -704,8 +705,9 @@ def copy_component(destination, name, selected, tested):
         lines.append(f"[{section}]")
         lines.extend(f"{k} = {toml(v)}" for k, v in values.items())
         lines.append("")
-    for test in tests:
-        lines += ["[[test]]"] + [f"{k} = {toml(v)}" for k, v in test.items()]
+    for kind, entries in targets.items():
+        for entry in entries:
+            lines += [f"[[{kind}]]"] + [f"{k} = {toml(v)}" for k, v in entry.items()]
     (output / "Cargo.toml").write_text("\n".join(lines) + "\n")
 
 
@@ -720,6 +722,9 @@ def isolate(packages, only=()):
             destination = Path(temporary)
             write_workspace(destination, selected)
             for package in selected: copy_component(destination, package, selected, name)
+            if name == "cq-evidence":
+                (destination / "doc").mkdir()
+                shutil.copy2(ROOT / "doc/planner-evidence.schema.json", destination / "doc")
             if name not in TESTKIT:
                 if "mini-linq" in selected:
                     shutil.copytree(ROOT / "tools/fixtures/pass-macros", destination / "tools/fixtures/pass-macros", ignore=shutil.ignore_patterns("target", "Cargo.lock"))
