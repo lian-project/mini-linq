@@ -156,6 +156,135 @@ fn fixture(evidence: &DatasetEvidence, reads: &[(&str, &[&str], Version)], origi
         Sub { occurrence, relation, retained, partial: false, version: *version }).collect();
     valuation(evidence, &reads, origin)
 }
+
+mod order_projections {
+    use super::*;
+    use cq_cost_model::{Basis, Model, OrderDecision, OrderProjection, ProjectionRequest, Space,
+        skew::Cuts, variables::{Decided, Planner}};
+
+    // A changing R row joins S and T on x. Either expansion may go first.
+    fn join() -> (PlannerInput, DatasetEvidence) {
+        let mut evidence = catalog(&[("R", vec![vec![0, 1]]), ("S", vec![vec![0, 2]]), ("T", vec![vec![0, 3]])]);
+        recursive(&mut evidence, "R", 1, true);
+        let (mut input, recorded) = fixture(&evidence, &[("R", &["x", "r"], Version::Delta),
+            ("S", &["x", "s"], Version::Full), ("T", &["x", "t"], Version::Full)], rule(false));
+        let hole = &mut input.holes[0];
+        hole.normalized_cq = "struct Q; relation R(a:i32,b:i32); relation S(a:i32,b:i32); relation T(a:i32,b:i32);
+            answer(r,s,t) :- R(x,r), S(x,s), T(x,t);".into();
+        hole.source_cq.clone_from(&hole.normalized_cq);
+        hole.checked_vo = "valuation { R@0(x,r); S@1(x,s); T@2(x,t); }".into();
+        let bindings = &mut hole.evidence.as_mut().unwrap().bindings;
+        for (index, step) in recorded.steps.iter().enumerate() {
+            let read = step.read.as_ref().unwrap();
+            let binding = &mut bindings[index];
+            binding.input_relation.clone_from(&binding.dataset_relation);
+            binding.columns[0].input_column = "a".into();
+            binding.columns[1].input_column = "b".into();
+            let name = &binding.input_relation;
+            let variables = read.columns.iter().map(|c| c.variable.clone().unwrap()).collect::<Vec<_>>();
+            let args = variables.join(",");
+            hole.occurrences.push(record::Occurrence {
+                source_path: vec![index], normalized_path: vec![index], logical_relation: read.logical_relation.clone(),
+                input_relation: name.clone(), columns: vec![0, 1], version: read.version, demand: None, vo_steps: vec![vec![index]],
+            });
+            hole.candidate.clauses.push(record::Clause { index, kind: ClauseKind::Atom, ir: format!("{name}({args})"), opaque: None });
+            hole.candidate.positive_clauses.push(index);
+            hole.candidate.steps.push(record::Step {
+                index, ir: format!("{name}@{index}({args});"), required: vec![], provides: variables,
+                bound_before: step.bound_before.clone(), provided_before: step.bound_before.clone(), introduces: step.provides.clone(),
+                atom: true, preprocessing: false, occurrence: Some(vec![index]), block_kind: None, block_placement: None,
+                domain_requires: vec![], branches: vec![],
+            });
+        }
+        hole.candidate_reference.clone_from(&hole.candidate);
+        // Every relation has one row and every probe joins it.
+        let requests = Planner::new(&input, &evidence).unwrap().requests().unwrap();
+        evidence.degrees = requests.into_iter().map(|request| ev::DegreeEvidence {
+            value: ev::Fact { id: request.id(), unit: request.unit(), ..evidence.targets["cpu"].build_per_row_h.clone() },
+            request,
+        }).collect();
+        (input, evidence)
+    }
+
+    struct Route(Vec<usize>);
+    impl OrderProjection for Route {
+        fn matches(&self, candidate: &Candidate) -> bool { self.0 == candidate.order }
+    }
+
+    struct External { route: Route, layout: Decided }
+    impl OrderDecision for External {
+        fn order(&self) -> &[usize] { &self.route.0 }
+        fn reason(&self) -> String { "expand T before S".into() }
+        fn provide<'a>(&'a self, request: &mut ProjectionRequest<'a>) {
+            request.offer(&self.route);
+            request.offer(&self.layout);
+        }
+    }
+
+    fn external(input: &PlannerInput, evidence: &DatasetEvidence) -> External {
+        let planner = Planner::new(input, evidence).unwrap();
+        let order = planner.lower(0, &["t".into(), "s".into()]).unwrap().unwrap();
+        let layout = Decided {
+            order, work: None, added: 0.0, weighed: 1, truncated: false,
+            cuts: Some(Cuts { at: vec![1], makespan: 2.0, overhead: 1.0 }), factor: planner.factor_key(0).unwrap(),
+        };
+        External { route: Route(vec![0, 2, 1]), layout }
+    }
+
+    #[test]
+    fn private_decisions_share_checked_views_only_while_selected() {
+        let (input, evidence) = join();
+        let model = Model::new(bounds::Dataset::new(&input, &evidence).unwrap(), "cpu", Space::default(), None).unwrap();
+        let mut proposals = model.proposals_with(|orders| orders.recommend(0, external(&input, &evidence))).unwrap();
+        let report = proposals.propose().unwrap();
+        let hole = &report.holes[0];
+        assert_eq!(hole.candidates[hole.selected].plan.order, [0, 2, 1]);
+        assert_eq!(proposals.projection::<Route>(hole).unwrap().0, [0, 2, 1]);
+        let layout = proposals.realization(hole).unwrap();
+        assert!(std::ptr::eq(layout, &proposals.witness::<External>(hole).unwrap().layout));
+        assert_eq!(layout.cuts.as_ref().unwrap().at, [1]);
+        assert_eq!(layout.factor.as_ref().unwrap(), &["x"]);
+        proposals.excluded[0].rejected = Some("target cannot realize this order".into());
+        let retry = proposals.propose().unwrap();
+        let retained = &retry.holes[0];
+        assert_eq!(retained.candidates[retained.selected].plan.order, [0, 1, 2]);
+        assert!(proposals.realization(retained).is_none());
+        assert!(proposals.projection::<Route>(retained).is_none());
+        assert!(proposals.witness::<External>(retained).is_none());
+
+        let stock = model.proposals().unwrap();
+        let report = stock.propose().unwrap();
+        let hole = &report.holes[0];
+        assert_eq!(hole.basis, Basis::Measured);
+        assert_eq!(stock.realization(hole).unwrap().order.candidate.order, hole.candidates[hole.selected].plan.order);
+        assert!(stock.projection::<Route>(hole).is_none());
+        assert!(stock.witness::<External>(hole).is_none());
+    }
+
+    #[test]
+    fn matching_order_ids_do_not_authorize_another_valuation() {
+        let (input, evidence) = join();
+        let model = Model::new(bounds::Dataset::new(&input, &evidence).unwrap(), "cpu", Space::default(), None).unwrap();
+        let mut decision = external(&input, &evidence);
+        decision.layout.order.candidate.steps[1].read.as_mut().unwrap().version = Version::Delta;
+        let proposals = model.proposals_with(|orders| orders.recommend(0, decision)).unwrap();
+        let mut report = proposals.propose().unwrap();
+        let hole = &mut report.holes[0];
+        assert!(proposals.realization(hole).is_none());
+        assert!(proposals.projection::<Decided>(hole).is_none());
+        assert_eq!(proposals.projection::<Route>(hole).unwrap().0, [0, 2, 1]);
+        let selected = &mut hole.candidates[hole.selected].plan;
+        assert_eq!(selected.steps[1].read.as_ref().unwrap().version, Version::Full);
+        selected.demands.clear();
+        assert!(proposals.projection::<Route>(hole).is_none());
+        assert!(proposals.witness::<External>(hole).is_none());
+
+        let mut incomplete = external(&input, &evidence);
+        incomplete.route.0.pop();
+        assert!(model.proposals_with(|orders| orders.recommend(0, incomplete)).is_err());
+    }
+}
+
 fn cost_under(input: &PlannerInput, candidate: &Candidate, evidence: &DatasetEvidence, policy: PartialReads) -> cq_cost_model::CandidateCost {
     BoundModel::new(input, evidence, "cpu").unwrap().with_partial_reads(policy)
         .cost(&input.holes[0], candidate, &BTreeSet::new()).unwrap()

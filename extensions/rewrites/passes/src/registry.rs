@@ -2,11 +2,13 @@
 
 #[macro_export]
 macro_rules! physical_registry {
-    ($callback:ident) => {
+    // The macro adapter supplies its stage crate to receive the optional
+    // argument resolvers. Library callers already supply definition names.
+    ($callback:ident $(, $stage:ident)?) => {
         $callback! {
             merge_joins => $crate::merge_joins;
             canon_prefixes => $crate::canon_prefixes;
-            smallest_intersections => $crate::smallest_intersections;
+            smallest_intersections => $crate::smallest_intersections $(, $stage::planning::resolve_smallest)?;
             lazy_semijoins => $crate::lazy_semijoins;
             build_host_reads => $crate::build_host_reads;
             retain_streams => $crate::retain_streams;

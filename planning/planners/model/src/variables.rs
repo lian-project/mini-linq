@@ -91,6 +91,15 @@ pub struct Decided {
     pub factor: Option<Vec<String>>,
 }
 
+impl crate::OrderProjection for Decided {
+    fn matches(&self, candidate: &Candidate) -> bool {
+        // `current` marks the incumbent in a listing, not a different plan.
+        let plan = &self.order.candidate;
+        plan.order == candidate.order && plan.steps == candidate.steps
+            && plan.demands == candidate.demands && plan.unbounded == candidate.unbounded
+    }
+}
+
 struct Measured {
     decided: Decided,
     recorded: Option<f64>,
@@ -99,6 +108,9 @@ struct Measured {
 
 impl crate::OrderDecision for Measured {
     fn order(&self) -> &[usize] { &self.decided.order.candidate.order }
+    fn provide<'a>(&'a self, request: &mut crate::ProjectionRequest<'a>) {
+        request.offer(&self.decided);
+    }
     fn truncated(&self) -> bool { self.decided.truncated }
     fn basis(&self) -> crate::Basis {
         if self.carried { crate::Basis::Predicted } else { crate::Basis::Measured }
@@ -134,9 +146,10 @@ pub fn measured(orders: &mut crate::Orders<'_>) -> record::Result<()> {
 }
 
 impl crate::Proposals<'_> {
-    /// Only this analysis can supply partition and factoring witnesses.
+    /// Partition and factoring advice from any analysis offering a
+    /// [`Decided`] for the checked, selected valuation.
     pub fn realization(&self, hole: &crate::HoleAdvice) -> Option<&Decided> {
-        self.witness::<Measured>(hole).map(|m| &m.decided)
+        self.projection(hole)
     }
 }
 

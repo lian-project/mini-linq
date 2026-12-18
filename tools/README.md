@@ -431,6 +431,14 @@ still independent of Cargo's build directory. The preexisting workload corpus/e2
 
 ## Workspace ownership
 
+`python3 tools/check_dependencies.py --planner-inventory` prints JSON for the
+portable workspace. It combines Cargo pass edges, public API snapshots and the
+facade, planner, rewrite and provider registrations. `policy_boundaries` describes
+where the stock choices live and which interfaces let a caller replace them.
+This is an inventory, not a claim that all optimizations are interchangeable.
+The `tools/fixtures/external` consumer in `check_external.py` compares a positive
+join's independently selected connected order and final Rust against the defaults.
+
 - **Root:** core, portable relational consumers, the formal example, the
   correspondence-performance fixture and native CPU benchmarks. One lockfile
   resolves their compatible dependency constraints; workspace membership is not

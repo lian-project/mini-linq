@@ -1,7 +1,7 @@
 //! Offline static advice from recorded candidate facts and declared safe bounds.
 //! Runtime guards and compiler-default selection are deliberately outside this stage.
 #![forbid(unsafe_code)]
-use std::{any::Any, collections::{BTreeMap, BTreeSet}};
+use std::{any::{Any, TypeId}, collections::{BTreeMap, BTreeSet}};
 use serde::{Deserialize, Serialize};
 use cq_evidence::Rational;
 use crate::record::{ClauseKind, Version};
@@ -488,11 +488,43 @@ pub trait OrderDecision: 'static {
     fn reason(&self) -> String;
     fn truncated(&self) -> bool { false }
     fn basis(&self) -> Basis { Basis::Predicted }
+
+    /// Offer borrowed views for consumers that do not know the decision's
+    /// concrete type. Only called for a matching, selected recommendation.
+    fn provide<'a>(&'a self, _request: &mut ProjectionRequest<'a>) {}
+}
+
+/// A shared view of a private order decision. The view's owner defines how
+/// to check it against the model's replay, never the other way around.
+pub trait OrderProjection: 'static {
+    fn matches(&self, candidate: &Candidate) -> bool;
+}
+
+/// A request for one projection type. Offer each public view by reference;
+/// the first of the requested type is checked by [`Proposals::projection`].
+pub struct ProjectionRequest<'a> {
+    requested: TypeId,
+    value: Option<&'a dyn Any>,
+}
+impl<'a> ProjectionRequest<'a> {
+    pub fn offer<P: OrderProjection>(&mut self, view: &'a P) {
+        if self.value.is_none() && self.requested == TypeId::of::<P>() {
+            self.value = Some(view);
+        }
+    }
+}
+
+// Keep concrete witness identity independent of the views a decision offers.
+trait ErasedDecision: OrderDecision {
+    fn concrete(&self) -> &dyn Any;
+}
+impl<D: OrderDecision> ErasedDecision for D {
+    fn concrete(&self) -> &dyn Any { self }
 }
 
 struct Recommendation {
     candidate: Candidate,
-    witness: Box<dyn Any>,
+    witness: Box<dyn ErasedDecision>,
     reason: String,
     basis: Basis,
     search: Search,
@@ -548,13 +580,31 @@ pub struct Proposals<'a> {
 }
 
 impl Proposals<'_> {
-    /// Physical decisions are witnesses for a particular valuation, not
-    /// independent hints. A production rejection can replace that valuation.
-    pub fn witness<W: OrderDecision>(&self, hole: &HoleAdvice) -> Option<&W> {
+    // A decision belongs only to its checked valuation. The planner can
+    // retain the recorded incumbent when it reads and introduces identically.
+    fn selected_order(&self, hole: &HoleAdvice) -> Option<&Recommendation> {
         let choice = self.planned.get(hole.hole)?.as_ref()?;
+        if hole.origin != self.source.dataset.input.holes[hole.hole].origin { return None; }
         let selected = &hole.candidates.get(hole.selected)?.plan;
-        if !enumerate::same(&choice.candidate, selected) { return None; }
-        choice.witness.downcast_ref()
+        if selected == &choice.candidate || (selected == &self.source.prepared[hole.hole].incumbent
+            && enumerate::same(&choice.candidate, selected)) {
+            Some(choice)
+        } else { None }
+    }
+
+    /// The original decision, never a projection offered in its place.
+    pub fn witness<W: OrderDecision>(&self, hole: &HoleAdvice) -> Option<&W> {
+        self.selected_order(hole)?.witness.concrete().downcast_ref()
+    }
+
+    /// Borrow an analysis-independent view of the selected decision. A
+    /// missing or mismatched view cannot change the valuation or its cost.
+    pub fn projection<P: OrderProjection>(&self, hole: &HoleAdvice) -> Option<&P> {
+        let choice = self.selected_order(hole)?;
+        let mut request = ProjectionRequest { requested: TypeId::of::<P>(), value: None };
+        choice.witness.provide(&mut request);
+        let view = request.value?.downcast_ref::<P>()?;
+        view.matches(&choice.candidate).then_some(view)
     }
 
     /// Price execution only. Index creation is paid once by Storage, not

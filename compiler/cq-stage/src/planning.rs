@@ -70,16 +70,25 @@ impl Parse for Selector {
 
 /// Formal rule Smallest-Resolve: Resolve only this invocation's authored selectors through carried first-read and Steps tables; refuse unresolved or ambiguous selectors.
 pub fn resolve_smallest(arguments: TokenStream, planning: Option<&Planning>) -> syn::Result<TokenStream> {
+    resolve_sites(arguments, planning, "smallest")
+        .map_err(|error| syn::Error::new(error.span(), format!("Smallest-Resolve: {error}")))
+}
+
+/// Resolve a pass's `site(R, S@2.1, ...)` groups to definition names. The
+/// caller owns the keyword; no pass path or future invocation is inspected.
+pub fn resolve_sites(arguments: TokenStream, planning: Option<&Planning>, site: &str) -> syn::Result<TokenStream> {
     let parser = |input: ParseStream<'_>| -> syn::Result<TokenStream> {
         let mut sites = Vec::new();
         while !input.is_empty() {
             let keyword: Ident = input.parse()?;
-            if keyword != "smallest" { return Err(syn::Error::new_spanned(keyword, "expected smallest site")); }
+            if keyword != site {
+                return Err(syn::Error::new_spanned(keyword, format!("expected {site} site")));
+            }
             let content;
             syn::parenthesized!(content in input);
             let selectors = content.parse_terminated(Selector::parse, Token![,])?;
             let names = selectors.iter().map(|selector| {
-                let fail = || syn::Error::new_spanned(&selector.relation, "Smallest-Resolve: unresolved or ambiguous selector");
+                let fail = || syn::Error::new_spanned(&selector.relation, "unresolved or ambiguous selector");
                 let relation = cq_syntax::symbol_name(&selector.relation);
                 let key = match &selector.occurrence {
                     Some(path) => format!("{relation}@{path}"),
@@ -98,7 +107,7 @@ pub fn resolve_smallest(arguments: TokenStream, planning: Option<&Planning>) -> 
                 if names.next().is_some() { return Err(fail()); }
                 syn::parse_str::<Ident>(name).map_err(|_| fail())
             }).collect::<syn::Result<Vec<_>>>()?;
-            sites.push(quote!(smallest(#(#names),*)));
+            sites.push(quote!(#keyword(#(#names),*)));
             if !input.is_empty() { input.parse::<Token![,]>()?; }
         }
         Ok(quote!(#(#sites),*))
@@ -119,6 +128,9 @@ mod tests {
         let planning: Planning = syn::parse2(planning.to_token_stream()).unwrap();
         let resolved = resolve_smallest(quote!(smallest(R, S@2.1.0)), Some(&planning)).unwrap();
         assert_eq!(resolved.to_string(), quote!(smallest(r0, r7)).to_string());
+        let sites = resolve_sites(quote!(align(S@2.1.0), align(R)), Some(&planning), "align").unwrap();
+        assert_eq!(sites.to_string(), quote!(align(r7), align(r0)).to_string());
+        assert!(resolve_sites(quote!(smallest(R)), Some(&planning), "align").is_err());
         let raw = resolve_smallest(quote!(smallest(r#R, r#S@2.1.0)), Some(&planning)).unwrap();
         assert_eq!(raw.to_string(), resolved.to_string());
         let raw_definition = resolve_smallest(quote!(smallest(r#r0)), Some(&planning)).unwrap();
