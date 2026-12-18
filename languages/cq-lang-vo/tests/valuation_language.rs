@@ -2,7 +2,9 @@
 use cq_lang_vo as valuation;
 use quote::quote;
 
-fn plan(steps: proc_macro2::TokenStream) -> syn::Result<(valuation::cq::Program, valuation::Program)> {
+fn plan(
+    steps: proc_macro2::TokenStream,
+) -> syn::Result<(valuation::cq::Program, valuation::Program)> {
     parse(quote! {
         struct Q;
         relation R(a: i32, b: i32);
@@ -20,9 +22,13 @@ fn complete_coarse_and_fine_plans_check_and_round_trip() {
     })
     .unwrap();
     let analysis = valuation::contract::check(&cq, &coarse).unwrap();
-    assert_eq!(quote::ToTokens::to_token_stream(&coarse).to_string(), quote!(valuation {
-        R@0(a, b); if { a > 0 }; S@1(b, c); T@2(a, c); let d: i32 = a + c;
-    }).to_string());
+    assert_eq!(
+        quote::ToTokens::to_token_stream(&coarse).to_string(),
+        quote!(valuation {
+            R@0(a, b); if { a > 0 }; S@1(b, c); T@2(a, c); let d: i32 = a + c;
+        })
+        .to_string()
+    );
     assert_eq!(analysis.introduces[0], ["a", "b"]);
     assert_eq!(analysis.introduces[3], Vec::<String>::new());
     let (cq, fine) = plan(quote! {
@@ -31,10 +37,7 @@ fn complete_coarse_and_fine_plans_check_and_round_trip() {
     })
     .unwrap();
     let analysis = valuation::contract::check(&cq, &fine).unwrap();
-    assert_eq!(
-        round_trip(&cq, &fine),
-        fine
-    );
+    assert_eq!(round_trip(&cq, &fine), fine);
     assert_eq!(analysis.bound_before[1], ["b"]);
     assert_eq!(analysis.introduces[1], ["a"]);
 }
@@ -48,7 +51,11 @@ fn contract_rejects_dropped_columns_missing_steps_and_early_rust() {
         quote! { R@0(a,b); S@1(b,c); T@2(a,c); if { a > 0 }; },
         quote! { R@0(a,b); S@1(b,c); S@2(a,c); if { a > 0 }; let d:i32 = a+c; },
     ] {
-        assert!(plan(steps).and_then(|(cq, vo)| valuation::contract::check(&cq, &vo)).is_err());
+        assert!(
+            plan(steps)
+                .and_then(|(cq, vo)| valuation::contract::check(&cq, &vo))
+                .is_err()
+        );
     }
 }
 
@@ -83,10 +90,7 @@ fn restrictions_place_predicates_on_their_occurrence_or_reject() {
     })
     .unwrap();
     valuation::contract::check(&cq, &restricted).unwrap();
-    assert_eq!(
-        round_trip(&cq, &restricted),
-        restricted
-    );
+    assert_eq!(round_trip(&cq, &restricted), restricted);
     for steps in [
         // Neither a step nor a restriction places `a < 5`.
         quote! { R@0(a, b); where (b = 1 and a > 0) or (b = 2); S@3(b, c); },
@@ -99,16 +103,22 @@ fn restrictions_place_predicates_on_their_occurrence_or_reject() {
         // Wrong relation at the clause.
         quote! { restrict S@0 where a < 5; R@0(a, b); where (b = 1 and a > 0) or (b = 2); S@3(b, c); },
     ] {
-        assert!(filtered(steps).and_then(|(cq, vo)| valuation::contract::check(&cq, &vo)).is_err());
+        assert!(
+            filtered(steps)
+                .and_then(|(cq, vo)| valuation::contract::check(&cq, &vo))
+                .is_err()
+        );
     }
 }
 
 #[test]
 fn contract_rejects_late_misaligned_and_foreign_reductions() {
     let rejects = |steps| {
-        assert!(plan(steps)
-            .and_then(|(cq, vo)| valuation::contract::check(&cq, &vo))
-            .is_err());
+        assert!(
+            plan(steps)
+                .and_then(|(cq, vo)| valuation::contract::check(&cq, &vo))
+                .is_err()
+        );
     };
     rejects(
         quote! { R@0(a, b); reduce R@0 with T@2(a, _); if { a > 0 }; S@1(b, c); let d: i32 = a + c; T@2(a, c); },
@@ -136,10 +146,7 @@ fn generators_round_trip_and_require_their_free_variables() {
     })
     .unwrap();
     valuation::contract::check(&cq, &source).unwrap();
-    assert_eq!(
-        round_trip(&cq, &source),
-        source
-    );
+    assert_eq!(round_trip(&cq, &source), source);
     for index in [0, 2] {
         let mut changed = source.clone();
         changed.valuation.steps.swap(1, index);
@@ -162,21 +169,24 @@ fn negations_round_trip_bind_nothing_and_commute_with_rust() {
         struct Negative; relation R(a:i32); relation K(a:i32,b:i32);
         answer(x) :- R(x), if opaque(x), !K(x,_), let y = x;
         valuation { R@0(x); !K(x,_); if opaque(x); let y = x; }
-    }).unwrap();
+    })
+    .unwrap();
     let analysis = valuation::contract::check(&cq, &source).unwrap();
     assert!(analysis.introduces[1].is_empty());
     assert_eq!(analysis.atoms.len(), 1);
-    assert_eq!(
-        round_trip(&cq, &source),
-        source
-    );
+    assert_eq!(round_trip(&cq, &source), source);
     let mut early = source.clone();
     early.valuation.steps.swap(0, 1);
     assert!(valuation::contract::check(&cq, &early).is_err());
     let mut late = source.clone();
     let negation = late.valuation.steps.remove(1);
     late.valuation.steps.push(negation);
-    assert!(valuation::contract::check(&cq, &late).unwrap_err().to_string().contains("VO-Order I2"));
+    assert!(
+        valuation::contract::check(&cq, &late)
+            .unwrap_err()
+            .to_string()
+            .contains("VO-Order I2")
+    );
     let mut missing = source.clone();
     missing.valuation.steps.remove(1);
     assert!(valuation::contract::check(&cq, &missing).is_err());
@@ -199,18 +209,25 @@ fn negations_round_trip_bind_nothing_and_commute_with_rust() {
     }
 }
 
-fn parse(tokens: proc_macro2::TokenStream) -> syn::Result<(cq_lang_vo::cq::Program, cq_lang_vo::Program)> {
-    syn::parse::Parser::parse2(|input: syn::parse::ParseStream<'_>| {
-        let cq = input.parse()?;
-        let vo = cq_lang_vo::Program::parse(input, &cq)?;
-        Ok((cq, vo))
-    }, tokens)
+fn parse(
+    tokens: proc_macro2::TokenStream,
+) -> syn::Result<(cq_lang_vo::cq::Program, cq_lang_vo::Program)> {
+    syn::parse::Parser::parse2(
+        |input: syn::parse::ParseStream<'_>| {
+            let cq = input.parse()?;
+            let vo = cq_lang_vo::Program::parse(input, &cq)?;
+            Ok((cq, vo))
+        },
+        tokens,
+    )
 }
 
 fn round_trip(cq: &cq_lang_vo::cq::Program, vo: &cq_lang_vo::Program) -> cq_lang_vo::Program {
-    syn::parse::Parser::parse2(|input: syn::parse::ParseStream<'_>| {
-        cq_lang_vo::Program::parse(input, cq)
-    }, quote::ToTokens::to_token_stream(vo)).unwrap()
+    syn::parse::Parser::parse2(
+        |input: syn::parse::ParseStream<'_>| cq_lang_vo::Program::parse(input, cq),
+        quote::ToTokens::to_token_stream(vo),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -219,12 +236,14 @@ fn external_cq_controls_validation_and_rewrite_identity() {
         struct Q; relation R(a:i32);
         answer(a) :- R(a);
         valuation { R@0(a); }
-    }).unwrap();
+    })
+    .unwrap();
     let (other_cq, other_vo) = parse(quote! {
         struct Other; relation S(a:i32);
         answer(a) :- S(a);
         valuation { S@0(a); }
-    }).unwrap();
+    })
+    .unwrap();
     valuation::contract::check(&cq, &vo).unwrap();
     valuation::contract::check(&other_cq, &other_vo).unwrap();
     assert!(valuation::contract::check(&other_cq, &vo).is_err());

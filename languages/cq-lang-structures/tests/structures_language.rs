@@ -10,12 +10,17 @@ fn parse_fixture(tokens: proc_macro2::TokenStream) -> syn::Result<Fixture> {
         let physical = input.parse()?;
         let annotations = structures::Program::parse(input, &physical)?;
         Ok((physical, annotations))
-    }).parse2(tokens)
+    })
+    .parse2(tokens)
 }
 
-fn parse_annotations(physical: &structures::physical::Program, tokens: proc_macro2::TokenStream) -> syn::Result<structures::Program> {
+fn parse_annotations(
+    physical: &structures::physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> syn::Result<structures::Program> {
     use syn::parse::Parser;
-    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical)).parse2(tokens)
+    (|input: syn::parse::ParseStream<'_>| structures::Program::parse(input, physical))
+        .parse2(tokens)
 }
 
 macro_rules! fixture_quote {
@@ -376,16 +381,17 @@ fn expansion_rejects_missing_support_and_wrong_exact_keys() {
         assert!(check(&program).is_err());
     }
     let mut hashed = resident_expand_program();
-    hashed.0.program.definitions[1] =
-        syn::parse_quote!(r = let rename R {a -> x,b -> y,c -> z};);
+    hashed.0.program.definitions[1] = syn::parse_quote!(r = let rename R {a -> x,b -> y,c -> z};);
     hashed.1.structures.entries[2] = syn::parse_quote!(r = @index as ::custom::Index<_,_> [x,y];);
     hashed
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(r rows = @vec as ::std::vec::Vec<_>;));
     assert!(check(&hashed).is_err());
     hashed
-        .1.structures
+        .1
+        .structures
         .entries
         .retain(|entry| !matches!(entry.structure, structures::Structure::Stage { .. }));
     check(&hashed).unwrap();
@@ -445,7 +451,8 @@ fn stages_cross_certified_bitmap_membership_with_recorded_constants() {
 
     // The bridge is a total step, not an independent expand-capable cursor.
     program
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(member stage = batch 256 expand;));
     assert!(check(&program).is_err());
@@ -591,21 +598,22 @@ fn smallest_expansion_rejects_missing_or_misshaped_candidate_facts() {
     assert!(check(&missing).is_err());
     // Without Smallest, the prefix is not a payload cursor over all built levels.
     let mut ordinary = smallest_expand_program();
-    ordinary.0.program.definitions[3] =
-        syn::parse_quote!(candidate = pipe probe first [b] l,r;);
+    ordinary.0.program.definitions[3] = syn::parse_quote!(candidate = pipe probe first [b] l,r;);
     assert!(check(&ordinary).is_err());
     let mut force = smallest_expand_program();
     force.0.program.definitions[4] =
         syn::parse_quote!(checked = let canon probe first [a,c] candidate,s;);
     force
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(checked stage = batch 256 expand;));
     assert!(check(&force).is_err());
     let mut second = smallest_expand_program();
     second.1.structures.entries.pop();
     second
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(checked stage = batch 256 expand;));
     assert!(check(&second).is_err());
@@ -629,10 +637,7 @@ fn only_built_lets_have_entries_and_input_sets_preserve_uniqueness() {
     assert_eq!(a.host_layouts["R"], ["a", "b"]);
     assert_eq!(a.unique["l"], ["x"]);
     assert_eq!(a.unique["r"], ["x", "y"]);
-    assert_eq!(
-        parse_annotations(&p.0, p.1.to_token_stream()).unwrap(),
-        p.1
-    );
+    assert_eq!(parse_annotations(&p.0, p.1.to_token_stream()).unwrap(), p.1);
     for entries in [
         "r = @i as I [y];",
         "r = @i as I [x]; r = @j as J [x];",
@@ -748,7 +753,8 @@ fn complete_read_structures_take_precedence_over_candidate_prefixes() {
     assert!(check(&missing).is_err());
     let mut duplicate = source.clone();
     duplicate
-        .1.structures
+        .1
+        .structures
         .entries
         .push(source.1.structures.entries[0].clone());
     assert!(check(&duplicate).is_err());
@@ -765,7 +771,8 @@ fn a_const_only_read_cannot_justify_a_built_entry() {
     check(&p).unwrap();
     let mut invalid = p;
     invalid
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(r = @user_index as UserIndex [x];));
     assert!(check(&invalid).is_err());
@@ -862,7 +869,8 @@ fn representation_rejects_uncovered_noncomputed_and_forged_columns() {
     ] {
         let mut program = represented_program();
         program
-            .1.structures
+            .1
+            .structures
             .entries
             .push(syn::parse_str(entry).unwrap());
         assert!(check(&program).is_err(), "{entry}");
@@ -882,7 +890,8 @@ fn stages_reject_unsupported_adapters_cursor_producers_and_zero_batches() {
     }
     let mut cursor = program();
     cursor
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(j stage = batch 16;));
     assert!(check(&cursor).is_err());
@@ -890,7 +899,8 @@ fn stages_reject_unsupported_adapters_cursor_producers_and_zero_batches() {
     let mut guard = represented_program();
     guard.0.program.definitions[1] = syn::parse_quote!(s = pipe guard r if (*x >= 0););
     guard
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(s stage = batch 16;));
     assert!(check(&guard).is_err());
@@ -938,7 +948,8 @@ fn stages_accept_relational_constraints_multiple_boundaries_and_retained_produce
     check(&program).unwrap();
 
     program
-        .1.structures
+        .1
+        .structures
         .entries
         .retain(|entry| !matches!(entry.structure, structures::Structure::Stage { .. }));
     program.0.program.definitions[2].mode = syn::parse_quote!(let);
@@ -969,8 +980,7 @@ fn generator_bind_round_trip_drops_inherited_uniqueness() {
     invalid.0.program.return_canon = None;
     assert!(check(&invalid).is_err());
     let mut invalid = source;
-    invalid.0.program.definitions[1].operator =
-        syn::parse_quote!(bind u with for x = ([*x]));
+    invalid.0.program.definitions[1].operator = syn::parse_quote!(bind u with for x = ([*x]));
     assert!(check(&invalid).is_err());
 }
 
@@ -997,7 +1007,8 @@ fn shared_program() -> Fixture {
 fn lookup_sharing_witness_and_expansion_are_additive() {
     let mut target = shared_program();
     target
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(p stage = batch 32 expand;));
     let facts = check(&target).unwrap();
@@ -1103,8 +1114,7 @@ fn retain_does_not_imply_expand() {
 #[test]
 fn expand_cannot_stage_across_bind() {
     let mut p = shared_program();
-    p.0
-        .program
+    p.0.program
         .definitions
         .push(syn::parse_quote!(q = pipe bind p with z:i32 = (1);));
     p.0.program.returned = syn::parse_quote!(q);
@@ -1254,7 +1264,8 @@ fn support_follows_selected_layout_not_any_matching_type_or_prefix() {
     source.1.structures.entries[0] =
         syn::parse_quote!(r = @same_alias as SameAlias [x][y] supports [expand];);
     source
-        .1.structures
+        .1
+        .structures
         .entries
         .push(syn::parse_quote!(r = @same_alias as SameAlias [x];));
     let facts = check(&source).unwrap();
@@ -1292,8 +1303,7 @@ fn host_support_is_exact_to_reader_key_and_snapshot_layout() {
         .program
         .definitions
         .insert(2, syn::parse_quote!(s = pipe semi eager [x,y] l,r;));
-    source.0.program.definitions[3] =
-        syn::parse_quote!(p = let canon probe first [x,y] s,r;);
+    source.0.program.definitions[3] = syn::parse_quote!(p = let canon probe first [x,y] s,r;);
     source.1.structures.entries.extend([
         syn::parse_quote!(r host result(s) = @snapshot as ::custom::Snapshot<_> [x,y] supports [retain];),
         syn::parse_quote!(s share = lookup r [x,y] first s force p;),
@@ -1304,9 +1314,13 @@ fn host_support_is_exact_to_reader_key_and_snapshot_layout() {
     assert!(!facts.provider_support("r", &["x".into(), "y".into()], Some("s"), Expand));
     assert!(!facts.provider_support("r", &["x".into()], Some("p"), Expand));
     assert!(!facts.provider_support("r", &["x".into(), "y".into()], Some("other"), Expand));
-    assert!(structures::retained_host_read(&source.1, "r", "s", &["y".into(), "x".into()]).is_some());
+    assert!(
+        structures::retained_host_read(&source.1, "r", "s", &["y".into(), "x".into()]).is_some()
+    );
     assert!(structures::retained_host_read(&source.1, "r", "s", &[]).is_none());
-    assert!(structures::retained_host_read(&source.1, "r", "s", &["x".into(), "x".into()]).is_none());
+    assert!(
+        structures::retained_host_read(&source.1, "r", "s", &["x".into(), "x".into()]).is_none()
+    );
     for provider in [
         syn::parse_quote!(r host result(p) = @snapshot as ::custom::Snapshot<_> [x][y] supports [expand];),
         syn::parse_quote!(r host result(p) = @snapshot as ::custom::Snapshot<_> [y,x] supports [expand];),
@@ -1400,7 +1414,8 @@ fn candidate_support_is_independent_of_complete_payload_selection() {
         &syn::parse_quote!(@directory as ::custom::Directory)
     );
     // A capable ordinary payload cannot confer support on the directory.
-    source.1.structures.entries[0] = syn::parse_quote!(r = @directory as ::custom::Directory [b][c];);
+    source.1.structures.entries[0] =
+        syn::parse_quote!(r = @directory as ::custom::Directory [b][c];);
     *source.1.structures.entries.last_mut().unwrap() =
         syn::parse_quote!(r = @payload_alias as PayloadAlias [b] supports [expand];);
     assert!(check(&source).is_err());
@@ -1478,10 +1493,7 @@ fn provider_entries() -> proc_macro2::TokenStream {
     }
 }
 
-fn reject_providers(
-    table: proc_macro2::TokenStream,
-    built: proc_macro2::TokenStream,
-) {
+fn reject_providers(table: proc_macro2::TokenStream, built: proc_macro2::TokenStream) {
     let entries = provider_entries();
     let program = provider_program(quote::quote!(structures {
         providers {
@@ -1549,14 +1561,8 @@ fn str_provider_rejects_undeclared_unreferenced_and_duplicate_tokens() {
     let index = quote::quote!(index = Index { reads [exact, membership], supports [keys], build inferred };);
     let built = quote::quote!(r = @index as Index [x];);
     reject_providers(quote!(), built.clone());
-    reject_providers(
-        quote!(#index),
-        quote!(),
-    );
-    reject_providers(
-        quote!(#index #index),
-        built,
-    );
+    reject_providers(quote!(#index), quote!());
+    reject_providers(quote!(#index #index), built);
 }
 
 #[test]
@@ -1653,19 +1659,13 @@ fn native_declaration_mutations_reject_inconsistent_facts() {
         quote!(index = Alias { reads [range], abi radix_relation, contiguous_range };),
         quote!(index = Alias { reads [exact], abi range, contiguous_range };),
     ] {
-        reject_providers(
-            table,
-            quote!(r = @index as Alias [x];),
-        );
+        reject_providers(table, quote!(r = @index as Alias [x];));
     }
     for table in [
         quote!(index = Alias { reads [], bounds resident_columns };),
         quote!(index = Alias { reads [], abi radix_relation, bounds resident_columns };),
     ] {
-        reject_providers(
-            table,
-            quote!(r = @index as Alias [x];),
-        );
+        reject_providers(table, quote!(r = @index as Alias [x];));
     }
     reject_providers(
         quote!(index = Alias<_> { reads [], abi radix_relation, nested 0 };),
@@ -1674,9 +1674,11 @@ fn native_declaration_mutations_reject_inconsistent_facts() {
 }
 
 fn native_input_program(abi: proc_macro2::TokenStream) -> Fixture {
-    let advice = (abi.to_string() == "radix_relation").then(|| quote!(
-        radix { word KeyCarrier; offset u64; ratio 4; radix_bits 0; merge_tile 32 }
-    ));
+    let advice = (abi.to_string() == "radix_relation").then(|| {
+        quote!(
+            radix { word KeyCarrier; offset u64; ratio 4; radix_bits 0; merge_tile 32 }
+        )
+    });
     provider_program(quote! {
         structures {
             providers {

@@ -79,7 +79,9 @@ fn default_layouts_cover_reads_in_binding_order() {
 #[test]
 fn an_explicit_layout_overrides_the_default_but_must_serve_every_read() {
     let (physical, source) = program();
-    let target = cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a][z])).unwrap();
+    let target =
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a][z]))
+            .unwrap();
     assert_eq!(
         layouts(&target, "d")[0].0,
         [vec!["a".to_string()], vec!["z".to_string()]]
@@ -90,12 +92,24 @@ fn an_explicit_layout_overrides_the_default_but_must_serve_every_read() {
         "other results keep the default"
     );
     // `c` is probed on [z]; one layout [a][z] cannot serve that read.
-    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(C => [a][z])).is_err());
+    assert!(
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(C => [a][z]))
+            .is_err()
+    );
     // Levels must be single columns of the result.
-    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a, z])).is_err());
-    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a][missing])).is_err());
+    assert!(
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a, z]))
+            .is_err()
+    );
+    assert!(
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(D => [a][missing]))
+            .is_err()
+    );
     // A choice naming nothing built is an error, not ignored.
-    assert!(cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(Nothing => [z])).is_err());
+    assert!(
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &source, quote!(Nothing => [z]))
+            .is_err()
+    );
 }
 
 #[test]

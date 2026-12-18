@@ -1,10 +1,17 @@
-fn parse_fixture(tokens: proc_macro2::TokenStream) -> (cq_lang_structures::physical::Program, cq_lang_structures::Program) {
+fn parse_fixture(
+    tokens: proc_macro2::TokenStream,
+) -> (
+    cq_lang_structures::physical::Program,
+    cq_lang_structures::Program,
+) {
     use syn::parse::Parser;
     (|input: syn::parse::ParseStream<'_>| {
         let physical = input.parse()?;
         let structures = cq_lang_structures::Program::parse(input, &physical)?;
         Ok((physical, structures))
-    }).parse2(tokens).unwrap()
+    })
+    .parse2(tokens)
+    .unwrap()
 }
 
 use cq_lang_structures as structures;

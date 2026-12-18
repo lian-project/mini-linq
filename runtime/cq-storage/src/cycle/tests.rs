@@ -55,7 +55,10 @@ fn check_ranks(vertices: &[Vertex], edges: &[(u32, u32)]) {
 
 #[test]
 fn all_directed_graphs_through_four_vertices() {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
     pool.install(|| {
         for n in 0..=4u32 {
             let mut edges = Vec::new();
@@ -77,7 +80,11 @@ fn all_directed_graphs_through_four_vertices() {
                 mark(&mut vertices, &arcs, 0);
                 check_ranks(&vertices, &edges);
                 assert_eq!(sorted(answers(vertices)), expected, "{edges:?}");
-                assert_eq!(sorted(par_diagonal(edges.iter().copied(), 0)), expected, "{edges:?}");
+                assert_eq!(
+                    sorted(par_diagonal(edges.iter().copied(), 0)),
+                    expected,
+                    "{edges:?}"
+                );
             }
         }
     });
@@ -86,13 +93,23 @@ fn all_directed_graphs_through_four_vertices() {
 #[test]
 fn sparse_labels_parallel_arcs_and_singletons() {
     let edges = [
-        (u32::MAX, 0), (0, u32::MAX), (0, u32::MAX), (0, 11),
-        (11, 19), (19, 19), (19, 19), (23, 29), (23, 29),
+        (u32::MAX, 0),
+        (0, u32::MAX),
+        (0, u32::MAX),
+        (0, 11),
+        (11, 19),
+        (19, 19),
+        (19, 19),
+        (23, 29),
+        (23, 29),
     ];
     let expected = [(0, 0), (19, 19), (u32::MAX, u32::MAX)];
     assert_eq!(sorted(diagonal(edges)), expected);
     for workers in [1, 4] {
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap();
         pool.install(|| assert_eq!(sorted(par_diagonal(edges, 0)), expected));
     }
 }
@@ -106,7 +123,10 @@ fn late_edges_join_earlier_ranges_before_parallel_dfs() {
         .chain((3 * N..4 * N - 1).map(|i| (i, i + 1)))
         .chain([(4 * N - 1, 3 * N + 1)]);
     let expected = (1..3 * N).chain(3 * N + 1..4 * N).map(|i| (i, i));
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
     pool.install(|| assert!(sorted(par_diagonal(edges, 0)).into_iter().eq(expected)));
 }
 
@@ -114,7 +134,10 @@ fn late_edges_join_earlier_ranges_before_parallel_dfs() {
 fn gap_in_consecutive_labels_can_be_filled_later() {
     let edges = [(u32::MAX, 0), (0, 2), (2, 1), (1, 2), (1, 0), (0, 2)];
     let expected = [(0, 0), (1, 1), (2, 2)];
-    assert_eq!(sorted(diagonal(edges.into_iter().filter(|_| true))), expected);
+    assert_eq!(
+        sorted(diagonal(edges.into_iter().filter(|_| true))),
+        expected
+    );
 }
 
 #[test]
@@ -123,19 +146,25 @@ fn deep_path_and_back_edge_do_not_use_the_call_stack() {
     let path = (0..LAST).map(|i| (i, i + 1));
     assert_eq!(diagonal(path.clone()).next(), None);
     let cycle = path.chain([(LAST, 1)]);
-    assert!(sorted(diagonal(cycle)).into_iter().eq((1..=LAST).map(|i| (i, i))));
+    assert!(
+        sorted(diagonal(cycle))
+            .into_iter()
+            .eq((1..=LAST).map(|i| (i, i)))
+    );
 }
 
 #[test]
 fn interleaved_weak_components_with_acyclic_tails() {
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
     pool.install(|| {
         let edges = (0..512u32)
             .flat_map(|i| (0..32).map(move |j| (j + i * 32, j + (i + 1) * 32)))
             .chain((0..32).step_by(2).map(|j| (j + 500 * 32, j + 32)));
-        let expected = (1..=500).flat_map(|i| {
-            (0..32).step_by(2).map(move |j| (j + i * 32, j + i * 32))
-        });
+        let expected =
+            (1..=500).flat_map(|i| (0..32).step_by(2).map(move |j| (j + i * 32, j + i * 32)));
         assert!(sorted(par_diagonal(edges, 0)).into_iter().eq(expected));
     });
 }

@@ -204,7 +204,10 @@ fn normalized_advice(
 /// Normalize, order and reduce CQ using the shared production composition.
 /// Returns the actual normalized CQ alongside its standalone valuation.
 /// An explicit order overrides Prefix(Connected), not the reduction policy.
-pub fn prefix_valuation(source: &cq::Program, args: &PlanOptions) -> syn::Result<(cq::Program, vo::Program)> {
+pub fn prefix_valuation(
+    source: &cq::Program,
+    args: &PlanOptions,
+) -> syn::Result<(cq::Program, vo::Program)> {
     let normal = cq::normal::normalize(source)?;
     let remapped = normalized_advice(source, &normal, args)?;
     let args = remapped.as_ref().unwrap_or(args);
@@ -227,7 +230,9 @@ pub fn prefix_valuation(source: &cq::Program, args: &PlanOptions) -> syn::Result
     };
     // Plan-Prefix: upstream ordering inputs are recorded unchanged; no choice above read them.
     plan.valuation.ordering = args.ordering.clone();
-    if args.ordering.is_some() { cq_order::access::attach(&normal, &mut plan)?; }
+    if args.ordering.is_some() {
+        cq_order::access::attach(&normal, &mut plan)?;
+    }
     for known in &args.known {
         known.place(&normal, &mut plan)?;
     }
@@ -248,7 +253,11 @@ pub fn prefix_valuation(source: &cq::Program, args: &PlanOptions) -> syn::Result
 }
 
 /// Formal rule R-Advice: Add admissible top-level reductions before the stream; skip only existing PartialReducer reductions.
-fn advise_prefix(source: &cq::Program, reduced: &mut vo::Program, args: &PlanOptions) -> syn::Result<()> {
+fn advise_prefix(
+    source: &cq::Program,
+    reduced: &mut vo::Program,
+    args: &PlanOptions,
+) -> syn::Result<()> {
     if args.reduce.is_empty() && args.skip.is_empty() {
         return Ok(());
     }
@@ -326,14 +335,23 @@ pub fn compile_prefix_with_steps(
 /// Produce authored occurrence-to-first-read paths from the actual selected VO.
 /// Unique top-level relation aliases support unqualified advice; nested reads
 /// retain their full CQ occurrence paths. No future invocation is inspected.
-pub fn first_reads(source: &cq::Program, valuation: &vo::Program) -> std::collections::BTreeMap<String, Vec<usize>> {
+pub fn first_reads(
+    source: &cq::Program,
+    valuation: &vo::Program,
+) -> std::collections::BTreeMap<String, Vec<usize>> {
     use std::collections::BTreeMap;
     fn visit(reads: &[vo::Step], path: &mut Vec<usize>, result: &mut BTreeMap<String, Vec<usize>>) {
         for (index, step) in reads.iter().enumerate() {
             path.push(index);
             match step {
                 vo::Step::Atom(atom, _) => {
-                    result.entry(format!("{}@{}", cq::symbol_name(&atom.relation), atom.clause)).or_insert_with(|| path.clone());
+                    result
+                        .entry(format!(
+                            "{}@{}",
+                            cq::symbol_name(&atom.relation),
+                            atom.clause
+                        ))
+                        .or_insert_with(|| path.clone());
                 }
                 vo::Step::Block(block, _) => {
                     for (branch, body) in block.branches.iter().enumerate() {
@@ -352,11 +370,17 @@ pub fn first_reads(source: &cq::Program, valuation: &vo::Program) -> std::collec
     let mut aliases = BTreeMap::new();
     for (clause, item) in source.query.body.iter().enumerate() {
         if let cq::BodyItem::Positive { atom } = item {
-            aliases.entry(cq::symbol_name(&atom.relation)).and_modify(|entry| *entry = None).or_insert(Some(clause));
+            aliases
+                .entry(cq::symbol_name(&atom.relation))
+                .and_modify(|entry| *entry = None)
+                .or_insert(Some(clause));
         }
     }
     for (relation, clause) in aliases {
-        if let Some(path) = clause.and_then(|clause| result.get(&format!("{relation}@{clause}"))).cloned() {
+        if let Some(path) = clause
+            .and_then(|clause| result.get(&format!("{relation}@{clause}")))
+            .cloned()
+        {
             result.insert(relation, path);
         }
     }
@@ -373,15 +397,13 @@ mod tests {
             relation r#R(x:i32);
             answer(x) :- r#R(x);
         };
-        let (_, normal, valuation, _) = compile_prefix_with_steps(
-            &source, &syn::parse_quote!(no_reduce),
-        ).unwrap();
+        let (_, normal, valuation, _) =
+            compile_prefix_with_steps(&source, &syn::parse_quote!(no_reduce)).unwrap();
         let reads = first_reads(&normal, &valuation);
         assert_eq!(reads["R"], reads["R@0"]);
         assert!(!reads.contains_key("r#R"));
         assert!(!reads.contains_key("r#R@0"));
     }
-
 
     #[test]
     fn first_reads_records_nested_occurrence_paths() {
@@ -391,19 +413,24 @@ mod tests {
             relation S(x:i32);
             answer(x) :- { R(x) } | { S(x) };
         };
-        let (_, normal, valuation, _) = compile_prefix_with_steps(
-            &source, &syn::parse_quote!(no_reduce),
-        ).unwrap();
+        let (_, normal, valuation, _) =
+            compile_prefix_with_steps(&source, &syn::parse_quote!(no_reduce)).unwrap();
         let reads = first_reads(&normal, &valuation);
-        let (block_index, block) = valuation.valuation.steps.iter().enumerate().find_map(
-            |(index, step)| match step {
+        let (block_index, block) = valuation
+            .valuation
+            .steps
+            .iter()
+            .enumerate()
+            .find_map(|(index, step)| match step {
                 vo::Step::Block(block, _) => Some((index, block)),
                 _ => None,
-            },
-        ).unwrap();
-        let read_index = block.branches[1].steps.iter().position(
-            |step| matches!(step, vo::Step::Atom(atom, _) if atom.relation == "S"),
-        ).unwrap();
+            })
+            .unwrap();
+        let read_index = block.branches[1]
+            .steps
+            .iter()
+            .position(|step| matches!(step, vo::Step::Atom(atom, _) if atom.relation == "S"))
+            .unwrap();
         assert_eq!(reads["S@0.1.0"], vec![block_index, 1, read_index]);
         assert!(!reads.contains_key("S"));
     }
@@ -419,9 +446,12 @@ mod tests {
         let options: PlanOptions = syn::parse_quote!(no_reduce, order(Seed, R@1(x), R@1));
         let (_, normal, valuation, _) = compile_prefix_with_steps(&source, &options).unwrap();
         let reads = first_reads(&normal, &valuation);
-        let first = valuation.valuation.steps.iter().position(
-            |step| matches!(step, vo::Step::Atom(atom, _) if atom.clause() == 1),
-        ).unwrap();
+        let first = valuation
+            .valuation
+            .steps
+            .iter()
+            .position(|step| matches!(step, vo::Step::Atom(atom, _) if atom.clause() == 1))
+            .unwrap();
         assert_eq!(reads["R@1"], vec![first]);
         assert_eq!(reads["R"], vec![first]);
     }
@@ -650,7 +680,11 @@ mod tests {
         let options: PlanOptions = syn::parse_quote!(no_reduce, known(Old@2 at 2));
         let (normal, pinned) = prefix_valuation(&source, &options).unwrap();
         assert_eq!(position(&pinned), 1);
-        let recorded = syn::parse::Parser::parse2(|input: ParseStream| vo::Program::parse(input, &normal), quote::quote!(#pinned)).unwrap();
+        let recorded = syn::parse::Parser::parse2(
+            |input: ParseStream| vo::Program::parse(input, &normal),
+            quote::quote!(#pinned),
+        )
+        .unwrap();
         assert_eq!(recorded, pinned);
         options.known[0].check(&normal, &recorded).unwrap();
         let mut delayed = pinned.clone();
@@ -671,11 +705,16 @@ mod tests {
                 "struct KnownDependencies;
                  relation R(x:i64); relation S(y:i64,z:i64); relation Old(v:i64);
                  answer(x) :- R(x), let y:i64 = *x + 1, S(y,z), !Old({variable});"
-            )).unwrap();
+            ))
+            .unwrap();
             let late: PlanOptions = syn::parse_quote!(no_reduce, known(Old@3 at 2));
             let (normal, plan) = prefix_valuation(&source, &late).unwrap();
-            let position = plan.valuation.steps.iter()
-                .position(|step| matches!(step, vo::Step::Negation(..))).unwrap();
+            let position = plan
+                .valuation
+                .steps
+                .iter()
+                .position(|step| matches!(step, vo::Step::Negation(..)))
+                .unwrap();
             assert_eq!(position, if variable == "y" { 2 } else { 3 });
             let early: PlanOptions = syn::parse_quote!(no_reduce, known(Old@3 at 1));
             if variable == "y" {
@@ -683,7 +722,10 @@ mod tests {
                 assert_eq!(early_plan, plan);
             } else {
                 let error = prefix_valuation(&source, &early).unwrap_err().to_string();
-                assert!(error.contains("KnownDependencies") && error.contains("binding"), "{error}");
+                assert!(
+                    error.contains("KnownDependencies") && error.contains("binding"),
+                    "{error}"
+                );
                 assert!(early.known[0].check(&normal, &plan).is_err());
             }
         }
@@ -697,25 +739,43 @@ mod tests {
             relation S(y:i64,z:i64);
             answer(x) :- R(x,y), S(y,z);
         };
-        let facts = quote::quote!(ordering(seed = false, delta = 1, driver = DeltaFirst,
-            permutation = [1, 0], shared_demand = [R(0)]));
+        let facts = quote::quote!(ordering(
+            seed = false,
+            delta = 1,
+            driver = DeltaFirst,
+            permutation = [1, 0],
+            shared_demand = [R(0)]
+        ));
         let (_, unordered) = prefix_valuation(&source, &PlanOptions::default()).unwrap();
         let options: PlanOptions = syn::parse2(quote::quote!(#facts)).unwrap();
         let (normal, recorded) = prefix_valuation(&source, &options).unwrap();
         let mut expected = unordered.clone();
         expected.valuation.ordering = Some(syn::parse2(facts.clone()).unwrap());
         assert_eq!(recorded, expected);
-        let printed = syn::parse::Parser::parse2(|input: ParseStream| vo::Program::parse(input, &normal), quote::quote!(#recorded)).unwrap();
+        let printed = syn::parse::Parser::parse2(
+            |input: ParseStream| vo::Program::parse(input, &normal),
+            quote::quote!(#recorded),
+        )
+        .unwrap();
         assert_eq!(printed, recorded);
         let explicit: PlanOptions =
             syn::parse2(quote::quote!(order(S@1, R@0), #facts, no_reduce)).unwrap();
         assert_eq!(
-            prefix_valuation(&source, &explicit).unwrap().1.valuation.ordering,
+            prefix_valuation(&source, &explicit)
+                .unwrap()
+                .1
+                .valuation
+                .ordering,
             expected.valuation.ordering,
         );
         assert!(syn::parse2::<PlanOptions>(quote::quote!(#facts, #facts)).is_err());
-        let invalid: PlanOptions = syn::parse_quote!(ordering(seed = false, delta = 1,
-            driver = DeltaFirst, permutation = [0, 0], shared_demand = none));
+        let invalid: PlanOptions = syn::parse_quote!(ordering(
+            seed = false,
+            delta = 1,
+            driver = DeltaFirst,
+            permutation = [0, 0],
+            shared_demand = none
+        ));
         let error = prefix_valuation(&source, &invalid).unwrap_err().to_string();
         assert!(error.contains("VO-OrderingInputs"), "{error}");
     }

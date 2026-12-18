@@ -55,16 +55,21 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
     assert!(CONFIGS.contains(&config), "unknown H12 configuration");
     let mut dictionaries = cq_load::Dictionaries::default();
     Ok(Data {
-        orders: <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
-            root.join("orders.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
-        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<relation_refinement!(Lineitem)>(
+        orders:
+            <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
+                root.join("orders.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
+        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<
+            relation_refinement!(Lineitem),
+        >(
             root.join("lineitem.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         high_priorities: cq_load::dictionary_where(
             &dictionaries,
             "o_orderpriority",

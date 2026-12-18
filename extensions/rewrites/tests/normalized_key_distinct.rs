@@ -43,7 +43,10 @@ fn normalized_key_distinct_retypes_canonical_rows_and_preserves_answers() {
         })
     }));
     assert!(!rows_records(&program).contains(&"sort".to_owned()));
-    assert_eq!(normalized_key_distinct(&physical, &program, quote!()).unwrap(), program);
+    assert_eq!(
+        normalized_key_distinct(&physical, &program, quote!()).unwrap(),
+        program
+    );
     assert!(normalized_key_distinct(&physical, &program, quote!(all)).is_err());
 
     let rows: Vec<(i64, u32, i64)> = (0..400_i64)
@@ -54,9 +57,10 @@ fn normalized_key_distinct_retypes_canonical_rows_and_preserves_answers() {
             (i64::MAX, 0, i64::MAX),
         ])
         .collect();
-    let packed: Vec<(i64, i64)> = distinct!(&rows; structures = [cq_rewrites::normalized_key_distinct];)
-        .map(|(c, a)| (*c, *a))
-        .collect();
+    let packed: Vec<(i64, i64)> =
+        distinct!(&rows; structures = [cq_rewrites::normalized_key_distinct];)
+            .map(|(c, a)| (*c, *a))
+            .collect();
     let sorted: Vec<(i64, i64)> = distinct!(&rows;).map(|(c, a)| (*c, *a)).collect();
     assert_eq!(packed, sorted);
     let mut expected: Vec<(i64, i64)> = rows

@@ -31,17 +31,24 @@ impl ToTokens for Stack {
 
 impl std::ops::Deref for Stack {
     type Target = Program;
-    fn deref(&self) -> &Program { &self.program }
+    fn deref(&self) -> &Program {
+        &self.program
+    }
 }
 
 impl std::ops::DerefMut for Stack {
-    fn deref_mut(&mut self) -> &mut Program { &mut self.program }
+    fn deref_mut(&mut self) -> &mut Program {
+        &mut self.program
+    }
 }
 
 pub fn check(stack: &Stack) -> syn::Result<cq_lang_sequence::Analysis> {
     cq_lang_sequence::contract::check(&stack.physical, &stack.structures, &stack.program)
 }
 
-pub fn check_grading(stack: &Stack, machine: &cq_lang_sequence::Machine) -> syn::Result<cq_lang_sequence::Analysis> {
+pub fn check_grading(
+    stack: &Stack,
+    machine: &cq_lang_sequence::Machine,
+) -> syn::Result<cq_lang_sequence::Analysis> {
     cq_lang_sequence::check_grading(&stack.physical, &stack.structures, &stack.program, machine)
 }

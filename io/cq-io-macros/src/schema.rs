@@ -88,7 +88,12 @@ impl Parse for Column {
         } else {
             None
         };
-        Ok(Self { name, ty, range, family })
+        Ok(Self {
+            name,
+            ty,
+            range,
+            family,
+        })
     }
 }
 
@@ -148,7 +153,11 @@ impl Parse for Declaration {
             Punctuated::new()
         };
         input.parse::<Token![;]>()?;
-        Ok(Self { name, columns, facts })
+        Ok(Self {
+            name,
+            columns,
+            facts,
+        })
     }
 }
 
@@ -170,7 +179,10 @@ impl Declaration {
             .iter()
             .enumerate()
             .filter_map(|(position, column)| {
-                column.range.as_ref().map(|range| (position, range.lo, range.hi))
+                column
+                    .range
+                    .as_ref()
+                    .map(|range| (position, range.lo, range.hi))
             })
             .collect();
         if ranges.is_empty() && self.facts.is_empty() {
@@ -190,12 +202,20 @@ impl Declaration {
                         )
                     })?;
                 if !positions.insert(position) {
-                    return Err(syn::Error::new_spanned(name, "a key or degree names a column once"));
+                    return Err(syn::Error::new_spanned(
+                        name,
+                        "a key or degree names a column once",
+                    ));
                 }
             }
             Ok(positions.into_iter().collect())
         };
-        let mut sigma = Sigma { ranges, keys: Vec::new(), degrees: Vec::new(), rows: None };
+        let mut sigma = Sigma {
+            ranges,
+            keys: Vec::new(),
+            degrees: Vec::new(),
+            rows: None,
+        };
         for fact in &self.facts {
             match fact {
                 Fact::Key(columns) => {
@@ -205,7 +225,9 @@ impl Declaration {
                     }
                 }
                 Fact::Degree(columns, bound) => {
-                    sigma.degrees.push((positions(columns)?, bound.base10_parse()?));
+                    sigma
+                        .degrees
+                        .push((positions(columns)?, bound.base10_parse()?));
                 }
                 Fact::Rows(bound) => {
                     let bound: u128 = bound.base10_parse()?;
@@ -232,16 +254,16 @@ impl Parse for Declarations {
     }
 }
 
-pub(crate) fn check_declarations(
-    declarations: &[Declaration],
-    columnar: bool,
-) -> syn::Result<()> {
+pub(crate) fn check_declarations(declarations: &[Declaration], columnar: bool) -> syn::Result<()> {
     let mut relation_names = BTreeSet::new();
     for declaration in declarations {
         if declaration.columns.is_empty() {
             return Err(syn::Error::new_spanned(
                 &declaration.name,
-                format!("input relation `{}` must have positive arity", declaration.name),
+                format!(
+                    "input relation `{}` must have positive arity",
+                    declaration.name
+                ),
             ));
         }
         let mut column_names = BTreeSet::new();
@@ -267,8 +289,12 @@ pub(crate) fn check_declarations(
                 ));
             }
         }
-        if columnar && (!declaration.facts.is_empty()
-            || declaration.columns.iter().any(|column| column.range.is_some()))
+        if columnar
+            && (!declaration.facts.is_empty()
+                || declaration
+                    .columns
+                    .iter()
+                    .any(|column| column.range.is_some()))
         {
             return Err(syn::Error::new_spanned(
                 &declaration.name,
@@ -278,7 +304,10 @@ pub(crate) fn check_declarations(
         if !relation_names.insert(declaration.name.unraw().to_string()) {
             return Err(syn::Error::new_spanned(
                 &declaration.name,
-                format!("input relation `{}` is declared more than once", declaration.name),
+                format!(
+                    "input relation `{}` is declared more than once",
+                    declaration.name
+                ),
             ));
         }
     }
@@ -295,18 +324,33 @@ mod tests {
     fn preserves_order_raw_names_and_opaque_rust_types() {
         let declarations = syn::parse_str::<Declarations>(
             "relation r#type(z: crate::Alias, r#match: std::vec::Vec<(i64, String)>, a: [u8; 8],);",
-        ).unwrap();
+        )
+        .unwrap();
         check_declarations(&declarations.0, false).unwrap();
         let declaration = &declarations.0[0];
         assert_eq!(declaration.name.unraw().to_string(), "type");
-        let names: Vec<_> = declaration.columns.iter()
-            .map(|column| column.name.unraw().to_string()).collect();
+        let names: Vec<_> = declaration
+            .columns
+            .iter()
+            .map(|column| column.name.unraw().to_string())
+            .collect();
         assert_eq!(names, ["z", "match", "a"]);
-        let types: Vec<_> = declaration.columns.iter().map(|column| {
-            let ty = &column.ty;
-            quote!(#ty).to_string()
-        }).collect();
-        assert_eq!(types, ["crate :: Alias", "std :: vec :: Vec < (i64 , String) >", "[u8 ; 8]"]);
+        let types: Vec<_> = declaration
+            .columns
+            .iter()
+            .map(|column| {
+                let ty = &column.ty;
+                quote!(#ty).to_string()
+            })
+            .collect();
+        assert_eq!(
+            types,
+            [
+                "crate :: Alias",
+                "std :: vec :: Vec < (i64 , String) >",
+                "[u8 ; 8]"
+            ]
+        );
     }
 
     #[test]
@@ -343,7 +387,10 @@ mod tests {
             ("relation R(x: i64);", true),
         ] {
             let declarations = syn::parse_str::<Declarations>(source).unwrap();
-            assert!(check_declarations(&declarations.0, columnar).is_err(), "{source}");
+            assert!(
+                check_declarations(&declarations.0, columnar).is_err(),
+                "{source}"
+            );
         }
     }
 
@@ -353,7 +400,8 @@ mod tests {
             "relation R(a: i64 where -5..=5, r#b: Decimal where 0..11, c: Date)
                 where key(c, r#b), degree(a) <= 7, rows <= 9, rows <= 30, key(b, c);
              relation S(x: i64);",
-        ).unwrap();
+        )
+        .unwrap();
         check_declarations(&declarations.0, false).unwrap();
         let sigma = declarations.0[0].sigma().unwrap().unwrap();
         assert_eq!(sigma.ranges, [(0, -5, 5), (1, 0, 10)]);
@@ -373,9 +421,15 @@ mod tests {
             let declarations = syn::parse_str::<Declarations>(source).unwrap();
             assert!(declarations.0[0].sigma().is_err(), "{source}");
         }
-        for source in ["relation R(a: i64 where 0..=1 @ plain);", "relation R(a: i64 @ plain) where rows <= 1;"] {
+        for source in [
+            "relation R(a: i64 where 0..=1 @ plain);",
+            "relation R(a: i64 @ plain) where rows <= 1;",
+        ] {
             let declarations = syn::parse_str::<Declarations>(source).unwrap();
-            assert!(check_declarations(&declarations.0, true).is_err(), "{source}");
+            assert!(
+                check_declarations(&declarations.0, true).is_err(),
+                "{source}"
+            );
         }
     }
 }

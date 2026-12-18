@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use cq_workloads::typed::Case;
 use cq_testkit::duckdb::Connection;
+use cq_workloads::typed::Case;
 
 use crate::{Result, Scale, ScenarioSelection, Selection};
 

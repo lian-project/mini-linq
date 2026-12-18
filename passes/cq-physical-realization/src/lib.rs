@@ -585,7 +585,11 @@ impl Printer<'_> {
     /// host carrier is read in its verified order.
     pub(crate) fn distinct(&mut self, operator: &Ident, rows: TokenStream) -> TokenStream {
         let name = symbol_name(operator);
-        if let Some(rows) = self.blocked_canon_rows(&name, rows.clone(), matches!(self.canon_target, CanonTarget::Parallel)) {
+        if let Some(rows) = self.blocked_canon_rows(
+            &name,
+            rows.clone(),
+            matches!(self.canon_target, CanonTarget::Parallel),
+        ) {
             return rows;
         }
         match self.analysis.canonical[&name].clone() {
@@ -635,19 +639,31 @@ impl Printer<'_> {
         let output_carrier = reads.get(&format!("output:{consumer}:carrier"));
         let output_read = reads.get(&format!("output:{consumer}:read"));
         let final_read = reads.get(&consumer);
-        let blocked_columns = (final_read.is_some() || output_carrier.is_some() || output_read.is_some()).then(|| {
-            self.carried(result).iter().filter(|column| {
-                [final_read, output_carrier, output_read].into_iter().flatten()
-                    .any(|read| read.fields.contains_key(*column))
-                    || self.infos[result].computed.contains(*column)
-            }).cloned().collect::<Vec<_>>()
+        let blocked_columns = (final_read.is_some()
+            || output_carrier.is_some()
+            || output_read.is_some())
+        .then(|| {
+            self.carried(result)
+                .iter()
+                .filter(|column| {
+                    [final_read, output_carrier, output_read]
+                        .into_iter()
+                        .flatten()
+                        .any(|read| read.fields.contains_key(*column))
+                        || self.infos[result].computed.contains(*column)
+                })
+                .cloned()
+                .collect::<Vec<_>>()
         });
-        let heading = blocked_columns.as_deref().unwrap_or_else(|| self.carried(result));
+        let heading = blocked_columns
+            .as_deref()
+            .unwrap_or_else(|| self.carried(result));
         let rows = if self.carries_positions(result) {
             let pattern = self.bind_columns(result, heading, false);
-            let values = heading.iter()
-                .map(|column| self.blocked_read(&symbol_name(&head.relation), result, column)
-                    .unwrap_or_else(|| self.access(result, column)));
+            let values = heading.iter().map(|column| {
+                self.blocked_read(&symbol_name(&head.relation), result, column)
+                    .unwrap_or_else(|| self.access(result, column))
+            });
             quote!(::core::iter::Iterator::map(#rows, move |#pattern| (#(#values,)*)))
         } else {
             rows

@@ -81,12 +81,23 @@ fn borrowed_columns(query: &Query) -> BTreeSet<String> {
         let (names, atom): (Vec<_>, bool) = match item {
             BodyItem::Positive { atom } => (atom.variables().map(symbol_name).collect(), true),
             BodyItem::Let(binding) => (
-                rust::bindings(&binding.pattern).iter().map(symbol_name).collect(), false,
+                rust::bindings(&binding.pattern)
+                    .iter()
+                    .map(symbol_name)
+                    .collect(),
+                false,
             ),
             BodyItem::For(binding) => (
-                rust::bindings(&binding.pattern).iter().map(symbol_name).collect(), false,
+                rust::bindings(&binding.pattern)
+                    .iter()
+                    .map(symbol_name)
+                    .collect(),
+                false,
             ),
-            BodyItem::Block(block) => (block.analyze(&defined).interface.into_keys().collect(), false),
+            BodyItem::Block(block) => (
+                block.analyze(&defined).interface.into_keys().collect(),
+                false,
+            ),
             _ => continue,
         };
         for name in names {
@@ -178,13 +189,17 @@ pub fn compile(source: &Source) -> syn::Result<Context> {
     for (position, query) in source.rules.queries().enumerate() {
         let recursive = recursion_count(query, &source.rules.first.query.head.relation) == 1;
         let borrowed = borrowed_columns(query);
-        let answer: Vec<_> = query.head.variables().map(|id| {
-            if borrowed.contains(&symbol_name(id)) {
-                AnswerColumn::Borrowed
-            } else {
-                AnswerColumn::Owned
-            }
-        }).collect();
+        let answer: Vec<_> = query
+            .head
+            .variables()
+            .map(|id| {
+                if borrowed.contains(&symbol_name(id)) {
+                    AnswerColumn::Borrowed
+                } else {
+                    AnswerColumn::Owned
+                }
+            })
+            .collect();
         let mut query = query.clone();
         let name = fresh.id("round_rows");
         query.head.relation = name.clone();
@@ -236,13 +251,18 @@ pub fn compile(source: &Source) -> syn::Result<Context> {
 /// column against its first defining binder, independently of compilation.
 pub fn check(source: &Source, target: &Context) -> syn::Result<()> {
     domain(source)?;
-    ensure(target.answers.len() == source.rules.queries().count(), source, "recursive answer ownership rule count changed")?;
+    ensure(
+        target.answers.len() == source.rules.queries().count(),
+        source,
+        "recursive answer ownership rule count changed",
+    )?;
     for (query, answer) in source.rules.queries().zip(&target.answers) {
         let borrowed = borrowed_columns(query);
         ensure(
             answer.len() == query.head.args.len()
                 && query.head.variables().zip(answer).all(|(id, ownership)| {
-                    matches!(ownership, AnswerColumn::Borrowed) == borrowed.contains(&symbol_name(id))
+                    matches!(ownership, AnswerColumn::Borrowed)
+                        == borrowed.contains(&symbol_name(id))
                 }),
             query,
             "recursive answer ownership does not match its defining binders",
@@ -285,12 +305,18 @@ pub fn check(source: &Source, target: &Context) -> syn::Result<()> {
                 hole,
                 "recursive owned-head arity changed",
             )?;
-            for ((argument, projection), ownership) in erased.query.head.args.iter_mut()
+            for ((argument, projection), ownership) in erased
+                .query
+                .head
+                .args
+                .iter_mut()
                 .zip(&original.head.args)
                 .zip(&target.answers[*position])
             {
                 let expected = match ownership {
-                    AnswerColumn::Borrowed => syn::parse_quote!(::core::clone::Clone::clone(#projection)),
+                    AnswerColumn::Borrowed => {
+                        syn::parse_quote!(::core::clone::Clone::clone(#projection))
+                    }
                     AnswerColumn::Owned => projection.clone(),
                 };
                 ensure(
@@ -422,9 +448,10 @@ pub fn render(context: &Context, pipeline: &cq_stage::Pipeline) -> syn::Result<T
             ))
         })
         .collect::<syn::Result<Vec<_>>>()?;
-    let observe_binding = context.observer.as_ref().map(|expression| {
-        quote!(#[allow(unused_mut)] let mut #observer = #expression;)
-    });
+    let observe_binding = context
+        .observer
+        .as_ref()
+        .map(|expression| quote!(#[allow(unused_mut)] let mut #observer = #expression;));
     let observe_call = context
         .observer
         .as_ref()
@@ -516,7 +543,10 @@ mod tests {
             reach(x) :- reach(x);
         };
         let target = compile(&source).unwrap();
-        assert_eq!(target.answers, vec![vec![AnswerColumn::Owned], vec![AnswerColumn::Borrowed]]);
+        assert_eq!(
+            target.answers,
+            vec![vec![AnswerColumn::Owned], vec![AnswerColumn::Borrowed]]
+        );
         check(&source, &target).unwrap();
         let mut changed = target;
         changed.answers[0][0] = AnswerColumn::Borrowed;

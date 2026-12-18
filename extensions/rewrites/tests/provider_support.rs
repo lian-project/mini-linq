@@ -96,7 +96,8 @@ fn explicit_support_composes_and_retyping_cannot_leave_stale_promises() {
     assert!(native.provider_support("r", &["x".into()], None, ProviderCapability::Keys));
     assert!(!native.provider_support("r", &["x".into()], None, ProviderCapability::Retain));
     let declared = declared();
-    let custom = retype(&physical, 
+    let custom = retype(
+        &physical,
         &source,
         quote!(#declared r => @custom_provider as ProviderAlias<_, _> supports [expand, keys]),
     )
@@ -113,31 +114,48 @@ fn explicit_support_composes_and_retyping_cannot_leave_stale_promises() {
     assert_eq!(combined_facts.witnesses, reordered_facts.witnesses);
     assert_eq!(combined_facts.expands, reordered_facts.expands);
     for plan in [&retained, &staged, &combined] {
-        assert!(retype(&physical, plan, quote!(r => @custom_provider as CustomProvider<_, _>)).is_err());
-        retype(&physical, 
+        assert!(
+            retype(
+                &physical,
+                plan,
+                quote!(r => @custom_provider as CustomProvider<_, _>)
+            )
+            .is_err()
+        );
+        retype(
+            &physical,
             plan,
             quote!(r => @custom_provider as CustomProvider<_, _> supports [expand, keys]),
         )
         .unwrap();
     }
-    let cleared = retype(&physical, 
+    let cleared = retype(
+        &physical,
         &custom,
         quote!(r => @custom_provider as CustomProvider<_, _>),
     )
     .unwrap();
-    assert_eq!(retain_lookups(&physical, &cleared, quote!()).unwrap(), cleared);
-    assert_eq!(expand_lookups(&physical, &cleared, quote!(2)).unwrap(), cleared);
+    assert_eq!(
+        retain_lookups(&physical, &cleared, quote!()).unwrap(),
+        cleared
+    );
+    assert_eq!(
+        expand_lookups(&physical, &cleared, quote!(2)).unwrap(),
+        cleared
+    );
     assert!(cleared.structures.entries.iter().all(|entry| !matches!(
         &entry.structure, Structure::Built { keyed, .. } if keyed.supports.is_some()
     )));
     assert!(
-        retype(&physical, 
+        retype(
+            &physical,
             &source,
             quote!(dedup => @btree_set as BTreeSet<_> supports [keys])
         )
         .is_err()
     );
-    let retained_only = retype(&physical, 
+    let retained_only = retype(
+        &physical,
         &source,
         quote!(#declared r => @custom_provider as CustomProvider<_, _> supports [retain]),
     )
@@ -147,10 +165,13 @@ fn explicit_support_composes_and_retyping_cannot_leave_stale_promises() {
         retained_only
     );
     assert!(
-        ir::contract::check(&physical, &retain_lookups(&physical, &retained_only, quote!()).unwrap())
-            .unwrap()
-            .witnesses
-            .contains_key("s")
+        ir::contract::check(
+            &physical,
+            &retain_lookups(&physical, &retained_only, quote!()).unwrap()
+        )
+        .unwrap()
+        .witnesses
+        .contains_key("s")
     );
 }
 
@@ -174,18 +195,21 @@ fn implementation_selection_replaces_support_for_its_actual_layout() {
     // spelling still matches the selector's implementation catalog. Support
     // beyond the token's declaration is rejected (STR-Provider).
     assert!(
-        retype(&physical, 
+        retype(
+            &physical,
             &source,
             quote!(r => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [expand, keys]),
         )
         .is_err()
     );
-    let declared = retype(&physical, 
+    let declared = retype(
+        &physical,
         &source,
         quote!(r => @hash_index as ::cq_storage::HashIndex<'_, _, _> supports [keys]),
     )
     .unwrap();
-    let rebuilt = cq_rewrite_passes::min_chain_cover_indexes(&physical, &declared, quote!()).unwrap();
+    let rebuilt =
+        cq_rewrite_passes::min_chain_cover_indexes(&physical, &declared, quote!()).unwrap();
     let facts = ir::contract::check(&physical, &rebuilt).unwrap();
     assert!(facts.provider_support("r", &["x".into()], None, ProviderCapability::Keys));
     assert!(!facts.provider_support("r", &["x".into()], None, ProviderCapability::Expand));
@@ -198,23 +222,31 @@ fn keys_advice_uses_declarations_instead_of_names() {
     for plan in [
         source.clone(),
         sorted_runs(&physical, &source, quote!()).unwrap(),
-        retype(&physical, 
+        retype(
+            &physical,
             &source,
             quote!(#declared r => @custom_provider as ProviderAlias<_, _> supports [keys]),
         )
         .unwrap(),
     ] {
         let filtered = join_filter(&physical, &plan, quote!(l)).unwrap();
-        assert!(!ir::contract::check(&physical, &filtered).unwrap().join_filters["l"].is_empty());
         assert!(
-            retype(&physical, 
+            !ir::contract::check(&physical, &filtered)
+                .unwrap()
+                .join_filters["l"]
+                .is_empty()
+        );
+        assert!(
+            retype(
+                &physical,
                 &filtered,
                 quote!(#declared r => @custom_provider as ProviderAlias<_, _>)
             )
             .is_err()
         );
     }
-    let undeclared = retype(&physical, 
+    let undeclared = retype(
+        &physical,
         &source,
         quote!(#declared r => @custom_provider as ProviderAlias<_, _>),
     )
@@ -226,13 +258,20 @@ fn keys_advice_uses_declarations_instead_of_names() {
 fn builtin_spelling_without_support_does_not_enable_advice() {
     let (physical, source) = source();
     let sorted = sorted_runs(&physical, &source, quote!()).unwrap();
-    let unrecorded = retype(&physical, 
+    let unrecorded = retype(
+        &physical,
         &sorted,
         quote!(r => @sorted_run as ::cq_storage::SortedRun<_, _>),
     )
     .unwrap();
-    assert_eq!(retain_lookups(&physical, &unrecorded, quote!()).unwrap(), unrecorded);
-    assert_eq!(expand_lookups(&physical, &unrecorded, quote!(2)).unwrap(), unrecorded);
+    assert_eq!(
+        retain_lookups(&physical, &unrecorded, quote!()).unwrap(),
+        unrecorded
+    );
+    assert_eq!(
+        expand_lookups(&physical, &unrecorded, quote!(2)).unwrap(),
+        unrecorded
+    );
     assert!(join_filter(&physical, &unrecorded, quote!(l)).is_err());
 }
 

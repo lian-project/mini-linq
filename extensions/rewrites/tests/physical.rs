@@ -386,9 +386,7 @@ fn smallest_definition_advice_rejects_missing_and_inadmissible_sites() {
         .push(union.program.definitions[2].clone());
     ambiguous.program.returned = syn::parse_quote!(both);
     ir::contract::check(&ambiguous).unwrap();
-    assert!(
-        smallest_intersections(&ambiguous, quote!(smallest(r, s, t))).is_ok()
-    );
+    assert!(smallest_intersections(&ambiguous, quote!(smallest(r, s, t))).is_ok());
 }
 
 #[test]
@@ -509,11 +507,7 @@ fn smallest_visits_independent_pairs_hoisted_before_the_current_candidate() {
         target
     );
     assert_eq!(
-        smallest_intersections(
-            &source,
-            quote!(smallest(r, s), smallest(v, w))
-        )
-        .unwrap(),
+        smallest_intersections(&source, quote!(smallest(r, s), smallest(v, w))).unwrap(),
         target
     );
     assert_eq!(smallest_intersections(&target, quote!()).unwrap(), target);

@@ -17,16 +17,19 @@ type Sequence = cq_stage::Sequence<
     cq_lang_sequence::Program,
 >;
 
-fn structures_stack((physical, structures): (cq_lang_physical::Program, cq_lang_structures::Program)) -> Structures {
+fn structures_stack(
+    (physical, structures): (cq_lang_physical::Program, cq_lang_structures::Program),
+) -> Structures {
     Structures::new(physical, structures)
 }
 
-
-fn sequence_stack((physical, structures, sequence): (
-    cq_lang_physical::Program,
-    cq_lang_structures::Program,
-    cq_lang_sequence::Program,
-)) -> Sequence {
+fn sequence_stack(
+    (physical, structures, sequence): (
+        cq_lang_physical::Program,
+        cq_lang_structures::Program,
+        cq_lang_sequence::Program,
+    ),
+) -> Sequence {
     Sequence::new(physical, structures, sequence)
 }
 
@@ -75,8 +78,9 @@ fn check_entry(tokens: &proc_macro2::TokenStream) -> syn::Result<()> {
     let has_context = if name == "realization" {
         syn::parse2::<Sequence>(tokens.clone())
             .map(|stack| !stack.context().is_empty())
-            .or_else(|_| syn::parse2::<Structures>(tokens.clone())
-                .map(|stack| !stack.context().is_empty()))
+            .or_else(|_| {
+                syn::parse2::<Structures>(tokens.clone()).map(|stack| !stack.context().is_empty())
+            })
             .unwrap_or(false)
     } else {
         let recorded = |input: ParseStream<'_>| -> syn::Result<bool> {
@@ -112,7 +116,11 @@ fn expand_compile(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::T
                 .into_iter()
                 .collect();
             input.parse::<syn::Token![;]>()?;
-            return Pipeline { passes, ..Pipeline::default() }.start(input.parse()?);
+            return Pipeline {
+                passes,
+                ..Pipeline::default()
+            }
+            .start(input.parse()?);
         }
 
         let observation = observation::parse(input)?;
@@ -145,9 +153,7 @@ fn expand_compile(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::T
 
 fn expand_mini_linq(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {
     check_entry(&input)?;
-    defaults()
-        .resolve(Configuration::default())?
-        .start(input)
+    defaults().resolve(Configuration::default())?.start(input)
 }
 
 /// Compile CQ with named phases (`pipeline { ... }`) or run an explicit pass
@@ -181,7 +187,10 @@ pub fn observe_cq(input: TokenStream) -> TokenStream {
 /// Expose the same checked VO prefix used by the default CQ planner.
 #[proc_macro]
 pub fn prefix_valuation(input: TokenStream) -> TokenStream {
-    cq_stage::pass::<cq_lang_cq::Program, cq_stage::Valuation<cq_lang_cq::Program, cq_lang_vo::Program>>(input.into(), |source, args| {
+    cq_stage::pass::<
+        cq_lang_cq::Program,
+        cq_stage::Valuation<cq_lang_cq::Program, cq_lang_vo::Program>,
+    >(input.into(), |source, args| {
         let (cq, valuation) = cq_planning::prefix_valuation(source, &syn::parse2(args)?)?;
         Ok(cq_stage::Valuation::new(cq, valuation))
     })
@@ -220,21 +229,27 @@ pub fn plan(input: TokenStream) -> TokenStream {
     if sequence_plan_source(&input) {
         return plan_sequential(input.into());
     }
-    cq_stage::pass_with_planning::<cq_lang_cq::Program, cq_lang_ra::Program>(input, |source, args, planning| {
-        let args: PlanOptions = syn::parse2(args)?;
-        let (target, cq, valuation, steps) = cq_planning::compile_prefix_with_steps(source, &args)?;
-        if let Some(dir) = std::env::var_os("CQ_VO_ACCESS_DUMP") {
-            let directory = std::path::Path::new(&dir);
-            let route = directory.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            cq_lang_vo::dump::write(directory, route, &cq, &valuation)?;
-        }
-        let reads = cq_planning::first_reads(&cq, &valuation);
-        *planning = Some(cq_stage::planning::Planning { reads, steps: steps.0 });
-        Ok(target)
-    })
+    cq_stage::pass_with_planning::<cq_lang_cq::Program, cq_lang_ra::Program>(
+        input,
+        |source, args, planning| {
+            let args: PlanOptions = syn::parse2(args)?;
+            let (target, cq, valuation, steps) =
+                cq_planning::compile_prefix_with_steps(source, &args)?;
+            if let Some(dir) = std::env::var_os("CQ_VO_ACCESS_DUMP") {
+                let directory = std::path::Path::new(&dir);
+                let route = directory.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                cq_lang_vo::dump::write(directory, route, &cq, &valuation)?;
+            }
+            let reads = cq_planning::first_reads(&cq, &valuation);
+            *planning = Some(cq_stage::planning::Planning {
+                reads,
+                steps: steps.0,
+            });
+            Ok(target)
+        },
+    )
     .into()
 }
-
 
 #[cfg(test)]
 mod smallest_resolution_tests {
@@ -248,21 +263,44 @@ mod smallest_resolution_tests {
             answer(x) :- R(x), S(x);
         };
         let (_, cq, valuation, steps) = cq_planning::compile_prefix_with_steps(
-            &source, &syn::parse_quote!(no_reduce, order(R, S)),
-        ).unwrap();
+            &source,
+            &syn::parse_quote!(no_reduce, order(R, S)),
+        )
+        .unwrap();
         let mut pipeline: cq_stage::Pipeline = syn::parse_quote!(
             pipeline { rewrites::smallest_intersections(smallest(R@0, S@1)), custom }
         );
-        let pending = pipeline.passes.iter().map(ToTokens::to_token_stream).map(|tokens| tokens.to_string()).collect::<Vec<_>>();
+        let pending = pipeline
+            .passes
+            .iter()
+            .map(ToTokens::to_token_stream)
+            .map(|tokens| tokens.to_string())
+            .collect::<Vec<_>>();
         pipeline.planning = Some(cq_stage::planning::Planning {
-            reads: cq_planning::first_reads(&cq, &valuation), steps: steps.0,
+            reads: cq_planning::first_reads(&cq, &valuation),
+            steps: steps.0,
         });
         let pipeline: cq_stage::Pipeline = syn::parse2(pipeline.to_token_stream()).unwrap();
-        assert_eq!(pipeline.passes.iter().map(ToTokens::to_token_stream).map(|tokens| tokens.to_string()).collect::<Vec<_>>(), pending);
+        assert_eq!(
+            pipeline
+                .passes
+                .iter()
+                .map(ToTokens::to_token_stream)
+                .map(|tokens| tokens.to_string())
+                .collect::<Vec<_>>(),
+            pending
+        );
         let planning = pipeline.planning.as_ref().unwrap();
-        let resolved = cq_stage::planning::resolve_smallest(pipeline.passes[0].arguments.clone(), Some(planning)).unwrap();
+        let resolved = cq_stage::planning::resolve_smallest(
+            pipeline.passes[0].arguments.clone(),
+            Some(planning),
+        )
+        .unwrap();
         assert!(!resolved.to_string().contains('@'));
-        for arguments in [quote::quote!(smallest(Missing)), quote::quote!(smallest(R@1))] {
+        for arguments in [
+            quote::quote!(smallest(Missing)),
+            quote::quote!(smallest(R @ 1)),
+        ] {
             assert!(cq_stage::planning::resolve_smallest(arguments, Some(planning)).is_err());
         }
     }
@@ -301,8 +339,10 @@ pub fn select(input: TokenStream) -> TokenStream {
     cq_stage::pass_with_output_consumer::<cq_lang_physical::Program, Structures>(
         input.into(),
         cq_structure_selection::context,
-        |source, args, consumer| cq_structure_selection::compile_with_consumer(source, args, consumer)
-            .map(structures_stack),
+        |source, args, consumer| {
+            cq_structure_selection::compile_with_consumer(source, args, consumer)
+                .map(structures_stack)
+        },
     )
     .into()
 }
@@ -313,7 +353,8 @@ pub fn represent(input: TokenStream) -> TokenStream {
     Structures::rewrite(input.into(), |physical, source, args| {
         let target = cq_represent::compile_with(physical, source, args)?;
         Ok((physical.clone(), target))
-    }).into()
+    })
+    .into()
 }
 
 /// Structures → Structures total lookahead; `batch(N)` opts into scan staging.
@@ -322,26 +363,26 @@ pub fn stage(input: TokenStream) -> TokenStream {
     Structures::rewrite(input.into(), |physical, source, args| {
         let target = cq_staging::compile_with(physical, source, args)?;
         Ok((physical.clone(), target))
-    }).into()
+    })
+    .into()
 }
 
 /// Structures → Sequence with checked default lowering.
 // Formal rule ST-Sequence: lower Structures, check host grading, then translate Sequence.
 #[proc_macro]
 pub fn sequence(input: TokenStream) -> TokenStream {
-    Structures::pass::<Sequence>(
-        input.into(),
-        |physical, source, args| {
-            let target = cq_sequence_lowering::compile(physical, source)?;
-            cq_sequence_lowering::check(physical, source, &target)?;
-            if args.is_empty() {
-                Ok(Sequence::new(physical.clone(), source.clone(), target))
-            } else {
-                let evidence: cq_lang_sequence::Evidence = syn::parse2(args)?;
-                cq_sequence_plan::Advice::Evidence(evidence).apply(physical, source, &target).map(sequence_stack)
-            }
-        },
-    )
+    Structures::pass::<Sequence>(input.into(), |physical, source, args| {
+        let target = cq_sequence_lowering::compile(physical, source)?;
+        cq_sequence_lowering::check(physical, source, &target)?;
+        if args.is_empty() {
+            Ok(Sequence::new(physical.clone(), source.clone(), target))
+        } else {
+            let evidence: cq_lang_sequence::Evidence = syn::parse2(args)?;
+            cq_sequence_plan::Advice::Evidence(evidence)
+                .apply(physical, source, &target)
+                .map(sequence_stack)
+        }
+    })
     .into()
 }
 
@@ -401,7 +442,8 @@ pub fn plan_sequential(input: TokenStream) -> TokenStream {
         }
         let machine = cq_sequence_pull::machine();
         let catalog = cq_sequence_pull::catalog();
-        let planned = cq_sequence_plan::decompose(physical, structures, source, &machine, &catalog)?;
+        let planned =
+            cq_sequence_plan::decompose(physical, structures, source, &machine, &catalog)?;
         Ok((planned.physical, planned.structures, planned.program))
     })
     .into()
@@ -412,7 +454,12 @@ pub fn plan_sequential(input: TokenStream) -> TokenStream {
 pub fn sequential(input: TokenStream) -> TokenStream {
     Sequence::rewrite(input.into(), |physical, structures, source, args| {
         no_arguments(args)?;
-        cq_lang_sequence::check_grading(physical, structures, source, &cq_sequence_pull::machine())?;
+        cq_lang_sequence::check_grading(
+            physical,
+            structures,
+            source,
+            &cq_sequence_pull::machine(),
+        )?;
         Ok((physical.clone(), structures.clone(), source.clone()))
     })
     .into()
@@ -423,7 +470,12 @@ pub fn sequential(input: TokenStream) -> TokenStream {
 pub fn translate_pull(input: TokenStream) -> TokenStream {
     Sequence::pass::<syn::Expr>(input.into(), |physical, structures, source, args| {
         no_arguments(args)?;
-        let analysis = cq_lang_sequence::check_grading(physical, structures, source, &cq_sequence_pull::machine())?;
+        let analysis = cq_lang_sequence::check_grading(
+            physical,
+            structures,
+            source,
+            &cq_sequence_pull::machine(),
+        )?;
         let plain = cq_sequence_pull::translate(physical, structures, source, &analysis)?;
         let profile = cq_sequence_pull::translate_profile(physical, structures, source, &analysis)?;
         Ok(syn::parse_quote!(::cq_storage::profile_select! {
@@ -600,13 +652,14 @@ mod tests {
 
     #[test]
     fn cq_entries_and_direct_pass_reject_printed_lower_ir_facts() {
-        for facts in [
-            quote!(consumer canonical;),
-        ] {
+        for facts in [quote!(consumer canonical;)] {
             let physical = physical(facts);
             rejects_printed_entry(&physical);
             let structures = cq_structure_selection::compile(&physical).unwrap();
-            rejects_printed_entry(&super::Structures::new(physical.clone(), structures.clone()));
+            rejects_printed_entry(&super::Structures::new(
+                physical.clone(),
+                structures.clone(),
+            ));
             let program = cq_sequence_lowering::compile(&physical, &structures).unwrap();
             let sequence = super::Sequence::new(physical.clone(), structures, program);
             assert_eq!(sequence.context(), physical.context());
@@ -634,12 +687,15 @@ mod tests {
     #[test]
     fn removed_host_facts_are_rejected() {
         for facts in [quote!(host_set R;), quote!(host_set R discharged;)] {
-            assert!(syn::parse2::<cq_lang_physical::Program>(quote!(physical {
-                relation R(a: i32);
-                #facts
-                r = pipe rename R { a -> x };
-                return r as answer(x);
-            })).is_err());
+            assert!(
+                syn::parse2::<cq_lang_physical::Program>(quote!(physical {
+                    relation R(a: i32);
+                    #facts
+                    r = pipe rename R { a -> x };
+                    return r as answer(x);
+                }))
+                .is_err()
+            );
         }
     }
 
@@ -684,19 +740,19 @@ mod tests {
                     #physical
                 ),
                 cq_structure_selection::context,
-                |source, args, consumer| cq_structure_selection::compile_with_consumer(source, args, consumer)
-                    .map(super::structures_stack),
+                |source, args, consumer| {
+                    cq_structure_selection::compile_with_consumer(source, args, consumer)
+                        .map(super::structures_stack)
+                },
             );
         let invocation: syn::Macro = syn::parse2(output).unwrap();
-        let output = super::Structures::pass::<syn::Expr>(
-            invocation.tokens,
-            |physical, _source, args| {
+        let output =
+            super::Structures::pass::<syn::Expr>(invocation.tokens, |physical, _source, args| {
                 assert!(args.is_empty());
                 let context = physical.context();
                 assert!(context.consumer_canonical);
                 Ok(syn::parse_quote!(42))
-            },
-        );
+            });
         assert_eq!(output.to_string(), "42");
     }
 
@@ -711,28 +767,35 @@ mod tests {
         let demand: cq_stage::OutputConsumer = syn::parse_quote!(output_consumer {
             "outer_fold"; head ["group", "x"]; value_reads ["group"];
         });
-        let output = cq_stage::pass_with_output_consumer::<
-            cq_lang_physical::Program, super::Structures
-        >(
-            quote!(pipeline {} observe { inspect } #demand; #physical),
-            cq_structure_selection::context,
-            |source, args, consumer| cq_structure_selection::compile_with_consumer(source, args, consumer)
-                .map(super::structures_stack),
-        );
+        let output =
+            cq_stage::pass_with_output_consumer::<cq_lang_physical::Program, super::Structures>(
+                quote!(pipeline {} observe { inspect } #demand; #physical),
+                cq_structure_selection::context,
+                |source, args, consumer| {
+                    cq_structure_selection::compile_with_consumer(source, args, consumer)
+                        .map(super::structures_stack)
+                },
+            );
         let invocation: syn::Macro = syn::parse2(output).unwrap();
         let selected = syn::parse::Parser::parse2(
-            |input: syn::parse::ParseStream<'_>| cq_lang_structures::Program::parse(input, &physical),
+            |input: syn::parse::ParseStream<'_>| {
+                cq_lang_structures::Program::parse(input, &physical)
+            },
             invocation.tokens,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(selected.consumer.as_ref(), Some(&demand));
         assert!(physical.context().is_empty());
         assert!(physical.program.return_canon.is_some());
         let ordinary = cq_structure_selection::compile(&physical).unwrap();
         assert_eq!(selected.structures, ordinary.structures);
         let roundtrip = syn::parse::Parser::parse2(
-            |input: syn::parse::ParseStream<'_>| cq_lang_structures::Program::parse(input, &physical),
+            |input: syn::parse::ParseStream<'_>| {
+                cq_lang_structures::Program::parse(input, &physical)
+            },
             selected.to_token_stream(),
-        ).unwrap();
+        )
+        .unwrap();
         cq_lang_structures::contract::check(&physical, &roundtrip).unwrap();
         assert_eq!(roundtrip, selected);
         let mut forged = selected.clone();
@@ -742,15 +805,19 @@ mod tests {
         forged.consumer.as_mut().unwrap().value_reads.clear();
         // Locally valid demand is not authority to change the original consumer.
         cq_lang_structures::contract::check(&physical, &forged).unwrap();
-        assert!(cq_lang_structures::check_rewrite(&physical, &selected, &physical, &forged).is_err());
-        assert!(cq_lang_structures::check_retention_rewrite(&physical, &selected, &physical, &forged).is_err());
-        let output = cq_stage::pass_with_output_consumer::<
-            cq_lang_physical::Program, super::Structures
-        >(
-            quote!(pipeline {} observe { inspect } #demand; #physical),
-            cq_structure_selection::context,
-            |_, _, _| Ok(super::structures_stack((physical.clone(), forged))),
+        assert!(
+            cq_lang_structures::check_rewrite(&physical, &selected, &physical, &forged).is_err()
         );
+        assert!(
+            cq_lang_structures::check_retention_rewrite(&physical, &selected, &physical, &forged)
+                .is_err()
+        );
+        let output =
+            cq_stage::pass_with_output_consumer::<cq_lang_physical::Program, super::Structures>(
+                quote!(pipeline {} observe { inspect } #demand; #physical),
+                cq_structure_selection::context,
+                |_, _, _| Ok(super::structures_stack((physical.clone(), forged))),
+            );
         assert!(output.to_string().contains("ST-Consumer"));
     }
 
@@ -764,10 +831,18 @@ mod tests {
         let ordinary = cq_structure_selection::compile(&physical).unwrap();
         let render = |program: &cq_lang_structures::Program| {
             let sequence = cq_sequence_lowering::compile(&physical, program).unwrap();
-            let analysis =
-                cq_lang_sequence::check_grading(&physical, program, &sequence, &cq_sequence_pull::machine()).unwrap();
-            let plain = cq_sequence_pull::translate(&physical, program, &sequence, &analysis).unwrap();
-            let profile = cq_sequence_pull::translate_profile(&physical, program, &sequence, &analysis).unwrap();
+            let analysis = cq_lang_sequence::check_grading(
+                &physical,
+                program,
+                &sequence,
+                &cq_sequence_pull::machine(),
+            )
+            .unwrap();
+            let plain =
+                cq_sequence_pull::translate(&physical, program, &sequence, &analysis).unwrap();
+            let profile =
+                cq_sequence_pull::translate_profile(&physical, program, &sequence, &analysis)
+                    .unwrap();
             (quote!(#plain).to_string(), quote!(#profile).to_string())
         };
         let expected = render(&ordinary);
@@ -778,8 +853,11 @@ mod tests {
                 value_reads: reads,
             };
             let selected = cq_structure_selection::compile_with_consumer(
-                &physical, Default::default(), Some(&demand),
-            ).unwrap();
+                &physical,
+                Default::default(),
+                Some(&demand),
+            )
+            .unwrap();
             assert_eq!(render(&selected.1), expected);
         }
     }

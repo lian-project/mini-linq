@@ -2,7 +2,8 @@ use cq_lang_cq as cq;
 use cq_planning::{PlanOptions, prefix_valuation};
 use quote::{ToTokens, quote};
 
-const EVIDENCE: &str = include_str!("../../../runtime/cq-evidence/tests/fixtures/planner-evidence.json");
+const EVIDENCE: &str =
+    include_str!("../../../runtime/cq-evidence/tests/fixtures/planner-evidence.json");
 
 fn source(attached: bool) -> cq::Program {
     let attachment = if attached {
@@ -16,7 +17,8 @@ fn source(attached: bool) -> cq::Program {
         relation R(a:i32,b:i32);
         relation S(b:i32,c:i32);
         answer(a,c) :- R(a,b), S(b,c);
-    }).unwrap()
+    })
+    .unwrap()
 }
 
 #[test]
@@ -30,7 +32,8 @@ fn incomplete_statistics_keep_default_and_explicit_orders() {
         let reparsed = syn::parse::Parser::parse2(
             |input: syn::parse::ParseStream| cq_lang_vo::Program::parse(input, &normal),
             after.to_token_stream(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(after, reparsed);
         cq_lang_vo::contract::check(&normal, &reparsed).unwrap();
     }
@@ -43,10 +46,15 @@ fn attachment_is_preserved_in_the_separate_normalized_source() {
     assert_eq!(normalized.declared_evidence, source.declared_evidence);
     let (recorded, plan) = prefix_valuation(&source, &PlanOptions::default()).unwrap();
     assert_eq!(recorded, normalized);
-    cq_order::check(&recorded, &plan, &cq_order::Options {
-        heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-        split: cq_order::Split::Coarse,
-    }).unwrap();
+    cq_order::check(
+        &recorded,
+        &plan,
+        &cq_order::Options {
+            heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
+            split: cq_order::Split::Coarse,
+        },
+    )
+    .unwrap();
 }
 
 #[test]
@@ -65,8 +73,12 @@ fn invalid_binding_is_not_treated_as_absent_evidence() {
             declared_evidence #EVIDENCE { #bindings }
             relation R(a:i32,b:i32);
             answer(a,b) :- R(a,b);
-        }).unwrap();
-        assert!(cq::contract::check(&program).is_err(), "accepted {bindings}");
+        })
+        .unwrap();
+        assert!(
+            cq::contract::check(&program).is_err(),
+            "accepted {bindings}"
+        );
         assert!(prefix_valuation(&program, &PlanOptions::default()).is_err());
     }
 }
@@ -74,11 +86,14 @@ fn invalid_binding_is_not_treated_as_absent_evidence() {
 #[test]
 fn malformed_document_is_rejected_at_the_input_boundary() {
     for json in ["{}", "not json", "{\"schema\":\"bad\",\"schema\":\"bad\"}"] {
-        assert!(syn::parse2::<cq::Program>(quote! {
-            struct Query;
-            declared_evidence #json { R = "R" full [a="a",b="b"]; }
-            relation R(a:i32,b:i32);
-            answer(a,b) :- R(a,b);
-        }).is_err());
+        assert!(
+            syn::parse2::<cq::Program>(quote! {
+                struct Query;
+                declared_evidence #json { R = "R" full [a="a",b="b"]; }
+                relation R(a:i32,b:i32);
+                answer(a,b) :- R(a,b);
+            })
+            .is_err()
+        );
     }
 }

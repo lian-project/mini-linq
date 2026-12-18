@@ -436,7 +436,9 @@ impl<T: OrdinalDecode, F: Family> ScanColumn<T, F> {
         match prune {
             PruneMode::None => {}
             PruneMode::BlockMinMax => assert!(self.summary.is_some(), "declared block summaries"),
-            PruneMode::VectorMinMax => assert!(self.vector_summary.is_some(), "declared vector summaries"),
+            PruneMode::VectorMinMax => {
+                assert!(self.vector_summary.is_some(), "declared vector summaries")
+            }
         }
         intersect_vector(
             &self.headers,
@@ -608,7 +610,9 @@ impl Predicate {
     pub fn matches(&self, ordinal: u64) -> bool {
         match self {
             Self::Membership(keys) => keys.contains(&ordinal),
-            _ => self.range().is_some_and(|(lo, hi)| lo <= ordinal && ordinal <= hi),
+            _ => self
+                .range()
+                .is_some_and(|(lo, hi)| lo <= ordinal && ordinal <= hi),
         }
     }
 
@@ -617,7 +621,9 @@ impl Predicate {
             Classification::Disqualified
         } else if match self {
             Self::Membership(keys) => bounds.lo == bounds.hi && keys.contains(&bounds.lo),
-            _ => self.range().is_some_and(|(lo, hi)| lo <= bounds.lo && bounds.hi <= hi),
+            _ => self
+                .range()
+                .is_some_and(|(lo, hi)| lo <= bounds.lo && bounds.hi <= hi),
         } {
             Classification::Qualified
         } else {
@@ -807,7 +813,9 @@ fn intersect_vector(
         let bounds = match prune {
             PruneMode::None => unreachable!(),
             PruneMode::BlockMinMax => summaries.expect("declared block summaries")[block],
-            PruneMode::VectorMinMax => vector_summaries.expect("declared vector summaries")[start / VECTOR_ROWS],
+            PruneMode::VectorMinMax => {
+                vector_summaries.expect("declared vector summaries")[start / VECTOR_ROWS]
+            }
         };
         match predicate.classify(bounds) {
             Classification::Disqualified => {
@@ -953,9 +961,9 @@ impl<C: ScanColumns> ScanTable<C> {
     /// only row positions are sorted; columns are rebuilt only if duplicates
     /// exist, without decoding logical tuples or disturbing distinct inputs.
     pub fn into_set(self) -> Self {
-        if (1..self.rows).all(|row| {
-            self.columns.compare_rows(row - 1, row) == std::cmp::Ordering::Less
-        }) {
+        if (1..self.rows)
+            .all(|row| self.columns.compare_rows(row - 1, row) == std::cmp::Ordering::Less)
+        {
             return self;
         }
         let mut positions: Vec<_> = (0..self.rows).collect();
@@ -1017,7 +1025,10 @@ impl<C: ScanColumns> ScanTable<C> {
     }
 
     fn check_position(&self, position: ScanPosition<'_>) {
-        assert_eq!(position.snapshot, self.snapshot, "scan position belongs to another table");
+        assert_eq!(
+            position.snapshot, self.snapshot,
+            "scan position belongs to another table"
+        );
         assert!(position.index < self.rows, "scan position outside table");
     }
 
@@ -1039,9 +1050,14 @@ impl<C: ScanColumns> ScanTable<C> {
         C: ScanSlot<SLOT>,
     {
         let consumer = match authorization {
-            LogicalRead::OpaqueRust { consumer } | LogicalRead::FinalAnswer { consumer } => consumer,
+            LogicalRead::OpaqueRust { consumer } | LogicalRead::FinalAnswer { consumer } => {
+                consumer
+            }
         };
-        assert!(!consumer.is_empty(), "logical read requires its recorded consumer");
+        assert!(
+            !consumer.is_empty(),
+            "logical read requires its recorded consumer"
+        );
         // DECODE ?: ScanTable::read_value is a generic field inverse; caller records must authorize the named opaque Rust or final-answer consumer.
         <C as ScanSlot<SLOT>>::Value::from_ordinal(self.read_ordinal::<SLOT>(position))
     }
@@ -1052,11 +1068,19 @@ impl<C: ScanColumns> ScanTable<C> {
         vector_rows: usize,
         mask: &'mask mut ScanMask,
     ) -> ScanTile<'table, 'mask, C> {
-        assert_eq!(vector_rows, VECTOR_ROWS, "supported provider vector geometry");
+        assert_eq!(
+            vector_rows, VECTOR_ROWS,
+            "supported provider vector geometry"
+        );
         assert!(start <= self.rows && (start % VECTOR_ROWS == 0 || start == self.rows));
         let len = VECTOR_ROWS.min(self.rows - start);
         mask.bytes[..len].fill(1);
-        ScanTile { table: self, mask, start, len }
+        ScanTile {
+            table: self,
+            mask,
+            start,
+            len,
+        }
     }
 
     /// Lazy source scan, retaining one reusable vector mask and its source.
@@ -1070,7 +1094,10 @@ impl<C: ScanColumns> ScanTable<C> {
     where
         F: FnMut(&mut ScanTile<'_, '_, C>),
     {
-        assert_eq!(vector_rows, VECTOR_ROWS, "supported provider vector geometry");
+        assert_eq!(
+            vector_rows, VECTOR_ROWS,
+            "supported provider vector geometry"
+        );
         assert!(range.start <= range.end && range.end <= self.rows);
         assert!(range.start % VECTOR_ROWS == 0 || range.start == self.rows);
         assert!(range.end % VECTOR_ROWS == 0 || range.end == self.rows);
@@ -1093,7 +1120,13 @@ impl<C: ScanColumns> ScanTable<C> {
         input: I,
         vector_rows: usize,
         configure: F,
-    ) -> FilterRows<'table, C, I::IntoIter, impl FnMut(&ScanPosition<'table>) -> ScanPosition<'table>, F>
+    ) -> FilterRows<
+        'table,
+        C,
+        I::IntoIter,
+        impl FnMut(&ScanPosition<'table>) -> ScanPosition<'table>,
+        F,
+    >
     where
         I: IntoIterator<Item = ScanPosition<'table>>,
         F: FnMut(&mut ScanTile<'_, '_, C>),
@@ -1115,7 +1148,10 @@ impl<C: ScanColumns> ScanTable<C> {
         P: FnMut(&I::Item) -> ScanPosition<'table>,
         F: FnMut(&mut ScanTile<'_, '_, C>),
     {
-        assert_eq!(vector_rows, VECTOR_ROWS, "supported provider vector geometry");
+        assert_eq!(
+            vector_rows, VECTOR_ROWS,
+            "supported provider vector geometry"
+        );
         FilterRows {
             table: self,
             input: input.into_iter(),
@@ -1149,7 +1185,9 @@ pub struct ScanMask {
 }
 impl Default for ScanMask {
     fn default() -> Self {
-        Self { bytes: [0; VECTOR_ROWS] }
+        Self {
+            bytes: [0; VECTOR_ROWS],
+        }
     }
 }
 
@@ -1203,13 +1241,16 @@ impl<'table, C: ScanColumns> ScanTile<'table, '_, C> {
         }
     }
     pub fn positions(&self) -> impl Iterator<Item = ScanPosition<'table>> + '_ {
-        self.mask.bytes[..self.len].iter().enumerate().filter_map(|(local, &live)| {
-            (live != 0).then_some(ScanPosition {
-                snapshot: self.table.snapshot,
-                index: self.start + local,
-                source: PhantomData,
+        self.mask.bytes[..self.len]
+            .iter()
+            .enumerate()
+            .filter_map(|(local, &live)| {
+                (live != 0).then_some(ScanPosition {
+                    snapshot: self.table.snapshot,
+                    index: self.start + local,
+                    source: PhantomData,
+                })
             })
-        })
     }
 }
 
@@ -1294,7 +1335,9 @@ mod bounded_payload_laws {
     #[test]
     fn declared_granularity_controls_classification_and_payload_reads() {
         let mut builder = ScanColumnBuilder::<u64, Plain>::with_summaries(
-            BlockRows::new(2048).unwrap(), true, true,
+            BlockRows::new(2048).unwrap(),
+            true,
+            true,
         );
         builder.extend(std::iter::repeat_n(7, VECTOR_ROWS));
         builder.extend(std::iter::repeat_n(9, VECTOR_ROWS));
@@ -1310,7 +1353,10 @@ mod bounded_payload_laws {
                     (PruneMode::VectorMinMax, vector_class),
                 ] {
                     let mut mask = [1; VECTOR_ROWS];
-                    assert_eq!(column.intersect_mask(0, &mut mask, &Predicate::Point(point), mode, test), class);
+                    assert_eq!(
+                        column.intersect_mask(0, &mut mask, &Predicate::Point(point), mode, test),
+                        class
+                    );
                     assert!(mask.iter().all(|&lane| lane == live));
                 }
             }
@@ -1320,12 +1366,27 @@ mod bounded_payload_laws {
         for test in [TestMode::Encoded, TestMode::DecodeToCode] {
             for point in [7, 9] {
                 let mut mask = [1; VECTOR_ROWS];
-                column.intersect_mask(0, &mut mask, &Predicate::Point(point), PruneMode::VectorMinMax, test);
+                column.intersect_mask(
+                    0,
+                    &mut mask,
+                    &Predicate::Point(point),
+                    PruneMode::VectorMinMax,
+                    test,
+                );
                 for mode in [PruneMode::None, PruneMode::BlockMinMax] {
-                    assert!(std::panic::catch_unwind(|| {
-                        let mut mask = [1; VECTOR_ROWS];
-                        column.intersect_mask(0, &mut mask, &Predicate::Point(point), mode, test);
-                    }).is_err());
+                    assert!(
+                        std::panic::catch_unwind(|| {
+                            let mut mask = [1; VECTOR_ROWS];
+                            column.intersect_mask(
+                                0,
+                                &mut mask,
+                                &Predicate::Point(point),
+                                mode,
+                                test,
+                            );
+                        })
+                        .is_err()
+                    );
                 }
             }
         }
@@ -1335,15 +1396,26 @@ mod bounded_payload_laws {
     fn missing_summary_capability_is_rejected_even_for_dead_lanes() {
         for (block, vector) in [(false, false), (true, false), (false, true)] {
             let mut builder = ScanColumnBuilder::<u64, Plain>::with_summaries(
-                BlockRows::new(1024).unwrap(), block, vector,
+                BlockRows::new(1024).unwrap(),
+                block,
+                vector,
             );
             builder.extend([7]);
             let column = builder.finish();
-            for (mode, available) in [(PruneMode::BlockMinMax, block), (PruneMode::VectorMinMax, vector)] {
+            for (mode, available) in [
+                (PruneMode::BlockMinMax, block),
+                (PruneMode::VectorMinMax, vector),
+            ] {
                 for lanes in [0, 1] {
                     let result = std::panic::catch_unwind(|| {
                         let mut mask = [0];
-                        column.intersect_mask(0, &mut mask[..lanes], &Predicate::Point(7), mode, TestMode::Encoded)
+                        column.intersect_mask(
+                            0,
+                            &mut mask[..lanes],
+                            &Predicate::Point(7),
+                            mode,
+                            TestMode::Encoded,
+                        )
                     });
                     assert_eq!(result.is_ok(), available);
                 }
@@ -1354,27 +1426,50 @@ mod bounded_payload_laws {
     #[test]
     fn runtime_rejects_unrecorded_vector_geometry() {
         let table = ScanTable::new((ScanColumn::<u64, Plain>::new(
-            &[7], BlockRows::new(1024).unwrap(), false,
+            &[7],
+            BlockRows::new(1024).unwrap(),
+            false,
         ),));
         for vector_rows in [0, 512, 2048] {
-            assert!(std::panic::catch_unwind(|| {
-                table.scan_positions(0..1, vector_rows, |_| {});
-            }).is_err());
-            assert!(std::panic::catch_unwind(|| {
-                table.filter_positions(std::iter::empty(), vector_rows, |_| {});
-            }).is_err());
-            assert!(std::panic::catch_unwind(|| {
-                table.filter_rows(std::iter::empty::<ScanPosition<'_>>(), vector_rows, |position| *position, |_| {});
-            }).is_err());
-            assert!(std::panic::catch_unwind(|| {
-                table.tile(0, vector_rows, &mut ScanMask::default());
-            }).is_err());
+            assert!(
+                std::panic::catch_unwind(|| {
+                    table.scan_positions(0..1, vector_rows, |_| {});
+                })
+                .is_err()
+            );
+            assert!(
+                std::panic::catch_unwind(|| {
+                    table.filter_positions(std::iter::empty(), vector_rows, |_| {});
+                })
+                .is_err()
+            );
+            assert!(
+                std::panic::catch_unwind(|| {
+                    table.filter_rows(
+                        std::iter::empty::<ScanPosition<'_>>(),
+                        vector_rows,
+                        |position| *position,
+                        |_| {},
+                    );
+                })
+                .is_err()
+            );
+            assert!(
+                std::panic::catch_unwind(|| {
+                    table.tile(0, vector_rows, &mut ScanMask::default());
+                })
+                .is_err()
+            );
         }
         assert_eq!(table.scan_positions(0..1, VECTOR_ROWS, |_| {}).count(), 1);
         let positions = table.scan_positions(0..1, VECTOR_ROWS, |_| {});
-        assert_eq!(table.filter_positions(positions, VECTOR_ROWS, |_| {}).count(), 1);
+        assert_eq!(
+            table
+                .filter_positions(positions, VECTOR_ROWS, |_| {})
+                .count(),
+            1
+        );
     }
-
 
     fn header(rows: u32) -> BlockHeader {
         BlockHeader {
@@ -1398,8 +1493,16 @@ mod bounded_payload_laws {
             mask[4] = 0;
             assert_eq!(
                 intersect_vector(
-                    &headers, &[], Some(&summaries), None, BlockRows::new(1024).unwrap(),
-                    0, &mut mask, &Predicate::Point(7), PruneMode::BlockMinMax, test,
+                    &headers,
+                    &[],
+                    Some(&summaries),
+                    None,
+                    BlockRows::new(1024).unwrap(),
+                    0,
+                    &mut mask,
+                    &Predicate::Point(7),
+                    PruneMode::BlockMinMax,
+                    test,
                 ),
                 Classification::Qualified,
             );
@@ -1407,8 +1510,16 @@ mod bounded_payload_laws {
             assert_eq!(mask.iter().map(|&live| live as usize).sum::<usize>(), 1023);
             assert_eq!(
                 intersect_vector(
-                    &headers, &[], Some(&summaries), None, BlockRows::new(1024).unwrap(),
-                    0, &mut mask, &Predicate::Point(8), PruneMode::BlockMinMax, test,
+                    &headers,
+                    &[],
+                    Some(&summaries),
+                    None,
+                    BlockRows::new(1024).unwrap(),
+                    0,
+                    &mut mask,
+                    &Predicate::Point(8),
+                    PruneMode::BlockMinMax,
+                    test,
                 ),
                 Classification::Disqualified,
             );
@@ -1425,8 +1536,16 @@ mod bounded_payload_laws {
         for test in [TestMode::Encoded, TestMode::DecodeToCode] {
             let mut mask = [1; VECTOR_ROWS];
             intersect_vector(
-                &headers, &bytes, Some(&[]), Some(&[]), BlockRows::new(2048).unwrap(),
-                0, &mut mask, &Predicate::Point(0), PruneMode::None, test,
+                &headers,
+                &bytes,
+                Some(&[]),
+                Some(&[]),
+                BlockRows::new(2048).unwrap(),
+                0,
+                &mut mask,
+                &Predicate::Point(0),
+                PruneMode::None,
+                test,
             );
             assert!(mask.iter().all(|&live| live == 1));
         }
@@ -1434,10 +1553,14 @@ mod bounded_payload_laws {
     #[test]
     fn demanded_point_read_does_not_touch_other_columns() {
         let needed = ScanColumn::<u64, Plain>::new(&[5, 8], BlockRows::new(1024).unwrap(), false);
-        let mut unused = ScanColumn::<u64, Plain>::new(&[99, 99], BlockRows::new(1024).unwrap(), false);
+        let mut unused =
+            ScanColumn::<u64, Plain>::new(&[99, 99], BlockRows::new(1024).unwrap(), false);
         unused.payload = AlignedBytes::default();
         let table = ScanTable::new((needed, unused));
-        let position = table.scan_positions(0..2, VECTOR_ROWS, |_| {}).nth(1).unwrap();
+        let position = table
+            .scan_positions(0..2, VECTOR_ROWS, |_| {})
+            .nth(1)
+            .unwrap();
         assert_eq!(table.read_ordinal::<0>(position), 8);
         assert_eq!(
             table.read_value::<0>(position, LogicalRead::FinalAnswer { consumer: "answer" }),

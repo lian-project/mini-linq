@@ -19,7 +19,10 @@ fn shards_cover_exactly_the_original_200_rust_seeds() {
     }
     seeds.sort_unstable();
     // Compare the multiset, not just its union: duplicates and omissions both fail.
-    assert_eq!(seeds, (0..200).map(|ordinal| ordinal * 2).collect::<Vec<_>>());
+    assert_eq!(
+        seeds,
+        (0..200).map(|ordinal| ordinal * 2).collect::<Vec<_>>()
+    );
     assert_eq!(coverage.count("cases"), 200);
     assert_eq!(coverage.count("rust-term"), 200);
     for feature in [

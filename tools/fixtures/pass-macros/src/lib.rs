@@ -125,26 +125,29 @@ pub fn lazy_anti(input: TokenStream) -> TokenStream {
 }
 #[proc_macro]
 pub fn ordered_indexes(input: TokenStream) -> TokenStream {
-    cq_stage::Structures::<physical::Program, cq_lang_structures::Program>::rewrite(input.into(), |physical, source, _| {
-        let mut target = source.clone();
-        let provider = cq_lang_structures::provider::base::instance(
-            "btree_map_grouped",
-            syn::parse_quote!(::std::collections::BTreeMap<_, ::std::vec::Vec<_>>),
-        );
-        for entry in &mut target.structures.entries {
-            if let Structure::Built { keyed, .. } = &mut entry.structure {
-                keyed.provider = provider.clone();
-                keyed.supports =
-                    (keyed.levels.len() == 1).then(|| syn::parse_quote!(supports[keys]));
-            }
-        }
-        target
-            .structures
-            .declare(&[cq_lang_structures::provider::base::declaration(
+    cq_stage::Structures::<physical::Program, cq_lang_structures::Program>::rewrite(
+        input.into(),
+        |physical, source, _| {
+            let mut target = source.clone();
+            let provider = cq_lang_structures::provider::base::instance(
                 "btree_map_grouped",
-            )])?;
-        Ok((physical.clone(), target))
-    })
+                syn::parse_quote!(::std::collections::BTreeMap<_, ::std::vec::Vec<_>>),
+            );
+            for entry in &mut target.structures.entries {
+                if let Structure::Built { keyed, .. } = &mut entry.structure {
+                    keyed.provider = provider.clone();
+                    keyed.supports =
+                        (keyed.levels.len() == 1).then(|| syn::parse_quote!(supports[keys]));
+                }
+            }
+            target
+                .structures
+                .declare(&[cq_lang_structures::provider::base::declaration(
+                    "btree_map_grouped",
+                )])?;
+            Ok((physical.clone(), target))
+        },
+    )
     .into()
 }
 /// Surface example: expands identity!{ R(a) } as a normal CQ clause.
@@ -184,28 +187,33 @@ pub fn expand_identity(input: TokenStream) -> TokenStream {
 }
 #[proc_macro]
 pub fn custom_indexes(input: TokenStream) -> TokenStream {
-    cq_stage::Structures::<physical::Program, cq_lang_structures::Program>::rewrite(input.into(), |physical, source, _| {
-        let mut target = source.clone();
-        let declarations: cq_lang_structures::Providers = syn::parse_quote!(providers {
-            sorted_index = SortedIndex<_, _> { reads [exact, membership], build typed };
-        });
-        let provider = declarations.declarations[0].instance();
-        for entry in &mut target.structures.entries {
-            if let Structure::Built { keyed, .. } = &mut entry.structure {
-                keyed.provider = provider.clone();
-                keyed.supports = None;
+    cq_stage::Structures::<physical::Program, cq_lang_structures::Program>::rewrite(
+        input.into(),
+        |physical, source, _| {
+            let mut target = source.clone();
+            let declarations: cq_lang_structures::Providers = syn::parse_quote!(providers {
+                sorted_index = SortedIndex<_, _> { reads [exact, membership], build typed };
+            });
+            let provider = declarations.declarations[0].instance();
+            for entry in &mut target.structures.entries {
+                if let Structure::Built { keyed, .. } = &mut entry.structure {
+                    keyed.provider = provider.clone();
+                    keyed.supports = None;
+                }
             }
-        }
-        target.structures.declare(&declarations.declarations)?;
-        Ok((physical.clone(), target))
-    })
+            target.structures.declare(&declarations.declarations)?;
+            Ok((physical.clone(), target))
+        },
+    )
     .into()
 }
 #[proc_macro]
 pub fn identity_structures(input: TokenStream) -> TokenStream {
     cq_stage::Structures::<physical::Program, cq_lang_structures::Program>::rewrite(
-        input.into(), |physical, source, _| Ok((physical.clone(), source.clone())),
-    ).into()
+        input.into(),
+        |physical, source, _| Ok((physical.clone(), source.clone())),
+    )
+    .into()
 }
 
 /// A real alternative policy: prefer reserve when no output protocol is authored.
@@ -236,7 +244,8 @@ impl cq_sequence_plan::Planner for ReservePlanner {
             Some(advice) => advice.apply(&recorded.0, &recorded.1, &recorded.2)?,
             None => recorded,
         };
-        let mut planned = cq_sequence_plan::decompose(&advised.0, &advised.1, &advised.2, machine, catalog)?;
+        let mut planned =
+            cq_sequence_plan::decompose(&advised.0, &advised.1, &advised.2, machine, catalog)?;
         if let Some(advice) = output_advice {
             planned.trace.insert(0, advice);
         }

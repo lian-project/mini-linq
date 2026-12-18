@@ -90,27 +90,38 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
             root.join("part.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        partsupp: <relation_loader!(Partsupp)>::parquet_interned_refined::<relation_refinement!(Partsupp)>(
+        )?
+        .into_inner(),
+        partsupp: <relation_loader!(Partsupp)>::parquet_interned_refined::<
+            relation_refinement!(Partsupp),
+        >(
             root.join("partsupp.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<relation_refinement!(Supplier)>(
+        )?
+        .into_inner(),
+        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<
+            relation_refinement!(Supplier),
+        >(
             root.join("supplier.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        nation: <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
-            root.join("nation.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
-        region: <relation_loader!(Region)>::parquet_interned_refined::<relation_refinement!(Region)>(
-            root.join("region.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
+        nation:
+            <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
+                root.join("nation.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
+        region:
+            <relation_loader!(Region)>::parquet_interned_refined::<relation_refinement!(Region)>(
+                root.join("region.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
         brass_types: cq_load::dictionary_where(&dictionaries, "p_type", |value: &str| {
             value.ends_with("BRASS")
         }),
@@ -217,7 +228,9 @@ pub fn canonical(rows: &[Answer]) -> Vec<Vec<String>> {
     rows.iter().map(canonical_row).collect()
 }
 
-pub fn canonical_row((balance, supplier, nation, part, manufacturer, address, phone, comment): &Answer) -> Vec<String> {
+pub fn canonical_row(
+    (balance, supplier, nation, part, manufacturer, address, phone, comment): &Answer,
+) -> Vec<String> {
     {
         vec![
             balance.to_string(),

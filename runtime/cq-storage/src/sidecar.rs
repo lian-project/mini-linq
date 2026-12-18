@@ -69,13 +69,19 @@ where
     I::Item: SidecarInput,
     S: SidecarBuilder<<I::Item as SidecarInput>::Key>,
 {
-    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(source: I, sidecar: S) -> (Self, S::Output);
+    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(
+        source: I,
+        sidecar: S,
+    ) -> (Self, S::Output);
 }
 
-impl<K: Ord, V, I: Iterator<Item = (K, V)>, S: SidecarBuilder<K>>
-    BuildWithSidecar<I, S> for std::collections::BTreeMap<K, Vec<V>>
+impl<K: Ord, V, I: Iterator<Item = (K, V)>, S: SidecarBuilder<K>> BuildWithSidecar<I, S>
+    for std::collections::BTreeMap<K, Vec<V>>
 {
-    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(source: I, mut sidecar: S) -> (Self, S::Output) {
+    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(
+        source: I,
+        mut sidecar: S,
+    ) -> (Self, S::Output) {
         let index = crate::Build::build(source.inspect(|(key, _)| sidecar.observe(key)));
         (index, sidecar.finish())
     }
@@ -134,9 +140,7 @@ impl<K, A: SidecarBuilder<K>, B: SidecarBuilder<K>> SidecarBuilder<K> for (A, B)
     }
 }
 
-impl<K, A: MergeSidecarBuilder<K>, B: MergeSidecarBuilder<K>> MergeSidecarBuilder<K>
-    for (A, B)
-{
+impl<K, A: MergeSidecarBuilder<K>, B: MergeSidecarBuilder<K>> MergeSidecarBuilder<K> for (A, B) {
     fn merge(&mut self, other: Self) {
         self.0.merge(other.0);
         self.1.merge(other.1);
@@ -152,9 +156,11 @@ mod tests {
     fn explicit_ordered_map_sidecar_preserves_every_occurrence() {
         use super::BuildWithSidecar;
         let rows = [(1_i64, 7), (1, 8), (9, 3)];
-        let (index, filter) = std::collections::BTreeMap::<_, Vec<_>>::build_with_sidecar::<true, true>(
-            rows.into_iter(), AttachedDenseMembership::<i64, 64>::sidecar_builder(),
-        );
+        let (index, filter) =
+            std::collections::BTreeMap::<_, Vec<_>>::build_with_sidecar::<true, true>(
+                rows.into_iter(),
+                AttachedDenseMembership::<i64, 64>::sidecar_builder(),
+            );
         assert_eq!(index[&1], [7, 8]);
         assert_eq!(index[&9], [3]);
         assert!(filter.contains(&1));
@@ -167,10 +173,19 @@ mod tests {
         struct Key(i64, u64);
         let keys = [Key(-3, 10), Key(2, 20), Key(-3, 30)];
         let mut builders = (
-            ProjectedSidecar::new(AttachedDenseMembership::<i64, 64>::sidecar_builder(), |k: &Key| &k.0),
+            ProjectedSidecar::new(
+                AttachedDenseMembership::<i64, 64>::sidecar_builder(),
+                |k: &Key| &k.0,
+            ),
             (
-                ProjectedSidecar::new(AdaptiveMembership::<u64, 64>::sidecar_builder(), |k: &Key| &k.1),
-                ProjectedSidecar::new(AttachedDenseMembership::<u64, 64>::sidecar_builder(), |k: &Key| &k.1),
+                ProjectedSidecar::new(
+                    AdaptiveMembership::<u64, 64>::sidecar_builder(),
+                    |k: &Key| &k.1,
+                ),
+                ProjectedSidecar::new(
+                    AttachedDenseMembership::<u64, 64>::sidecar_builder(),
+                    |k: &Key| &k.1,
+                ),
             ),
         );
         for key in &keys {
@@ -192,9 +207,15 @@ mod tests {
         struct Key(i64, u64);
         let make = || {
             (
-                ProjectedSidecar::new(AttachedDenseMembership::<i64, 64>::sidecar_builder(), |k: &Key| &k.0),
+                ProjectedSidecar::new(
+                    AttachedDenseMembership::<i64, 64>::sidecar_builder(),
+                    |k: &Key| &k.0,
+                ),
                 (
-                    ProjectedSidecar::new(AdaptiveMembership::<u64, 64>::sidecar_builder(), |k: &Key| &k.1),
+                    ProjectedSidecar::new(
+                        AdaptiveMembership::<u64, 64>::sidecar_builder(),
+                        |k: &Key| &k.1,
+                    ),
                     (),
                 ),
             )
@@ -231,7 +252,10 @@ mod tests {
         let counts = crate::counters::snapshot();
         assert_eq!(counts.index_builds, 1);
         assert_eq!(counts.distinct_insertions, 3);
-        assert_eq!(counts.bytes_retained_current, filter.retained_bytes() as u64);
+        assert_eq!(
+            counts.bytes_retained_current,
+            filter.retained_bytes() as u64
+        );
         assert_eq!(counts.keyset_staging_bytes_peak, 0);
         assert_eq!(counts.hash_computations, 0);
         assert!(counts.bytes_retained_peak >= counts.bytes_retained_current);

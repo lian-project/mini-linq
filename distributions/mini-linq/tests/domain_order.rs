@@ -42,7 +42,8 @@ fn requirement_is_checked(normal: &cq::Program) {
     assert!(error.contains("`ordered` requirement"), "{error}");
 }
 
-const NAMES: &str = "domain __cq_c_0 : :: cq_storage :: domain :: Ordered in [0] (names) = ordered (_)";
+const NAMES: &str =
+    "domain __cq_c_0 : :: cq_storage :: domain :: Ordered in [0] (names) = ordered (_)";
 
 #[test]
 fn ordered_comparisons_of_coded_variables_record_one_order_requirement() {
@@ -99,7 +100,10 @@ fn sum_over_a_coded_variable_is_rejected() {
     })
     .unwrap();
     let error = cq::normal::normalize(&source).unwrap_err().to_string();
-    assert!(error.contains("WF-Domain") && error.contains("`sum(m)`"), "{error}");
+    assert!(
+        error.contains("WF-Domain") && error.contains("`sum(m)`"),
+        "{error}"
+    );
     // The same normal form over an uncoded column is valid; recording the
     // domain on that column afterwards leaves a program WF-Domain rejects.
     let normal = normalize(quote! {
@@ -111,7 +115,10 @@ fn sum_over_a_coded_variable_is_rejected() {
     let mut invalid = normal;
     invalid.declarations[0].columns[1].domain = Some(syn::parse_quote!(in [0] (names)));
     let error = cq::normal::check(&invalid).unwrap_err().to_string();
-    assert!(error.contains("WF-Domain") && error.contains("`sum(m)`"), "{error}");
+    assert!(
+        error.contains("WF-Domain") && error.contains("`sum(m)`"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -217,7 +224,12 @@ fn ordered_reads_of_an_ordered_domain_compile_to_oracle_answers() {
     .collect();
     let oracle: BTreeSet<(i32, i32)> = RETAIL
         .iter()
-        .flat_map(|(a, m)| RETAIL.iter().filter(move |(_, n)| m < n).map(|(b, _)| (*a, *b)))
+        .flat_map(|(a, m)| {
+            RETAIL
+                .iter()
+                .filter(move |(_, n)| m < n)
+                .map(|(b, _)| (*a, *b))
+        })
         .collect();
     assert_eq!(answers, oracle);
 
@@ -306,9 +318,8 @@ fn an_unordered_domain_is_rejected_by_rustc_for_reads_of_its_code_order() {
 /// compiler rejects it instead of answering the sum of codes.
 #[test]
 fn sum_over_coded_variables_does_not_compile() {
-    let (runtime, source) = unordered(
-        "relation answer(a: i32, total: u32); answer(a, sum(m)) :- R(a, m);",
-    );
+    let (runtime, source) =
+        unordered("relation answer(a: i32, total: u32); answer(a, sum(m)) :- R(a, m);");
     let output = runtime.compile(&source);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "a sum of codes compiled");

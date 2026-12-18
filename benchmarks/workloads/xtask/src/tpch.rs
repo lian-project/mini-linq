@@ -215,7 +215,9 @@ pub(super) fn compile_all(arguments: Vec<String>) -> Result<()> {
 fn require_compile_routes(name: &str, configs: &[String]) -> Result<()> {
     for required in ["default", "par"] {
         if !configs.iter().any(|config| config == required) {
-            return Err(format!("{name} requires a {required} configuration for compile-tpch").into());
+            return Err(
+                format!("{name} requires a {required} configuration for compile-tpch").into(),
+            );
         }
     }
     Ok(())
@@ -556,11 +558,19 @@ pub(super) fn run(arguments: Vec<String>) -> Result<()> {
             let passed = measured["join_filter_passed"]
                 .as_u64()
                 .ok_or("missing join_filter_passed counter")?;
-            let resources = ["query_minor_faults", "query_major_faults", "query_peak_rss_kib"]
-                .iter()
-                .map(|name| measured[name].as_u64().map_or_else(|| "NA".to_owned(), |n| n.to_string()))
-                .collect::<Vec<_>>()
-                .join("\t");
+            let resources = [
+                "query_minor_faults",
+                "query_major_faults",
+                "query_peak_rss_kib",
+            ]
+            .iter()
+            .map(|name| {
+                measured[name]
+                    .as_u64()
+                    .map_or_else(|| "NA".to_owned(), |n| n.to_string())
+            })
+            .collect::<Vec<_>>()
+            .join("\t");
             table.push_str(&format!("TPC-H-derived\t{}\t{}\t{config}\t{}\t{}\t{load:.6}\t{median:.6}\t{duck_load_ms:.6}\t{:.6}\t{:.6}\t{}\t{unit_ms}\t{counters}\tpass\t{tested}\t{passed}\t{:.6}\t{resources}\n", options.sf, query.name, options.runs, expected.rows.len(), duck_one.0, duck_default.0, database.default_threads, duck_one_execute.0));
             std::fs::write(&pending, &table)?;
             configs.push(serde_json::json!({"configuration":config,"metrics":measured}));
@@ -755,7 +765,12 @@ fn execute_worker_limited(
             .into());
         }
     } else {
-        validate_checks(&measured, expected.rows.len(), runs, bench_check::Policy::from_env(0)?)?;
+        validate_checks(
+            &measured,
+            expected.rows.len(),
+            runs,
+            bench_check::Policy::from_env(0)?,
+        )?;
     }
     Ok(Some(measured))
 }
@@ -767,13 +782,18 @@ fn validate_checks(
     policy: bench_check::Policy,
 ) -> Result<()> {
     let recorded: bench_check::Policy = serde_json::from_value(metrics["check_policy"].clone())?;
-    if recorded.mode != policy.mode || recorded.sample_size != policy.sample_size || recorded.seed != policy.seed {
+    if recorded.mode != policy.mode
+        || recorded.sample_size != policy.sample_size
+        || recorded.seed != policy.seed
+    {
         return Err("worker check policy differs from requested policy".into());
     }
     let check = |value: &Value, mode: bench_check::Mode| -> Result<()> {
         let relations: std::collections::BTreeMap<String, bench_check::RelationEvidence> =
             serde_json::from_value(value.clone())?;
-        let evidence = relations.get("answer").ok_or("missing answer check evidence")?;
+        let evidence = relations
+            .get("answer")
+            .ok_or("missing answer check evidence")?;
         let selected = if evidence.mode == bench_check::Mode::Full {
             expected_count
         } else {
@@ -792,12 +812,21 @@ fn validate_checks(
         Ok(())
     };
     check(&metrics["warm_check"], bench_check::Mode::Full)?;
-    let samples = metrics["samples_checks"].as_array().ok_or("missing measured checks")?;
+    let samples = metrics["samples_checks"]
+        .as_array()
+        .ok_or("missing measured checks")?;
     if samples.len() != runs {
         return Err("measured check count differs from timing count".into());
     }
     for (ordinal, evidence) in samples.iter().enumerate() {
-        check(evidence, if ordinal == 0 { policy.mode } else { bench_check::Mode::Sampled })?;
+        check(
+            evidence,
+            if ordinal == 0 {
+                policy.mode
+            } else {
+                bench_check::Mode::Sampled
+            },
+        )?;
     }
     Ok(())
 }
@@ -825,7 +854,10 @@ fn duck_time(connection: &Connection, sql: &str, runs: usize) -> Result<(f64, Ve
 
 /// Prepare once outside sampling; CLI CSV serialization and transfer are included.
 fn duck_execute_time(connection: &Connection, sql: &str, runs: usize) -> Result<(f64, Vec<f64>)> {
-    connection.execute_batch(&format!("PREPARE cq_benchmark AS {}", sql.trim().trim_end_matches(';')))?;
+    connection.execute_batch(&format!(
+        "PREPARE cq_benchmark AS {}",
+        sql.trim().trim_end_matches(';')
+    ))?;
     let mut samples = Vec::new();
     for index in 0..=runs {
         let started = Instant::now();
@@ -859,7 +891,10 @@ fn answer_set(connection: &Connection, sql: &str) -> Result<Answers> {
                 decimal_columns.insert(column);
             }
         } else if !matches!(ty.as_str(), "INTEGER" | "BIGINT" | "HUGEINT" | "VARCHAR") {
-            return Err(format!("oracle output type requires explicit exact comparison support: {ty}").into());
+            return Err(format!(
+                "oracle output type requires explicit exact comparison support: {ty}"
+            )
+            .into());
         }
     }
     Ok(Answers {
@@ -875,10 +910,12 @@ mod tests {
     #[test]
     fn native_evidence_requires_measured_full_independently_of_warmup() {
         let policy = bench_check::Policy::full();
-        let evidence = |mode, sampled_count| serde_json::json!({"answer": {
-            "mode": mode, "expected_count": 1200, "actual_count": 1200,
-            "sampled_count": sampled_count, "seed": policy.seed, "validation_seconds": 0.01,
-        }});
+        let evidence = |mode, sampled_count| {
+            serde_json::json!({"answer": {
+                "mode": mode, "expected_count": 1200, "actual_count": 1200,
+                "sampled_count": sampled_count, "seed": policy.seed, "validation_seconds": 0.01,
+            }})
+        };
         let full = evidence("full", 1200);
         let sampled = evidence("sampled", 1000);
         let mut metrics = serde_json::json!({
@@ -888,7 +925,10 @@ mod tests {
         assert!(validate_checks(&metrics, 1200, 2, policy).is_ok());
         metrics["samples_checks"][0] = sampled.clone();
         assert!(validate_checks(&metrics, 1200, 2, policy).is_err());
-        let outer_policy = bench_check::Policy { mode: bench_check::Mode::Sampled, ..policy };
+        let outer_policy = bench_check::Policy {
+            mode: bench_check::Mode::Sampled,
+            ..policy
+        };
         metrics["check_policy"] = serde_json::to_value(outer_policy).unwrap();
         assert!(validate_checks(&metrics, 1200, 2, outer_policy).is_ok());
         metrics["samples_checks"][1]["answer"]["actual_count"] = serde_json::json!(1199);

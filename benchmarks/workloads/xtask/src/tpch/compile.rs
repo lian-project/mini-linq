@@ -155,7 +155,9 @@ pub(super) fn manifest(package: &str) -> Result<String> {
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
-    manifest.push_str("serde_json = \"1\"\nrayon = \"1\"\n[target.'cfg(unix)'.dependencies]\nlibc = \"0.2\"\n");
+    manifest.push_str(
+        "serde_json = \"1\"\nrayon = \"1\"\n[target.'cfg(unix)'.dependencies]\nlibc = \"0.2\"\n",
+    );
     Ok(manifest)
 }
 

@@ -52,7 +52,12 @@ struct Checker<'a> {
 /// Check placement, then derive dispatch boundaries and runtime failure obligations.
 /// A successful check records a required failure channel; it does not certify an
 /// emitter's implementation of that channel.
-pub fn check_grading(physical: &crate::structures::physical::Program, structures: &crate::structures::Program, program: &Program, machine: &Machine) -> syn::Result<Analysis> {
+pub fn check_grading(
+    physical: &crate::structures::physical::Program,
+    structures: &crate::structures::Program,
+    program: &Program,
+    machine: &Machine,
+) -> syn::Result<Analysis> {
     crate::contract::Checker::default().check_grading(physical, structures, program, machine)
 }
 
@@ -65,7 +70,8 @@ pub fn check_refined<R>(
     machine: &Machine,
     refine: impl FnOnce(&crate::Refining<'_>) -> syn::Result<(R, crate::RangePublications)>,
 ) -> syn::Result<(Analysis, R)> {
-    crate::contract::Checker::default().check_refined(physical, structures, program, machine, refine)
+    crate::contract::Checker::default()
+        .check_refined(physical, structures, program, machine, refine)
 }
 
 pub(crate) fn check_grading_in<R>(
@@ -175,7 +181,9 @@ pub(crate) fn check_grading_in<R>(
         analysis.levels.insert(name, levels[level].path.clone());
         grades.push(level);
     }
-    let physical_definitions = physical.program.definitions
+    let physical_definitions = physical
+        .program
+        .definitions
         .iter()
         .map(|definition| (symbol_name(&definition.name), definition))
         .collect();
@@ -301,7 +309,16 @@ pub(crate) fn check_grading_in<R>(
                 "BE-Resource: a bounded machine resource needs a target layout model",
             )
         })?;
-        let shape = crate::resources::dispatch_shape(physical, structures, structure_analysis, program, &analysis, dispatch, ranges.contains(&index), machine)?;
+        let shape = crate::resources::dispatch_shape(
+            physical,
+            structures,
+            structure_analysis,
+            program,
+            &analysis,
+            dispatch,
+            ranges.contains(&index),
+            machine,
+        )?;
         let required_bytes = layout(&shape).map_err(|errors| {
             let mut annotated = None;
             for error in errors {
@@ -336,7 +353,8 @@ pub(crate) fn check_grading_in<R>(
             },
         );
     }
-    analysis.task_execution = crate::task_execution::analyze(physical, structure_analysis, program, &analysis);
+    analysis.task_execution =
+        crate::task_execution::analyze(physical, structure_analysis, program, &analysis);
     crate::blocks::check_task_covers(physical, structures, program, structure_analysis, &analysis)?;
     Ok((analysis, refined))
 }
@@ -389,9 +407,12 @@ impl<'a> Checker<'a> {
             let input_partial = node.inputs.iter().any(|&input| partial[input]);
             let source = node.inputs.first().and_then(|&input| results[input]);
             let result = match node.term {
-                Term::Rows(name) | Term::Map(name, _) | Term::Compact(name, _)
+                Term::Rows(name)
+                | Term::Map(name, _)
+                | Term::Compact(name, _)
                 | Term::Group(name, _) => Some(name),
-                Term::Lookup { .. } => self.lookup_readers
+                Term::Lookup { .. } => self
+                    .lookup_readers
                     .get(&self.lookup_slots[&(node.term as *const Term)])
                     .and_then(|reader| match reader {
                         crate::structures::ReaderRef::Result(name) => {
@@ -427,9 +448,14 @@ impl<'a> Checker<'a> {
             let closes_partition = self.roots[node.owner] == index
                 && node.level == 0
                 && matches!(node.term, Term::Store { .. })
-                && shapes.get(&self.name(node.owner)).is_some_and(|shape| shape.len() == 1);
-            partial.push(!closes_partition
-                && (input_partial || matches!(node.term, Term::Tile { .. } | Term::PartitionK { .. })));
+                && shapes
+                    .get(&self.name(node.owner))
+                    .is_some_and(|shape| shape.len() == 1);
+            partial.push(
+                !closes_partition
+                    && (input_partial
+                        || matches!(node.term, Term::Tile { .. } | Term::PartitionK { .. })),
+            );
             results.push(result);
         }
         Ok(())

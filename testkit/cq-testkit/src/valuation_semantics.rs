@@ -35,8 +35,7 @@ pub fn evaluate(cq: &cq::Program, program: &vo::Program, database: &Database) ->
         database,
     )
     .output(
-        &cq
-            .query
+        &cq.query
             .head
             .variables()
             .map(symbol_name)

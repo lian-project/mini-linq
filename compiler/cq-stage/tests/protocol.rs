@@ -180,9 +180,7 @@ fn next_input(tokens: TokenStream) -> TokenStream {
 
 #[test]
 fn recorded_facts_require_exact_envelope_on_direct_entry() {
-    for facts in [
-        quote!(consumer = canonical),
-    ] {
+    for facts in [quote!(consumer = canonical)] {
         let output = pass::<Facts, Facts>(quote!(pipeline { printer }; { #facts }), |_, _| {
             panic!("unauthorized facts reached transform")
         });
@@ -199,9 +197,7 @@ fn recorded_facts_require_exact_envelope_on_direct_entry() {
 
 #[test]
 fn matching_lower_select_packets_cannot_replace_source_envelopes() {
-    for facts in [
-        quote!(consumer = canonical),
-    ] {
+    for facts in [quote!(consumer = canonical)] {
         let output = cq_stage::pass_with_context::<Facts, Facts>(
             quote!(arguments { #facts }; pipeline { printer }; { #facts }),
             syn::parse2,
@@ -393,7 +389,9 @@ impl ToTokens for ConsumedNumber {
 impl Language for ConsumedNumber {
     fn check(&self) -> syn::Result<()> {
         self.number.check()?;
-        self.consumer.as_ref().map_or(Ok(()), cq_stage::OutputConsumer::check)
+        self.consumer
+            .as_ref()
+            .map_or(Ok(()), cq_stage::OutputConsumer::check)
     }
     fn check_rewrite(source: &Self, target: &Self) -> syn::Result<()> {
         Number::check_rewrite(&source.number, &target.number)
@@ -438,17 +436,20 @@ fn intermediate_passes_forward_consumer_requirement_without_context_facts() {
             Ok(source.clone())
         },
     );
-    assert_eq!(output.to_string(), quote!(
-        renamed::selection! {
+    assert_eq!(
+        output.to_string(),
+        quote!(renamed::selection! {
             arguments { options }; pipeline { terminal } #demand; 1
-        }
-    ).to_string());
+        })
+        .to_string()
+    );
     let delegated = cq_stage::delegate(quote!(
         arguments { other::owner }; pipeline { terminal } #demand; 1
     ));
-    assert_eq!(delegated.to_string(), quote!(
-        other::owner! { pipeline { terminal } #demand; 1 }
-    ).to_string());
+    assert_eq!(
+        delegated.to_string(),
+        quote!(other::owner! { pipeline { terminal } #demand; 1 }).to_string()
+    );
 }
 
 #[test]
@@ -458,14 +459,20 @@ fn selection_binds_original_consumer_once_before_any_terminal() {
         let output = cq_stage::pass_with_output_consumer::<Number, ConsumedNumber>(
             quote!(pipeline { #terminal } #demand; 1),
             |_| Ok(Default::default()),
-            |number, _, consumer| Ok(ConsumedNumber {
-                number: number.clone(),
-                consumer: consumer.cloned(),
-            }),
+            |number, _, consumer| {
+                Ok(ConsumedNumber {
+                    number: number.clone(),
+                    consumer: consumer.cloned(),
+                })
+            },
         );
-        assert_eq!(output.to_string(), quote!(
-            #terminal! { pipeline {}; 1 #demand }
-        ).to_string());
+        assert_eq!(
+            output.to_string(),
+            quote!(
+                #terminal! { pipeline {}; 1 #demand }
+            )
+            .to_string()
+        );
         let invocation: syn::Macro = syn::parse2(output).unwrap();
         let result = pass::<ConsumedNumber, syn::Expr>(invocation.tokens, |source, _| {
             assert_eq!(source.consumer.as_ref(), Some(&demand));
@@ -481,29 +488,41 @@ fn consumer_provenance_rejects_dropped_changed_and_unsolicited_bindings() {
     let demand = output_consumer();
     for changed in [
         None,
-        Some(cq_stage::OutputConsumer { value_reads: vec!["group".into()], ..demand.clone() }),
-        Some(cq_stage::OutputConsumer { original_consumer: "other".into(), ..demand.clone() }),
+        Some(cq_stage::OutputConsumer {
+            value_reads: vec!["group".into()],
+            ..demand.clone()
+        }),
+        Some(cq_stage::OutputConsumer {
+            original_consumer: "other".into(),
+            ..demand.clone()
+        }),
     ] {
         let output = cq_stage::pass_with_output_consumer::<Number, ConsumedNumber>(
             quote!(pipeline { terminal } #demand; 1),
             |_| Ok(Default::default()),
-            |number, _, _| Ok(ConsumedNumber { number: number.clone(), consumer: changed }),
+            |number, _, _| {
+                Ok(ConsumedNumber {
+                    number: number.clone(),
+                    consumer: changed,
+                })
+            },
         );
         assert!(diagnostic_message(output).contains("ST-Consumer"));
     }
-    let output = pass::<Number, ConsumedNumber>(
-        quote!(pipeline { terminal } #demand; 1),
-        |number, _| Ok(ConsumedNumber { number: number.clone(), consumer: Some(demand.clone()) }),
-    );
+    let output =
+        pass::<Number, ConsumedNumber>(quote!(pipeline { terminal } #demand; 1), |number, _| {
+            Ok(ConsumedNumber {
+                number: number.clone(),
+                consumer: Some(demand.clone()),
+            })
+        });
     assert!(diagnostic_message(output).contains("ST-Consumer"));
-    let output = rewrite::<ConsumedNumber>(
-        quote!(pipeline { terminal }; 1 #demand),
-        |source, _| {
+    let output =
+        rewrite::<ConsumedNumber>(quote!(pipeline { terminal }; 1 #demand), |source, _| {
             let mut target = source.clone();
             target.consumer.as_mut().unwrap().value_reads.clear();
             Ok(target)
-        },
-    );
+        });
     assert!(diagnostic_message(output).contains("ST-Consumer"));
     let output = cq_stage::pass_with_output_consumer::<ConsumedNumber, ConsumedNumber>(
         quote!(pipeline { terminal } #demand; 1 #demand),
@@ -516,10 +535,7 @@ fn consumer_provenance_rejects_dropped_changed_and_unsolicited_bindings() {
 #[test]
 fn consumer_requirements_do_not_authorize_restricted_context_or_skip_selection() {
     let demand = output_consumer();
-    for envelope in [
-        quote!(),
-        quote!(context {};),
-    ] {
+    for envelope in [quote!(), quote!(context {};)] {
         let output = cq_stage::pass_with_output_consumer::<Facts, ConsumedNumber>(
             quote!(#envelope pipeline { printer } #demand; { consumer = canonical }),
             |_| Ok(Default::default()),
@@ -527,9 +543,8 @@ fn consumer_requirements_do_not_authorize_restricted_context_or_skip_selection()
         );
         assert!(diagnostic_message(output).contains("CTX-Entry"));
     }
-    let output = pass::<Number, syn::Expr>(
-        quote!(pipeline {} #demand; 1),
-        |_, _| Ok(syn::parse_quote!(1)),
-    );
+    let output = pass::<Number, syn::Expr>(quote!(pipeline {} #demand; 1), |_, _| {
+        Ok(syn::parse_quote!(1))
+    });
     assert!(diagnostic_message(output).contains("ST-Consumer"));
 }

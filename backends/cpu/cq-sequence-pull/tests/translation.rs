@@ -12,11 +12,20 @@ impl syn::parse::Parse for Stack {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
         let physical = input.parse()?;
         let structures = cq_lang_structures::Program::parse(input, &physical)?;
-        Ok(Self { physical, structures, program: input.parse()? })
+        Ok(Self {
+            physical,
+            structures,
+            program: input.parse()?,
+        })
     }
 }
 
-fn pipeline(query: TokenStream) -> (cq_lang_structures::physical::Program, cq_lang_structures::Program) {
+fn pipeline(
+    query: TokenStream,
+) -> (
+    cq_lang_structures::physical::Program,
+    cq_lang_structures::Program,
+) {
     let cq: cq_lang_cq::Program = syn::parse2(query).unwrap();
     let normal = cq_lang_cq::normal::normalize(&cq).unwrap();
     let vo = cq_order::compile(&normal, &Default::default()).unwrap();
@@ -28,7 +37,10 @@ fn pipeline(query: TokenStream) -> (cq_lang_structures::physical::Program, cq_la
 }
 
 fn assert_answers(
-    (physical, structures): (cq_lang_structures::physical::Program, cq_lang_structures::Program),
+    (physical, structures): (
+        cq_lang_structures::physical::Program,
+        cq_lang_structures::Program,
+    ),
     data: TokenStream,
     expected: TokenStream,
 ) -> TokenStream {
@@ -106,8 +118,13 @@ fn closed_relational_operands_run_once_and_rust_stays_verbatim() {
         answer(a) :- R(a), where a >= minimum(), if (*a + 1) > 2;
     });
     let program = cq_sequence_lowering::compile(&physical, &structures).unwrap();
-    let expression =
-        cq_sequence_pull::translate(&physical, &structures, &program, &contract::check(&physical, &structures, &program).unwrap()).unwrap();
+    let expression = cq_sequence_pull::translate(
+        &physical,
+        &structures,
+        &program,
+        &contract::check(&physical, &structures, &program).unwrap(),
+    )
+    .unwrap();
     let printed = expression.to_token_stream().to_string();
     assert!(printed.contains("(* a + 1) > 2"), "{printed}");
     assert!(!printed.contains("wrapping_"), "{printed}");
@@ -132,8 +149,13 @@ fn closed_path_parameters_preserve_streaming() {
         answer(a) :- R(a), where a >= minimum;
     });
     let program = cq_sequence_lowering::compile(&physical, &structures).unwrap();
-    let expression =
-        cq_sequence_pull::translate(&physical, &structures, &program, &contract::check(&physical, &structures, &program).unwrap()).unwrap();
+    let expression = cq_sequence_pull::translate(
+        &physical,
+        &structures,
+        &program,
+        &contract::check(&physical, &structures, &program).unwrap(),
+    )
+    .unwrap();
     let printed = expression.to_token_stream().to_string();
     assert!(printed.contains("= & minimum ;"), "{printed}");
     assert!(
@@ -214,11 +236,29 @@ fn deliberately_false_evidence_preserves_generated_code_and_answers() {
             sorted R [a];
         }
     };
-    cq_lang_sequence::check_rewrite(&physical, &structures, &source, &physical, &structures, &advised).unwrap();
-    let original =
-        cq_sequence_pull::translate(&physical, &structures, &source, &contract::check(&physical, &structures, &source).unwrap()).unwrap();
-    let estimated =
-        cq_sequence_pull::translate(&physical, &structures, &advised, &contract::check(&physical, &structures, &advised).unwrap()).unwrap();
+    cq_lang_sequence::check_rewrite(
+        &physical,
+        &structures,
+        &source,
+        &physical,
+        &structures,
+        &advised,
+    )
+    .unwrap();
+    let original = cq_sequence_pull::translate(
+        &physical,
+        &structures,
+        &source,
+        &contract::check(&physical, &structures, &source).unwrap(),
+    )
+    .unwrap();
+    let estimated = cq_sequence_pull::translate(
+        &physical,
+        &structures,
+        &advised,
+        &contract::check(&physical, &structures, &advised).unwrap(),
+    )
+    .unwrap();
     assert_eq!(
         original, estimated,
         "evidence must not alter execution premises"
@@ -259,7 +299,11 @@ fn sequence_owned_store_keeps_independent_row_accounting_live() {
         return combined as answer(a);
     }};
     let structures = cq_structure_selection::compile(&physical).unwrap();
-    let Stack { physical, structures, program }: Stack = syn::parse_quote! {
+    let Stack {
+        physical,
+        structures,
+        program,
+    }: Stack = syn::parse_quote! {
         #physical #structures
         sequence {
             input = store rows r;
@@ -297,7 +341,11 @@ fn consumed(body: TokenStream) -> Stack {
 /// Keyed (`by [a]`) or global counts and sums over the same input rows; the
 /// aggregate is the returned answer.
 fn grouped(keys: TokenStream, body: TokenStream) -> Stack {
-    let head = if keys.is_empty() { quote!() } else { quote!(#keys,) };
+    let head = if keys.is_empty() {
+        quote!()
+    } else {
+        quote!(#keys,)
+    };
     let physical = syn::parse_quote! {
         physical {
             relation R(a:i32,witness:i32);
@@ -316,10 +364,18 @@ fn constructors_execute_and_choose_uses_the_else_arm() {
     // `fold count`/`fold sum a` cases execute as the returned global Group;
     // `fold or` has no query form and is checked structurally elsewhere.
     let cases = [
-        (simple(quote!(out = store canon flatten tile 3 map r rows input;)), vec!["(1,)", "(2,)"]),
-        (grouped(quote!(), quote!(out = store group g rows input;)), vec!["(3, 4)"]),
         (
-            simple(quote!(out = store canon choose [len R < 2 => map r rows input, else => map r rows input];)),
+            simple(quote!(out = store canon flatten tile 3 map r rows input;)),
+            vec!["(1,)", "(2,)"],
+        ),
+        (
+            grouped(quote!(), quote!(out = store group g rows input;)),
+            vec!["(3, 4)"],
+        ),
+        (
+            simple(
+                quote!(out = store canon choose [len R < 2 => map r rows input, else => map r rows input];),
+            ),
             vec!["(1,)", "(2,)"],
         ),
     ];
@@ -356,7 +412,11 @@ fn worker_choices_stream_flat_and_nested_alternatives() {
                 else => tile 3 tile 2 map r rows input
             ];),
         ] {
-            let Stack { physical, structures, program } = simple(body);
+            let Stack {
+                physical,
+                structures,
+                program,
+            } = simple(body);
             let analysis = contract::check(&physical, &structures, &program).unwrap();
             for pull in [true, false] {
                 assert!(analysis.task_execution.staging(pull).all(|(_, staging)| {
@@ -366,7 +426,8 @@ fn worker_choices_stream_flat_and_nested_alternatives() {
                     )
                 }));
             }
-            let output = cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap();
+            let output =
+                cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap();
             let printed = output.to_token_stream().to_string();
             assert!(
                 printed.contains("cq_storage :: sequence :: Choice :: Left"),
@@ -422,10 +483,16 @@ fn runtime_choices_keep_recorded_selection_owners_alive() {
                 sequence { answer = store canon map out #rows; }
             };
             let analysis = contract::check(&physical, &structures, &program).unwrap();
-            assert!(cq_lang_structures::contract::check(&physical, &structures).unwrap().selections.contains_key("s"));
+            assert!(
+                cq_lang_structures::contract::check(&physical, &structures)
+                    .unwrap()
+                    .selections
+                    .contains_key("s")
+            );
             for output in [
                 cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap(),
-                cq_sequence_pull::translate_profile(&physical, &structures, &program, &analysis).unwrap(),
+                cq_sequence_pull::translate_profile(&physical, &structures, &program, &analysis)
+                    .unwrap(),
                 cq_sequence_pull::translate_with(
                     &physical,
                     &structures,
@@ -434,7 +501,8 @@ fn runtime_choices_keep_recorded_selection_owners_alive() {
                     syn::parse_quote!(1usize),
                     cq_sequence_pull::CanonTarget::Sequential,
                     |_, _, _, _, _, _| Ok(()),
-                ).unwrap(),
+                )
+                .unwrap(),
                 cq_sequence_pull::translate_profile_with(
                     &physical,
                     &structures,
@@ -443,7 +511,8 @@ fn runtime_choices_keep_recorded_selection_owners_alive() {
                     syn::parse_quote!(1usize),
                     cq_sequence_pull::CanonTarget::Sequential,
                     |_, _, _, _, _, _| Ok(()),
-                ).unwrap(),
+                )
+                .unwrap(),
             ] {
                 checks.push(quote!({
                     let R = vec![(3i64,), (1,), (2,)];
@@ -475,7 +544,11 @@ fn runtime_choices_keep_recorded_selection_owners_alive() {
 
 #[test]
 fn translation_requires_host_grades_but_does_not_recheck_the_program() {
-    let Stack { physical, structures, program } = simple(quote!(out = store canon map r rows input;));
+    let Stack {
+        physical,
+        structures,
+        program,
+    } = simple(quote!(out = store canon map r rows input;));
     let mut analysis = contract::check(&physical, &structures, &program).unwrap();
     analysis
         .levels
@@ -533,7 +606,9 @@ fn stored_row_lookup_uses_exact_buckets_without_range_cursor() {
         cq_lang_sequence::structures::Capability::Exact
     );
     assert_eq!(
-        cq_lang_structures::contract::check(&physical, &structures).unwrap().read_accesses["r"][&vec!["a".into()]],
+        cq_lang_structures::contract::check(&physical, &structures)
+            .unwrap()
+            .read_accesses["r"][&vec!["a".into()]],
         cq_lang_structures::ReadAccess::Keyed
     );
     let output = cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap();
@@ -570,10 +645,13 @@ fn whole_relation_access_preserves_host_and_retained_empty_key_reads() {
             let program = cq_sequence_lowering::compile(&physical, &structures).unwrap();
             let analysis = contract::check(&physical, &structures, &program).unwrap();
             assert_eq!(
-                cq_lang_structures::contract::check(&physical, &structures).unwrap().read_accesses["r"][&Vec::<String>::new()],
+                cq_lang_structures::contract::check(&physical, &structures)
+                    .unwrap()
+                    .read_accesses["r"][&Vec::<String>::new()],
                 cq_lang_structures::ReadAccess::Whole
             );
-            let output = cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap();
+            let output =
+                cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap();
             let expected = match operator {
                 "probe" => quote!(L.iter().flat_map(|(a,)| R.iter().map(move |(b,)| (a, b)))),
                 "semi" => quote!(L.iter().filter(|_| !R.is_empty()).map(|(a,)| (a,))),
@@ -595,7 +673,11 @@ fn whole_relation_access_preserves_host_and_retained_empty_key_reads() {
 
 #[test]
 fn canon_sorts_and_uniques_without_requiring_build() {
-    let Stack { physical, structures, program } = simple(quote!(out = store canon map r rows input;));
+    let Stack {
+        physical,
+        structures,
+        program,
+    } = simple(quote!(out = store canon map r rows input;));
     let analysis = contract::check(&physical, &structures, &program).unwrap();
     let output = cq_sequence_pull::translate(&physical, &structures, &program, &analysis).unwrap();
     run(quote!(
@@ -662,14 +744,26 @@ fn lifted_maps_folds_and_canon_preserve_tile_boundaries() {
     // The keyed Group's merged row order is unspecified; only its rows are
     // compared. Key 1 occurs in both tiles, so its partial states merge.
     let cases = [
-        (consumed(quote!(out = store map r tile 2 rows input;)), vec!["(1,)", "(2,)", "(1,)"], false),
+        (
+            consumed(quote!(out = store map r tile 2 rows input;)),
+            vec!["(1,)", "(2,)", "(1,)"],
+            false,
+        ),
         (
             grouped(quote!(a), quote!(out = store group g tile 2 rows input;)),
             vec!["(1, 2, 2)", "(2, 1, 2)"],
             true,
         ),
-        (consumed(quote!(out = store canon tile 2 map r rows input;)), vec!["(1,)", "(2,)", "(1,)"], false),
-        (consumed(quote!(out = store flatten tile 1 tile 2 map r rows input;)), vec!["(1,)", "(2,)", "(1,)"], false),
+        (
+            consumed(quote!(out = store canon tile 2 map r rows input;)),
+            vec!["(1,)", "(2,)", "(1,)"],
+            false,
+        ),
+        (
+            consumed(quote!(out = store flatten tile 1 tile 2 map r rows input;)),
+            vec!["(1,)", "(2,)", "(1,)"],
+            false,
+        ),
     ];
     let checks = cases
         .into_iter()
@@ -707,7 +801,8 @@ fn canonical_consumer_receives_duplicate_witnesses_without_local_answer_sets() {
         let structures = cq_structure_selection::compile(&physical).unwrap();
         let sequence = cq_sequence_lowering::compile(&physical, &structures).unwrap();
         let analysis = contract::check(&physical, &structures, &sequence).unwrap();
-        let output = cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
+        let output =
+            cq_sequence_pull::translate(&physical, &structures, &sequence, &analysis).unwrap();
         let printed = output.to_token_stream().to_string();
         assert!(!printed.contains("__cq_seen"), "{printed}");
         assert!(!printed.contains("HashSet"), "{printed}");
@@ -858,11 +953,31 @@ fn multi_step_row_paths_run_inner_probes_once_nested() {
         }
     };
     let cases = [
-        (&project, quote!(out = store canon flatten map out r0;), vec!["(5,)", "(6,)"]),
-        (&project, quote!(out = store canon flatten flatten map out tile 1 r0;), vec!["(5,)", "(6,)"]),
-        (&select, quote!(r3 = flatten compact r3 r0; out = store canon map out r3;), vec!["(5,)"]),
-        (&select, quote!(r3 = compact r3 r0; out = store canon flatten map out r3;), vec!["(5,)"]),
-        (&select, quote!(out = store canon flatten map out r0;), vec!["(5,)"]),
+        (
+            &project,
+            quote!(out = store canon flatten map out r0;),
+            vec!["(5,)", "(6,)"],
+        ),
+        (
+            &project,
+            quote!(out = store canon flatten flatten map out tile 1 r0;),
+            vec!["(5,)", "(6,)"],
+        ),
+        (
+            &select,
+            quote!(r3 = flatten compact r3 r0; out = store canon map out r3;),
+            vec!["(5,)"],
+        ),
+        (
+            &select,
+            quote!(r3 = compact r3 r0; out = store canon flatten map out r3;),
+            vec!["(5,)"],
+        ),
+        (
+            &select,
+            quote!(out = store canon flatten map out r0;),
+            vec!["(5,)"],
+        ),
     ];
     let checks = cases
         .into_iter()

@@ -15,7 +15,10 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use cq_lang_sequence::structures::{self, physical::{self, Operator}};
+use cq_lang_sequence::structures::{
+    self,
+    physical::{self, Operator},
+};
 use cq_lang_sequence::{
     Analysis, Len, LevelNode, Machine, OutputProtocol, Program, Publication, Term, Tiling,
 };
@@ -156,9 +159,10 @@ impl Cost {
         // ordinary count producer; references to already materialized
         // dependencies do not repeat.
         if let Some((name, OutputProtocol::Count)) = &analysis.output
-            && !analysis.dispatches.iter().any(|d| {
-                d.inner_stores.last() == Some(name) && !host_rust(&machine.root, &d.level)
-            })
+            && !analysis
+                .dispatches
+                .iter()
+                .any(|d| d.inner_stores.last() == Some(name) && !host_rust(&machine.root, &d.level))
         {
             let fact = &evaluator.facts[name];
             work.add(&fact.work)?;
@@ -286,7 +290,11 @@ struct Sum(BTreeMap<Atom, u128>);
 fn host_rust(root: &cq_lang_sequence::LevelNode, path: &[String]) -> bool {
     let mut node = root;
     for name in path.iter().skip(1) {
-        match node.children.iter().find(|child| symbol_name(&child.name) == *name) {
+        match node
+            .children
+            .iter()
+            .find(|child| symbol_name(&child.name) == *name)
+        {
             Some(child) => node = child,
             None => return true,
         }
@@ -789,7 +797,10 @@ impl Evaluator<'_> {
                 let mut nested = false;
                 // A PH-Witness probe searches for one witness per parent; it
                 // yields each parent at most once and never expands.
-                let witness = self.structures_analysis.bounded_witnesses.contains_key(&result);
+                let witness = self
+                    .structures_analysis
+                    .bounded_witnesses
+                    .contains_key(&result);
                 while current != fact.result {
                     let Some(definition) = self
                         .physical
@@ -804,10 +815,11 @@ impl Evaluator<'_> {
                         definition.operator,
                         Operator::Rename(_) | Operator::Project(_) | Operator::Unit(_)
                     );
-                    nested |= !witness && matches!(
-                        definition.operator,
-                        Operator::Probe(_, _) | Operator::Merge(_, _)
-                    );
+                    nested |= !witness
+                        && matches!(
+                            definition.operator,
+                            Operator::Probe(_, _) | Operator::Merge(_, _)
+                        );
                     let Some(input) = definition.operator.input() else {
                         break;
                     };
@@ -1140,8 +1152,11 @@ mod tests {
     #[test]
     fn only_growing_flattens_contribute_lookup_inversions() {
         let (source_physical, source_structures, source) = program(quote!(input = rows r;));
-        let analysis = cq_lang_sequence::contract::check(&source_physical, &source_structures, &source).unwrap();
-        let structures_analysis = structures::contract::check(&source_physical, &source_structures).unwrap();
+        let analysis =
+            cq_lang_sequence::contract::check(&source_physical, &source_structures, &source)
+                .unwrap();
+        let structures_analysis =
+            structures::contract::check(&source_physical, &source_structures).unwrap();
         let evaluator = Evaluator {
             physical: &source_physical,
             structures_analysis: &structures_analysis,
@@ -1227,8 +1242,10 @@ mod tests {
         machine.root.children[0].width = Some(4);
         let mut copied = alias.clone();
         copied.sequence.definitions[2].term = syn::parse_quote!(store flatten tile 8 source);
-        let alias_analysis = cq_lang_sequence::contract::check(&alias_physical, &alias_structures, &alias).unwrap();
-        let copied_analysis = cq_lang_sequence::contract::check(&alias_physical, &alias_structures, &copied).unwrap();
+        let alias_analysis =
+            cq_lang_sequence::contract::check(&alias_physical, &alias_structures, &alias).unwrap();
+        let copied_analysis =
+            cq_lang_sequence::contract::check(&alias_physical, &alias_structures, &copied).unwrap();
         assert_eq!(
             alias_analysis.publications["out"],
             Publication::Alias {
@@ -1283,29 +1300,44 @@ mod tests {
         };
         let mut machine = device();
         machine.root.children[0].width = Some(4);
-        let mut analysis = cq_lang_sequence::check_grading(&physical, &structures, &program, &machine).unwrap();
+        let mut analysis =
+            cq_lang_sequence::check_grading(&physical, &structures, &program, &machine).unwrap();
         assert_eq!(
             analysis.publications["input"],
             Publication::DeferredRows {
                 consumer: "selected".into()
             }
         );
-        let deferred = Cost::from_analysis(&physical, &structures, &program, &machine, &analysis).unwrap();
+        let deferred =
+            Cost::from_analysis(&physical, &structures, &program, &machine, &analysis).unwrap();
         analysis
             .publications
             .insert("input".into(), Publication::OwnRows { staged: true });
-        let owned = Cost::from_analysis(&physical, &structures, &program, &machine, &analysis).unwrap();
+        let owned =
+            Cost::from_analysis(&physical, &structures, &program, &machine, &analysis).unwrap();
         assert_eq!(deferred, owned, "fusion is not a planner cost discount");
         assert_ne!(deferred.copies, Sum::default());
     }
 
     #[test]
     fn aliases_and_partition_views_do_not_add_evaluated_positions() {
-        let (plain_physical, plain_structures, plain) = program(quote!(a = store rows r; output reserve;));
-        let (aliased_physical, aliased_structures, aliased) = program(quote!(source = rows r; a = store source; output reserve;));
-        let (tiled_physical, tiled_structures, tiled) = program(quote!(a = store flatten tile 8 rows r; output reserve;));
+        let (plain_physical, plain_structures, plain) =
+            program(quote!(a = store rows r; output reserve;));
+        let (aliased_physical, aliased_structures, aliased) =
+            program(quote!(source = rows r; a = store source; output reserve;));
+        let (tiled_physical, tiled_structures, tiled) =
+            program(quote!(a = store flatten tile 8 rows r; output reserve;));
         let expected = cost(&plain_physical, &plain_structures, &plain, &sequential()).unwrap();
-        assert_eq!(cost(&aliased_physical, &aliased_structures, &aliased, &sequential()).unwrap(), expected);
+        assert_eq!(
+            cost(
+                &aliased_physical,
+                &aliased_structures,
+                &aliased,
+                &sequential()
+            )
+            .unwrap(),
+            expected
+        );
         let tiled = cost(&tiled_physical, &tiled_structures, &tiled, &sequential()).unwrap();
         assert_eq!(tiled.work, expected.work);
         assert_eq!(expected.span, tiled.span);
@@ -1315,7 +1347,8 @@ mod tests {
     #[test]
     fn a_fold_evaluates_its_input_not_its_single_output() {
         // BE-Output: the fold is a non-final definition beside the returned answer.
-        let (plain_physical, plain_structures, plain) = program(quote!(answer = store rows r; output reserve;));
+        let (plain_physical, plain_structures, plain) =
+            program(quote!(answer = store rows r; output reserve;));
         let (folded_physical, folded_structures, folded) =
             program(quote!(a = store fold count rows r; answer = store rows r; output reserve;));
         let plain = cost(&plain_physical, &plain_structures, &plain, &sequential()).unwrap();
@@ -1326,7 +1359,9 @@ mod tests {
         work.add(&expected).unwrap();
         assert_eq!(evaluated.work, work);
         let mut copies = plain.copies.clone();
-        copies.add(&Sum::positions(&Size::Constant(1)).unwrap()).unwrap();
+        copies
+            .add(&Sum::positions(&Size::Constant(1)).unwrap())
+            .unwrap();
         assert_eq!(evaluated.copies, copies);
         assert_eq!(evaluated.span, expected);
     }
@@ -1338,7 +1373,13 @@ mod tests {
             b = store rows r;
             output reserve;
         ));
-        let evaluated = cost(&independent_physical, &independent_structures, &independent, &sequential()).unwrap();
+        let evaluated = cost(
+            &independent_physical,
+            &independent_structures,
+            &independent,
+            &sequential(),
+        )
+        .unwrap();
         let one = Sum::positions(&Size::Input("r".into())).unwrap();
         let mut two = one.clone();
         two.add(&one).unwrap();
@@ -1349,8 +1390,10 @@ mod tests {
 
     #[test]
     fn unused_pure_views_are_not_evaluated() {
-        let (plain_physical, plain_structures, plain) = program(quote!(a = store rows r; output reserve;));
-        let (unused_physical, unused_structures, unused) = program(quote!(unused = map r rows r; a = store rows r; output reserve;));
+        let (plain_physical, plain_structures, plain) =
+            program(quote!(a = store rows r; output reserve;));
+        let (unused_physical, unused_structures, unused) =
+            program(quote!(unused = map r rows r; a = store rows r; output reserve;));
         assert_eq!(
             cost(&plain_physical, &plain_structures, &plain, &sequential()).unwrap(),
             cost(&unused_physical, &unused_structures, &unused, &sequential()).unwrap()
@@ -1359,9 +1402,17 @@ mod tests {
 
     #[test]
     fn count_records_producer_replay_but_not_materialized_dependencies() {
-        let (reserve_physical, reserve_structures, reserve) = program(quote!(source = store rows r; a = store map r source; output reserve;));
-        let (count_physical, count_structures, count) = program(quote!(source = store rows r; a = store map r source; output count;));
-        let first = cost(&reserve_physical, &reserve_structures, &reserve, &sequential()).unwrap();
+        let (reserve_physical, reserve_structures, reserve) =
+            program(quote!(source = store rows r; a = store map r source; output reserve;));
+        let (count_physical, count_structures, count) =
+            program(quote!(source = store rows r; a = store map r source; output count;));
+        let first = cost(
+            &reserve_physical,
+            &reserve_structures,
+            &reserve,
+            &sequential(),
+        )
+        .unwrap();
         let second = cost(&count_physical, &count_structures, &count, &sequential()).unwrap();
         let mut expected = first.work.clone();
         expected
@@ -1431,17 +1482,23 @@ mod tests {
     #[test]
     fn segmented_b_and_r_like_schedules_dominate_single_part_a() {
         let (a_physical, a_structures, a) = join(quote!(store canon flatten lookup r [a] left));
-        let (b_physical, b_structures, b) = join(quote!(store canon flatten flatten lookup r [a] tile 8 left));
+        let (b_physical, b_structures, b) =
+            join(quote!(store canon flatten flatten lookup r [a] tile 8 left));
         let (r_physical, r_structures, r) = join(quote!(
             store canon flatten flatten tile 32 items 4
                 store flatten lookup r [a] tile 8 left
         ));
         let a = cost(&a_physical, &a_structures, &a, &device()).unwrap();
-        for (candidate_physical, candidate_structures, candidate) in [
-            (b_physical, b_structures, b),
-            (r_physical, r_structures, r),
-        ] {
-            let candidate = cost(&candidate_physical, &candidate_structures, &candidate, &device()).unwrap();
+        for (candidate_physical, candidate_structures, candidate) in
+            [(b_physical, b_structures, b), (r_physical, r_structures, r)]
+        {
+            let candidate = cost(
+                &candidate_physical,
+                &candidate_structures,
+                &candidate,
+                &device(),
+            )
+            .unwrap();
             assert_eq!(
                 candidate.work, a.work,
                 "partitioning preserves evaluated positions"
@@ -1453,8 +1510,10 @@ mod tests {
 
     #[test]
     fn named_views_preserve_the_enclosing_publication_partition() {
-        let (inline_physical, inline_structures, inline) = join(quote!(store canon flatten flatten lookup r [a] tile 8 left));
-        let (named_physical, named_structures, mut named) = join(quote!(store canon flatten expanded));
+        let (inline_physical, inline_structures, inline) =
+            join(quote!(store canon flatten flatten lookup r [a] tile 8 left));
+        let (named_physical, named_structures, mut named) =
+            join(quote!(store canon flatten expanded));
         named.sequence.definitions.insert(
             2,
             cq_lang_sequence::Definition {
@@ -1487,13 +1546,20 @@ mod tests {
 
     #[test]
     fn unnamed_strip_store_uses_the_store_tiebreaker() {
-        let (plain_physical, plain_structures, plain) = join(quote!(store canon flatten flatten lookup r [a] tile 8 left));
+        let (plain_physical, plain_structures, plain) =
+            join(quote!(store canon flatten flatten lookup r [a] tile 8 left));
         let (segmented_physical, segmented_structures, segmented) = join(quote!(
             store canon flatten flatten tile 32 items 4
                 store flatten lookup r [a] tile 8 left
         ));
         let plain = cost(&plain_physical, &plain_structures, &plain, &device()).unwrap();
-        let segmented = cost(&segmented_physical, &segmented_structures, &segmented, &device()).unwrap();
+        let segmented = cost(
+            &segmented_physical,
+            &segmented_structures,
+            &segmented,
+            &device(),
+        )
+        .unwrap();
         assert_eq!(plain.work, segmented.work);
         assert_eq!(plain.span.compare(&segmented.span), Some(Ordering::Equal));
         assert!(plain.better_than(&segmented));

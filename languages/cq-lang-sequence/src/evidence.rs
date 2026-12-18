@@ -153,7 +153,12 @@ impl Evidence {
 
     /// Check grammar invariants and references, never the truth of a fact.
     // Formal rule WF-SequenceEvidence: Require structured nonempty provenance and valid references for planning advice.
-    pub(crate) fn check(&self, physical: &crate::structures::physical::Program, structure_analysis: &crate::structures::Analysis, analysis: &Analysis) -> syn::Result<()> {
+    pub(crate) fn check(
+        &self,
+        physical: &crate::structures::physical::Program,
+        structure_analysis: &crate::structures::Analysis,
+        analysis: &Analysis,
+    ) -> syn::Result<()> {
         for fact in &self.facts {
             fact.source().check()?;
             let subject = match fact {
@@ -182,10 +187,22 @@ impl Evidence {
                     }
                     check_subject(physical, structure_analysis, analysis, referenced)?;
                     check_columns(physical, structure_analysis, analysis, subject, columns)?;
-                    check_columns(physical, structure_analysis, analysis, referenced, referenced_columns)?;
+                    check_columns(
+                        physical,
+                        structure_analysis,
+                        analysis,
+                        referenced,
+                        referenced_columns,
+                    )?;
                 }
                 EvidenceFact::Bounds { column, .. } => {
-                    check_columns(physical, structure_analysis, analysis, subject, std::slice::from_ref(column))?;
+                    check_columns(
+                        physical,
+                        structure_analysis,
+                        analysis,
+                        subject,
+                        std::slice::from_ref(column),
+                    )?;
                 }
                 EvidenceFact::Selectivity { ratio, .. } if ratio.denominator == 0 => {
                     return Err(syn::Error::new_spanned(
@@ -200,11 +217,18 @@ impl Evidence {
     }
 }
 
-fn check_subject(physical: &crate::structures::physical::Program, structure_analysis: &crate::structures::Analysis, analysis: &Analysis, subject: &Ident) -> syn::Result<()> {
+fn check_subject(
+    physical: &crate::structures::physical::Program,
+    structure_analysis: &crate::structures::Analysis,
+    analysis: &Analysis,
+    subject: &Ident,
+) -> syn::Result<()> {
     let name = symbol_name(subject);
     if analysis.lengths.contains_key(&name)
         || structure_analysis.physical.headings.contains_key(&name)
-        || physical.program.declarations
+        || physical
+            .program
+            .declarations
             .iter()
             .any(|relation| symbol_name(&relation.name) == name)
     {
@@ -248,7 +272,9 @@ fn check_columns(
             } else if let Some(heading) = structure_analysis.physical.headings.get(result) {
                 heading.contains(&column_name)
             } else {
-                physical.program.declarations
+                physical
+                    .program
+                    .declarations
                     .iter()
                     .find(|relation| symbol_name(&relation.name) == result)
                     .is_some_and(|relation| {

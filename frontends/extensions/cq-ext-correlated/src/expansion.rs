@@ -238,7 +238,10 @@ fn inner(
         body.push(syn::parse_quote!(where #local == #external));
     }
     let query = syn::parse_quote!(#head :- #body;);
-    Ok((with_query(source, declarations, query, Some(output))?, links))
+    Ok((
+        with_query(source, declarations, query, Some(output))?,
+        links,
+    ))
 }
 
 fn clause(

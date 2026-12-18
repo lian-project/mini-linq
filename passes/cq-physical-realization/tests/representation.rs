@@ -1,10 +1,17 @@
-fn parse_fixture(tokens: proc_macro2::TokenStream) -> (cq_lang_structures::physical::Program, cq_lang_structures::Program) {
+fn parse_fixture(
+    tokens: proc_macro2::TokenStream,
+) -> (
+    cq_lang_structures::physical::Program,
+    cq_lang_structures::Program,
+) {
     use syn::parse::Parser;
     (|input: syn::parse::ParseStream<'_>| {
         let physical = input.parse()?;
         let structures = cq_lang_structures::Program::parse(input, &physical)?;
         Ok((physical, structures))
-    }).parse2(tokens).unwrap()
+    })
+    .parse2(tokens)
+    .unwrap()
 }
 
 use quote::{ToTokens, quote};
@@ -23,7 +30,10 @@ fn native_canon_emits_sort_without_set_provider_state() {
     assert!(!printed.contains("HashSet"), "{printed}");
 }
 
-fn source_tokens(physical: &cq_lang_structures::physical::Program, module: &cq_lang_structures::Program) -> syn::Result<proc_macro2::TokenStream> {
+fn source_tokens(
+    physical: &cq_lang_structures::physical::Program,
+    module: &cq_lang_structures::Program,
+) -> syn::Result<proc_macro2::TokenStream> {
     let analysis = cq_lang_structures::contract::check(physical, module)?;
     let context = cq_physical_realization::sources_with(physical, module, &analysis, |_, _| {})?;
     let mut emitter = cq_physical_realization::RowEmitter::new(context);

@@ -42,16 +42,20 @@ cq_load::interned_relation_loaders! {
 pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::error::Error>> {
     assert!(CONFIGS.contains(&config), "unknown H13 configuration");
     let mut dictionaries = cq_load::Dictionaries::default();
-    let customer = <relation_loader!(Customer)>::parquet_interned_refined::<relation_refinement!(Customer)>(
-        root.join("customer.parquet"),
-        cq_load::ParquetOptions::default(),
-        &mut dictionaries,
-    )?.into_inner();
-    let orders = <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
-        root.join("orders.parquet"),
-        cq_load::ParquetOptions::default(),
-        &mut dictionaries,
-    )?.into_inner();
+    let customer =
+        <relation_loader!(Customer)>::parquet_interned_refined::<relation_refinement!(Customer)>(
+            root.join("customer.parquet"),
+            cq_load::ParquetOptions::default(),
+            &mut dictionaries,
+        )?
+        .into_inner();
+    let orders =
+        <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
+            root.join("orders.parquet"),
+            cq_load::ParquetOptions::default(),
+            &mut dictionaries,
+        )?
+        .into_inner();
     Ok(Data {
         customer,
         orders,

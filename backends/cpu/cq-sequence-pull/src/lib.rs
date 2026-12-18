@@ -174,10 +174,7 @@ impl<'a> Emitter<'a> {
         if std::env::var_os("CQ_EXPANSION_COUNTERS").is_none() {
             return rows;
         }
-        let definition = self.physical
-            .program
-            .returned
-            .to_string();
+        let definition = self.physical.program.returned.to_string();
         let stage = if stage == "output" {
             stage.to_owned()
         } else {
@@ -357,7 +354,8 @@ impl<'a> Emitter<'a> {
                 value.rows.clone()
             } else if matches!(self.context().physical[&result].operator, Operator::Unit(_)) {
                 quote!(::core::iter::once(()))
-            } else if self.structures_analysis
+            } else if self
+                .structures_analysis
                 .physical
                 .hosts
                 .contains_key(&result)
@@ -439,7 +437,10 @@ impl<'a> Emitter<'a> {
             let Some(definition) = self.context().physical.get(&current) else {
                 return false;
             };
-            if matches!(definition.operator, Operator::Probe(..) | Operator::Merge(..)) {
+            if matches!(
+                definition.operator,
+                Operator::Probe(..) | Operator::Merge(..)
+            ) {
                 return true;
             }
             let Some(parent) = definition.operator.input() else {
@@ -620,11 +621,18 @@ impl<'a> Emitter<'a> {
         })?;
         self.register(result);
         let columns: Vec<_> = keys.iter().map(symbol_name).collect();
-        let pattern = self.context().bind_columns(result, &columns, self.context().blocked_routing.contains_key(result));
+        let pattern = self.context().bind_columns(
+            result,
+            &columns,
+            self.context().blocked_routing.contains_key(result),
+        );
         let key: Vec<_> = columns
             .iter()
-            .map(|column| self.context().blocked_route_key(result, column)
-                .unwrap_or_else(|| self.context().access(result, column)))
+            .map(|column| {
+                self.context()
+                    .blocked_route_key(result, column)
+                    .unwrap_or_else(|| self.context().access(result, column))
+            })
             .collect();
         let key = cq_print::group(&key);
         let rows = input.rows;
@@ -688,7 +696,8 @@ impl<'a> Emitter<'a> {
             })?
             .clone();
         self.register(&result);
-        if self.structures_analysis
+        if self
+            .structures_analysis
             .physical
             .fused
             .contains_key(&result)
@@ -767,7 +776,8 @@ impl<'a> Emitter<'a> {
                 .clone();
             return self.map(&Ident::new(&result, provider.span()), input, true);
         }
-        let result = self.structures_analysis
+        let result = self
+            .structures_analysis
             .physical
             .key_reads
             .get(&right)
@@ -1008,7 +1018,9 @@ impl<'a> Emitter<'a> {
     pub fn canon(&mut self, mut input: Value) -> syn::Result<Value> {
         if let Some(result) = input.result.as_deref()
             && let Some(rows) = self.context().blocked_canon_rows(
-                result, input.rows.clone(), matches!(self.adapters.canon_target(), CanonTarget::Parallel),
+                result,
+                input.rows.clone(),
+                matches!(self.adapters.canon_target(), CanonTarget::Parallel),
             )
         {
             input.rows = rows;
@@ -1206,10 +1218,7 @@ impl<'a> Emitter<'a> {
         for _ in 0..value.depth {
             rows = quote!(::core::iter::Iterator::flat_map(#rows, ::core::iter::IntoIterator::into_iter));
         }
-        let answer = format!(
-            "{}.answer",
-            self.physical.program.returned
-        );
+        let answer = format!("{}.answer", self.physical.program.returned);
         self.context_mut().profile_label(
             &answer,
             "ANSWER",
@@ -1362,7 +1371,17 @@ pub fn translate_with(
         usize,
     ) -> syn::Result<()>,
 ) -> syn::Result<syn::Expr> {
-    translate_with_profile(physical, structures, program, analysis, workers, false, false, canon_target, hook)
+    translate_with_profile(
+        physical,
+        structures,
+        program,
+        analysis,
+        workers,
+        false,
+        false,
+        canon_target,
+        hook,
+    )
 }
 
 /// Target-hook interpretation with real operator counters and disjoint host
@@ -1385,7 +1404,17 @@ pub fn translate_profile_with(
         usize,
     ) -> syn::Result<()>,
 ) -> syn::Result<syn::Expr> {
-    translate_with_profile(physical, structures, program, analysis, workers, true, false, canon_target, hook)
+    translate_with_profile(
+        physical,
+        structures,
+        program,
+        analysis,
+        workers,
+        true,
+        false,
+        canon_target,
+        hook,
+    )
 }
 
 fn translate_with_profile(
@@ -1493,7 +1522,8 @@ fn translate_with_profile(
             })?,
             Term::Union(arms) => {
                 let fused = emitter.analysis.results.get(owner).is_some_and(|result| {
-                    emitter.structures_analysis
+                    emitter
+                        .structures_analysis
                         .physical
                         .fused
                         .contains_key(result)
@@ -1576,7 +1606,13 @@ fn translate_with_profile(
         Ok(value)
     }
     let structures_analysis = cq_lang_structures::contract::check(physical, structures)?;
-    let mut emitter = Emitter::new(physical, structures, program, &structures_analysis, analysis);
+    let mut emitter = Emitter::new(
+        physical,
+        structures,
+        program,
+        &structures_analysis,
+        analysis,
+    );
     emitter.adapters.set_canon_target(canon_target);
     emitter.pull = pull;
     emitter.workers = workers;

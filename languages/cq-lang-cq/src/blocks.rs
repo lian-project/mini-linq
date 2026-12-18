@@ -221,8 +221,14 @@ pub fn binders(body: &CommaList<BodyItem>) -> BTreeSet<String> {
         .into_iter()
         .flat_map(|item| match item {
             BodyItem::Positive { atom } => atom.variables().map(symbol_name).collect(),
-            BodyItem::Let(binding) => rust::bindings(&binding.pattern).iter().map(symbol_name).collect(),
-            BodyItem::For(binding) => rust::bindings(&binding.pattern).iter().map(symbol_name).collect(),
+            BodyItem::Let(binding) => rust::bindings(&binding.pattern)
+                .iter()
+                .map(symbol_name)
+                .collect(),
+            BodyItem::For(binding) => rust::bindings(&binding.pattern)
+                .iter()
+                .map(symbol_name)
+                .collect(),
             _ => Vec::new(),
         })
         .collect()

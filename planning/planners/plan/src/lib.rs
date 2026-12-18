@@ -95,9 +95,7 @@ impl Planner {
             // Preserve introducing-binding boundaries and same-boundary filter
             // preference; shared cq-order still enforces I1/I2/I3.
             Self::Transfer => (Heuristic::WrittenConnected, Split::Coarse),
-            Self::PrefixConnectedCoarse => {
-                (Heuristic::Prefix(Ranking::Connected), Split::Coarse)
-            }
+            Self::PrefixConnectedCoarse => (Heuristic::Prefix(Ranking::Connected), Split::Coarse),
             Self::PrefixConnectedFine => (Heuristic::Prefix(Ranking::Connected), Split::Fine),
             Self::PrefixMinArityCoarse => (Heuristic::Prefix(Ranking::MinArity), Split::Coarse),
             Self::PrefixMinArityFine => (Heuristic::Prefix(Ranking::MinArity), Split::Fine),
@@ -206,7 +204,10 @@ impl ToTokens for Planner {
 }
 
 /// Normalize CQ and return it alongside its chosen schedule, split and tree reductions.
-pub fn compile_valuation(source: &cq::Program, planner: Planner) -> syn::Result<(cq::Program, vo::Program)> {
+pub fn compile_valuation(
+    source: &cq::Program,
+    planner: Planner,
+) -> syn::Result<(cq::Program, vo::Program)> {
     cq::contract::check(source)?;
     let normal = cq::normal::normalize(source)?;
     let ordering = planner.ordering();
@@ -233,7 +234,6 @@ pub fn compile_valuation(source: &cq::Program, planner: Planner) -> syn::Result<
     };
     Ok((normal, valuation))
 }
-
 
 /// Predicate transfer on a PartialReducer-reduced plan with shared connected ordering.
 /// The reduction tree is rooted at the stream; when that is the largest
@@ -348,7 +348,13 @@ pub fn compile(source: &cq::Program, planner: Planner) -> syn::Result<ra::Progra
 pub fn compile_with_steps(
     source: &cq::Program,
     planner: Planner,
-) -> syn::Result<(ra::Program, cq::Program, vo::Program, ra::Program, cq_relational_lowering::Steps)> {
+) -> syn::Result<(
+    ra::Program,
+    cq::Program,
+    vo::Program,
+    ra::Program,
+    cq_relational_lowering::Steps,
+)> {
     let (normal, valuation) = compile_valuation(source, planner)?;
     let (lowered, steps) = cq_relational_lowering::compile(&normal, &valuation)?;
     cq_relational_lowering::check(&normal, &valuation, &lowered, &steps)?;
@@ -414,7 +420,6 @@ pub fn check(source: &cq::Program, target: &ra::Program) -> syn::Result<()> {
     let analysis = vo::order::analyze_reference(&normal, &steps)?;
     cq_relational_lowering::check_reference(&normal, &steps, &analysis, target)
 }
-
 
 fn written_steps(
     body: &cq::CommaList<cq::BodyItem>,

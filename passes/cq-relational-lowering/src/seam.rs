@@ -78,7 +78,11 @@ fn scopes<'a>(
                 &arm.steps,
                 &analysis.branches[&clause][j],
                 &branch.body,
-                if hoisted { free.clone() } else { prefix.clone() },
+                if hoisted {
+                    free.clone()
+                } else {
+                    prefix.clone()
+                },
                 cq::hypergraph::Analysis::of_body(&branch.body, &free),
                 result,
             );
@@ -123,8 +127,9 @@ pub(super) fn check(
         let mut blocks = BTreeSet::new();
         for (index, step) in scope.steps.iter().enumerate() {
             if matches!(step, vo::Step::Atom(read,_) if read.access.as_ref().is_some_and(|a| !a.refused))
-                || matches!(step,vo::Step::Restrict(r,_) if r.ordered.is_some()) {
-                bounded.insert(scope.at(index), (scope,index));
+                || matches!(step,vo::Step::Restrict(r,_) if r.ordered.is_some())
+            {
+                bounded.insert(scope.at(index), (scope, index));
             }
             let named = match step {
                 vo::Step::Atom(subatom, _) if read.insert(subatom.clause()) => {
@@ -134,10 +139,12 @@ pub(super) fn check(
                     }
                 }
                 vo::Step::Negation(negation, _) => Named::Negation(negation),
-                vo::Step::Block(block, _) if blocks.insert(block.source.clause()) => match scope.body.iter().nth(block.source.clause()) {
-                    Some(cq::BodyItem::Block(written)) => Named::Block(block, written),
-                    _ => continue,
-                },
+                vo::Step::Block(block, _) if blocks.insert(block.source.clause()) => {
+                    match scope.body.iter().nth(block.source.clause()) {
+                        Some(cq::BodyItem::Block(written)) => Named::Block(block, written),
+                        _ => continue,
+                    }
+                }
                 _ => continue,
             };
             expected.insert(scope.at(index), named);
@@ -154,21 +161,28 @@ pub(super) fn check(
     let mut bounded_rights = Vec::new();
     for (name, position) in &table.0 {
         if let Some(ra::Operator::Bounded(join)) = definitions.get(name) {
-            if !bounded.remove(position).is_some_and(|(scope,index)| {
-                let clause = match &scope.steps[index] { vo::Step::Atom(r,_)=>r.clause(), vo::Step::Restrict(r,_)=>r.clause(), _=>unreachable!() };
+            if !bounded.remove(position).is_some_and(|(scope, index)| {
+                let clause = match &scope.steps[index] {
+                    vo::Step::Atom(r, _) => r.clause(),
+                    vo::Step::Restrict(r, _) => r.clause(),
+                    _ => unreachable!(),
+                };
                 bounded_rights.push((scope.named(clause).unwrap(), &join.right));
                 super::bounded::check(scope.steps, scope.analysis, index, join, name)
             }) {
-                return fail(format!("RL-Bounded: `{name}` does not implement the VO access at {position:?}"));
+                return fail(format!(
+                    "RL-Bounded: `{name}` does not implement the VO access at {position:?}"
+                ));
             }
             continue;
         }
         if names.insert(position, name).is_some() {
             return fail(format!("VO step {position:?} names two RA results"));
         }
-        let (Some(operator), Some(named)) = (definitions.get(name), expected.get(position))
-        else {
-            return fail(format!("`{name}` -> {position:?} names no RA result or no VO step"));
+        let (Some(operator), Some(named)) = (definitions.get(name), expected.get(position)) else {
+            return fail(format!(
+                "`{name}` -> {position:?} names no RA result or no VO step"
+            ));
         };
         let kind = matches!(
             (named, operator),
@@ -178,14 +192,23 @@ pub(super) fn check(
             (Named::Block(..), ra::Operator::Union(union)) if union.origin.is_some()
         );
         if !kind {
-            return fail(format!("`{name}` is not the RA result kind of VO step {position:?}"));
+            return fail(format!(
+                "`{name}` is not the RA result kind of VO step {position:?}"
+            ));
         }
     }
     if let Some(position) = bounded.keys().next() {
-        return fail(format!("RL-Bounded: no RA bound for VO access at {position:?}"));
+        return fail(format!(
+            "RL-Bounded: no RA bound for VO access at {position:?}"
+        ));
     }
-    if let Some(position) = expected.keys().find(|position| !names.contains_key(position)) {
-        return fail(format!("VO step {position:?} has no RA result in the side table"));
+    if let Some(position) = expected
+        .keys()
+        .find(|position| !names.contains_key(position))
+    {
+        return fail(format!(
+            "VO step {position:?} has no RA result in the side table"
+        ));
     }
     if let Some(name) = definitions.iter().find_map(|(name, operator)| {
         let named = match operator {
@@ -257,8 +280,7 @@ pub(super) fn check(
                 let correlated = block.placement == vo::blocks::Placement::Correlated;
                 if origin.over.is_some() != correlated
                     || union.operands.len() != block.branches.len()
-                    || origin.fallback.is_some()
-                        != (written.kind == cq::blocks::Kind::Fallback)
+                    || origin.fallback.is_some() != (written.kind == cq::blocks::Kind::Fallback)
                 {
                     return Err(syn::Error::new_spanned(
                         block,
@@ -310,7 +332,11 @@ pub(super) fn check(
                 Some(ra::Operator::Semijoin(s)) => &s.left,
                 Some(ra::Operator::NaturalJoin(s)) => &s.left,
                 Some(ra::Operator::Bounded(s)) if s.left.is_none() && !s.membership => &s.right,
-                _ => return fail(format!("RL-Bounded: `{right}` does not preserve the occurrence read at {read:?}")),
+                _ => {
+                    return fail(format!(
+                        "RL-Bounded: `{right}` does not preserve the occurrence read at {read:?}"
+                    ));
+                }
             });
         }
     }
@@ -326,7 +352,10 @@ pub(super) fn check(
                     else {
                         return Err(syn::Error::new_spanned(
                             restrict,
-                            format!("restriction of `{}`: the occurrence is never read", restrict.clause),
+                            format!(
+                                "restriction of `{}`: the occurrence is never read",
+                                restrict.clause
+                            ),
                         ));
                     };
                     let mut applied = ra::Theta::default();
@@ -336,19 +365,30 @@ pub(super) fn check(
                             applied.constraints.extend(t.constraints.iter().cloned());
                         };
                         match &d.operator {
-                            ra::Operator::Select(s) if symbol_name(&s.input)==current => add(&s.condition),
-                            ra::Operator::Bounded(b) if b.left.is_none() && !b.membership && symbol_name(&b.right)==current => {
+                            ra::Operator::Select(s) if symbol_name(&s.input) == current => {
+                                add(&s.condition)
+                            }
+                            ra::Operator::Bounded(b)
+                                if b.left.is_none()
+                                    && !b.membership
+                                    && symbol_name(&b.right) == current =>
+                            {
                                 for p in &b.predicates {
-                                    if let ra::ReadTest::Select(t)=&p.test { add(t); }
+                                    if let ra::ReadTest::Select(t) = &p.test {
+                                        add(t);
+                                    }
                                 }
                             }
-                            _=>continue
+                            _ => continue,
                         }
-                        current=symbol_name(&d.result);
+                        current = symbol_name(&d.result);
                     }
                     let mut expected = ra::Theta::default();
                     expected.push_constraint(restrict.predicate.clone());
-                    if !expected.equalities.iter().all(|e| applied.equalities.iter().any(|a| a == e))
+                    if !expected
+                        .equalities
+                        .iter()
+                        .all(|e| applied.equalities.iter().any(|a| a == e))
                         || !expected
                             .constraints
                             .iter()
@@ -399,8 +439,11 @@ pub(super) fn check(
                                 .collect::<Vec<_>>()
                         })
                         .collect();
-                    let found = target.plan.definitions.iter().any(|definition| {
-                        match &definition.operator {
+                    let found = target
+                        .plan
+                        .definitions
+                        .iter()
+                        .any(|definition| match &definition.operator {
                             ra::Operator::Semijoin(join) => {
                                 matches.is_empty()
                                     && reaches(&join.left, left)
@@ -437,8 +480,7 @@ pub(super) fn check(
                                     && reaches(&join.right, right)
                             }
                             _ => false,
-                        }
-                    });
+                        });
                     if !found {
                         return Err(syn::Error::new_spanned(
                             reduce,

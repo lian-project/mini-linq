@@ -76,7 +76,10 @@ fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
     let n = n as u64;
     assert_eq!(eager_distinct.index_builds, 3);
     assert_eq!(eager_distinct.rows_enumerated, 2 * n * n + 3 * n + 1);
-    assert_eq!(eager_distinct.cursor_steps, eager_distinct.rows_enumerated + n + 5);
+    assert_eq!(
+        eager_distinct.cursor_steps,
+        eager_distinct.rows_enumerated + n + 5
+    );
     assert_eq!(eager_distinct.lookups, n * n + n + 1);
     assert_eq!(eager_distinct.candidate_insertions, 0);
 

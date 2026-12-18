@@ -178,7 +178,11 @@ pub(crate) struct Pipeline {
 impl Pipeline {
     pub(crate) fn parse(planner: Option<&str>) -> Result<Self> {
         let Some(planner) = planner else {
-            return Ok(Self { label: "default".into(), directory: "default".into(), plan: None });
+            return Ok(Self {
+                label: "default".into(),
+                directory: "default".into(),
+                plan: None,
+            });
         };
         let plan: TokenStream = planner
             .parse()
@@ -193,7 +197,11 @@ impl Pipeline {
             }
         }
         let directory = directory.trim_matches('-').to_owned();
-        Ok(Self { label, directory, plan: Some(plan) })
+        Ok(Self {
+            label,
+            directory,
+            plan: Some(plan),
+        })
     }
 
     /// The case's `pipeline { .. }` block for this pipeline.
@@ -223,7 +231,8 @@ struct Query {
 }
 
 fn query(path: &Path) -> Result<Query> {
-    let source = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let source =
+        fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let tokens: TokenStream = source
         .parse()
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -231,7 +240,12 @@ fn query(path: &Path) -> Result<Query> {
         let tokens: Vec<_> = tokens.into_iter().collect();
         let mut i = 0;
         while i < tokens.len() {
-            if let [TokenTree::Ident(name), TokenTree::Punct(bang), TokenTree::Group(body), ..] = &tokens[i..]
+            if let [
+                TokenTree::Ident(name),
+                TokenTree::Punct(bang),
+                TokenTree::Group(body),
+                ..,
+            ] = &tokens[i..]
                 && name == "compile"
                 && bang.as_char() == '!'
             {
@@ -265,9 +279,7 @@ fn query(path: &Path) -> Result<Query> {
         // sources with `$( .. )*`; those repetitions and every entry that
         // still mentions `$` are its parameters, not part of the case.
         let block: Vec<_> = block.stream().into_iter().collect();
-        let punct = |i: usize, chars: &str| {
-            matches!(block.get(i), Some(TokenTree::Punct(p)) if chars.contains(p.as_char()))
-        };
+        let punct = |i: usize, chars: &str| matches!(block.get(i), Some(TokenTree::Punct(p)) if chars.contains(p.as_char()));
         let mut entry = Vec::new();
         let mut i = 0;
         while i < block.len() {
@@ -293,7 +305,10 @@ fn query(path: &Path) -> Result<Query> {
         pipeline.retain(|entry| !entry.is_empty() && !mentions_dollar(entry.clone()));
         tokens.drain(..2);
     }
-    Ok(Query { pipeline, program: tokens.into_iter().collect() })
+    Ok(Query {
+        pipeline,
+        program: tokens.into_iter().collect(),
+    })
 }
 
 fn mentions_dollar(tokens: TokenStream) -> bool {
@@ -315,7 +330,8 @@ fn crate_roots(tokens: TokenStream, roots: &mut BTreeSet<String>) {
         match token {
             TokenTree::Group(group) => crate_roots(group.stream(), roots),
             TokenTree::Ident(ident) if separator(i + 1) => {
-                let inner = i >= 3 && separator(i - 2) && matches!(tokens[i - 3], TokenTree::Ident(_));
+                let inner =
+                    i >= 3 && separator(i - 2) && matches!(tokens[i - 3], TokenTree::Ident(_));
                 let name = ident.to_string();
                 if !inner && !matches!(name.as_str(), "core" | "std" | "crate" | "self" | "super") {
                     roots.insert(name.replace('_', "-"));
@@ -377,7 +393,10 @@ fn one_line(text: &str) -> String {
 }
 
 pub fn run(arguments: Vec<String>, repository_root: &Path) -> Result<()> {
-    if arguments.first().is_some_and(|argument| argument == "--tpch") {
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "--tpch")
+    {
         #[cfg(feature = "oracle")]
         return crate::tpch::certify::run(arguments[1..].to_vec(), repository_root);
         #[cfg(not(feature = "oracle"))]
@@ -435,12 +454,16 @@ pub fn run(arguments: Vec<String>, repository_root: &Path) -> Result<()> {
     }
     let observed = observe(&out, &roots, &bins)?;
 
-    let mut summary =
-        String::from("case\tsuite\tpipeline\tqueues\tverdict\treason\ttoken_verdict\ttoken_reason\tphysical_verdict\tphysical_reason\tsequence_verdict\tsequence_reason\n");
+    let mut summary = String::from(
+        "case\tsuite\tpipeline\tqueues\tverdict\treason\ttoken_verdict\ttoken_reason\tphysical_verdict\tphysical_reason\tsequence_verdict\tsequence_reason\n",
+    );
     let mut counts: Vec<BTreeMap<&'static str, usize>> = vec![BTreeMap::new(); pipelines.len()];
-    let mut token_counts: Vec<BTreeMap<&'static str, usize>> = vec![BTreeMap::new(); pipelines.len()];
-    let mut physical_counts: Vec<BTreeMap<&'static str, usize>> = vec![BTreeMap::new(); pipelines.len()];
-    let mut sequence_counts: Vec<BTreeMap<&'static str, usize>> = vec![BTreeMap::new(); pipelines.len()];
+    let mut token_counts: Vec<BTreeMap<&'static str, usize>> =
+        vec![BTreeMap::new(); pipelines.len()];
+    let mut physical_counts: Vec<BTreeMap<&'static str, usize>> =
+        vec![BTreeMap::new(); pipelines.len()];
+    let mut sequence_counts: Vec<BTreeMap<&'static str, usize>> =
+        vec![BTreeMap::new(); pipelines.len()];
     let mut disagreements = Vec::new();
     for (p, pipeline) in pipelines.iter().enumerate() {
         let directory = out.join(&pipeline.directory);
@@ -455,20 +478,36 @@ pub fn run(arguments: Vec<String>, repository_root: &Path) -> Result<()> {
             let (queues, verdict, token_verdict, physical_verdict, sequence_verdict) = match query {
                 Err(error) => {
                     let failure = Verdict::Observation(format!("catalog source: {error}"));
-                    (0, failure.clone(), failure.clone(), failure.clone(), failure)
+                    (
+                        0,
+                        failure.clone(),
+                        failure.clone(),
+                        failure.clone(),
+                        failure,
+                    )
                 }
                 Ok(_) => {
                     let (queues, verdict, token_verdict) =
                         certify_case(&certify, &case_directory, observed)?;
                     let (physical_verdict, sequence_verdict) =
                         certify_stages(&certify, &case_directory, observed)?;
-                    (queues, verdict, token_verdict, physical_verdict, sequence_verdict)
+                    (
+                        queues,
+                        verdict,
+                        token_verdict,
+                        physical_verdict,
+                        sequence_verdict,
+                    )
                 }
             };
             *counts[p].entry(verdict.name()).or_default() += 1;
             *token_counts[p].entry(token_verdict.name()).or_default() += 1;
-            *physical_counts[p].entry(physical_verdict.name()).or_default() += 1;
-            *sequence_counts[p].entry(sequence_verdict.name()).or_default() += 1;
+            *physical_counts[p]
+                .entry(physical_verdict.name())
+                .or_default() += 1;
+            *sequence_counts[p]
+                .entry(sequence_verdict.name())
+                .or_default() += 1;
             if verdict.name() != token_verdict.name() {
                 disagreements.push(format!(
                     "{}\t{}\tencoder {}\ttoken text {}\t{}",
@@ -525,7 +564,10 @@ pub fn run(arguments: Vec<String>, repository_root: &Path) -> Result<()> {
     if disagreements.is_empty() {
         println!("token-text and encoder verdicts agree on every case");
     } else {
-        println!("token-text and encoder verdicts differ on {} cases:", disagreements.len());
+        println!(
+            "token-text and encoder verdicts differ on {} cases:",
+            disagreements.len()
+        );
         for line in &disagreements {
             println!("  {line}");
         }
@@ -557,7 +599,10 @@ pub(crate) fn certify_case<'a>(
         match observed(boundary) {
             Ok(payloads) => {
                 for (i, payload) in payloads.iter().enumerate() {
-                    fs::write(directory.join(file_name(boundary, i, payloads.len(), "tokens")), payload)?;
+                    fs::write(
+                        directory.join(file_name(boundary, i, payloads.len(), "tokens")),
+                        payload,
+                    )?;
                 }
                 observations.push(payloads);
             }
@@ -565,14 +610,26 @@ pub(crate) fn certify_case<'a>(
                 fs::write(directory.join(format!("{boundary}.error.txt")), diagnostic)?;
                 let first = diagnostic.lines().next().unwrap_or_default();
                 let failure = format!("{boundary}: {first}");
-                return Ok((0, Verdict::Observation(failure.clone()), Verdict::Observation(failure)));
+                return Ok((
+                    0,
+                    Verdict::Observation(failure.clone()),
+                    Verdict::Observation(failure),
+                ));
             }
         }
     }
     let (sources, plans) = (observations[0], observations[1]);
     if sources.len() != plans.len() {
-        let failure = format!("{} CQ payloads but {} RA′ payloads", sources.len(), plans.len());
-        return Ok((0, Verdict::Observation(failure.clone()), Verdict::Observation(failure)));
+        let failure = format!(
+            "{} CQ payloads but {} RA′ payloads",
+            sources.len(),
+            plans.len()
+        );
+        return Ok((
+            0,
+            Verdict::Observation(failure.clone()),
+            Verdict::Observation(failure),
+        ));
     }
     let count = sources.len();
     let (mut verdict, mut token_verdict) = (Verdict::Accept, Verdict::Accept);
@@ -617,7 +674,13 @@ pub(crate) fn certify_stages<'a>(
     directory: &Path,
     observed: impl Fn(&str) -> &'a Result<Vec<String>, String>,
 ) -> Result<(Verdict, Verdict)> {
-    let boundaries = [BOUNDARIES[0], BOUNDARIES[1], STAGE_BOUNDARIES[0], STAGE_BOUNDARIES[1], STAGE_BOUNDARIES[2]];
+    let boundaries = [
+        BOUNDARIES[0],
+        BOUNDARIES[1],
+        STAGE_BOUNDARIES[0],
+        STAGE_BOUNDARIES[1],
+        STAGE_BOUNDARIES[2],
+    ];
     // A failure at one of the first four boundaries fails both verdicts; a
     // failure at `grade` only the sequence verdict.
     let mut counts = Vec::new();
@@ -626,7 +689,10 @@ pub(crate) fn certify_stages<'a>(
         match observed(boundary) {
             Ok(payloads) => {
                 for (i, payload) in payloads.iter().enumerate() {
-                    fs::write(directory.join(file_name(boundary, i, payloads.len(), "tokens")), payload)?;
+                    fs::write(
+                        directory.join(file_name(boundary, i, payloads.len(), "tokens")),
+                        payload,
+                    )?;
                 }
                 counts.push(payloads.len());
             }
@@ -646,20 +712,37 @@ pub(crate) fn certify_stages<'a>(
         return Ok((failure.clone(), failure));
     }
     if grade_failure.is_none() && counts[4] != counts[0] {
-        grade_failure = Some(Verdict::Observation(format!("payloads per boundary differ: {counts:?}")));
+        grade_failure = Some(Verdict::Observation(format!(
+            "payloads per boundary differ: {counts:?}"
+        )));
     }
     let count = counts[0];
     let (mut verdict, mut sequence_verdict) = (Verdict::Accept, Verdict::Accept);
-    let mut queues = String::from("queue\tverdict\treason\tpath\tsequence_verdict\tsequence_reason\tsequence_path\n");
+    let mut queues = String::from(
+        "queue\tverdict\treason\tpath\tsequence_verdict\tsequence_reason\tsequence_path\n",
+    );
     for i in 0..count {
-        let files = boundaries.map(|boundary| directory.join(file_name(boundary, i, count, "tokens")));
+        let files =
+            boundaries.map(|boundary| directory.join(file_name(boundary, i, count, "tokens")));
         let (next, stdout) = run_certify(certify, "physical-validate-tokens", &files[..4])?;
-        let path = stdout.trim().strip_prefix("accepted: ").unwrap_or_default().to_owned();
+        let path = stdout
+            .trim()
+            .strip_prefix("accepted: ")
+            .unwrap_or_default()
+            .to_owned();
         let (sequence_next, sequence_path) = match &grade_failure {
             Some(failure) => (failure.clone(), String::new()),
             None => {
-                let (sequence_next, stdout) = run_certify(certify, "sequence-validate-tokens", &files)?;
-                (sequence_next, stdout.trim().strip_prefix("accepted: ").unwrap_or_default().to_owned())
+                let (sequence_next, stdout) =
+                    run_certify(certify, "sequence-validate-tokens", &files)?;
+                (
+                    sequence_next,
+                    stdout
+                        .trim()
+                        .strip_prefix("accepted: ")
+                        .unwrap_or_default()
+                        .to_owned(),
+                )
             }
         };
         queues.push_str(&format!(
@@ -695,7 +778,11 @@ fn most_severe(verdict: Verdict, next: Verdict, index: usize, count: usize) -> V
 }
 
 fn file_name(stem: &str, index: usize, count: usize, extension: &str) -> String {
-    if count == 1 { format!("{stem}.{extension}") } else { format!("{stem}.{}.{extension}", index + 1) }
+    if count == 1 {
+        format!("{stem}.{extension}")
+    } else {
+        format!("{stem}.{}.{extension}", index + 1)
+    }
 }
 
 fn certify_query(
@@ -708,7 +795,11 @@ fn certify_query(
 ) -> Result<Verdict> {
     let source: cq::Program = match syn::parse_str(source) {
         Ok(program) => program,
-        Err(error) => return Ok(Verdict::Observation(format!("cq payload does not parse: {error}"))),
+        Err(error) => {
+            return Ok(Verdict::Observation(format!(
+                "cq payload does not parse: {error}"
+            )));
+        }
     };
     let plan: ra::Program = match syn::parse_str(plan) {
         Ok(program) => program,
@@ -744,7 +835,11 @@ fn validate(certify: &Path, command: &str, cq_file: &Path, ra_file: &Path) -> Re
 
 /// `certify COMMAND FILES..`, bounded by [`VALIDATE_TIMEOUT`]: its verdict
 /// and its standard output.
-fn run_certify(certify: &Path, command: &str, files: &[impl AsRef<Path>]) -> Result<(Verdict, String)> {
+fn run_certify(
+    certify: &Path,
+    command: &str,
+    files: &[impl AsRef<Path>],
+) -> Result<(Verdict, String)> {
     let mut child = Command::new(certify)
         .arg(command)
         .args(files.iter().map(AsRef::as_ref))
@@ -779,7 +874,10 @@ fn run_certify(certify: &Path, command: &str, files: &[impl AsRef<Path>]) -> Res
     let output = out_reader.join().unwrap_or_default();
     let reason = diagnostic.trim();
     let reason = reason.strip_prefix("certify: ").unwrap_or(reason);
-    let reason = reason.strip_prefix("rejected: ").unwrap_or(reason).to_owned();
+    let reason = reason
+        .strip_prefix("rejected: ")
+        .unwrap_or(reason)
+        .to_owned();
     let verdict = match status.map(|status| status.code()) {
         None => Verdict::Timeout,
         Some(Some(0)) => Verdict::Accept,
@@ -797,19 +895,35 @@ pub(crate) fn certify_binary(git_root: &Path) -> Result<PathBuf> {
     }
     let directory = git_root.join("certify");
     let mut path = std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".opam/default/bin").into_os_string())
+        .map(|home| {
+            PathBuf::from(home)
+                .join(".opam/default/bin")
+                .into_os_string()
+        })
         .unwrap_or_default();
     if let Some(inherited) = std::env::var_os("PATH") {
         path.push(":");
         path.push(inherited);
     }
     let output = Command::new("opam")
-        .args(["exec", "--switch=mini-linq", "--", "dune", "build", "-j", "4", "./bin/certify.exe"])
+        .args([
+            "exec",
+            "--switch=mini-linq",
+            "--",
+            "dune",
+            "build",
+            "-j",
+            "4",
+            "./bin/certify.exe",
+        ])
         .current_dir(&directory)
         .env("PATH", path)
         .output()
         .map_err(|error| {
-            format!("cannot run opam to build {} ({error}); build it or set CERTIFY", directory.display())
+            format!(
+                "cannot run opam to build {} ({error}); build it or set CERTIFY",
+                directory.display()
+            )
         })?;
     if !output.status.success() {
         return Err(format!(
@@ -862,17 +976,31 @@ fn observe(
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(|path| PathBuf::from(path).join("certify-observers"))
         .unwrap_or_else(|| out.join("observer-target"));
-    eprintln!("expanding {} facade observers in {}", bins.len(), directory.display());
+    eprintln!(
+        "expanding {} facade observers in {}",
+        bins.len(),
+        directory.display()
+    );
     let output = crate::cargo::command()
         .current_dir(&directory)
-        .args(["check", "--offline", "--keep-going", "--bins", "--message-format=json"])
+        .args([
+            "check",
+            "--offline",
+            "--keep-going",
+            "--bins",
+            "--message-format=json",
+        ])
         .env("CARGO_TARGET_DIR", &target)
         .output()?;
     let mut payloads: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut diagnostics: BTreeMap<String, String> = BTreeMap::new();
     for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-        let Some(target) = message["target"]["name"].as_str() else { continue };
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let Some(target) = message["target"]["name"].as_str() else {
+            continue;
+        };
         if message["reason"] != "compiler-message" || message["message"]["level"] != "error" {
             continue;
         }
@@ -884,7 +1012,10 @@ fn observe(
             }
         } else {
             let rendered = message["message"]["rendered"].as_str().unwrap_or(text);
-            diagnostics.entry(target.to_owned()).or_default().push_str(rendered);
+            diagnostics
+                .entry(target.to_owned())
+                .or_default()
+                .push_str(rendered);
         }
     }
     let cargo_error = String::from_utf8_lossy(&output.stderr);
@@ -906,7 +1037,8 @@ mod tests {
 
     #[test]
     fn planner_replaces_the_authored_plan_and_corpus_parameters_are_dropped() {
-        let directory = std::env::temp_dir().join(format!("mini-linq-certify-{}", std::process::id()));
+        let directory =
+            std::env::temp_dir().join(format!("mini-linq-certify-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
         let path = directory.join("case.rs");
         fs::write(
@@ -929,8 +1061,15 @@ mod tests {
         );
         let mut roots = BTreeSet::new();
         crate_roots(planner.block(&query), &mut roots);
-        assert_eq!(roots, BTreeSet::from(["cq-ext-x".to_owned(), "cq-planners".to_owned()]));
-        let default = Pipeline::parse(None).unwrap().block(&query).to_string().replace(' ', "");
+        assert_eq!(
+            roots,
+            BTreeSet::from(["cq-ext-x".to_owned(), "cq-planners".to_owned()])
+        );
+        let default = Pipeline::parse(None)
+            .unwrap()
+            .block(&query)
+            .to_string()
+            .replace(' ', "");
         assert!(default.contains("plan=mini_linq::passes::plan(no_reduce)"));
     }
 
@@ -939,9 +1078,12 @@ mod tests {
         assert!(Options::parse(vec![]).is_err());
         assert!(Options::parse(vec!["--all".into(), "triangle".into()]).is_err());
         assert!(Options::parse(vec!["--planner".into()]).is_err());
-        let options =
-            Options::parse(vec!["--all".into(), "--planner".into(), "cq_planners::order(le)".into()])
-                .unwrap();
+        let options = Options::parse(vec![
+            "--all".into(),
+            "--planner".into(),
+            "cq_planners::order(le)".into(),
+        ])
+        .unwrap();
         assert!(options.cases.is_empty());
         assert_eq!(options.planners, ["cq_planners::order(le)"]);
     }

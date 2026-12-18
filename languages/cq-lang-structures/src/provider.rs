@@ -536,13 +536,17 @@ impl Facts {
                 .collect(),
             join_filter: inner.join_filter,
             run_filter: inner.run_filter,
-            statistics: inner.statistics.iter()
+            statistics: inner
+                .statistics
+                .iter()
                 .filter(|statistic| statistic.field == stats::Field::Keys)
-                .cloned().map(|mut statistic| {
+                .cloned()
+                .map(|mut statistic| {
                     statistic.availability = stats::Availability::Optional;
                     statistic.aggregation = stats::Aggregation::Disjoint;
                     statistic
-                }).collect(),
+                })
+                .collect(),
             ..self.clone()
         }
     }
@@ -724,7 +728,11 @@ impl syn::parse::Parse for InputSchema {
         if !body.is_empty() {
             return Err(body.error("expected end of input schema"));
         }
-        Ok(Self { key_count, columns, fixed })
+        Ok(Self {
+            key_count,
+            columns,
+            fixed,
+        })
     }
 }
 
@@ -734,7 +742,10 @@ impl syn::parse::Parse for FixedField {
         syn::parenthesized!(value in input);
         let value: syn::Expr = value.parse()?;
         input.parse::<Token![:]>()?;
-        Ok(Self { value, column: input.parse()? })
+        Ok(Self {
+            value,
+            column: input.parse()?,
+        })
     }
 }
 
@@ -1226,10 +1237,15 @@ pub(crate) fn check(structures: &Structures) -> syn::Result<()> {
             (stats::Field::Rows, facts.statistics_build.rows),
             (stats::Field::MaxGroup, facts.statistics_build.max_group),
         ] {
-            if requested && !facts.statistics.iter().any(|statistic| {
-                statistic.field == field && statistic.computation == stats::Computation::Build
-            }) {
-                return error(&declaration.token, "STR-Construction: demanded field lacks a build statistic declaration");
+            if requested
+                && !facts.statistics.iter().any(|statistic| {
+                    statistic.field == field && statistic.computation == stats::Computation::Build
+                })
+            {
+                return error(
+                    &declaration.token,
+                    "STR-Construction: demanded field lacks a build statistic declaration",
+                );
             }
         }
         if facts
@@ -1312,8 +1328,10 @@ pub(crate) fn check(structures: &Structures) -> syn::Result<()> {
                 reader: ReaderRef::Scan,
                 ..
             }
-        ) && matches!(facts.abi, Some(NativeAbi::RadixRelation | NativeAbi::Columns))
-            && provider.input.is_none()
+        ) && matches!(
+            facts.abi,
+            Some(NativeAbi::RadixRelation | NativeAbi::Columns)
+        ) && provider.input.is_none()
         {
             return error(
                 &provider.token,
@@ -1426,10 +1444,16 @@ fn check_instance(providers: &Providers, provider: &Provider, in_routed: bool) -
     let relation = declaration.facts.abi == Some(NativeAbi::RadixRelation);
     if relation {
         let Some(input) = &provider.input else {
-            return error(&provider.token, "native radix relations and columns scans require an input schema");
+            return error(
+                &provider.token,
+                "native radix relations and columns scans require an input schema",
+            );
         };
         if input.key_count != input.columns.len() {
-            return error(&provider.token, "a radix relation records every physical column as a key");
+            return error(
+                &provider.token,
+                "a radix relation records every physical column as a key",
+            );
         }
     }
     let radix = relation || declaration.facts.abi == Some(NativeAbi::Radix);
@@ -1487,7 +1511,10 @@ mod fixed_prefix_tests {
     /// only when present, and round-trips each typed, codec-encoded operand.
     #[test]
     fn fixed_prefix_records_round_trip_and_print_only_when_present() {
-        let plain = provider(&format!("@rel input {{ keys 1; columns [[0] i32 => i32] }} {RADIX} as T")).unwrap();
+        let plain = provider(&format!(
+            "@rel input {{ keys 1; columns [[0] i32 => i32] }} {RADIX} as T"
+        ))
+        .unwrap();
         assert!(plain.input.as_ref().unwrap().fixed.is_empty());
         assert!(!quote::quote!(#plain).to_string().contains("fixed"));
         assert_eq!(provider(&quote::quote!(#plain).to_string()).unwrap(), plain);
@@ -1496,15 +1523,26 @@ mod fixed_prefix_tests {
              fixed [(consts.s_LOAD): [3] Symbol => u32 codec [1] SymbolCodec, (7u32): [2] u32 => u32] }} {RADIX} as T"
         )).unwrap();
         let input = fixed.input.as_ref().unwrap();
-        assert_eq!((input.key_count, input.columns.len(), input.fixed.len()), (1, 1, 2));
+        assert_eq!(
+            (input.key_count, input.columns.len(), input.fixed.len()),
+            (1, 1, 2)
+        );
         assert_eq!(input.fixed[0].value, syn::parse_quote!(consts.s_LOAD));
         assert_eq!(input.fixed[0].column.codec_id, Some(CodecId(1)));
-        assert_eq!(input.fixed[0].column.logical_type_id, Some(LogicalTypeId(3)));
+        assert_eq!(
+            input.fixed[0].column.logical_type_id,
+            Some(LogicalTypeId(3))
+        );
         assert_eq!(input.fixed[1].column.codec, None);
         let printed = quote::quote!(#fixed).to_string();
         assert!(printed.contains("; fixed [(consts . s_LOAD) : [3] Symbol => u32 codec [1] SymbolCodec , (7u32) : [2] u32 => u32]"));
         assert_eq!(provider(&printed).unwrap(), fixed);
-        assert!(provider(&format!("@rel input {{ keys 1; columns [[0] i32 => i32]; fixed [] }} {RADIX} as T")).is_err());
+        assert!(
+            provider(&format!(
+                "@rel input {{ keys 1; columns [[0] i32 => i32]; fixed [] }} {RADIX} as T"
+            ))
+            .is_err()
+        );
     }
 
     /// Formal rule GPU-FixedPrefix (Structures): fixed values belong to a
@@ -1517,8 +1555,12 @@ mod fixed_prefix_tests {
         });
         let check = |text: String| check_instance(&providers, &provider(&text).unwrap(), false);
         check(format!("@rel input {{ keys 1; columns [[0] i32 => i32]; fixed [(7u32): [2] u32 => u32] }} {RADIX} as T")).unwrap();
-        let message = check("@cols input { keys 0; columns [[0] i32 => i32]; fixed [(7u32): [2] u32 => u32] } as C".into())
-            .unwrap_err().to_string();
+        let message = check(
+            "@cols input { keys 0; columns [[0] i32 => i32]; fixed [(7u32): [2] u32 => u32] } as C"
+                .into(),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(message.contains("GPU-FixedPrefix"), "{message}");
         assert!(check(format!("@rel input {{ keys 1; columns [[0] i32 => i32]; fixed [(7u32): u32 => u32] }} {RADIX} as T")).is_err());
         assert!(check(format!("@rel input {{ keys 1; columns [[0] i32 => i32]; fixed [(_): [2] u32 => u32] }} {RADIX} as T")).is_err());

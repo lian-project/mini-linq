@@ -18,7 +18,9 @@ pub(super) fn simplify(source: &ra::Program) -> syn::Result<ra::Program> {
             .iter()
             .map(|d| {
                 let mut inputs = Vec::new();
-                operands(&d.operator, |input| inputs.push(indices[&symbol_name(input)]));
+                operands(&d.operator, |input| {
+                    inputs.push(indices[&symbol_name(input)])
+                });
                 inputs
             })
             .collect();
@@ -49,9 +51,9 @@ pub(super) fn simplify(source: &ra::Program) -> syn::Result<ra::Program> {
                 .map(|d| &analysis[&symbol_name(&d.result)].heading)
                 .collect(),
         };
-        let reduction = (0..definitions.len()).rev().find(|&d| {
-            !negative[d] && !opaque[d] && lineage.all_consumers_absorb(d, output)
-        });
+        let reduction = (0..definitions.len())
+            .rev()
+            .find(|&d| !negative[d] && !opaque[d] && lineage.all_consumers_absorb(d, output));
         let Some(d) = reduction else { break };
         let old = definitions[d].result.clone();
         let base = definitions[dependencies[d][0]].result.clone();
@@ -132,7 +134,12 @@ impl Lineage<'_> {
                     pending.push(self.dependencies[index][0]);
                 }
                 Operator::NaturalJoin(_) => pending.extend(&self.dependencies[index]),
-                Operator::Bounded(b) if !b.predicates.iter().any(|p| matches!(p.test, ra::ReadTest::Guard(_))) => {
+                Operator::Bounded(b)
+                    if !b
+                        .predicates
+                        .iter()
+                        .any(|p| matches!(p.test, ra::ReadTest::Guard(_))) =>
+                {
                     pending.extend(&self.dependencies[index]);
                 }
                 _ => {}

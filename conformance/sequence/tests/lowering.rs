@@ -2,7 +2,10 @@ use cq_lang_sequence::{LevelNode, Machine, OutputProtocol, Program};
 use cq_planners_plan::Planner;
 use cq_sequence_lowering::{check, compile};
 
-fn accept(physical: &cq_lang_structures::physical::Program, source: &cq_lang_structures::Program) -> Program {
+fn accept(
+    physical: &cq_lang_structures::physical::Program,
+    source: &cq_lang_structures::Program,
+) -> Program {
     let target = compile(physical, source).unwrap();
     assert!(target.graded.is_none());
     assert_eq!(target.sequence.output, Some(OutputProtocol::Count));
@@ -93,16 +96,15 @@ fn rewritten_claw_preserves_ordered_stream_providers() {
                 .flat_map(|candidate| {
                     let facts = &facts;
                     candidate.sides.iter().filter_map(move |(side, prefix)| {
-                        let host = facts.hosts.contains_key(side)
-                            && facts.modes[side] == ModeKind::Pipe;
+                        let host =
+                            facts.hosts.contains_key(side) && facts.modes[side] == ModeKind::Pipe;
                         let tail: Vec<_> = facts.headings[side]
                             .iter()
                             .filter(|column| !prefix.contains(column))
                             .collect();
                         (!host
-                            && (facts.modes[side] != ModeKind::Let
-                                || tail != [&candidate.column]))
-                            .then_some((candidate.reader, side, prefix, tail))
+                            && (facts.modes[side] != ModeKind::Let || tail != [&candidate.column]))
+                        .then_some((candidate.reader, side, prefix, tail))
                     })
                 })
                 .collect();
@@ -112,7 +114,8 @@ fn rewritten_claw_preserves_ordered_stream_providers() {
                         unsupported.is_empty(),
                         "{pipeline:?}: accepted unsupported candidate facts {unsupported:?}"
                     );
-                    let selected = cq_lang_structures::contract::check(&physical, &structures).unwrap();
+                    let selected =
+                        cq_lang_structures::contract::check(&physical, &structures).unwrap();
                     for candidate in &candidates {
                         for (side, prefix) in &candidate.sides {
                             assert!(

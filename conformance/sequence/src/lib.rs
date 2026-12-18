@@ -5,8 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-use cq_lang_sequence::{Analysis, Catalog, Program, Term};
 use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
+use cq_lang_sequence::{Analysis, Catalog, Program, Term};
 use cq_syntax::symbol_name;
 use cq_testkit::Database;
 use cq_testkit::conformance::assert_answers_equal;
@@ -23,7 +23,12 @@ pub enum Target {
 /// Authored decomposition is retained; missing order and placement decisions
 /// come only from the shared planner, never from harness-specific preparation.
 /// Returns the updated Physical and Structures programs beside Sequence and its analysis.
-pub fn plan(physical: &Physical, structures: &Structures, program: &Program, target: Target) -> syn::Result<(Physical, Structures, Program, Analysis)> {
+pub fn plan(
+    physical: &Physical,
+    structures: &Structures,
+    program: &Program,
+    target: Target,
+) -> syn::Result<(Physical, Structures, Program, Analysis)> {
     plan_with_catalog(physical, structures, program, target, &Catalog::default())
 }
 
@@ -47,12 +52,24 @@ pub fn plan_with_catalog(
         .extend(additions.providers.iter().cloned());
     catalog.codecs.extend(additions.codecs.iter().cloned());
     let source = match target {
-        Target::Tasks => cq_sequence_tasks::select_providers(physical, structures, program, &catalog)?,
+        Target::Tasks => {
+            cq_sequence_tasks::select_providers(physical, structures, program, &catalog)?
+        }
         Target::Sequential => (physical.clone(), structures.clone(), program.clone()),
     };
     let planned = cq_sequence_plan::decompose(&source.0, &source.1, &source.2, &machine, &catalog)?;
-    let analysis = cq_lang_sequence::check_grading(&planned.physical, &planned.structures, &planned.program, &machine)?;
-    Ok((planned.physical, planned.structures, planned.program, analysis))
+    let analysis = cq_lang_sequence::check_grading(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &machine,
+    )?;
+    Ok((
+        planned.physical,
+        planned.structures,
+        planned.program,
+        analysis,
+    ))
 }
 
 /// Plan and translate with the target's catalog plus caller-owned tokens.
@@ -65,14 +82,17 @@ pub fn translate_with_catalog(
     target: Target,
     catalog: &Catalog,
 ) -> syn::Result<(syn::Expr, bool)> {
-    let (physical, structures, graded, analysis) = plan_with_catalog(physical, structures, program, target, catalog).map_err(|error| {
-        syn::Error::new(
-            error.span(),
-            format!("{target:?} planning rejected: {error}"),
-        )
-    })?;
+    let (physical, structures, graded, analysis) =
+        plan_with_catalog(physical, structures, program, target, catalog).map_err(|error| {
+            syn::Error::new(
+                error.span(),
+                format!("{target:?} planning rejected: {error}"),
+            )
+        })?;
     let expression = match target {
-        Target::Sequential => cq_sequence_pull::translate(&physical, &structures, &graded, &analysis),
+        Target::Sequential => {
+            cq_sequence_pull::translate(&physical, &structures, &graded, &analysis)
+        }
         Target::Tasks => cq_sequence_tasks::translate(&physical, &structures, &graded, &analysis),
     }
     .map_err(|error| {
@@ -81,13 +101,22 @@ pub fn translate_with_catalog(
             format!("{target:?} translation failed: {error}"),
         )
     })?;
-    let structures_analysis = cq_lang_sequence::structures::contract::check(&physical, &structures)?;
-    Ok((expression, output_is_canonical(&physical, &structures_analysis, &graded, &analysis)))
+    let structures_analysis =
+        cq_lang_sequence::structures::contract::check(&physical, &structures)?;
+    Ok((
+        expression,
+        output_is_canonical(&physical, &structures_analysis, &graded, &analysis),
+    ))
 }
 
 /// Whether the final answer stream has an explicit global canonical boundary.
 /// Partition-local canonicalization does not establish global uniqueness.
-fn output_is_canonical(physical: &Physical, structures_analysis: &cq_lang_sequence::structures::Analysis, program: &Program, analysis: &Analysis) -> bool {
+fn output_is_canonical(
+    physical: &Physical,
+    structures_analysis: &cq_lang_sequence::structures::Analysis,
+    program: &Program,
+    analysis: &Analysis,
+) -> bool {
     fn canonical(term: &Term, dimensions: usize, program: &Program, analysis: &Analysis) -> bool {
         match term {
             Term::Canon(_) => dimensions == 1,
@@ -148,7 +177,12 @@ fn output_is_canonical(physical: &Physical, structures_analysis: &cq_lang_sequen
 
 /// Compare translations on deterministic empty, full and sampled binary-domain
 /// databases. Use `assert_conformant_on` for an authored corpus database.
-pub fn assert_conformant(physical: &Physical, structures: &Structures, program: &Program, targets: &[Target]) {
+pub fn assert_conformant(
+    physical: &Physical,
+    structures: &Structures,
+    program: &Program,
+    targets: &[Target],
+) {
     for seed in [0, 1, 7] {
         let database = cq_testkit::databases::binary_relations(
             physical
@@ -163,7 +197,13 @@ pub fn assert_conformant(physical: &Physical, structures: &Structures, program: 
 }
 
 /// Compare translations using exactly one shared finite integer database.
-pub fn assert_conformant_on(physical: &Physical, structures: &Structures, program: &Program, targets: &[Target], database: &Database) {
+pub fn assert_conformant_on(
+    physical: &Physical,
+    structures: &Structures,
+    program: &Program,
+    targets: &[Target],
+    database: &Database,
+) {
     let borrowed: Vec<_> = database
         .iter()
         .map(|(name, rows)| {
@@ -208,7 +248,13 @@ pub fn assert_conformant_with_inputs(
             quote!(let #name: Vec<(#(#types,)*)> = vec![#(#values),*];)
         })
         .collect::<Vec<_>>();
-    assert_conformant_with_source(physical, structures, program, targets, &quote!(#(#declarations)*));
+    assert_conformant_with_source(
+        physical,
+        structures,
+        program,
+        targets,
+        &quote!(#(#declarations)*),
+    );
 }
 
 /// Execute a shared caller-authored input setup, for example the corpus's
@@ -228,7 +274,15 @@ pub fn assert_conformant_with_source(
             "cq_storage::sharded::FullKey",
         ),
     ]);
-    assert_conformant_with_runtime(physical, structures, program, targets, setup, &runtime, &Catalog::default());
+    assert_conformant_with_runtime(
+        physical,
+        structures,
+        program,
+        targets,
+        setup,
+        &runtime,
+        &Catalog::default(),
+    );
 }
 
 /// Reuse a rustc driver with the caller's exact linked provider dependencies.
@@ -252,8 +306,9 @@ pub fn assert_conformant_with_runtime(
     );
     let mut reference: Option<(Target, Vec<String>)> = None;
     for &target in targets {
-        let (expression, canonical) = translate_with_catalog(physical, structures, program, target, catalog)
-            .unwrap_or_else(|error| panic!("{error}"));
+        let (expression, canonical) =
+            translate_with_catalog(physical, structures, program, target, catalog)
+                .unwrap_or_else(|error| panic!("{error}"));
         let dependencies = if target == Target::Tasks {
             vec![
                 cq_testkit::rustc::linked_dependency::<cq_sequence_tasks::Config>(

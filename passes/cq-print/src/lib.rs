@@ -160,17 +160,13 @@ impl Context<'_> {
         id
     }
 
-    fn bind_owner(
-        &mut self,
-        id: &Ident,
-        ty: Option<TokenStream>,
-        value: TokenStream,
-    ) -> Stmt {
+    fn bind_owner(&mut self, id: &Ident, ty: Option<TokenStream>, value: TokenStream) -> Stmt {
         let annotation = ty.map(|ty| quote!(: #ty));
         if self.deferred_depth == 0 {
             syn::parse_quote!(let #id #annotation = #value;)
         } else {
-            self.deferred_owners.push(syn::parse_quote!(let #id #annotation;));
+            self.deferred_owners
+                .push(syn::parse_quote!(let #id #annotation;));
             syn::parse_quote!(#id = #value;)
         }
     }
@@ -247,7 +243,11 @@ impl<'a> Context<'a> {
     }
 
     /// Construct printer state from separate Physical/Structures programs and checked analysis.
-    pub fn new(physical: &'a physical::Program, module: &'a structures::Program, analysis: &'a structures::Analysis) -> Self {
+    pub fn new(
+        physical: &'a physical::Program,
+        module: &'a structures::Program,
+        analysis: &'a structures::Analysis,
+    ) -> Self {
         Self::capture_scope(physical, module, analysis, false, None)
     }
 
@@ -334,14 +334,20 @@ impl<'a> Context<'a> {
         }
         let mut positional_bases = positional_bases(analysis);
         positional_bases.extend(module.encoded.blocks.scans.values().map(|scan| {
-            module.encoded.obligations.sources[&scan.source].relation.clone()
+            module.encoded.obligations.sources[&scan.source]
+                .relation
+                .clone()
         }));
         for base in positional_bases {
             let host = &hosts[&base].value;
             let id = Self::positional_host(&base);
-            if module.encoded.blocks.scans.values().any(|scan| {
-                module.encoded.obligations.sources[&scan.source].relation == base
-            }) {
+            if module
+                .encoded
+                .blocks
+                .scans
+                .values()
+                .any(|scan| module.encoded.obligations.sources[&scan.source].relation == base)
+            {
                 statements.push(syn::parse_quote!(let #id = #host;));
             } else {
                 statements.push(syn::parse_quote!(let #id = { use ::cq_storage::PositionalRows as _; #host.positional_handle() };));
@@ -792,9 +798,11 @@ impl<'a> Context<'a> {
                         name,
                         span = proc_macro2::Span::mixed_site()
                     ));
-                    statements.push(
-                        self.bind_owner(&allocation, None, quote!(::cq_storage::retain_rows(#rows))),
-                    );
+                    statements.push(self.bind_owner(
+                        &allocation,
+                        None,
+                        quote!(::cq_storage::retain_rows(#rows)),
+                    ));
                 }
                 if self.infos[name].computed.is_empty() {
                     quote!(::core::iter::Iterator::copied(#rows.iter()))
@@ -810,8 +818,12 @@ impl<'a> Context<'a> {
             let ty = &provider.ty;
             let facts = self.analysis.facts(provider);
             let construction = provider.construction;
-            let statistics_builder = matches!(construction, structures::stats::Construction::Statistics(_));
-            let structures::stats::BuildDemand { rows: requested_rows, max_group } = construction.demand();
+            let statistics_builder =
+                matches!(construction, structures::stats::Construction::Statistics(_));
+            let structures::stats::BuildDemand {
+                rows: requested_rows,
+                max_group,
+            } = construction.demand();
             let columns: Vec<String> = levels.concat();
             let payload_columns = self.built_payload(name, levels);
             let stored_columns: Vec<_> = levels
@@ -875,28 +887,47 @@ impl<'a> Context<'a> {
             let bare = facts.build == structures::provider::Build::Inferred;
             // STR-JoinFilter records authored attached/borrowed/statistic choices.
             // Default projected filters retain main's ordinary build boundary.
-            let selected_filters: Vec<_> = self.analysis.join_filters.iter()
-                .flat_map(|(scan, filters)| filters.iter().enumerate()
-                    .map(move |(index, filter)| (scan.clone(), index, filter.clone())))
+            let selected_filters: Vec<_> = self
+                .analysis
+                .join_filters
+                .iter()
+                .flat_map(|(scan, filters)| {
+                    filters
+                        .iter()
+                        .enumerate()
+                        .map(move |(index, filter)| (scan.clone(), index, filter.clone()))
+                })
                 .filter(|(_, _, filter)| {
-                    if symbol_name(&filter.build) != name || levels.len() != 1 { return false; }
+                    if symbol_name(&filter.build) != name || levels.len() != 1 {
+                        return false;
+                    }
                     let covering = symbol_name(&filter.covering);
                     let (Operator::Probe(_, keyed) | Operator::Semi(_, keyed)) =
-                        &self.physical[&covering].operator else { unreachable!("checked cover") };
+                        &self.physical[&covering].operator
+                    else {
+                        unreachable!("checked cover")
+                    };
                     let mut covered: Vec<_> = keyed.columns.iter().map(symbol_name).collect();
                     let mut stored = columns.clone();
                     covered.sort();
                     stored.sort();
                     covered == stored
-                }).collect();
+                })
+                .collect();
             let mut attached_builder = quote!(());
             let mut attached_pattern = quote!(());
             let mut attached_owners = BTreeMap::new();
             for (scan, index, filter) in selected_filters.iter().rev() {
-                if !self.analysis.facts(&filter.provider).attached_filter { continue; }
+                if !self.analysis.facts(&filter.provider).attached_filter {
+                    continue;
+                }
                 let key = symbol_name(filter.key.columns.first().expect("checked scalar"));
-                let component = syn::Index::from(self.stored_key(name, &levels[0])
-                    .iter().position(|column| *column == key).expect("checked projection"));
+                let component = syn::Index::from(
+                    self.stored_key(name, &levels[0])
+                        .iter()
+                        .position(|column| *column == key)
+                        .expect("checked projection"),
+                );
                 let projection = if self.owned_key(name, &levels[0]) {
                     quote!(&__cq_key.#component)
                 } else {
@@ -914,7 +945,8 @@ impl<'a> Context<'a> {
                     |__cq_key: &(#(#key_types,)*)| #projection
                 ));
                 let attached = self.owner_ident(format_ident!(
-                    "{}_attached", self.join_filter_ident(scan, *index)
+                    "{}_attached",
+                    self.join_filter_ident(scan, *index)
                 ));
                 attached_owners.insert((scan.clone(), *index), attached.clone());
                 attached_builder = quote!((#builder, #attached_builder));
@@ -922,14 +954,17 @@ impl<'a> Context<'a> {
             }
             let finalize_filters = selected_filters.iter().any(|(_, _, filter)| {
                 let facts = self.analysis.facts(&filter.provider);
-                facts.attached_filter || (!facts.borrowed_filter
-                    && filter.policy.statistic().is_some())
+                facts.attached_filter
+                    || (!facts.borrowed_filter && filter.policy.statistic().is_some())
             });
             let routed = parts
                 .as_ref()
                 .and_then(|(_, _, providers, _)| providers.get(&ordinal));
             let build = if let Some(inner) = routed {
-                let inner_statistics_builder = matches!(inner.construction, structures::stats::Construction::Statistics(_));
+                let inner_statistics_builder = matches!(
+                    inner.construction,
+                    structures::stats::Construction::Statistics(_)
+                );
                 let inner = &inner.ty;
                 // Each shard builds the recorded inner provider; the outer
                 // provider is inferred from it, retaining the recorded routing
@@ -1015,32 +1050,32 @@ impl<'a> Context<'a> {
                             }
                         })
                     } else {
-                    let singleton_build = if inner_statistics_builder {
-                        quote!(<#inner as ::cq_storage::BuildWithStatistics<_>>::build_with_statistics::<#requested_rows, #max_group>(
-                            #singleton_rows
-                        ))
-                    } else {
+                        let singleton_build = if inner_statistics_builder {
+                            quote!(<#inner as ::cq_storage::BuildWithStatistics<_>>::build_with_statistics::<#requested_rows, #max_group>(
+                                #singleton_rows
+                            ))
+                        } else {
+                            quote!({
+                                let __cq_build_source = #singleton_rows;
+                                <#inner as ::cq_storage::Build<_>>::build(__cq_build_source)
+                            })
+                        };
                         quote!({
-                            let __cq_build_source = #singleton_rows;
-                            <#inner as ::cq_storage::Build<_>>::build(__cq_build_source)
+                            let __cq_router = #router;
+                            match (#parts).routed() {
+                                ::core::option::Option::None =>
+                                    ::cq_storage::sharded::Sharded::<_, _>::from_parts_with_router(
+                                        ::std::vec![#singleton_build],
+                                        __cq_router,
+                                    ),
+                                ::core::option::Option::Some(__cq_parts) =>
+                                    ::cq_storage::sharded::Sharded::<_, _>::build_from_parts_with_router(
+                                        __cq_parts,
+                                        |__cq_part| #part_build,
+                                        __cq_router,
+                                    ),
+                            }
                         })
-                    };
-                    quote!({
-                        let __cq_router = #router;
-                        match (#parts).routed() {
-                            ::core::option::Option::None =>
-                                ::cq_storage::sharded::Sharded::<_, _>::from_parts_with_router(
-                                    ::std::vec![#singleton_build],
-                                    __cq_router,
-                                ),
-                            ::core::option::Option::Some(__cq_parts) =>
-                                ::cq_storage::sharded::Sharded::<_, _>::build_from_parts_with_router(
-                                    __cq_parts,
-                                    |__cq_part| #part_build,
-                                    __cq_router,
-                                ),
-                        }
-                    })
                     }
                 } else if finalize_filters {
                     quote!(::cq_storage::sharded::Sharded::<_, _>::build_from_parts_with_router_and_sidecar::<_, #observer_key, _>(
@@ -1071,8 +1106,9 @@ impl<'a> Context<'a> {
                 })
             };
             let build = if routed.is_some() {
-                if let Some(accessor) = selected_filters.iter().find_map(|(_, _, filter)|
-                    filter.policy.statistic())
+                if let Some(accessor) = selected_filters
+                    .iter()
+                    .find_map(|(_, _, filter)| filter.policy.statistic())
                 {
                     if finalize_filters {
                         quote!({
@@ -1082,8 +1118,12 @@ impl<'a> Context<'a> {
                     } else {
                         quote!((#build).with_disjoint_key_count(|__cq_part| __cq_part.#accessor()))
                     }
-                } else { build }
-            } else { build };
+                } else {
+                    build
+                }
+            } else {
+                build
+            };
             let build = self.profile_build(&build_name, build);
             if finalize_filters {
                 let owned = self.owner_ident(format_ident!("{}_publication", structure));
@@ -1114,8 +1154,10 @@ impl<'a> Context<'a> {
             for (scan, index, filter) in &selected_filters {
                 let key = symbol_name(filter.key.columns.first().expect("checked key"));
                 let component = syn::Index::from(
-                    self.stored_key(name, &levels[0]).iter()
-                        .position(|column| *column == key).expect("checked projection"),
+                    self.stored_key(name, &levels[0])
+                        .iter()
+                        .position(|column| *column == key)
+                        .expect("checked projection"),
                 );
                 let id = self.join_filter_ident(scan, *index);
                 let value = if self.analysis.facts(&filter.provider).borrowed_filter {
@@ -1142,10 +1184,17 @@ impl<'a> Context<'a> {
                         |__cq_key| (#projected, ())
                     ));
                     let filter_name = format!("{name}.filter.{scan}.{key}.{index}");
-                    self.profile_label(&filter_name, "JOIN_FILTER_BUILD", &key, vec![build_name.clone()]);
+                    self.profile_label(
+                        &filter_name,
+                        "JOIN_FILTER_BUILD",
+                        &key,
+                        vec![build_name.clone()],
+                    );
                     let pairs = self.profile_inserting(&filter_name, pairs);
                     let filter_ty = &filter.provider.ty;
-                    let value = if self.analysis.facts(&filter.provider).build == structures::provider::Build::Inferred {
+                    let value = if self.analysis.facts(&filter.provider).build
+                        == structures::provider::Build::Inferred
+                    {
                         quote!({ use ::cq_storage::Build as _; #filter_ty::build(#pairs) })
                     } else {
                         quote!({
@@ -1173,11 +1222,13 @@ impl<'a> Context<'a> {
                                     )
                                 ).then(|| #value))
                             }
-                            structures::KeySource::KeyCount(_) => quote!(::cq_storage::selective_build(
+                            structures::KeySource::KeyCount(_) => {
+                                quote!(::cq_storage::selective_build(
                                 ::cq_storage::Keys::key_count(#structure),
                                 ::cq_storage::PositionalRows::len(#host),
                                 #percent,
-                            ).then(|| #value)),
+                            ).then(|| #value))
+                            }
                         }
                     }
                     None => quote!(::core::option::Option::Some(#value)),
@@ -1210,9 +1261,11 @@ impl<'a> Context<'a> {
                     structure,
                     span = proc_macro2::Span::mixed_site()
                 ));
-                statements.push(
-                    self.bind_owner(&allocation, None, quote!(::cq_storage::retain_keys(#structure))),
-                );
+                statements.push(self.bind_owner(
+                    &allocation,
+                    None,
+                    quote!(::cq_storage::retain_keys(#structure)),
+                ));
             }
             // A type lacking a trait a read uses on it fails at a one-line
             // call naming the trait, rather than inside a closure.
@@ -1249,14 +1302,13 @@ impl<'a> Context<'a> {
     /// Print the checked Structures construction protocol, without discovering
     /// statistics or interpreting provider declarations.
 
-    fn provider_build(
-        &self,
-        provider: &structures::Provider,
-        pairs: TokenStream,
-    ) -> TokenStream {
+    fn provider_build(&self, provider: &structures::Provider, pairs: TokenStream) -> TokenStream {
         let ty = &provider.ty;
         if let structures::stats::Construction::Statistics(demand) = provider.construction {
-            let structures::stats::BuildDemand { rows: requested_rows, max_group } = demand;
+            let structures::stats::BuildDemand {
+                rows: requested_rows,
+                max_group,
+            } = demand;
             quote!(<#ty as ::cq_storage::BuildWithStatistics<_>>::build_with_statistics::<#requested_rows, #max_group>(
                 #pairs
             ))
@@ -1302,7 +1354,9 @@ impl<'a> Context<'a> {
                         <#ty as ::cq_storage::Build<_>>::build(__cq_build_source)
                     })
                 }
-                structures::stats::Construction::Statistics(_) => self.provider_build(provider, pairs),
+                structures::stats::Construction::Statistics(_) => {
+                    self.provider_build(provider, pairs)
+                }
             };
             let build = self.profile_build(&build_name, construct);
             statements.extend(self.borrow_binding(&id, None, build));

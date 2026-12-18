@@ -21,7 +21,11 @@ macro_rules! payload {
     };
 }
 
-fn assert_plan(captured: &str, retained: bool, staged: bool) -> (ir::physical::Program, ir::Program) {
+fn assert_plan(
+    captured: &str,
+    retained: bool,
+    staged: bool,
+) -> (ir::physical::Program, ir::Program) {
     let (physical, program) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     let facts = ir::contract::check(&physical, &program).unwrap();
     assert_eq!(facts.built["r"].len(), 1);
@@ -217,7 +221,10 @@ fn named_pipeline_composes_and_executes() {
     );
 }
 
-fn single_key_source(ty: syn::Type, mode: proc_macro2::TokenStream) -> (ir::physical::Program, ir::Program) {
+fn single_key_source(
+    ty: syn::Type,
+    mode: proc_macro2::TokenStream,
+) -> (ir::physical::Program, ir::Program) {
     let physical = syn::parse2(quote! { physical {
         relation L(a:#ty); relation R(a:#ty,b:i64);
         l = pipe rename L {a -> x};
@@ -253,11 +260,15 @@ fn selection_is_checked_idempotent_and_preserves_defaults() {
             ir::contract::check(&physical, &target).unwrap().built["r"][0].1,
             syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
         );
-        assert_eq!(radix_spline_runs(&physical, &target, quote!()).unwrap(), target);
+        assert_eq!(
+            radix_spline_runs(&physical, &target, quote!()).unwrap(),
+            target
+        );
         // Recorded singleton layout selects the provider; rustc, not this
         // rewrite, establishes OrderKey for concrete keys and aliases.
         assert_eq!(
-            cq_rewrite_passes::invoke_structures(&physical, 
+            cq_rewrite_passes::invoke_structures(
+                &physical,
                 &source,
                 &syn::parse_quote!(cq_rewrites::radix_spline_runs),
                 quote!(),
@@ -283,7 +294,10 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         return p as answer(x,y,z);
     }};
     let composite = cq_structure_selection::compile(&physical).unwrap();
-    assert_eq!(radix_spline_runs(&physical, &composite, quote!()).unwrap(), composite);
+    assert_eq!(
+        radix_spline_runs(&physical, &composite, quote!()).unwrap(),
+        composite
+    );
     let physical = syn::parse_quote! { physical {
         relation L(a:i64); relation R(a:i64);
         l = pipe rename L {a -> x};
@@ -292,9 +306,15 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         return p as answer(x);
     }};
     let membership = cq_structure_selection::compile(&physical).unwrap();
-    assert_eq!(radix_spline_runs(&physical, &membership, quote!()).unwrap(), membership);
+    assert_eq!(
+        radix_spline_runs(&physical, &membership, quote!()).unwrap(),
+        membership
+    );
     let membership = cq_rewrite_passes::membership(&physical, &membership, quote!(r)).unwrap();
-    assert_eq!(radix_spline_runs(&physical, &membership, quote!()).unwrap(), membership);
+    assert_eq!(
+        radix_spline_runs(&physical, &membership, quote!()).unwrap(),
+        membership
+    );
     let physical = syn::parse_quote! { physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         l = pipe rename L {a -> a,b -> b};
@@ -321,9 +341,18 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         .declare(&cq_lang_structures::provider::base::declarations())
         .unwrap();
     ir::contract::check(&physical, &smallest).unwrap();
-    assert_eq!(radix_spline_runs(&physical, &smallest, quote!()).unwrap(), smallest);
-    assert_eq!(retain_lookups(&physical, &smallest, quote!()).unwrap(), smallest);
-    assert_eq!(expand_lookups(&physical, &smallest, quote!(32)).unwrap(), smallest);
+    assert_eq!(
+        radix_spline_runs(&physical, &smallest, quote!()).unwrap(),
+        smallest
+    );
+    assert_eq!(
+        retain_lookups(&physical, &smallest, quote!()).unwrap(),
+        smallest
+    );
+    assert_eq!(
+        expand_lookups(&physical, &smallest, quote!(32)).unwrap(),
+        smallest
+    );
 }
 
 #[test]
@@ -336,7 +365,10 @@ fn radix_payload_remains_an_exact_join_filter_source() {
     assert_eq!(candidates[0].build, "r");
     let filtered = cq_rewrite_passes::join_filter(&physical, &target, quote!(l)).unwrap();
     assert_eq!(
-        ir::contract::check(&physical, &filtered).unwrap().join_filters["l"].len(),
+        ir::contract::check(&physical, &filtered)
+            .unwrap()
+            .join_filters["l"]
+            .len(),
         1
     );
 }
@@ -464,7 +496,8 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
     // A spelling stating the layout itself, or a missing fact, is rejected.
     let mut spelled = program.clone();
     let mut authored = recorded.clone();
-    authored.provider.ty = syn::parse_quote!(::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>);
+    authored.provider.ty =
+        syn::parse_quote!(::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>);
     set(&mut spelled, authored);
     assert!(ir::contract::check(&physical, &spelled).is_err());
     let mut missing = program.clone();
@@ -473,7 +506,8 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
     set(&mut missing, absent);
     assert!(ir::contract::check(&physical, &missing).is_err());
     // Retype advice states the layout with the replacement provider.
-    let retyped = cq_rewrite_passes::retype(&physical, 
+    let retyped = cq_rewrite_passes::retype(
+        &physical,
         &program,
         quote!(r => @radix_spline_run as ::cq_storage::RadixSplineRun<_, _> supports [expand] items rows),
     )
@@ -483,7 +517,8 @@ fn recorded_item_layout_alone_prints_the_layout_argument() {
         syn::parse_quote!(@radix_spline_run as ::cq_storage::RadixSplineRun<_, _, ::std::vec::Vec<_>>)
     );
     assert!(
-        cq_rewrite_passes::retype(&physical, 
+        cq_rewrite_passes::retype(
+            &physical,
             &program,
             quote!(r => @radix_spline_run as ::cq_storage::RadixSplineRun<_, _> supports [expand]),
         )

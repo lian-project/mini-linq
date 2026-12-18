@@ -9,11 +9,14 @@ fn compile(cq: &cq::Program, source: &cq_lang_vo::Program) -> syn::Result<cq_lan
 }
 
 /// The seam check with the side table of the supplied VO's own lowering.
-fn check(cq: &cq::Program, source: &cq_lang_vo::Program, target: &cq_lang_ra::Program) -> syn::Result<()> {
+fn check(
+    cq: &cq::Program,
+    source: &cq_lang_vo::Program,
+    target: &cq_lang_ra::Program,
+) -> syn::Result<()> {
     let (_, steps) = cq_relational_lowering::compile(cq, source)?;
     cq_relational_lowering::check(cq, source, target, &steps)
 }
-
 
 fn elaborate(source: &str) -> (cq::Program, cq_lang_vo::Program, ra::Program) {
     let source: cq::Program = syn::parse_str(source).unwrap();

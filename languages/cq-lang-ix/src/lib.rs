@@ -47,7 +47,10 @@ pub mod kw {
 fn ordered_supply(join: &ra::BoundedJoin, heading: &BTreeSet<String>) -> SupplyKind {
     let ordinal = |v: &Ident| {
         let v = symbol_name(v);
-        heading.iter().position(|c| *c == v).expect("checked bounded field")
+        heading
+            .iter()
+            .position(|c| *c == v)
+            .expect("checked bounded field")
     };
     SupplyKind::Ordered {
         column: ordinal(&join.search.column),
@@ -110,34 +113,55 @@ pub fn read_demand<'a>(op: &'a ra::Operator, info: &ra::Analysis) -> Option<Dema
     use std::borrow::Cow;
     let (right, keys, supply) = match op {
         ra::Operator::Bounded(join) => (
-            &join.right, Cow::Owned(join.key.iter().map(symbol_name).collect()),
+            &join.right,
+            Cow::Owned(join.key.iter().map(symbol_name).collect()),
             ordered_supply(join, &info[&symbol_name(&join.right)].heading),
         ),
         // IX-Join: increasing logical ordinals in the right heading.
         ra::Operator::NaturalJoin(join) => (
-            &join.right, Cow::Borrowed(&info[&symbol_name(&join.left)].heading), SupplyKind::Stream,
+            &join.right,
+            Cow::Borrowed(&info[&symbol_name(&join.left)].heading),
+            SupplyKind::Stream,
         ),
         ra::Operator::Semijoin(join) => (
-            &join.right, Cow::Borrowed(&info[&symbol_name(&join.left)].heading), SupplyKind::Stream,
+            &join.right,
+            Cow::Borrowed(&info[&symbol_name(&join.left)].heading),
+            SupplyKind::Stream,
         ),
         ra::Operator::Anti(anti) => (
-            &anti.right, Cow::Owned(anti.columns.iter().map(symbol_name).collect()), SupplyKind::Stream,
+            &anti.right,
+            Cow::Owned(anti.columns.iter().map(symbol_name).collect()),
+            SupplyKind::Stream,
         ),
         // IX-Const: column equalities and membership supply constant keys.
-        ra::Operator::Select(s) => (&s.input, Cow::Owned(s.condition.point_columns()?), SupplyKind::Const),
+        ra::Operator::Select(s) => (
+            &s.input,
+            Cow::Owned(s.condition.point_columns()?),
+            SupplyKind::Const,
+        ),
         // IX-Other: no demand is introduced by other operators.
         _ => return None,
     };
-    let columns = info[&symbol_name(right)].heading.iter().enumerate()
-        .filter_map(|(i, c)| keys.contains(c).then_some(i)).collect();
-    Some(Demand { relation: right, signature: (symbol_name(right), columns, supply) })
+    let columns = info[&symbol_name(right)]
+        .heading
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| keys.contains(c).then_some(i))
+        .collect();
+    Some(Demand {
+        relation: right,
+        signature: (symbol_name(right), columns, supply),
+    })
 }
 
 /// Derive exact demands in first-use order from the checked RA program.
 pub fn demands<'a>(program: &'a ra::Program, info: &ra::Analysis) -> Vec<Demand<'a>> {
     let mut seen = BTreeSet::new();
     // IX-Reuse: only the first occurrence contributes a demand.
-    program.plan.definitions.iter()
+    program
+        .plan
+        .definitions
+        .iter()
         .filter_map(|d| read_demand(&d.operator, info))
         .filter(|d| seen.insert(d.signature.clone()))
         .collect()
@@ -171,19 +195,23 @@ pub fn read_requirements<'a>(
 fn matches_order(order: &Ordered, read: &ra::BoundedJoin, heading: &BTreeSet<String>) -> bool {
     use cq_syntax::constraint::Comparison::{Ge, Gt, Le, Lt};
     let names = |ordinal: &Column, field: &Ident| {
-        heading.iter().nth(ordinal.index as usize).is_some_and(|name| *name == symbol_name(field))
+        heading
+            .iter()
+            .nth(ordinal.index as usize)
+            .is_some_and(|name| *name == symbol_name(field))
     };
-    names(&order.column, &read.search.column) && match (&order.summary, &read.summary) {
-        (None, None) => true,
-        (Some(s), Some(field)) => {
-            let min = matches!(s.kind, SummaryKind::Min | SummaryKind::MinMax);
-            let max = matches!(s.kind, SummaryKind::Max | SummaryKind::MinMax);
-            names(&s.column, &field.column)
-                && min == field.bounds.iter().any(|b| matches!(b.op, Lt(_) | Le(_)))
-                && max == field.bounds.iter().any(|b| matches!(b.op, Gt(_) | Ge(_)))
+    names(&order.column, &read.search.column)
+        && match (&order.summary, &read.summary) {
+            (None, None) => true,
+            (Some(s), Some(field)) => {
+                let min = matches!(s.kind, SummaryKind::Min | SummaryKind::MinMax);
+                let max = matches!(s.kind, SummaryKind::Max | SummaryKind::MinMax);
+                names(&s.column, &field.column)
+                    && min == field.bounds.iter().any(|b| matches!(b.op, Lt(_) | Le(_)))
+                    && max == field.bounds.iter().any(|b| matches!(b.op, Gt(_) | Ge(_)))
+            }
+            _ => false,
         }
-        _ => false,
-    }
 }
 
 fn check_read_requirements<'a>(
@@ -220,7 +248,9 @@ fn check_read_requirements<'a>(
                 None,
                 None,
             ),
-            ra::Operator::Select(selection) => (&selection.input, None, Some(&selection.condition), None),
+            ra::Operator::Select(selection) => {
+                (&selection.input, None, Some(&selection.condition), None)
+            }
             _ => continue,
         };
         let point_columns = condition.and_then(|condition| condition.point_columns());
@@ -233,15 +263,22 @@ fn check_read_requirements<'a>(
             if requirement.relation != *relation {
                 return false;
             }
-            let exact_key = || stream_keys.as_ref().is_some_and(|keys| {
-                requirement.columns.iter().map(|column| column.index as usize)
-                    .eq(heading.iter().enumerate().filter_map(|(ordinal, column)| {
-                        keys.contains(column).then_some(ordinal)
-                    }))
-            });
+            let exact_key = || {
+                stream_keys.as_ref().is_some_and(|keys| {
+                    requirement
+                        .columns
+                        .iter()
+                        .map(|column| column.index as usize)
+                        .eq(heading.iter().enumerate().filter_map(|(ordinal, column)| {
+                            keys.contains(column).then_some(ordinal)
+                        }))
+                })
+            };
             match &requirement.supply {
                 Supply::Stream(_) => bounded.is_none() && exact_key(),
-                Supply::Ordered(order) => exact_key() && bounded.is_some_and(|r| matches_order(order, r, heading)),
+                Supply::Ordered(order) => {
+                    exact_key() && bounded.is_some_and(|r| matches_order(order, r, heading))
+                }
                 Supply::Const(_) => point_columns.as_ref().is_some_and(|keys| {
                     requirement.columns.iter().all(|column| {
                         heading

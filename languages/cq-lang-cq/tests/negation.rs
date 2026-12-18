@@ -59,7 +59,10 @@ fn negation_checks_written_scope_inputs_arity_and_term_grammar() {
         struct Q; relation R(a:i32); relation S(a:i32);
         answer(y) :- R(x), !S(y);
     };
-    assert!(cq::contract::check(&fresh).is_err(), "negation cannot introduce y");
+    assert!(
+        cq::contract::check(&fresh).is_err(),
+        "negation cannot introduce y"
+    );
 }
 
 #[test]

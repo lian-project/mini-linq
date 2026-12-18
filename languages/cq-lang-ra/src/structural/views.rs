@@ -40,7 +40,10 @@ impl Query {
                         arguments.push(*next);
                         *next += 1;
                     }
-                    facts.push(Fact { relation: Relation::Occurrence(occurrence), columns: arguments });
+                    facts.push(Fact {
+                        relation: Relation::Occurrence(occurrence),
+                        columns: arguments,
+                    });
                     heading
                 }
                 Kind::Project | Kind::Select => {
@@ -63,7 +66,10 @@ impl Query {
             if matches!(node.kind, Kind::Select) {
                 let input = &schedule.nodes[node.operands[0]];
                 let variable = |column: &Column| {
-                    input.heading.iter().find_map(|(name, c)| (c == column).then(|| heading[name]))
+                    input
+                        .heading
+                        .iter()
+                        .find_map(|(name, c)| (c == column).then(|| heading[name]))
                 };
                 for (a, b) in &node.equalities {
                     equalities.push((variable(a)?, variable(b)?));
@@ -71,7 +77,11 @@ impl Query {
                 for predicate in &node.predicates {
                     facts.push(Fact {
                         relation: Relation::Predicate(predicate.shape.clone()),
-                        columns: predicate.columns.iter().map(variable).collect::<Option<_>>()?,
+                        columns: predicate
+                            .columns
+                            .iter()
+                            .map(variable)
+                            .collect::<Option<_>>()?,
                     });
                 }
             }
@@ -81,43 +91,94 @@ impl Query {
         let mut facts = Vec::new();
         let mut equalities = Vec::new();
         let mut variables = 0;
-        let mut output = expand(schedule, schedule.output?, &mut facts, &mut equalities, &mut variables)?;
+        let mut output = expand(
+            schedule,
+            schedule.output?,
+            &mut facts,
+            &mut equalities,
+            &mut variables,
+        )?;
         let mut uf = UnionFind::new(variables);
-        for (a, b) in equalities { uf.union(a, b); }
-        for fact in &mut facts {
-            for column in &mut fact.columns { *column = uf.label(*column); }
+        for (a, b) in equalities {
+            uf.union(a, b);
         }
-        for column in output.values_mut() { *column = uf.label(*column); }
-        Some(Self { facts, output, variables })
+        for fact in &mut facts {
+            for column in &mut fact.columns {
+                *column = uf.label(*column);
+            }
+        }
+        for column in output.values_mut() {
+            *column = uf.label(*column);
+        }
+        Some(Self {
+            facts,
+            output,
+            variables,
+        })
     }
 
     fn maps_to(&self, target: &Self) -> bool {
-        if self.output.len() != target.output.len() { return false; }
+        if self.output.len() != target.output.len() {
+            return false;
+        }
         let mut mapping = vec![None; self.variables];
         for (name, &source) in &self.output {
-            let Some(&destination) = target.output.get(name) else { return false; };
-            if mapping[source].is_some_and(|previous| previous != destination) { return false; }
+            let Some(&destination) = target.output.get(name) else {
+                return false;
+            };
+            if mapping[source].is_some_and(|previous| previous != destination) {
+                return false;
+            }
             mapping[source] = Some(destination);
         }
-        let mut candidates: Vec<_> = self.facts.iter().map(|fact| {
-            (fact, target.facts.iter().filter(|other| other.relation == fact.relation && other.columns.len() == fact.columns.len()).collect::<Vec<_>>())
-        }).collect();
-        fn compatible(fact: &Fact, other: &Fact, mapping: &[Option<usize>]) -> bool {
-            fact.columns.iter().zip(&other.columns).enumerate().all(|(i, (&a, &b))| {
-                mapping[a].is_none_or(|previous| previous == b)
-                    && (0..i).all(|j| fact.columns[j] != a || other.columns[j] == b)
+        let mut candidates: Vec<_> = self
+            .facts
+            .iter()
+            .map(|fact| {
+                (
+                    fact,
+                    target
+                        .facts
+                        .iter()
+                        .filter(|other| {
+                            other.relation == fact.relation
+                                && other.columns.len() == fact.columns.len()
+                        })
+                        .collect::<Vec<_>>(),
+                )
             })
+            .collect();
+        fn compatible(fact: &Fact, other: &Fact, mapping: &[Option<usize>]) -> bool {
+            fact.columns
+                .iter()
+                .zip(&other.columns)
+                .enumerate()
+                .all(|(i, (&a, &b))| {
+                    mapping[a].is_none_or(|previous| previous == b)
+                        && (0..i).all(|j| fact.columns[j] != a || other.columns[j] == b)
+                })
         }
-        fn search(candidates: &mut [(&Fact, Vec<&Fact>)], mapping: &mut [Option<usize>], trail: &mut Vec<usize>) -> bool {
-            if candidates.is_empty() { return true; }
+        fn search(
+            candidates: &mut [(&Fact, Vec<&Fact>)],
+            mapping: &mut [Option<usize>],
+            trail: &mut Vec<usize>,
+        ) -> bool {
+            if candidates.is_empty() {
+                return true;
+            }
             // Choose the most constrained remaining view under the current
             // correlation. A fixed occurrence order can enumerate unrelated
             // witnesses exponentially before noticing a constrained join.
             let mut best = 0;
             let mut count = usize::MAX;
             for (index, (fact, options)) in candidates.iter().enumerate() {
-                let available = options.iter().filter(|other| compatible(fact, other, mapping)).count();
-                if available == 0 { return false; }
+                let available = options
+                    .iter()
+                    .filter(|other| compatible(fact, other, mapping))
+                    .count();
+                if available == 0 {
+                    return false;
+                }
                 if available < count {
                     best = index;
                     count = available;
@@ -126,7 +187,9 @@ impl Query {
             candidates.swap(0, best);
             let ((fact, options), rest) = candidates.split_first_mut().unwrap();
             for other in options.iter() {
-                if !compatible(fact, other, mapping) { continue; }
+                if !compatible(fact, other, mapping) {
+                    continue;
+                }
                 let mark = trail.len();
                 for (&a, &b) in fact.columns.iter().zip(&other.columns) {
                     if mapping[a].is_none() {
@@ -134,12 +197,20 @@ impl Query {
                         trail.push(a);
                     }
                 }
-                if search(rest, mapping, trail) { return true; }
-                for variable in trail.drain(mark..) { mapping[variable] = None; }
+                if search(rest, mapping, trail) {
+                    return true;
+                }
+                for variable in trail.drain(mark..) {
+                    mapping[variable] = None;
+                }
             }
             false
         }
-        search(&mut candidates, &mut mapping, &mut Vec::with_capacity(self.variables))
+        search(
+            &mut candidates,
+            &mut mapping,
+            &mut Vec::with_capacity(self.variables),
+        )
     }
 }
 

@@ -31,8 +31,8 @@ use cq_lang_vo as valuation;
 use proc_macro2::Span;
 use syn::LitInt;
 
-pub mod evidence;
 pub mod access;
+pub mod evidence;
 pub mod known;
 pub mod le;
 mod restrict;
@@ -99,8 +99,12 @@ impl Clause<'_> {
         self.atom.is_some() && !self.rust
     }
     fn window(&self, bound: &BTreeSet<String>, field: Option<&String>) -> bool {
-        !bound.is_empty() && self.windows.iter().any(|(v,p)| field.is_none_or(|f| f == v)
-            && !bound.contains(v) && p.as_ref().is_none_or(|p| bound.contains(p)))
+        !bound.is_empty()
+            && self.windows.iter().any(|(v, p)| {
+                field.is_none_or(|f| f == v)
+                    && !bound.contains(v)
+                    && p.as_ref().is_none_or(|p| bound.contains(p))
+            })
     }
     fn connected(&self, bound: &BTreeSet<String>) -> bool {
         self.provides.iter().any(|v| bound.contains(v)) || self.window(bound, None)
@@ -304,12 +308,14 @@ fn schedule<R: Ord>(
         .filter(|&c| ready(clauses, &provided, c))
         .min_by_key(|&c| rank(c, &provided))
     {
-        if connect_written && clauses[choice].is_atom()
+        if connect_written
+            && clauses[choice].is_atom()
             && !clauses[choice].provides.is_empty()
             && !clauses[choice].connected(&provided)
         {
             if let Some(connected) = pending.iter().copied().find(|&clause| {
-                clauses[clause].is_atom() && ready(clauses, &provided, clause)
+                clauses[clause].is_atom()
+                    && ready(clauses, &provided, clause)
                     && clauses[clause].connected(&provided)
             }) {
                 choice = connected;
@@ -343,12 +349,28 @@ fn prefix_rank<'a>(
             ));
             return (introduces, false, 0, priority, clause);
         }
-        let shared = facts.provides.iter().filter(|name| bound.contains(*name)).count();
+        let shared = facts
+            .provides
+            .iter()
+            .filter(|name| bound.contains(*name))
+            .count();
         let arity = match ranking {
             Ranking::Connected => 0,
             Ranking::MinArity => bound.len() + facts.provides.len() - shared,
         };
-        (introduces, true, if shared != 0 { 0 } else if facts.window(bound, None) { 1 } else { 2 }, arity, clause)
+        (
+            introduces,
+            true,
+            if shared != 0 {
+                0
+            } else if facts.window(bound, None) {
+                1
+            } else {
+                2
+            },
+            arity,
+            clause,
+        )
     }
 }
 
@@ -373,7 +395,13 @@ fn filtered_rank<'a>(
         let shared = facts.provides.iter().any(|v| bound.contains(v));
         (
             true,
-            if shared { 0 } else if facts.window(bound,None) { 1 } else { 2 },
+            if shared {
+                0
+            } else if facts.window(bound, None) {
+                1
+            } else {
+                2
+            },
             usize::from(filters.get(&clause).copied().unwrap_or(3)),
             clause,
         )
@@ -401,23 +429,39 @@ fn elimination(
                 .fold(order.len(), usize::min)
         })
         .collect();
-    let sequence = schedule(clauses, seed, |clause, bound| {
-        if clauses[clause].is_atom() {
-            let facts = &clauses[clause];
-            let shared = facts.provides.iter().any(|v| bound.contains(v));
-            (true, if shared { 0 } else if facts.window(bound,None) { 1 } else { 2 }, earliest[clause], clause)
-        } else {
-            (
-                false,
-                0,
-                usize::from(!matches!(
-                    clauses[clause].item,
-                    BodyItem::Constraint(_) | BodyItem::Negation(_)
-                )),
-                clause,
-            )
-        }
-    }, false);
+    let sequence = schedule(
+        clauses,
+        seed,
+        |clause, bound| {
+            if clauses[clause].is_atom() {
+                let facts = &clauses[clause];
+                let shared = facts.provides.iter().any(|v| bound.contains(v));
+                (
+                    true,
+                    if shared {
+                        0
+                    } else if facts.window(bound, None) {
+                        1
+                    } else {
+                        2
+                    },
+                    earliest[clause],
+                    clause,
+                )
+            } else {
+                (
+                    false,
+                    0,
+                    usize::from(!matches!(
+                        clauses[clause].item,
+                        BodyItem::Constraint(_) | BodyItem::Negation(_)
+                    )),
+                    clause,
+                )
+            }
+        },
+        false,
+    );
     (sequence, order)
 }
 
@@ -517,7 +561,10 @@ impl Fine<'_> {
             };
             self.waiting.retain(|&c| c != clause);
             if self.clauses[clause].is_atom() {
-                self.subatom(clause, self.clauses[clause].atom.as_ref().expect("atom heading"));
+                self.subatom(
+                    clause,
+                    self.clauses[clause].atom.as_ref().expect("atom heading"),
+                );
                 continue;
             }
             self.bound
@@ -614,22 +661,31 @@ fn fine(
     let mut remaining: Vec<&String> = variables.iter().collect();
     loop {
         plan.place_ready();
-        let Some(next) = remaining.iter().enumerate().filter(|(_, v)| {
-            plan.bound.contains(**v)
-                || !let_bound.contains(*v)
-                    && atoms.iter().any(|&clause| {
-                        clauses[clause].provides.contains(*v)
-                            && ready(clauses, &plan.provided, clause)
-                    })
-        }).min_by_key(|(position, v)| {
-            let connected = atoms.iter().any(|&clause| {
-                clauses[clause].provides.contains(*v)
-                    && ready(clauses, &plan.provided, clause)
-                    && (clauses[clause].provides.iter().any(|name| plan.provided.contains(name))
-                        || clauses[clause].window(&plan.provided, Some(v)))
-            });
-            (!connected, *position)
-        }).map(|(position, _)| position) else {
+        let Some(next) = remaining
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| {
+                plan.bound.contains(**v)
+                    || !let_bound.contains(*v)
+                        && atoms.iter().any(|&clause| {
+                            clauses[clause].provides.contains(*v)
+                                && ready(clauses, &plan.provided, clause)
+                        })
+            })
+            .min_by_key(|(position, v)| {
+                let connected = atoms.iter().any(|&clause| {
+                    clauses[clause].provides.contains(*v)
+                        && ready(clauses, &plan.provided, clause)
+                        && (clauses[clause]
+                            .provides
+                            .iter()
+                            .any(|name| plan.provided.contains(name))
+                            || clauses[clause].window(&plan.provided, Some(v)))
+                });
+                (!connected, *position)
+            })
+            .map(|(position, _)| position)
+        else {
             break;
         };
         let variable = remaining.remove(next);
@@ -645,8 +701,13 @@ fn fine(
                 .iter()
                 .copied()
                 .filter(|&c| ready(clauses, &plan.provided, c))
-                .min_by_key(|&c| !(clauses[c].provides.iter().any(|name| plan.provided.contains(name))
-                    || clauses[c].window(&plan.provided, Some(variable))))
+                .min_by_key(|&c| {
+                    !(clauses[c]
+                        .provides
+                        .iter()
+                        .any(|name| plan.provided.contains(name))
+                        || clauses[c].window(&plan.provided, Some(variable)))
+                })
         };
         if let Some(binder) = binder {
             plan.bound.insert(variable.clone());
@@ -787,7 +848,9 @@ fn drain_with(program: &mut valuation::Program, analysis: &valuation::Analysis) 
     fn scope(steps: &mut Vec<valuation::Step>, analysis: &valuation::Analysis) {
         for step in steps.iter_mut() {
             if let valuation::Step::Block(block, _) = step {
-                for (branch, facts) in block.branches.iter_mut()
+                for (branch, facts) in block
+                    .branches
+                    .iter_mut()
                     .zip(&analysis.branches[&block.source.clause()])
                 {
                     scope(&mut branch.steps, facts);
@@ -796,21 +859,27 @@ fn drain_with(program: &mut valuation::Program, analysis: &valuation::Analysis) 
         }
         // Formal rule O-EmptyCheck: omit a zero-column preliminary read
         // exactly when the same occurrence later introduces columns.
-        let mut order: Vec<_> = (0..steps.len()).filter(|&index| {
-            !matches!(&steps[index], valuation::Step::Atom(atom, _)
+        let mut order: Vec<_> = (0..steps.len())
+            .filter(|&index| {
+                !matches!(&steps[index], valuation::Step::Atom(atom, _)
                 if atom.variables().next().is_none()
                     && steps.iter().enumerate().skip(index + 1).any(|(later, step)|
                         matches!(step, valuation::Step::Atom(next, _)
                             if next.clause == atom.clause
                                 && !analysis.introduces[later].is_empty())))
-        }).collect();
+            })
+            .collect();
         let mut index = 0;
         steps.retain(|_| {
             let keep = order.binary_search(&index).is_ok();
             index += 1;
             keep
         });
-        let mut bound = analysis.provided_before.first().cloned().unwrap_or_default();
+        let mut bound = analysis
+            .provided_before
+            .first()
+            .cloned()
+            .unwrap_or_default();
         for position in 0..steps.len() {
             if !analysis.order[order[position]].preprocessing {
                 if let Some(next) = (position..steps.len()).find(|&next| {
@@ -1022,7 +1091,10 @@ pub fn resolve(source: Normal<'_>, selectors: &[OrderAtom]) -> syn::Result<Advic
         if full && !full_occurrences.insert(clause) {
             return Err(syn::Error::new_spanned(
                 &source.name,
-                format!("query `{}`: occurrence named twice in order advice", source.name),
+                format!(
+                    "query `{}`: occurrence named twice in order advice",
+                    source.name
+                ),
             ));
         }
         reads.push((clause, columns));
@@ -1079,7 +1151,10 @@ pub fn order_advised(source: Normal<'_>, advice: &Advice) -> valuation::Program 
     // occurrences retain the old written-priority completion.
     for (clause, facts) in clauses.iter().enumerate() {
         if facts.atom.is_some() && !named.contains(&clause) {
-            pending.push((clause, ordinary[clause].take().expect("unnamed source clause")));
+            pending.push((
+                clause,
+                ordinary[clause].take().expect("unnamed source clause"),
+            ));
         }
     }
     let mut waiting: BTreeSet<_> = clauses
@@ -1092,9 +1167,10 @@ pub fn order_advised(source: Normal<'_>, advice: &Advice) -> valuation::Program 
     let partial_advice = advice.reads.iter().any(|(_, columns)| columns.is_some());
     for (clause, step) in pending {
         let demand = partial_advice.then(|| match &step {
-            valuation::Step::Atom(atom, _) => {
-                atom.variables().map(|(_, v)| symbol_name(v)).collect::<BTreeSet<_>>()
-            }
+            valuation::Step::Atom(atom, _) => atom
+                .variables()
+                .map(|(_, v)| symbol_name(v))
+                .collect::<BTreeSet<_>>(),
             _ => clauses[clause].requires.clone(),
         });
         place_ready_advice(
@@ -1140,7 +1216,8 @@ pub fn check_advice(
     let analysis = valuation::contract::check(source, target)?;
     let mut first_partial = BTreeMap::new();
     for (clause, columns) in &advice.reads {
-        if let (BodyItem::Positive { atom }, Some(columns)) = (&source.query.body[*clause], columns) {
+        if let (BodyItem::Positive { atom }, Some(columns)) = (&source.query.body[*clause], columns)
+        {
             if columns.len() < atom.variables().count() {
                 first_partial.entry(*clause).or_insert(columns);
             }
@@ -1225,17 +1302,35 @@ fn compile_body(
     let query = &source.query;
     let mut clauses = clauses(&query.body, context);
     for item in &query.body {
-        let BodyItem::Constraint(c) = item else { continue };
+        let BodyItem::Constraint(c) = item else {
+            continue;
+        };
         valuation::access::comparisons(c, &mut |l, _, r| {
             use cq_syntax::constraint::Term;
-            for (x,e) in [(l,r),(r,l)] {
+            for (x, e) in [(l, r), (r, l)] {
                 let Term::Variable(v) = x else { continue };
                 let name = symbol_name(v);
-                let probe = if let Term::Variable(p) = e { Some(symbol_name(p)) } else { None };
+                let probe = if let Term::Variable(p) = e {
+                    Some(symbol_name(p))
+                } else {
+                    None
+                };
                 for clause in &mut clauses {
-                    let BodyItem::Positive { atom } = clause.item else { continue };
-                    let Some(i) = atom.args.iter().position(|arg| rust::variable(arg) == Some(v)) else { continue };
-                    if source.inputs().find(|r| r.name == atom.relation).is_some_and(|r| r.columns[i].domain.is_none()) {
+                    let BodyItem::Positive { atom } = clause.item else {
+                        continue;
+                    };
+                    let Some(i) = atom
+                        .args
+                        .iter()
+                        .position(|arg| rust::variable(arg) == Some(v))
+                    else {
+                        continue;
+                    };
+                    if source
+                        .inputs()
+                        .find(|r| r.name == atom.relation)
+                        .is_some_and(|r| r.columns[i].domain.is_none())
+                    {
                         clause.windows.push((name.clone(), probe.clone()));
                     }
                 }
@@ -1253,12 +1348,7 @@ fn compile_body(
                     .iter()
                     .flat_map(cq::hypergraph::LocalPredicate::restrictions),
             );
-            let sequence = schedule(
-                &clauses,
-                seed,
-                filtered_rank(&clauses, &filters),
-                false,
-            );
+            let sequence = schedule(&clauses, seed, filtered_rank(&clauses, &filters), false);
             let variables = binding_order(&clauses, &sequence);
             (sequence, variables)
         }
@@ -1268,9 +1358,7 @@ fn compile_body(
             (sequence, variables)
         }
         Heuristic::WrittenConnected => {
-            let sequence = schedule(
-                &clauses, seed, |clause, _| (false, false, 0, clause), true,
-            );
+            let sequence = schedule(&clauses, seed, |clause, _| (false, false, 0, clause), true);
             let variables = binding_order(&clauses, &sequence);
             (sequence, variables)
         }
@@ -1282,8 +1370,13 @@ fn compile_body(
                 // Formal rule O-FineHoldingOrder: Fix Fine's auxiliary holding order without the whole-occurrence introduction component.
                 |clause, bound| {
                     let (introduces, atom, disconnected, arity, position) = rank(clause, bound);
-                    (options.split == Split::Coarse && introduces,
-                        atom, disconnected, arity, position)
+                    (
+                        options.split == Split::Coarse && introduces,
+                        atom,
+                        disconnected,
+                        arity,
+                        position,
+                    )
                 },
                 false,
             );
@@ -1299,7 +1392,10 @@ fn compile_body(
     if options.heuristic == Heuristic::Elimination && options.split == Split::Fine {
         variables.reverse();
     }
-    let written_preference = matches!(options.heuristic, Heuristic::Written | Heuristic::WrittenConnected);
+    let written_preference = matches!(
+        options.heuristic,
+        Heuristic::Written | Heuristic::WrittenConnected
+    );
     if options.split == Split::Fine && !written_preference {
         // Enumerate every alias of a relational variable before the next
         // variable class. Normalization must not erase generic-join checks

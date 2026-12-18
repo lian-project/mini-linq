@@ -128,13 +128,13 @@ pub struct Configuration {
     pub print_input: Option<PrintInput>,
     pub surface: Vec<Invocation>,
 }
- /// Print the named program, not a resolved queue: the owning roles must
- /// survive replay even if an extension renames or inserts invocations.
- impl quote::ToTokens for Configuration {
-     fn to_tokens(&self, out: &mut proc_macro2::TokenStream) {
-         use quote::quote;
-         let mut body = proc_macro2::TokenStream::new();
-         macro_rules! phase {
+/// Print the named program, not a resolved queue: the owning roles must
+/// survive replay even if an extension renames or inserts invocations.
+impl quote::ToTokens for Configuration {
+    fn to_tokens(&self, out: &mut proc_macro2::TokenStream) {
+        use quote::quote;
+        let mut body = proc_macro2::TokenStream::new();
+        macro_rules! phase {
              ($field:ident) => {
                  if let Some(value) = &self.$field {
                      body.extend(quote!($field = #value;));
@@ -147,28 +147,28 @@ pub struct Configuration {
                  }
              };
          }
-         phase!([surface]);
-         phase!(plan);
-         phase!(ix);
-         phase!(lower);
-         phase!([physical]);
-         phase!(select);
-         phase!([structures]);
-         phase!(represent);
-         phase!(stage);
-         phase!(sequence);
-         phase!([decompose]);
-         phase!(grade);
-         if let Some(language) = self.print_input {
-             body.extend(match language {
-                 PrintInput::Structures => quote!(print_input = structures;),
-                 PrintInput::Sequence => quote!(print_input = sequence;),
-             });
-         }
-         phase!(print);
-         out.extend(quote!(pipeline { #body }));
-     }
- }
+        phase!([surface]);
+        phase!(plan);
+        phase!(ix);
+        phase!(lower);
+        phase!([physical]);
+        phase!(select);
+        phase!([structures]);
+        phase!(represent);
+        phase!(stage);
+        phase!(sequence);
+        phase!([decompose]);
+        phase!(grade);
+        if let Some(language) = self.print_input {
+            body.extend(match language {
+                PrintInput::Structures => quote!(print_input = structures;),
+                PrintInput::Sequence => quote!(print_input = sequence;),
+            });
+        }
+        phase!(print);
+        out.extend(quote!(pipeline { #body }));
+    }
+}
 impl Parse for Configuration {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         input.parse::<kw::pipeline>()?;
@@ -264,7 +264,8 @@ impl Configuration {
             ));
         }
         let mut passes = self.decompose;
-        let missing = || syn::Error::new(proc_macro2::Span::call_site(), "missing pipeline default");
+        let missing =
+            || syn::Error::new(proc_macro2::Span::call_site(), "missing pipeline default");
         passes.push(self.plan.or(defaults.plan).ok_or_else(missing)?);
         let decomposed = passes.len();
         passes.push(self.grade.or(defaults.grade).ok_or_else(missing)?);
@@ -276,17 +277,23 @@ impl Configuration {
                 Boundary::Decompose => decomposed,
                 Boundary::Grade => graded,
                 Boundary::Rust => passes.len(),
-                _ => return Err(syn::Error::new_spanned(
-                    receiver,
-                    "boundary precedes complete Sequence input",
-                )),
+                _ => {
+                    return Err(syn::Error::new_spanned(
+                        receiver,
+                        "boundary precedes complete Sequence input",
+                    ));
+                }
             };
             passes.truncate(cutoff);
             Some(receiver)
         } else {
             None
         };
-        Ok(Pipeline { passes, observer, ..Pipeline::default() })
+        Ok(Pipeline {
+            passes,
+            observer,
+            ..Pipeline::default()
+        })
     }
 
     /// Formal rule ST-Endpoint: Terminal routing consumes the declared input language, never the macro path.
@@ -394,6 +401,10 @@ impl Configuration {
         } else {
             None
         };
-        Ok(Pipeline { passes, observer, ..Pipeline::default() })
+        Ok(Pipeline {
+            passes,
+            observer,
+            ..Pipeline::default()
+        })
     }
 }

@@ -27,11 +27,22 @@ impl Default for CsvOptions {
 impl CsvOptions {
     pub(crate) fn check(&self, file: &Path) -> Result<()> {
         if self.batch_size == 0 {
-            return Err(Error::new(file, 0, "<options>", "0", "batch size must be positive"));
+            return Err(Error::new(
+                file,
+                0,
+                "<options>",
+                "0",
+                "batch size must be positive",
+            ));
         }
         if !self.delimiter.is_ascii() || matches!(self.delimiter, 0 | b'\r' | b'\n' | b'"') {
-            return Err(Error::new(file, 0, "<options>", self.delimiter.to_string(),
-                "delimiter must be an ASCII byte other than NUL, a quote or a newline"));
+            return Err(Error::new(
+                file,
+                0,
+                "<options>",
+                self.delimiter.to_string(),
+                "delimiter must be an ASCII byte other than NUL, a quote or a newline",
+            ));
         }
         Ok(())
     }
@@ -80,11 +91,7 @@ impl<S> Csv<S> {
 }
 
 impl<'a> CsvReader<'a> {
-    pub(crate) fn open(
-        path: &Path,
-        options: CsvOptions,
-        columns: &'a [&'a str],
-    ) -> Result<Self> {
+    pub(crate) fn open(path: &Path, options: CsvOptions, columns: &'a [&'a str]) -> Result<Self> {
         let file = path;
         options.check(file)?;
         let input = File::open(file)
@@ -236,11 +243,23 @@ enum RecordReader {
 impl RecordReader {
     fn read_record(&mut self, file: &Path, record: &mut csv::StringRecord) -> Result<bool> {
         match self {
-            Self::Csv(reader) => reader.read_record(record).map_err(|error| csv_error(file, error)),
-            Self::LiteralTabs { reader, line, position } => loop {
+            Self::Csv(reader) => reader
+                .read_record(record)
+                .map_err(|error| csv_error(file, error)),
+            Self::LiteralTabs {
+                reader,
+                line,
+                position,
+            } => loop {
                 line.clear();
                 let bytes = reader.read_line(line).map_err(|error| {
-                    Error::new(file, position.line(), "<record>", "<unreadable>", error.to_string())
+                    Error::new(
+                        file,
+                        position.line(),
+                        "<record>",
+                        "<unreadable>",
+                        error.to_string(),
+                    )
                 })?;
                 if bytes == 0 {
                     return Ok(false);

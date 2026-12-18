@@ -24,11 +24,7 @@ pub(super) fn check(
 /// Compare independently named programs through the inverse of dead expansion.
 /// Every exposed support is first certified by the forward law's source-side
 /// demand check; the final structural comparison still preserves witness wiring.
-fn check_inverse_dead_expansion(
-    source: &Structure,
-    target: &Program,
-    atoms: &mut Atoms,
-) -> bool {
+fn check_inverse_dead_expansion(source: &Structure, target: &Program, atoms: &mut Atoms) -> bool {
     if source.nodes.iter().any(|node| {
         !matches!(
             node.kind,
@@ -97,9 +93,11 @@ fn check_absorption(source: &Program, target: &Program, atoms: &mut Atoms) -> bo
     let mut current = source.clone();
     loop {
         if current.plan.definitions.len() == targets.len()
-            && current.plan.definitions.iter().all(|d| {
-                targets.get(&symbol_name(&d.result)) == Some(&d)
-            })
+            && current
+                .plan
+                .definitions
+                .iter()
+                .all(|d| targets.get(&symbol_name(&d.result)) == Some(&d))
         {
             return true;
         }
@@ -156,7 +154,9 @@ fn check_absorption(source: &Program, target: &Program, atoms: &mut Atoms) -> bo
         }) else {
             return false;
         };
-        let base = current.plan.definitions[schedule.nodes[index].operands[0]].result.clone();
+        let base = current.plan.definitions[schedule.nodes[index].operands[0]]
+            .result
+            .clone();
         apply_rewrite(&mut current, index, Rewrite::Bypass(base));
         let mut live = vec![false; schedule.nodes.len()];
         live[output] = true;
@@ -521,7 +521,9 @@ impl Proof<'_> {
             {
                 return false;
             }
-            let (1, consumer) = uses[previous] else { return false };
+            let (1, consumer) = uses[previous] else {
+                return false;
+            };
             let Some(next) = self.schedule.nodes.get(consumer) else {
                 return false;
             };

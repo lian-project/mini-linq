@@ -982,11 +982,7 @@ fn compiled_declared_column_reads_native_source_rows_without_fallback() {
     assert_eq!(result, [(10, 7, 100), (11, 7, 101), (20, 8, 200)]);
     assert_eq!(
         *visits.borrow(),
-        [
-            (10, 7, 100),
-            (11, 7, 101),
-            (20, 8, 200),
-        ]
+        [(10, 7, 100), (11, 7, 101), (20, 8, 200),]
     );
     assert_eq!((owner.scans.get(), owner.reads.get()), (0, left.len()));
 }

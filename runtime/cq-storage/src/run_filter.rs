@@ -45,7 +45,8 @@ impl<'a, S: RunFilterSource + ?Sized, K: Ord + ?Sized> RunFilterView<'a, S, K> {
         crate::count!(lookups);
         self.source.key_runs().any(|keys| {
             let slot = keys.partition_point(|stored| (self.project)(stored) < key);
-            keys.get(slot).is_some_and(|stored| (self.project)(stored) == key)
+            keys.get(slot)
+                .is_some_and(|stored| (self.project)(stored) == key)
         })
     }
 
@@ -53,10 +54,12 @@ impl<'a, S: RunFilterSource + ?Sized, K: Ord + ?Sized> RunFilterView<'a, S, K> {
     #[inline]
     pub fn any_in(&self, lo: &K, hi: &K) -> bool {
         crate::count!(lookups);
-        lo <= hi && self.source.key_runs().any(|keys| {
-            let slot = keys.partition_point(|stored| (self.project)(stored) < lo);
-            keys.get(slot).is_some_and(|stored| (self.project)(stored) <= hi)
-        })
+        lo <= hi
+            && self.source.key_runs().any(|keys| {
+                let slot = keys.partition_point(|stored| (self.project)(stored) < lo);
+                keys.get(slot)
+                    .is_some_and(|stored| (self.project)(stored) <= hi)
+            })
     }
 }
 
@@ -76,9 +79,7 @@ impl<S: RunFilterSource + ?Sized, K: Ord + ?Sized, Q: std::borrow::Borrow<K>>
 /// An unavailable or abandoned view is identity, including for block pruning.
 pub struct RunFilterPredicate<'a, P: ?Sized>(pub Option<&'a P>);
 
-impl<K, P: crate::ReadPredicate<K> + ?Sized> crate::ReadPredicate<K>
-    for RunFilterPredicate<'_, P>
-{
+impl<K, P: crate::ReadPredicate<K> + ?Sized> crate::ReadPredicate<K> for RunFilterPredicate<'_, P> {
     #[inline]
     fn is_identity(&self) -> bool {
         self.0.is_none_or(|filter| filter.is_identity())
@@ -116,7 +117,11 @@ mod tests {
         let view = RunFilterView::new(&run, |key| key.0);
         assert!(crate::ReadPredicate::test(&view, &Key(7)));
         assert!(!crate::ReadPredicate::test(&view, &Key(8)));
-        assert!(crate::ReadPredicate::any_in(&view, &Key(i64::MIN), &Key(i64::MIN)));
+        assert!(crate::ReadPredicate::any_in(
+            &view,
+            &Key(i64::MIN),
+            &Key(i64::MIN)
+        ));
         assert!(!crate::ReadPredicate::any_in(&view, &Key(8), &Key(9)));
         let owned = [String::from("alpha"), String::from("omega")];
         let view = RunFilterView::new(owned.as_slice(), |key| key.as_str());
@@ -127,7 +132,7 @@ mod tests {
     #[test]
     fn optional_run_predicate_preserves_identity_and_exact_intervals() {
         use crate::ReadPredicate;
-        let run = SortedRun::from_pairs([((1, ), ()), ((5, ), ())], NoDense);
+        let run = SortedRun::from_pairs([((1,), ()), ((5,), ())], NoDense);
         let view = RunFilterView::new(&run, |key| &key.0);
         let mut predicate = RunFilterPredicate(Some(&view));
         assert!(!ReadPredicate::<i32>::is_identity(&predicate));
@@ -154,7 +159,10 @@ mod tests {
         for key in 0..11 {
             assert_eq!(view.test(&key), [1, 5, 9].contains(&key));
             for hi in 0..11 {
-                assert_eq!(view.any_in(&key, &hi), [1, 5, 9].iter().any(|k| key <= *k && *k <= hi));
+                assert_eq!(
+                    view.any_in(&key, &hi),
+                    [1, 5, 9].iter().any(|k| key <= *k && *k <= hi)
+                );
             }
         }
     }
@@ -163,7 +171,12 @@ mod tests {
     fn exact_filters_match_occurrence_oracle_for_empty_extreme_and_skewed_inputs() {
         for seed in 0_u64..32 {
             let mut input: Vec<_> = (0..seed * 7)
-                .map(|i| (((i.wrapping_mul(6364136223846793005) ^ seed) % 31) as i64 - 15, i))
+                .map(|i| {
+                    (
+                        ((i.wrapping_mul(6364136223846793005) ^ seed) % 31) as i64 - 15,
+                        i,
+                    )
+                })
                 .collect();
             if seed != 0 {
                 input.extend([(i64::MIN, 0), (i64::MAX, 0)]);
@@ -180,11 +193,25 @@ mod tests {
             let radix_view = RunFilterView::new(&radix, |key| &key.0);
             let probes: Vec<_> = [i64::MIN, i64::MAX].into_iter().chain(-20..=20).collect();
             for &lo in &probes {
-                assert_eq!(radix_view.test(&lo), input.iter().any(|&(key, _)| key == lo));
-                assert_eq!(sorted_view.test(&lo), input[..sorted_len].iter().any(|&(key, _)| key == lo));
+                assert_eq!(
+                    radix_view.test(&lo),
+                    input.iter().any(|&(key, _)| key == lo)
+                );
+                assert_eq!(
+                    sorted_view.test(&lo),
+                    input[..sorted_len].iter().any(|&(key, _)| key == lo)
+                );
                 for &hi in &probes {
-                    assert_eq!(radix_view.any_in(&lo, &hi), input.iter().any(|&(key, _)| lo <= key && key <= hi));
-                    assert_eq!(sorted_view.any_in(&lo, &hi), input[..sorted_len].iter().any(|&(key, _)| lo <= key && key <= hi));
+                    assert_eq!(
+                        radix_view.any_in(&lo, &hi),
+                        input.iter().any(|&(key, _)| lo <= key && key <= hi)
+                    );
+                    assert_eq!(
+                        sorted_view.any_in(&lo, &hi),
+                        input[..sorted_len]
+                            .iter()
+                            .any(|&(key, _)| lo <= key && key <= hi)
+                    );
                 }
             }
         }
@@ -209,20 +236,32 @@ mod tests {
                 self.seen
             }
         }
-        let input = [((7, ), 1), ((3, ), 2), ((7, ), 1), ((i64::MIN, ), 0)];
+        let input = [((7,), 1), ((3,), 2), ((7,), 1), ((i64::MIN,), 0)];
         let consumed = std::cell::Cell::new(0);
-        let source = input.into_iter().inspect(|_| consumed.set(consumed.get() + 1));
+        let source = input
+            .into_iter()
+            .inspect(|_| consumed.set(consumed.get() + 1));
         let (sorted, seen) = SortedRun::<_, _, NoDense>::build_with_sidecar::<true, true>(
-            source, Observed { consumed: &consumed, seen: 0 },
+            source,
+            Observed {
+                consumed: &consumed,
+                seen: 0,
+            },
         );
         assert_eq!(seen, input.len());
         assert_eq!(sorted.stat_rows(), Some(4));
         assert_eq!(sorted.stat_keys(), Some(3));
         assert_eq!(sorted.stat_max_group(), Some(2));
         consumed.set(0);
-        let source = input.into_iter().inspect(|_| consumed.set(consumed.get() + 1));
+        let source = input
+            .into_iter()
+            .inspect(|_| consumed.set(consumed.get() + 1));
         let (radix, seen) = RadixSplineRun::<_, _>::build_with_sidecar::<true, true>(
-            source, Observed { consumed: &consumed, seen: 0 },
+            source,
+            Observed {
+                consumed: &consumed,
+                seen: 0,
+            },
         );
         assert_eq!(seen, input.len());
         assert_eq!(radix.stat_rows(), Some(4));
@@ -249,10 +288,12 @@ mod tests {
 
         let input = [(7, 1), (3, 2), (7, 1), (i64::MIN, 0)];
         let (sorted, sorted_keys) = SortedRun::<_, _>::build_with_sidecar::<true, false>(
-            input.into_iter(), SeenKeys(Vec::new()),
+            input.into_iter(),
+            SeenKeys(Vec::new()),
         );
         let (radix, radix_keys) = RadixSplineRun::<_, _>::build_with_sidecar::<true, false>(
-            input.into_iter(), SeenKeys(Vec::new()),
+            input.into_iter(),
+            SeenKeys(Vec::new()),
         );
         let expected: Vec<_> = input.iter().map(|pair| pair.0).collect();
         assert_eq!(sorted_keys, expected);
@@ -268,8 +309,14 @@ mod tests {
         for lo in [i64::MIN, 2, 3, 4, 7, 8, i64::MAX] {
             assert_eq!(sorted_view.test(&lo), input.iter().any(|pair| pair.0 == lo));
             assert_eq!(radix_view.test(&lo), input.iter().any(|pair| pair.0 == lo));
-            assert_eq!(sorted_view.any_in(&lo, &7), input.iter().any(|pair| lo <= pair.0 && pair.0 <= 7));
-            assert_eq!(radix_view.any_in(&lo, &7), input.iter().any(|pair| lo <= pair.0 && pair.0 <= 7));
+            assert_eq!(
+                sorted_view.any_in(&lo, &7),
+                input.iter().any(|pair| lo <= pair.0 && pair.0 <= 7)
+            );
+            assert_eq!(
+                radix_view.any_in(&lo, &7),
+                input.iter().any(|pair| lo <= pair.0 && pair.0 <= 7)
+            );
         }
         assert_eq!(sorted.stat_max_group(), None);
         assert_eq!(radix.stat_max_group(), None);

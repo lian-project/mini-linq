@@ -333,7 +333,14 @@ fn collected_csv_is_a_set_across_batch_boundaries() {
     let file = FileFixture::csv("3\n1\n3\n2\n1\n");
     for batch_size in [1, 2, 64] {
         assert_eq!(
-            read_csv::<Ids>(&file.0, CsvOptions { batch_size, ..Default::default() }).unwrap(),
+            read_csv::<Ids>(
+                &file.0,
+                CsvOptions {
+                    batch_size,
+                    ..Default::default()
+                }
+            )
+            .unwrap(),
             [(1,), (2,), (3,)],
         );
     }
@@ -508,7 +515,10 @@ mod parquet_tests {
                 file: file.0.file_name().unwrap().to_str().unwrap().into(),
                 sha256: set_manifest::file_sha256(&file.0).unwrap(),
                 set: "verified".into(),
-                verified_keys: keys.iter().map(|key| key.iter().map(|name| (*name).into()).collect()).collect(),
+                verified_keys: keys
+                    .iter()
+                    .map(|key| key.iter().map(|name| (*name).into()).collect())
+                    .collect(),
             }],
         };
         std::fs::write(&manifest.0, serde_json::to_vec(&value).unwrap()).unwrap();
@@ -530,7 +540,10 @@ mod parquet_tests {
         unverified["files"][0]["set"] = serde_json::json!("unverified");
         std::fs::write(&manifest.0, serde_json::to_vec(&unverified).unwrap()).unwrap();
         assert_eq!(load(), [(1,), (2,), (3,)]);
-        unverified["files"][0].as_object_mut().unwrap().remove("set");
+        unverified["files"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("set");
         std::fs::write(&manifest.0, serde_json::to_vec(&unverified).unwrap()).unwrap();
         assert_eq!(load(), [(1,), (2,), (3,)]);
         let mut stale: serde_json::Value = serde_json::from_slice(&original).unwrap();
@@ -564,11 +577,24 @@ mod parquet_tests {
     #[test]
     fn full_heading_and_omitted_keys_do_not_certify_duplicate_projection() {
         let file = write(
-            vec![Field::new("id", DataType::Int64, false), Field::new("serial", DataType::Int64, false)],
-            vec![Arc::new(Int64Array::from(vec![2, 1, 2])), Arc::new(Int64Array::from(vec![10, 11, 12]))],
+            vec![
+                Field::new("id", DataType::Int64, false),
+                Field::new("serial", DataType::Int64, false),
+            ],
+            vec![
+                Arc::new(Int64Array::from(vec![2, 1, 2])),
+                Arc::new(Int64Array::from(vec![10, 11, 12])),
+            ],
         );
         let manifest = certificate(&file, &[&["id", "serial"]]);
-        let load = || Loader::<Ids>::parquet_with_manifest(&file.0, ParquetOptions { batch_size: 1 }, &manifest.0).unwrap();
+        let load = || {
+            Loader::<Ids>::parquet_with_manifest(
+                &file.0,
+                ParquetOptions { batch_size: 1 },
+                &manifest.0,
+            )
+            .unwrap()
+        };
         assert_eq!(load(), [(1,), (2,)]);
         write_certificate(&manifest, &file, &[&["serial"]]);
         assert_eq!(load(), [(1,), (2,)]);
@@ -580,12 +606,19 @@ mod parquet_tests {
     #[test]
     fn key_certificate_survives_projection_that_retains_key() {
         let file = write(
-            vec![Field::new("id", DataType::Int64, false), Field::new("payload", DataType::Int64, false)],
-            vec![Arc::new(Int64Array::from(vec![3, 1, 2])), Arc::new(Int64Array::from(vec![7, 7, 7]))],
+            vec![
+                Field::new("id", DataType::Int64, false),
+                Field::new("payload", DataType::Int64, false),
+            ],
+            vec![
+                Arc::new(Int64Array::from(vec![3, 1, 2])),
+                Arc::new(Int64Array::from(vec![7, 7, 7])),
+            ],
         );
         let manifest = certificate(&file, &[&["id"]]);
         assert_eq!(
-            Loader::<Ids>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0).unwrap(),
+            Loader::<Ids>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0)
+                .unwrap(),
             [(3,), (1,), (2,)]
         );
     }
@@ -597,9 +630,11 @@ mod parquet_tests {
             vec![Arc::new(Int64Array::from(Vec::<i64>::new()))],
         );
         let manifest = certificate(&file, &[&["id"]]);
-        assert!(Loader::<Ids>::parquet_with_manifest(
-            &file.0, ParquetOptions::default(), &manifest.0,
-        ).unwrap().is_empty());
+        assert!(
+            Loader::<Ids>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0,)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -610,7 +645,8 @@ mod parquet_tests {
         );
         let manifest = certificate(&file, &[&["id"]]);
         assert_eq!(
-            Loader::<Ids>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0).unwrap(),
+            Loader::<Ids>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0)
+                .unwrap(),
             [(1,), (2,)]
         );
         struct Collapsed;
@@ -622,7 +658,12 @@ mod parquet_tests {
             }
         }
         assert_eq!(
-            Loader::<Collapsed>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0).unwrap(),
+            Loader::<Collapsed>::parquet_with_manifest(
+                &file.0,
+                ParquetOptions::default(),
+                &manifest.0
+            )
+            .unwrap(),
             [(0,)]
         );
     }
@@ -633,7 +674,8 @@ mod parquet_tests {
         type Row = (i64, StringCode, Date, Decimal, bool);
         type Source = Typed;
         type State = cq_load::StringInterner;
-        const KEY_COLUMNS: &'static [(&'static str, Option<cq_load::set_manifest::KeyEncoding>)] = Typed::KEY_COLUMNS;
+        const KEY_COLUMNS: &'static [(&'static str, Option<cq_load::set_manifest::KeyEncoding>)] =
+            Typed::KEY_COLUMNS;
 
         fn state() -> Self::State {
             Self::State::default()
@@ -692,18 +734,31 @@ mod parquet_tests {
                 Arc::new(Int64Array::from(vec![2, 1])),
                 Arc::new(StringArray::from(vec!["z", "a"])),
                 Arc::new(Date32Array::from(vec![0, 0])),
-                Arc::new(Decimal128Array::from(vec![100, 100]).with_precision_and_scale(18, 2).unwrap()),
+                Arc::new(
+                    Decimal128Array::from(vec![100, 100])
+                        .with_precision_and_scale(18, 2)
+                        .unwrap(),
+                ),
                 Arc::new(BooleanArray::from(vec![true, true])),
             ],
         );
         let manifest = certificate(&file, &[&["name"]]);
         let mut dictionaries = Dictionaries::default();
         let rows = Loader::<InternedTyped>::parquet_interned_with_manifest(
-            &file.0, ParquetOptions { batch_size: 1 }, &mut dictionaries, &manifest.0,
-        ).unwrap();
-        assert_eq!(rows.iter().map(|row| (row.0, row.1)).collect::<Vec<_>>(), [(2, StringCode(1)), (1, StringCode(0))]);
+            &file.0,
+            ParquetOptions { batch_size: 1 },
+            &mut dictionaries,
+            &manifest.0,
+        )
+        .unwrap();
+        assert_eq!(
+            rows.iter().map(|row| (row.0, row.1)).collect::<Vec<_>>(),
+            [(2, StringCode(1)), (1, StringCode(0))]
+        );
         assert_eq!(dictionaries.read("name", rows[0].1), "z");
-        let plain = Loader::<Typed>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0).unwrap();
+        let plain =
+            Loader::<Typed>::parquet_with_manifest(&file.0, ParquetOptions::default(), &manifest.0)
+                .unwrap();
         let mut duplicates = plain.clone();
         duplicates.extend(plain);
         let canonical = Loader::<InternedTyped>::intern(duplicates, &mut Dictionaries::default());
@@ -781,11 +836,7 @@ mod parquet_tests {
         .unwrap();
         assert_eq!(
             rows.iter().map(|row| (row.0, row.1)).collect::<Vec<_>>(),
-            [
-                (1, StringCode(0)),
-                (2, StringCode(2)),
-                (3, StringCode(1)),
-            ]
+            [(1, StringCode(0)), (2, StringCode(2)), (3, StringCode(1)),]
         );
         assert_eq!(rows.len(), 3);
         assert_eq!(

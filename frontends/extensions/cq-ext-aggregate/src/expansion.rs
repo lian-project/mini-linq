@@ -263,11 +263,21 @@ impl Context {
     /// All head fields remain part of the inner set's value identity.
     pub fn output_consumer(&self) -> cq_stage::OutputConsumer {
         let head: Vec<_> = self.hole.query.head.variables().map(symbol_name).collect();
-        let reads: BTreeSet<_> = self.keys.iter()
-            .chain(self.measures.iter().filter_map(|measure| measure.column.as_ref()))
+        let reads: BTreeSet<_> = self
+            .keys
+            .iter()
+            .chain(
+                self.measures
+                    .iter()
+                    .filter_map(|measure| measure.column.as_ref()),
+            )
             .map(symbol_name)
             .collect();
-        let value_reads = head.iter().filter(|field| reads.contains(*field)).cloned().collect();
+        let value_reads = head
+            .iter()
+            .filter(|field| reads.contains(*field))
+            .cloned()
+            .collect();
         cq_stage::OutputConsumer {
             original_consumer: symbol_name(&self.hole.query.head.relation),
             head,
@@ -295,13 +305,18 @@ pub fn render(context: &Context, pipeline: &cq_stage::Pipeline) -> syn::Result<T
         hasher,
     } = context;
     let consumer = context.output_consumer();
-    let columns: Vec<_> = hole.query.head.variables().map(|id| {
-        if consumer.value_reads.contains(&symbol_name(id)) {
-            quote!(#id)
-        } else {
-            quote!(_)
-        }
-    }).collect();
+    let columns: Vec<_> = hole
+        .query
+        .head
+        .variables()
+        .map(|id| {
+            if consumer.value_reads.contains(&symbol_name(id)) {
+                quote!(#id)
+            } else {
+                quote!(_)
+            }
+        })
+        .collect();
     let reference = |column: &Ident| {
         if owned.contains(&symbol_name(column)) {
             quote!(&#column)
@@ -601,7 +616,10 @@ mod tests {
         assert_eq!(demand.original_consumer, "rows");
         assert_eq!(demand.head, ["group", "orderkey", "linenumber", "amount"]);
         assert_eq!(demand.value_reads, ["group", "amount"]);
-        assert_eq!(syn::parse2::<cq_stage::OutputConsumer>(demand.to_token_stream()).unwrap(), demand);
+        assert_eq!(
+            syn::parse2::<cq_stage::OutputConsumer>(demand.to_token_stream()).unwrap(),
+            demand
+        );
         let rendered = render(&context, &syn::parse_quote!(pipeline { arbitrary::next })).unwrap();
         let rendered = rendered.to_string();
         assert!(rendered.contains("value_reads [\"group\" , \"amount\"]"));
@@ -627,6 +645,9 @@ mod tests {
             by(d); n=count();
             struct G; relation R(d:i32,id:i32); rows(d,id) :- R(d,id);
         };
-        assert_eq!(compile(&count_only).unwrap().output_consumer().value_reads, ["d"]);
+        assert_eq!(
+            compile(&count_only).unwrap().output_consumer().value_reads,
+            ["d"]
+        );
     }
 }

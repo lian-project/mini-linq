@@ -56,7 +56,9 @@ pub use cq_syntax::{Equality, EqualityValue};
 
 mod bounded;
 pub use bounded::erase_bounded;
-pub use cq_syntax::bounded::{BoundField, BoundedJoin, GuardTest, ReadBound, ReadPredicate, ReadTest};
+pub use cq_syntax::bounded::{
+    BoundField, BoundedJoin, GuardTest, ReadBound, ReadPredicate, ReadTest,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -401,7 +403,12 @@ fn check_in<'a>(
                 (heading, vec![left_name, right_name])
             }
             Operator::Bounded(read) => {
-                let definitions = bound_definitions.get_or_init(|| plan.definitions.iter().map(|d| (symbol_name(&d.result), &d.operator)).collect());
+                let definitions = bound_definitions.get_or_init(|| {
+                    plan.definitions
+                        .iter()
+                        .map(|d| (symbol_name(&d.result), &d.operator))
+                        .collect()
+                });
                 bounded::check(read, &relations, definitions, &logical, &plan.captures)?
             }
             Operator::Project(project) => {
@@ -773,7 +780,6 @@ fn check_all_reachable(
 pub use cq_syntax as syntax;
 
 mod structural;
-
 
 /// Check local contracts and fixed structural obligations of an RA rewrite.
 ///

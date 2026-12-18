@@ -1,6 +1,11 @@
-fn parse_annotations(physical: &physical::Program, tokens: proc_macro2::TokenStream) -> ir::Program {
+fn parse_annotations(
+    physical: &physical::Program,
+    tokens: proc_macro2::TokenStream,
+) -> ir::Program {
     use syn::parse::Parser;
-    (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, physical)).parse2(tokens).unwrap()
+    (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, physical))
+        .parse2(tokens)
+        .unwrap()
 }
 
 use cq_lang_structures::{self as ir, Structure, physical};
@@ -143,7 +148,10 @@ fn contract_rejects_missing_cover_rust_between_and_anti() {
             bad_physical.program.head.args = syn::parse_quote!(x, y);
         }
         physical::contract::check(&bad_physical).expect("mutation remains valid Physical");
-        assert!(ir::contract::check(&bad_physical, &bad).is_err(), "mutation {mutation}");
+        assert!(
+            ir::contract::check(&bad_physical, &bad).is_err(),
+            "mutation {mutation}"
+        );
     }
 }
 
@@ -157,7 +165,8 @@ fn explicit_advice_can_cover_a_total_unfiltered_build() {
         .find(|d| d.name == "s")
         .unwrap();
     s.operator = syn::parse_quote!(project r keep {x,z});
-    let (physical, selected) = cq_structure_selection::compile_with(&p, quote!(positional(L, R))).unwrap();
+    let (physical, selected) =
+        cq_structure_selection::compile_with(&p, quote!(positional(L, R))).unwrap();
     assert!(
         ir::contract::check(&physical, &selected)
             .unwrap()
@@ -166,14 +175,22 @@ fn explicit_advice_can_cover_a_total_unfiltered_build() {
     );
     let advised = join_filter(&physical, &selected, quote!(l)).unwrap();
 
-    assert_eq!(ir::contract::check(&physical, &advised).unwrap().join_filters.len(), 1);
+    assert_eq!(
+        ir::contract::check(&physical, &advised)
+            .unwrap()
+            .join_filters
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn routed_exact_provider_retyping_preserves_join_filter_obligations() {
     let (physical, source) = source();
     let before = join_filter(&physical, &source, quote!(l)).unwrap();
-    let expected = ir::contract::check(&physical, &before).unwrap().join_filters;
+    let expected = ir::contract::check(&physical, &before)
+        .unwrap()
+        .join_filters;
     for provider in [
         quote!(@sharded(@sharded_index as ::cq_storage::sharded::Index<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::sharded::Index<_, _>>),
         quote!(@sharded(@sorted_run as ::cq_storage::SortedRun<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::SortedRun<_, _>>),
@@ -188,8 +205,14 @@ fn routed_exact_provider_retyping_preserves_join_filter_obligations() {
             assert!(!facts.facts(&filter.provider).attached_filter);
         }
         assert_eq!(facts.join_filters, expected);
-        assert_eq!(ir::join_filter_candidates(&physical, &changed, &facts, "j").len(), 1);
-        assert_eq!(changed, parse_annotations(&physical, changed.to_token_stream()));
+        assert_eq!(
+            ir::join_filter_candidates(&physical, &changed, &facts, "j").len(),
+            1
+        );
+        assert_eq!(
+            changed,
+            parse_annotations(&physical, changed.to_token_stream())
+        );
     }
 }
 
@@ -197,7 +220,9 @@ fn routed_exact_provider_retyping_preserves_join_filter_obligations() {
 fn routed_filter_eligibility_uses_declared_support_not_type_names() {
     let (physical, source) = source();
     let before = join_filter(&physical, &source, quote!(l)).unwrap();
-    let expected = ir::contract::check(&physical, &before).unwrap().join_filters;
+    let expected = ir::contract::check(&physical, &before)
+        .unwrap()
+        .join_filters;
     let declared = quote!(providers {
         provider_alias = ProviderAlias { reads [exact, membership], supports [keys], build inferred };
         membership_only = MembershipOnly { reads [membership], supports [keys], build inferred };
@@ -223,17 +248,32 @@ fn routed_filter_eligibility_uses_declared_support_not_type_names() {
         // Opaque Rust types do not establish capabilities. Recorded layout
         // and declared support establish eligibility; rustc checks the traits.
         assert!(retype(&physical, &before, quote!(#declared b => #provider)).is_err());
-        let changed = retype(&physical, &before, quote!(#declared b => #provider supports [keys])).unwrap();
+        let changed = retype(
+            &physical,
+            &before,
+            quote!(#declared b => #provider supports [keys]),
+        )
+        .unwrap();
         let facts = ir::contract::check(&physical, &changed).unwrap();
 
         assert_eq!(facts.join_filters, expected);
-        assert_eq!(ir::join_filter_candidates(&physical, &changed, &facts, "j").len(), 1);
+        assert_eq!(
+            ir::join_filter_candidates(&physical, &changed, &facts, "j").len(),
+            1
+        );
     }
     let routed_twice = quote!(
         @sharded(@sharded(@sharded_index as ::cq_storage::sharded::Index<_, _>) as ::cq_storage::sharded::Sharded<::cq_storage::sharded::Index<_, _>>)
             as ::cq_storage::sharded::Sharded<::cq_storage::sharded::Sharded<::cq_storage::sharded::Index<_, _>>>
     );
-    assert!(retype(&physical, &before, quote!(b => #routed_twice supports [keys])).is_err());
+    assert!(
+        retype(
+            &physical,
+            &before,
+            quote!(b => #routed_twice supports [keys])
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -282,10 +322,16 @@ fn advice_keeps_all_witnesses_and_is_idempotent_after_coalescing() {
         2
     );
     assert_eq!(
-        ir::contract::check(&physical, &advised).unwrap().join_filters["l"].len(),
+        ir::contract::check(&physical, &advised)
+            .unwrap()
+            .join_filters["l"]
+            .len(),
         1
     );
-    assert_eq!(join_filter(&physical, &advised, quote!(l)).unwrap(), advised);
+    assert_eq!(
+        join_filter(&physical, &advised, quote!(l)).unwrap(),
+        advised
+    );
     let declared = filter_alias();
     let retyped = retype(
         &physical,
@@ -294,8 +340,14 @@ fn advice_keeps_all_witnesses_and_is_idempotent_after_coalescing() {
     )
     .unwrap();
     assert_eq!(
-        ir::contract::check(&physical, &retyped).unwrap().join_filters["l"].len(),
+        ir::contract::check(&physical, &retyped)
+            .unwrap()
+            .join_filters["l"]
+            .len(),
         1
     );
-    assert_eq!(join_filter(&physical, &retyped, quote!(l)).unwrap(), retyped);
+    assert_eq!(
+        join_filter(&physical, &retyped, quote!(l)).unwrap(),
+        retyped
+    );
 }

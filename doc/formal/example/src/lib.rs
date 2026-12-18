@@ -61,7 +61,8 @@ pub fn boundaries(
         ordered
     };
     valuation::contract::check(&normal, &valuation).unwrap();
-    let (relational, lowering_steps) = cq_relational_lowering::compile(&normal, &valuation).unwrap();
+    let (relational, lowering_steps) =
+        cq_relational_lowering::compile(&normal, &valuation).unwrap();
     ra::contract::check(&relational).unwrap();
     cq_relational_lowering::check(&normal, &valuation, &relational, &lowering_steps).unwrap();
     let indexes = cq_index_policy::compile(&relational).unwrap();

@@ -184,8 +184,7 @@ pub fn evaluate(
                     rows: out,
                 }
             }
-            physical::Operator::Select(s)
-            | physical::Operator::Point(_, s) => {
+            physical::Operator::Select(s) | physical::Operator::Point(_, s) => {
                 let input = get(&s.input)?;
                 let mut rows = BTreeSet::new();
                 for row in &input.rows {
@@ -199,7 +198,10 @@ pub fn evaluate(
                 }
             }
             physical::Operator::Bounded(b) => bounded(
-                &b.read, b.read.left.as_ref().map(get).transpose()?, get(&b.read.right)?, &env,
+                &b.read,
+                b.read.left.as_ref().map(get).transpose()?,
+                get(&b.read.right)?,
+                &env,
             )?,
             physical::Operator::Guard(g) => {
                 let input = get(&g.input)?;
@@ -384,24 +386,38 @@ pub fn evaluate(
 
 /// Interpret the written bounds and the remaining concrete-row tests. In
 /// particular, two different right rows cannot jointly satisfy a membership read.
-fn bounded(read: &cq_lang_ra::BoundedJoin, left: Option<&Relation>, right: &Relation, env: &Scope) -> Result<Relation> {
+fn bounded(
+    read: &cq_lang_ra::BoundedJoin,
+    left: Option<&Relation>,
+    right: &Relation,
+    env: &Scope,
+) -> Result<Relation> {
     use cq_lang_ra::ReadTest;
     let mut heading = left.map(|r| r.heading.clone()).unwrap_or_default();
-    if !read.membership { heading.extend(right.heading.iter().cloned()); }
+    if !read.membership {
+        heading.extend(right.heading.iter().cloned());
+    }
     let mut rows = BTreeSet::new();
     let unit = Binding::new();
-    let parents = left.into_iter().flat_map(|l| &l.rows).chain(left.is_none().then_some(&unit));
+    let parents = left
+        .into_iter()
+        .flat_map(|l| &l.rows)
+        .chain(left.is_none().then_some(&unit));
     for parent in parents {
         'candidate: for child in &right.rows {
             for key in &read.key {
                 let name = symbol_name(key);
-                if !column(parent, &name)?.equals(&column(child, &name)?)? { continue 'candidate; }
+                if !column(parent, &name)?.equals(&column(child, &name)?)? {
+                    continue 'candidate;
+                }
             }
             for field in std::iter::once(&read.search).chain(&read.summary) {
                 let value = column(child, &symbol_name(&field.column))?;
                 for cut in &field.bounds {
                     let endpoint = operand(&cut.term, parent, env)?;
-                    if !compare(cut.op, value.compare(&endpoint)?) { continue 'candidate; }
+                    if !compare(cut.op, value.compare(&endpoint)?) {
+                        continue 'candidate;
+                    }
                 }
             }
             let mut joined = child.clone();
@@ -412,9 +428,14 @@ fn bounded(read: &cq_lang_ra::BoundedJoin, left: Option<&Relation>, right: &Rela
                     ReadTest::Select(t) => theta(t, &joined, env)?,
                     ReadTest::Guard(g) => eval(&g.condition, &row_scope(env, &joined))?.truth()?,
                 };
-                if !keep { continue 'candidate; }
+                if !keep {
+                    continue 'candidate;
+                }
             }
-            if read.membership { rows.insert(parent.clone()); break; }
+            if read.membership {
+                rows.insert(parent.clone());
+                break;
+            }
             rows.insert(joined);
         }
     }
@@ -565,9 +586,12 @@ fn compare(op: cq_syntax::constraint::Comparison, ordering: std::cmp::Ordering) 
     use cq_syntax::constraint::Comparison::*;
     use std::cmp::Ordering::*;
     match op {
-        Eq(_) => ordering == Equal, Ne(_) => ordering != Equal,
-        Lt(_) => ordering == Less, Le(_) => ordering != Greater,
-        Gt(_) => ordering == Greater, Ge(_) => ordering != Less,
+        Eq(_) => ordering == Equal,
+        Ne(_) => ordering != Equal,
+        Lt(_) => ordering == Less,
+        Le(_) => ordering != Greater,
+        Gt(_) => ordering == Greater,
+        Ge(_) => ordering != Less,
     }
 }
 

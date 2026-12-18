@@ -296,11 +296,7 @@ pub fn compile(
     options: &Options,
 ) -> Result<valuation::Program, Error> {
     let analysis = valuation::contract::check(cq, source)?;
-    let graph = scope_graph(
-        &cq.query.body,
-        &source.valuation.steps,
-        &BTreeSet::new(),
-    );
+    let graph = scope_graph(&cq.query.body, &source.valuation.steps, &BTreeSet::new());
     if options.semijoins == Reductions::FullReducer && graph.join_tree.is_none() {
         return Err(Error::Cyclic(syn::Error::new_spanned(
             &cq.query.body,
@@ -362,12 +358,10 @@ fn compile_steps(
     }
     if options.semijoins == Reductions::PartialReducer {
         if let Some(first) = first_atom {
-            before.entry(first).or_default().extend(partial_reducer_steps(
-                body,
-                source_steps,
-                analysis,
-                graph,
-            ));
+            before
+                .entry(first)
+                .or_default()
+                .extend(partial_reducer_steps(body, source_steps, analysis, graph));
         }
     }
     if options.semijoins == Reductions::FilteredFullReducer {

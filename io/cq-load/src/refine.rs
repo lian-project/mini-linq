@@ -85,11 +85,21 @@ pub trait Refinement {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Violation {
     /// `value` of column `column` at `row` lies outside `lo..=hi`.
-    Range { row: usize, column: usize, value: i128, lo: i128, hi: i128 },
+    Range {
+        row: usize,
+        column: usize,
+        value: i128,
+        lo: i128,
+        hi: i128,
+    },
     /// More than one row shares the key value of `row`.
     Key { row: usize, columns: Vec<usize> },
     /// More than `bound` rows share the `columns` value of `row`.
-    Degree { row: usize, columns: Vec<usize>, bound: u128 },
+    Degree {
+        row: usize,
+        columns: Vec<usize>,
+        bound: u128,
+    },
     /// The relation has `rows` rows, more than `bound`.
     Rows { rows: usize, bound: u128 },
 }
@@ -100,7 +110,10 @@ impl<Row> Sigma<'_, Row> {
     pub fn check(&self, rows: &[Row]) -> Result<(), Violation> {
         if let Some(bound) = self.rows {
             if rows.len() as u128 > bound {
-                return Err(Violation::Rows { rows: rows.len(), bound });
+                return Err(Violation::Rows {
+                    rows: rows.len(),
+                    bound,
+                });
             }
         }
         if !self.ranges.is_empty() {
@@ -121,7 +134,10 @@ impl<Row> Sigma<'_, Row> {
         }
         for key in self.keys {
             if let Some(row) = first_excess(rows, key, 1) {
-                return Err(Violation::Key { row, columns: key.columns.to_vec() });
+                return Err(Violation::Key {
+                    row,
+                    columns: key.columns.to_vec(),
+                });
             }
         }
         for (projection, bound) in self.degrees {
@@ -188,9 +204,21 @@ impl Violation {
     /// The `(column, value, message)` fields of a load error.
     pub(crate) fn describe(&self, names: &[&str]) -> (String, String, String) {
         let name = |column: usize| names.get(column).copied().unwrap_or("<column>");
-        let set = |columns: &[usize]| columns.iter().map(|&c| name(c)).collect::<Vec<_>>().join(", ");
+        let set = |columns: &[usize]| {
+            columns
+                .iter()
+                .map(|&c| name(c))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         match self {
-            Self::Range { row, column, value, lo, hi } => (
+            Self::Range {
+                row,
+                column,
+                value,
+                lo,
+                hi,
+            } => (
                 name(*column).to_owned(),
                 value.to_string(),
                 format!("value outside the refinement {lo}..={hi} (canonical row {row})"),
@@ -200,10 +228,17 @@ impl Violation {
                 format!("<row {row}>"),
                 format!("rows share a value of key({})", set(columns)),
             ),
-            Self::Degree { row, columns, bound } => (
+            Self::Degree {
+                row,
+                columns,
+                bound,
+            } => (
                 set(columns),
                 format!("<row {row}>"),
-                format!("more rows share a value than degree({}) <= {bound}", set(columns)),
+                format!(
+                    "more rows share a value than degree({}) <= {bound}",
+                    set(columns)
+                ),
             ),
             Self::Rows { rows, bound } => (
                 "<relation>".to_owned(),
@@ -242,7 +277,10 @@ impl<T, S> std::ops::Deref for Refined<T, S> {
 
 impl<T: Clone, S> Clone for Refined<T, S> {
     fn clone(&self) -> Self {
-        Self { value: self.value.clone(), refinement: PhantomData }
+        Self {
+            value: self.value.clone(),
+            refinement: PhantomData,
+        }
     }
 }
 
@@ -266,6 +304,9 @@ where
     /// Check `Σ` on rows a loader has already canonicalized.
     pub(crate) fn from_canonical(rows: Vec<S::Row>) -> Result<Self, Violation> {
         S::SIGMA.check(&rows)?;
-        Ok(Self { value: rows, refinement: PhantomData })
+        Ok(Self {
+            value: rows,
+            refinement: PhantomData,
+        })
     }
 }

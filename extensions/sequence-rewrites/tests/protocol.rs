@@ -1,8 +1,8 @@
+use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
 use cq_lang_sequence::{Program, check_rewrite, contract};
 use cq_sequence_plan::rewrites::{choose, grade, output, partition, segment, store_level, tile};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use cq_lang_sequence::structures::{Program as Structures, physical::Program as Physical};
 
 type Stack = cq_stage::Sequence<Physical, Structures, Program>;
 
@@ -109,9 +109,26 @@ fn every_registered_macro_applies_and_round_trips() {
     let source = source();
     for (captured, pass, advice) in cases {
         let target: Program = syn::parse_str(captured).unwrap();
-        assert_eq!(target, pass(&source.physical, &source.structures, &source.sequence, advice).unwrap());
+        assert_eq!(
+            target,
+            pass(
+                &source.physical,
+                &source.structures,
+                &source.sequence,
+                advice
+            )
+            .unwrap()
+        );
         contract::check(&source.physical, &source.structures, &target).unwrap();
-        check_rewrite(&source.physical, &source.structures, &source.sequence, &source.physical, &source.structures, &target).unwrap();
+        check_rewrite(
+            &source.physical,
+            &source.structures,
+            &source.sequence,
+            &source.physical,
+            &source.structures,
+            &target,
+        )
+        .unwrap();
         assert_eq!(target, syn::parse2(target.to_token_stream()).unwrap());
     }
 }
@@ -128,7 +145,11 @@ fn rejected_advice_stops_each_macro_before_continuation() {
         (output, quote!(invalid)),
         (grade, quote!(custom, missing at host)),
     ] {
-        let result = cq_stage::Sequence::<cq_lang_sequence::structures::physical::Program, cq_lang_sequence::structures::Program, cq_lang_sequence::Program>::rewrite(
+        let result = cq_stage::Sequence::<
+            cq_lang_sequence::structures::physical::Program,
+            cq_lang_sequence::structures::Program,
+            cq_lang_sequence::Program,
+        >::rewrite(
             quote! {
                 arguments { #advice }; pipeline { forbidden_continuation }; #source
             },
@@ -168,10 +189,34 @@ fn registered_macros_chain_and_forward_advice() {
         }
     };
     let source = source();
-    let expected = store_level(&source.physical, &source.structures, &source.sequence, quote!(b)).unwrap();
-    let expected = tile(&source.physical, &source.structures, &expected, quote!(b, 4)).unwrap();
-    let expected = choose(&source.physical, &source.structures, &expected, quote!(c, len r < 32 => a, else => b)).unwrap();
-    let expected = output(&source.physical, &source.structures, &expected, quote!(reserve)).unwrap();
+    let expected = store_level(
+        &source.physical,
+        &source.structures,
+        &source.sequence,
+        quote!(b),
+    )
+    .unwrap();
+    let expected = tile(
+        &source.physical,
+        &source.structures,
+        &expected,
+        quote!(b, 4),
+    )
+    .unwrap();
+    let expected = choose(
+        &source.physical,
+        &source.structures,
+        &expected,
+        quote!(c, len r < 32 => a, else => b),
+    )
+    .unwrap();
+    let expected = output(
+        &source.physical,
+        &source.structures,
+        &expected,
+        quote!(reserve),
+    )
+    .unwrap();
     let expected = grade(
         &source.physical,
         &source.structures,

@@ -1,5 +1,7 @@
-use super::{BUDGET, Context, CostStep, ExportError, MemoWork, Move, Phase, Problem, Search, State,
-    compare, estimate, prepend, record};
+use super::{
+    BUDGET, Context, CostStep, ExportError, MemoWork, Move, Phase, Problem, Search, State, compare,
+    estimate, prepend, record,
+};
 
 /// Choose how to explore one valuation problem. The traversal owns the legal
 /// moves, their prices, the winning path and the coverage reported to callers.
@@ -16,7 +18,9 @@ pub struct Dynamic {
     pub budget: usize,
 }
 impl Default for Dynamic {
-    fn default() -> Self { Self { budget: BUDGET } }
+    fn default() -> Self {
+        Self { budget: BUDGET }
+    }
 }
 impl Strategy for Dynamic {
     fn search(&self, search: Traversal<'_>) -> record::Result<()> {
@@ -61,7 +65,9 @@ pub trait Visitor {
     /// Whether to consider this priced completion. Rejecting even one makes
     /// the search truncated. The engine ranks accepted paths by checked work
     /// and breaks ties just as [`Dynamic`] does, independent of visit order.
-    fn complete(&mut self, _prefix: Prefix<'_>) -> record::Result<bool> { Ok(true) }
+    fn complete(&mut self, _prefix: Prefix<'_>) -> record::Result<bool> {
+        Ok(true)
+    }
 }
 
 type Outcome = (Search, Option<(Vec<CostStep>, f64)>);
@@ -74,9 +80,17 @@ pub struct Traversal<'a> {
     result: &'a mut Option<Outcome>,
 }
 
-pub(super) fn run(problem: &Problem, work: &mut dyn MemoWork, strategy: &dyn Strategy) -> record::Result<Outcome> {
+pub(super) fn run(
+    problem: &Problem,
+    work: &mut dyn MemoWork,
+    strategy: &dyn Strategy,
+) -> record::Result<Outcome> {
     let mut result = None;
-    strategy.search(Traversal { problem, work, result: &mut result })?;
+    strategy.search(Traversal {
+        problem,
+        work,
+        result: &mut result,
+    })?;
     // A discarded traversal (including a swallowed visitor error) is not a
     // successful search with no priced completion.
     result.ok_or_else(|| ExportError("strategy did not finish a valuation search".into()))
@@ -84,7 +98,9 @@ pub(super) fn run(problem: &Problem, work: &mut dyn MemoWork, strategy: &dyn Str
 
 impl Traversal<'_> {
     /// The checked input's hole ID, available before choosing a strategy.
-    pub fn hole(&self) -> usize { self.problem.hole }
+    pub fn hole(&self) -> usize {
+        self.problem.hole
+    }
 
     /// Visit at most `budget` states (including root and completions). With
     /// `prune`, skip a branch only when its prefix strictly exceeds the best
@@ -92,16 +108,29 @@ impl Traversal<'_> {
     /// suffix cannot decrease any rounded addition in the same right fold.
     /// Budget exhaustion with outstanding branches, or any visitor cut,
     /// yields [`Search::Truncated`], never a claim of optimality.
-    pub fn depth_first(self, budget: usize, prune: bool, visitor: &mut dyn Visitor) -> record::Result<()> {
+    pub fn depth_first(
+        self,
+        budget: usize,
+        prune: bool,
+        visitor: &mut dyn Visitor,
+    ) -> record::Result<()> {
         let mut state = State::new(self.problem.specs.len());
         let mut walk = Walk {
-            problem: self.problem, work: self.work, visitor, remaining: budget, prune,
-            coverage: Search::Exact, charges: Vec::new(), best: None,
+            problem: self.problem,
+            work: self.work,
+            visitor,
+            remaining: budget,
+            prune,
+            coverage: Search::Exact,
+            charges: Vec::new(),
+            best: None,
         };
         walk.visit(&mut state, Context::ROOT, 0, 0.0)?;
         let found = walk.best.map(|best| {
             self.problem.restore(&mut state, 0, 0);
-            for (action, _) in best.sequence { self.problem.apply(&mut state, action); }
+            for (action, _) in best.sequence {
+                self.problem.apply(&mut state, action);
+            }
             (state.steps, best.work)
         });
         *self.result = Some((walk.coverage, found));
@@ -128,14 +157,25 @@ struct Winner {
 
 impl Winner {
     fn better(&self, problem: &Problem, state: &State, charges: &[f64], total: f64) -> bool {
-        if total != self.work { return total < self.work; }
+        if total != self.work {
+            return total < self.work;
+        }
         // Prefix rounding can conceal a difference in suffix work. Compare
         // at the first divergent move, exactly where DP makes its choice.
-        let Some(at) = state.sequence.iter().zip(&self.sequence).position(|(a, b)| a != b) else { return false; };
+        let Some(at) = state
+            .sequence
+            .iter()
+            .zip(&self.sequence)
+            .position(|(a, b)| a != b)
+        else {
+            return false;
+        };
         let suffix = |costs: &[f64]| prepend(&costs[at..], 0.0).expect("finite nonnegative total");
-        let shape = |step| problem.shape_with(step, |name| state.steps[at].bound_before.contains(name));
-        compare(suffix(charges), suffix(&self.charges)).then_with(||
-            shape(state.sequence[at].0).cmp(&shape(self.sequence[at].0))).is_lt()
+        let shape =
+            |step| problem.shape_with(step, |name| state.steps[at].bound_before.contains(name));
+        compare(suffix(charges), suffix(&self.charges))
+            .then_with(|| shape(state.sequence[at].0).cmp(&shape(self.sequence[at].0)))
+            .is_lt()
     }
 }
 
@@ -143,7 +183,11 @@ impl Walk<'_> {
     fn price(&mut self, steps: &[CostStep], demanded: &mut u64) -> record::Result<Option<f64>> {
         let charge = self.work.charge(steps, demanded);
         self.work.take_failure()?;
-        charge.map(|value| estimate(value).ok_or_else(|| ExportError("invalid valuation step price".into()))).transpose()
+        charge
+            .map(|value| {
+                estimate(value).ok_or_else(|| ExportError("invalid valuation step price".into()))
+            })
+            .transpose()
     }
 
     fn total(&self, suffix: f64) -> record::Result<f64> {
@@ -154,7 +198,13 @@ impl Walk<'_> {
         self.prune && self.best.as_ref().is_some_and(|best| work > best.work)
     }
 
-    fn visit(&mut self, state: &mut State, mut context: Context, mut demanded: u64, mut total: f64) -> record::Result<()> {
+    fn visit(
+        &mut self,
+        state: &mut State,
+        mut context: Context,
+        mut demanded: u64,
+        mut total: f64,
+    ) -> record::Result<()> {
         if self.remaining == 0 {
             self.coverage = Search::Truncated;
             return Ok(());
@@ -165,18 +215,34 @@ impl Walk<'_> {
             self.work.take_failure()?;
             context.last = None;
             for at in before..state.steps.len() {
-                let Some(cost) = self.price(&state.steps[..=at], &mut demanded)? else { return Ok(()); };
+                let Some(cost) = self.price(&state.steps[..=at], &mut demanded)? else {
+                    return Ok(());
+                };
                 self.charges.push(cost);
             }
             total = self.total(0.0)?;
-            if self.dominated(total) { return Ok(()); }
+            if self.dominated(total) {
+                return Ok(());
+            }
         }
         if self.problem.complete(state) {
-            let prefix = Prefix { steps: &state.steps, work: total, best: self.best.as_ref().map(|best| best.work) };
+            let prefix = Prefix {
+                steps: &state.steps,
+                work: total,
+                best: self.best.as_ref().map(|best| best.work),
+            };
             if !self.visitor.complete(prefix)? {
                 self.coverage = Search::Truncated;
-            } else if self.best.as_ref().is_none_or(|held| held.better(self.problem, state, &self.charges, total)) {
-                let best = self.best.get_or_insert_with(|| Winner { work: total, charges: Vec::new(), sequence: Vec::new() });
+            } else if self
+                .best
+                .as_ref()
+                .is_none_or(|held| held.better(self.problem, state, &self.charges, total))
+            {
+                let best = self.best.get_or_insert_with(|| Winner {
+                    work: total,
+                    charges: Vec::new(),
+                    sequence: Vec::new(),
+                });
                 best.work = total;
                 best.charges.clone_from(&self.charges);
                 best.sequence.clone_from(&state.sequence);
@@ -191,18 +257,40 @@ impl Walk<'_> {
             state.steps.push(self.problem.step(state, action));
             let work = self.price(&state.steps, &mut after)?;
             let step = state.steps.pop().expect("just pushed the successor");
-            choices.push(Choice { step, work, action, next, demanded: after, position: None });
+            choices.push(Choice {
+                step,
+                work,
+                action,
+                next,
+                demanded: after,
+                position: None,
+            });
         }
-        let prefix = Prefix { steps: &state.steps, work: total, best: self.best.as_ref().map(|best| best.work) };
-        for (position, at) in self.visitor.branches(prefix, &choices)?.into_iter().enumerate() {
-            let choice = choices.get_mut(at).ok_or_else(|| ExportError(format!("unknown valuation choice {at}")))?;
+        let prefix = Prefix {
+            steps: &state.steps,
+            work: total,
+            best: self.best.as_ref().map(|best| best.work),
+        };
+        for (position, at) in self
+            .visitor
+            .branches(prefix, &choices)?
+            .into_iter()
+            .enumerate()
+        {
+            let choice = choices
+                .get_mut(at)
+                .ok_or_else(|| ExportError(format!("unknown valuation choice {at}")))?;
             if choice.position.replace(position).is_some() {
                 return Err(ExportError(format!("repeated valuation choice {at}")));
             }
         }
         choices.retain(|choice| {
-            if choice.work.is_none() { return false; }
-            if choice.position.is_some() { return true; }
+            if choice.work.is_none() {
+                return false;
+            }
+            if choice.position.is_some() {
+                return true;
+            }
             self.coverage = Search::Truncated;
             false
         });
@@ -212,7 +300,9 @@ impl Walk<'_> {
         for choice in choices {
             let charge = choice.work.expect("only priced choices retained");
             let total = self.total(charge)?;
-            if self.dominated(total) { continue; }
+            if self.dominated(total) {
+                continue;
+            }
             if self.remaining == 0 {
                 self.coverage = Search::Truncated;
                 break;

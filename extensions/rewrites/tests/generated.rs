@@ -33,7 +33,8 @@ fn generated_fine_triangle_and_fan_have_active_smallest_intersections() {
     physical::contract::check(&target.0).unwrap();
     physical::check_rewrite(&source.0, &target.0).unwrap();
     structures::contract::check(&target.0, &target.1).unwrap();
-    let smallest: Vec<_> = target.0
+    let smallest: Vec<_> = target
+        .0
         .program
         .definitions
         .windows(2)
@@ -109,13 +110,15 @@ fn step_order_and_occurrence_smallest_advice_reach_three_provider_execution() {
         seed,r,s,t;
         print_input = structures;
         print = cq_rewrite_test_driver::capture_structures_stack;
-    }).unwrap();
+    })
+    .unwrap();
     let target = cq_testkit::corpus::parse_structures_capture(three_way_query! {
         seed,r,s,t;
         physical = [cq_rewrites::smallest_intersections(smallest(R@1,S@2,T@3))];
         print_input = structures;
         print = cq_rewrite_test_driver::capture_structures_stack;
-    }).unwrap();
+    })
+    .unwrap();
     physical::check_rewrite(&source.0, &target.0).unwrap();
     let facts = structures::contract::check(&target.0, &target.1).unwrap();
     assert!(physical::candidate_prefixes(&source.0, &facts.physical).is_empty());

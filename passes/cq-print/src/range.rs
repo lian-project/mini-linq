@@ -92,7 +92,12 @@ impl Context<'_> {
         Some(rows)
     }
 
-    fn filter_rows(&self, input: &str, theta: &syntax::algebra::Theta, rows: TokenStream) -> TokenStream {
+    fn filter_rows(
+        &self,
+        input: &str,
+        theta: &syntax::algebra::Theta,
+        rows: TokenStream,
+    ) -> TokenStream {
         let condition = self.relational_condition(theta);
         let columns = crate::columns_used(theta).into_iter().collect::<Vec<_>>();
         let pattern = self.bind_columns(input, &columns, true);

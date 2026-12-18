@@ -88,7 +88,9 @@ pub fn visit(
             {
                 let mut reader = crate::parquet_source::ParquetReader::open(
                     path,
-                    crate::ParquetOptions { batch_size: options.batch_size },
+                    crate::ParquetOptions {
+                        batch_size: options.batch_size,
+                    },
                     columns,
                 )?;
                 while let Some(result) = reader.next_with(&mut emit) {
@@ -112,14 +114,32 @@ pub fn visit(
 
 fn validate(path: &Path, columns: &[&str], options: &SourceOptions) -> Result<()> {
     if columns.is_empty() {
-        return Err(Error::new(path, 0, "<schema>", "", "at least one column is required"));
+        return Err(Error::new(
+            path,
+            0,
+            "<schema>",
+            "",
+            "at least one column is required",
+        ));
     }
     for (index, name) in columns.iter().enumerate() {
         if name.is_empty() {
-            return Err(Error::new(path, 0, "<schema>", "", "column name must not be empty"));
+            return Err(Error::new(
+                path,
+                0,
+                "<schema>",
+                "",
+                "column name must not be empty",
+            ));
         }
         if columns[..index].contains(name) {
-            return Err(Error::new(path, 0, *name, *name, "duplicate declared column"));
+            return Err(Error::new(
+                path,
+                0,
+                *name,
+                *name,
+                "duplicate declared column",
+            ));
         }
     }
     CsvOptions {
@@ -127,7 +147,8 @@ fn validate(path: &Path, columns: &[&str], options: &SourceOptions) -> Result<()
         headers: options.headers,
         trailing_delimiter: options.trailing_delimiter,
         batch_size: options.batch_size,
-    }.check(path)?;
+    }
+    .check(path)?;
     let message = match options.format {
         SourceFormat::LiteralTabs
             if options.delimiter != b'\t' || options.headers || options.trailing_delimiter =>
@@ -137,7 +158,9 @@ fn validate(path: &Path, columns: &[&str], options: &SourceOptions) -> Result<()
         SourceFormat::Parquet
             if options.delimiter != b',' || options.headers || options.trailing_delimiter =>
         {
-            Some("Parquet requires default CSV-only options: delimiter comma, headers=false, and trailing_delimiter=false")
+            Some(
+                "Parquet requires default CSV-only options: delimiter comma, headers=false, and trailing_delimiter=false",
+            )
         }
         _ => None,
     };

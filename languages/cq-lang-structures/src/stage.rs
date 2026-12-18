@@ -38,7 +38,11 @@ fn membership_step(operator: &Operator, facts: &Analysis) -> bool {
         }
 }
 
-pub(crate) fn check(physical: &crate::physical::Program, program: &Program, facts: &Analysis) -> syn::Result<BTreeMap<String, usize>> {
+pub(crate) fn check(
+    physical: &crate::physical::Program,
+    program: &Program,
+    facts: &Analysis,
+) -> syn::Result<BTreeMap<String, usize>> {
     let mut stages = BTreeMap::new();
     let mut expands = BTreeSet::new();
     for entry in &program.structures.entries {

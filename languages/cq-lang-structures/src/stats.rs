@@ -622,12 +622,18 @@ impl ToTokens for Construction {
 
 /// Select construction from publication demand and declared protocol support.
 /// This producer is explicit; neither checking nor printing calls it.
-pub fn record_constructions(physical: &crate::physical::Program, program: &mut Program) -> syn::Result<()> {
+pub fn record_constructions(
+    physical: &crate::physical::Program,
+    program: &mut Program,
+) -> syn::Result<()> {
     for entry in &mut program.structures.entries {
         let Structure::Built { keyed, .. } = &mut entry.structure else {
             continue;
         };
-        let facts = program.structures.providers.facts(&keyed.provider)
+        let facts = program
+            .structures
+            .providers
+            .facts(&keyed.provider)
             .ok_or_else(|| syn::Error::new_spanned(&keyed.provider, "undeclared build provider"))?;
         let mut demand = BuildDemand::default();
         for publication in &program.structures.publications.0 {
@@ -661,13 +667,19 @@ pub(crate) fn check_construction(
     levels: Option<&[Level]>,
     provider: &Provider,
 ) -> syn::Result<()> {
-    let facts = program.structures.providers.facts(provider)
+    let facts = program
+        .structures
+        .providers
+        .facts(provider)
         .ok_or_else(|| syn::Error::new_spanned(provider, "undeclared build provider"))?;
     let demand = provider.construction.demand();
     if matches!(provider.construction, Construction::Statistics(_)) && demand.is_empty() {
         return error(provider, "STR-Construction: empty statistic construction");
     }
-    for (field, requested) in [(Field::Rows, demand.rows), (Field::MaxGroup, demand.max_group)] {
+    for (field, requested) in [
+        (Field::Rows, demand.rows),
+        (Field::MaxGroup, demand.max_group),
+    ] {
         let supported = facts.statistics_build.contains(field);
         let witness = program.structures.publications.0.iter().any(|publication| {
             publication.build == *build
@@ -676,7 +688,10 @@ pub(crate) fn check_construction(
                 && publication.statistic.field == field
         });
         if requested && (!supported || !witness) || supported && witness && !requested {
-            return error(provider, "STR-Construction: demand lacks matching support/publication or publication lacks demanded construction");
+            return error(
+                provider,
+                "STR-Construction: demand lacks matching support/publication or publication lacks demanded construction",
+            );
         }
     }
     if let Some(inner) = &provider.inner {

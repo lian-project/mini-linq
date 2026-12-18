@@ -34,7 +34,8 @@ fn coarse(source: &cq::Program) -> valuation::Program {
         quote!(#relation @ #clause (#(#columns),*);)
     });
     (|input: syn::parse::ParseStream| valuation::Program::parse(input, source))
-        .parse2(quote! { valuation { #(#steps)* } }).unwrap()
+        .parse2(quote! { valuation { #(#steps)* } })
+        .unwrap()
 }
 
 /// The reducer's `reduce … with …` steps as `(target, support)` clauses, all

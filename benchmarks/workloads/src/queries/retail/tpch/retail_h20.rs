@@ -77,27 +77,39 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
             root.join("part.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        partsupp: <relation_loader!(Partsupp)>::parquet_interned_refined::<relation_refinement!(Partsupp)>(
+        )?
+        .into_inner(),
+        partsupp: <relation_loader!(Partsupp)>::parquet_interned_refined::<
+            relation_refinement!(Partsupp),
+        >(
             root.join("partsupp.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<relation_refinement!(Lineitem)>(
+        )?
+        .into_inner(),
+        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<
+            relation_refinement!(Lineitem),
+        >(
             root.join("lineitem.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<relation_refinement!(Supplier)>(
+        )?
+        .into_inner(),
+        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<
+            relation_refinement!(Supplier),
+        >(
             root.join("supplier.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        nation: <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
-            root.join("nation.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
+        nation:
+            <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
+                root.join("nation.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
         forest_names: cq_load::dictionary_where(&dictionaries, "p_name", |value: &str| {
             value.starts_with("forest")
         }),

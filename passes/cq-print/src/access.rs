@@ -225,7 +225,10 @@ impl<'a> Context<'a> {
                         // Literal keys keep their typed constant; a key with a
                         // capture borrows its reference, owned once per read.
                         let closed = native.key.iter().any(|column| {
-                            matches!(values[column], structures::syntax::constraint::Term::Closed(_))
+                            matches!(
+                                values[column],
+                                structures::syntax::constraint::Term::Closed(_)
+                            )
                         });
                         let keys = native.key.iter().map(|column| match values[column] {
                             structures::syntax::constraint::Term::Literal(value) if !closed => {
@@ -303,7 +306,9 @@ impl<'a> Context<'a> {
                 | cq_lang_structures::ReaderRef::Membership => continue,
                 cq_lang_structures::ReaderRef::Result(reader) => {
                     match &self.physical[reader].operator {
-                        Operator::Merge(..) | Operator::Point(..) | Operator::Bounded(..) => continue,
+                        Operator::Merge(..) | Operator::Point(..) | Operator::Bounded(..) => {
+                            continue;
+                        }
                         Operator::Probe(..) => true,
                         _ => false,
                     }

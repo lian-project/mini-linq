@@ -205,7 +205,10 @@ fn refinement_marker(
         }
     });
     let projection = |columns: &[usize]| {
-        let indices: Vec<_> = columns.iter().map(|&column| syn::Index::from(column)).collect();
+        let indices: Vec<_> = columns
+            .iter()
+            .map(|&column| syn::Index::from(column))
+            .collect();
         quote! {
             ::cq_load::Projection {
                 columns: &[#(#columns),*],
@@ -266,25 +269,46 @@ mod tests {
             relation S(id: i64);";
         let output = generate(syn::parse_str(source).unwrap(), true).unwrap();
         let file: syn::File = syn::parse2(output).unwrap();
-        let refinements: Vec<_> = file.items.iter().filter_map(|item| match item {
-            syn::Item::Impl(implementation)
-                if implementation.trait_.as_ref().is_some_and(|(_, path, _)|
-                    path.segments.last().is_some_and(|segment| segment.ident == "Refinement")) =>
-            {
-                let target = &implementation.self_ty;
-                Some(quote::quote!(#target).to_string())
-            }
-            _ => None,
-        }).collect();
+        let refinements: Vec<_> = file
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                syn::Item::Impl(implementation)
+                    if implementation.trait_.as_ref().is_some_and(|(_, path, _)| {
+                        path.segments
+                            .last()
+                            .is_some_and(|segment| segment.ident == "Refinement")
+                    }) =>
+                {
+                    let target = &implementation.self_ty;
+                    Some(quote::quote!(#target).to_string())
+                }
+                _ => None,
+            })
+            .collect();
         assert_eq!(refinements, ["__MiniLinqRefineR"]);
-        let selector = file.items.iter().find_map(|item| match item {
-            syn::Item::Macro(item) if item.ident.as_ref().is_some_and(|ident| ident == "relation_refinement") => {
-                Some(item.mac.tokens.to_string())
-            }
-            _ => None,
-        }).unwrap();
-        assert!(selector.contains("(R) => { __MiniLinqRefineR }") && !selector.contains("(S)"), "{selector}");
-        let unrefined = generate(syn::parse_str("relation S(id: i64);").unwrap(), false).unwrap().to_string();
+        let selector = file
+            .items
+            .iter()
+            .find_map(|item| match item {
+                syn::Item::Macro(item)
+                    if item
+                        .ident
+                        .as_ref()
+                        .is_some_and(|ident| ident == "relation_refinement") =>
+                {
+                    Some(item.mac.tokens.to_string())
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert!(
+            selector.contains("(R) => { __MiniLinqRefineR }") && !selector.contains("(S)"),
+            "{selector}"
+        );
+        let unrefined = generate(syn::parse_str("relation S(id: i64);").unwrap(), false)
+            .unwrap()
+            .to_string();
         assert!(!unrefined.contains("relation_refinement") && !unrefined.contains("Refinement"));
     }
 
@@ -321,23 +345,37 @@ mod tests {
             ("Relation", quote::quote!(::cq_load::Load)),
             ("InternedRelation", quote::quote!(::cq_load::InternedField)),
         ] {
-            let implementation = file.items.iter().find_map(|item| match item {
-                syn::Item::Impl(implementation)
-                    if implementation.trait_.as_ref().is_some_and(|(_, path, _)|
-                        path.segments.last().is_some_and(|segment|
-                            segment.ident == relation_trait)) => Some(implementation),
-                _ => None,
-            }).unwrap();
-            let metadata = implementation.items.iter().find_map(|item| match item {
-                syn::ImplItem::Const(item) if item.ident == "KEY_COLUMNS" => Some(&item.expr),
-                _ => None,
-            }).unwrap();
+            let implementation = file
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    syn::Item::Impl(implementation)
+                        if implementation.trait_.as_ref().is_some_and(|(_, path, _)| {
+                            path.segments
+                                .last()
+                                .is_some_and(|segment| segment.ident == relation_trait)
+                        }) =>
+                    {
+                        Some(implementation)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            let metadata = implementation
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    syn::ImplItem::Const(item) if item.ident == "KEY_COLUMNS" => Some(&item.expr),
+                    _ => None,
+                })
+                .unwrap();
             assert_eq!(
                 quote::quote!(#metadata).to_string(),
                 quote::quote!(&[
                     ("type", <Column0 as #field_trait>::KEY_ENCODING),
                     ("value", <Column1 as #field_trait>::KEY_ENCODING),
-                ]).to_string(),
+                ])
+                .to_string(),
             );
         }
     }

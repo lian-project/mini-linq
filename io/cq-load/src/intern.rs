@@ -597,7 +597,10 @@ mod tests {
         assert_eq!(interner.encode_within("b", 2), Ok(StringCode(0)));
         assert_eq!(interner.encode_within("a", 2), Ok(StringCode(1)));
         assert_eq!(interner.encode_within("b", 2), Ok(StringCode(0)));
-        assert_eq!(interner.encode_within("c", 2), Err(super::CODE_SPACE.to_owned()));
+        assert_eq!(
+            interner.encode_within("c", 2),
+            Err(super::CODE_SPACE.to_owned())
+        );
         let dictionary = interner.finish();
         assert_eq!(dictionary.lookup("a"), Some(0));
         assert_eq!(dictionary.lookup("b"), Some(1));

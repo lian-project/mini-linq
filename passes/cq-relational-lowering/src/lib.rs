@@ -53,13 +53,23 @@ pub struct Checked<'a> {
 }
 
 impl<'a> Checked<'a> {
-    pub fn new(cq: &'a valuation::cq::Program, source: &'a valuation::Program) -> syn::Result<Self> {
-        Ok(Self { cq, source, analysis: valuation::contract::check(cq, source)? })
+    pub fn new(
+        cq: &'a valuation::cq::Program,
+        source: &'a valuation::Program,
+    ) -> syn::Result<Self> {
+        Ok(Self {
+            cq,
+            source,
+            analysis: valuation::contract::check(cq, source)?,
+        })
     }
 }
 
 /// Check the VO contract, then lower it.
-pub fn compile(cq: &valuation::cq::Program, source: &valuation::Program) -> syn::Result<(ra::Program, Steps)> {
+pub fn compile(
+    cq: &valuation::cq::Program,
+    source: &valuation::Program,
+) -> syn::Result<(ra::Program, Steps)> {
     Ok(lower(&Checked::new(cq, source)?))
 }
 
@@ -130,7 +140,12 @@ mod structural;
 /// every rename and block union names its VO step, and the structural
 /// reference of the VO equals the RA program under the RA rewrite check.
 /// Formal rule CK-RelationalLowering: Check WF-VO, the seam table, rename facts, recorded restrictions, named reductions, block placement and the structural reference.
-pub fn check(cq: &valuation::cq::Program, source: &valuation::Program, target: &ra::Program, steps: &Steps) -> syn::Result<()> {
+pub fn check(
+    cq: &valuation::cq::Program,
+    source: &valuation::Program,
+    target: &ra::Program,
+    steps: &Steps,
+) -> syn::Result<()> {
     let analysis = valuation::contract::check(cq, source)?;
     check_reference(cq, &source.valuation.steps, &analysis, target)?;
     seam::check(cq, source, &analysis, target, steps)
@@ -228,7 +243,10 @@ impl<'a> State<'a> {
             .enumerate()
             .filter_map(|(index, step)| match step {
                 valuation::Step::Restrict(r, _) => Some(Restriction {
-                    step: index, clause: r.clause(), predicate: r.predicate.clone(), result: None,
+                    step: index,
+                    clause: r.clause(),
+                    predicate: r.predicate.clone(),
+                    result: None,
                 }),
                 _ => None,
             })
@@ -238,7 +256,9 @@ impl<'a> State<'a> {
     fn run_steps(&mut self, steps: &[valuation::Step]) {
         let mut skip = 0;
         for (index, (step, introduces)) in steps.iter().zip(&self.analysis.introduces).enumerate() {
-            if index < skip { continue; }
+            if index < skip {
+                continue;
+            }
             self.step = self.scope.iter().copied().chain([index]).collect();
             match step {
                 valuation::Step::Block(block, _) => {
@@ -555,7 +575,9 @@ impl<'a> State<'a> {
         let first_read = self
             .steps
             .iter()
-            .position(|step| matches!(step, valuation::Step::Atom(read, _) if read.clause() == clause))
+            .position(
+                |step| matches!(step, valuation::Step::Atom(read, _) if read.clause() == clause),
+            )
             .expect("VO reads every positive occurrence");
         self.table.insert(
             symbol_name(&result),
@@ -579,7 +601,7 @@ impl<'a> State<'a> {
             }
         }
         let mut groups: Vec<(BTreeSet<String>, Vec<usize>)> = Vec::new();
-        for (i,r) in self.restrictions.iter().enumerate() {
+        for (i, r) in self.restrictions.iter().enumerate() {
             let predicate = &r.predicate;
             if r.clause != clause || predicate.equality().is_some() {
                 continue;

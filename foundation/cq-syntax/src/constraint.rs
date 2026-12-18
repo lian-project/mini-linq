@@ -473,21 +473,33 @@ impl Constraint {
     /// orientation. A disjunction does not imply its individual bounds.
     pub fn column_bounds(&self, visit: &mut impl FnMut(&Ident, &Ident, bool)) {
         match self {
-            Self::Compare { left: Term::Variable(a), comparison, right: Term::Variable(b) } => {
-                match comparison {
-                    Comparison::Lt(_) => visit(a, b, false),
-                    Comparison::Le(_) => visit(a, b, true),
-                    Comparison::Gt(_) => visit(b, a, false),
-                    Comparison::Ge(_) => visit(b, a, true),
-                    _ => {}
+            Self::Compare {
+                left: Term::Variable(a),
+                comparison,
+                right: Term::Variable(b),
+            } => match comparison {
+                Comparison::Lt(_) => visit(a, b, false),
+                Comparison::Le(_) => visit(a, b, true),
+                Comparison::Gt(_) => visit(b, a, false),
+                Comparison::Ge(_) => visit(b, a, true),
+                _ => {}
+            },
+            Self::Between {
+                term: Term::Variable(x),
+                low,
+                high,
+            } => {
+                if let Term::Variable(lo) = low {
+                    visit(lo, x, true);
+                }
+                if let Term::Variable(hi) = high {
+                    visit(x, hi, true);
                 }
             }
-            Self::Between { term: Term::Variable(x), low, high } => {
-                if let Term::Variable(lo) = low { visit(lo, x, true); }
-                if let Term::Variable(hi) = high { visit(x, hi, true); }
-            }
             Self::Or(branches) if branches.len() == 1 => {
-                for constraint in &branches[0] { constraint.column_bounds(visit); }
+                for constraint in &branches[0] {
+                    constraint.column_bounds(visit);
+                }
             }
             _ => {}
         }

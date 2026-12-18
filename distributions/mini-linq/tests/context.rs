@@ -44,4 +44,3 @@ fn selection_records_canonical_consumer_context() {
     assert_eq!(answer, HashSet::from([(0,), (1,)]));
     assert_eq!(visits.get(), 3);
 }
-

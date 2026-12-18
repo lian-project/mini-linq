@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use cq_storage::scan::{BlockRows, Family, OrdinalDecode, ScanColumn, ScanColumnBuilder, ScanColumns, ScanTable};
+use cq_storage::scan::{
+    BlockRows, Family, OrdinalDecode, ScanColumn, ScanColumnBuilder, ScanColumns, ScanTable,
+};
 
 use crate::{Batch, Csv, CsvOptions, Dictionaries, Load, Result};
 

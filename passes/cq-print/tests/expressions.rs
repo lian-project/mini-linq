@@ -55,7 +55,10 @@ fn capture_ownership_clones_values_at_every_closure_level() {
     assert!(printed.starts_with("{ inspect (c) ;"));
 }
 
-fn membership_plan() -> (cq_lang_structures::physical::Program, cq_lang_structures::Program) {
+fn membership_plan() -> (
+    cq_lang_structures::physical::Program,
+    cq_lang_structures::Program,
+) {
     let source = syn::parse_quote! { physical {
         relation L(a: ::opaque::KeyAlias); relation R(a: ::opaque::KeyAlias,b:i64);
         l = pipe rename L {a -> x};
@@ -200,8 +203,14 @@ fn lazy_host_fallback_omits_unrequested_maximum_without_forcing_build() {
     context.prepare_host("r");
     let statements = &context.statements;
     let printed = quote!(#(#statements)*).to_string();
-    assert!(printed.contains(":: cq_storage :: dispatch :: Lazy"), "{printed}");
-    assert!(printed.contains("as :: cq_storage :: Build < _ > > :: build"), "{printed}");
+    assert!(
+        printed.contains(":: cq_storage :: dispatch :: Lazy"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("as :: cq_storage :: Build < _ > > :: build"),
+        "{printed}"
+    );
     assert!(!printed.contains("BuildWithStatistics"), "{printed}");
     assert!(!printed.contains("BuildWithSidecar"), "{printed}");
 }
@@ -218,7 +227,8 @@ fn join_filters_emit_dense_builds_and_provider_independent_identity_predicates()
         result = let canon project joined keep {x,y};
         return result as answer(x,y);
     }};
-    let (physical, program) = cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
+    let (physical, program) =
+        cq_structure_selection::compile_with(&source, quote!(positional(L, R))).unwrap();
     let facts = cq_lang_structures::contract::check(&physical, &program).unwrap();
     assert_eq!(facts.join_filters["l"].len(), 1);
     let mut context = cq_print::Context::new(&physical, &program, &facts);
@@ -253,7 +263,10 @@ fn join_filters_emit_dense_builds_and_provider_independent_identity_predicates()
     context.materialize("selected", quote!(source_rows));
     let statements = &context.statements;
     let printed = quote!(#(#statements)*).to_string();
-    assert!(printed.contains("as :: cq_storage :: Build < _ > > :: build"), "{printed}");
+    assert!(
+        printed.contains("as :: cq_storage :: Build < _ > > :: build"),
+        "{printed}"
+    );
     assert!(printed.contains("Keys :: distinct_keys"), "{printed}");
     assert!(!printed.contains("BuildSidecar"), "{printed}");
     assert!(!printed.contains("BuildWithSidecar"));
@@ -265,19 +278,32 @@ fn join_filters_emit_dense_builds_and_provider_independent_identity_predicates()
         "{printed}"
     );
     assert!(!printed.contains("NoDense"));
-    let borrowed = cq_structure_selection::retype(&physical, &program, quote!(
-        selected => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
-    )).unwrap();
-    let borrowed = cq_structure_selection::retype(&physical, &borrowed, quote!(
-        l join_filter => @borrowed_run_filter as ::cq_storage::RunFilterView<'_, _, _>
-    )).unwrap();
+    let borrowed = cq_structure_selection::retype(
+        &physical,
+        &program,
+        quote!(
+            selected => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
+        ),
+    )
+    .unwrap();
+    let borrowed = cq_structure_selection::retype(
+        &physical,
+        &borrowed,
+        quote!(
+            l join_filter => @borrowed_run_filter as ::cq_storage::RunFilterView<'_, _, _>
+        ),
+    )
+    .unwrap();
     let borrowed_facts = cq_lang_structures::contract::check(&physical, &borrowed).unwrap();
     let mut borrowed_context = cq_print::Context::new(&physical, &borrowed, &borrowed_facts);
     borrowed_context.register("selected");
     borrowed_context.materialize("selected", quote!(source_rows));
     let statements = &borrowed_context.statements;
     let printed = quote!(#(#statements)*).to_string();
-    assert!(printed.contains("RunFilterView") && printed.contains(":: new"), "{printed}");
+    assert!(
+        printed.contains("RunFilterView") && printed.contains(":: new"),
+        "{printed}"
+    );
     assert!(!printed.contains("distinct_keys"), "{printed}");
     assert!(!printed.contains("BuildSidecar"), "{printed}");
     let attached = cq_structure_selection::retype(&physical, &program, quote!(
@@ -290,7 +316,10 @@ fn join_filters_emit_dense_builds_and_provider_independent_identity_predicates()
     let statements = &attached_context.statements;
     let printed = quote!(#(#statements)*).to_string();
     assert!(printed.contains("BuildWithSidecar"), "{printed}");
-    assert!(printed.contains("BuildSidecar") && printed.contains("sidecar_builder"), "{printed}");
+    assert!(
+        printed.contains("BuildSidecar") && printed.contains("sidecar_builder"),
+        "{printed}"
+    );
     assert!(!printed.contains("distinct_keys"), "{printed}");
 }
 
@@ -382,10 +411,17 @@ fn routed_builds_dispatch_inner_capabilities_without_changing_routing() {
 fn scalar_accumulation_requires_selected_publications() {
     use quote::quote;
     let (physical, selected) = membership_plan();
-    let original = cq_structure_selection::retype(&physical, &selected, quote!(
-        selected => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
-    )).unwrap();
-    for (selected_rows, selected_maximum) in [(false, false), (false, true), (true, false), (true, true)] {
+    let original = cq_structure_selection::retype(
+        &physical,
+        &selected,
+        quote!(
+            selected => @sorted_run as ::cq_storage::SortedRun<_, _> supports [keys]
+        ),
+    )
+    .unwrap();
+    for (selected_rows, selected_maximum) in
+        [(false, false), (false, true), (true, false), (true, true)]
+    {
         let mut program = original.clone();
         if selected_rows {
             program.structures.publications.0.push(syn::parse_quote!(
@@ -411,10 +447,23 @@ fn scalar_accumulation_requires_selected_publications() {
         let statements = &context.statements;
         let printed = quote!(#(#statements)*).to_string();
         if selected_rows || selected_maximum {
-            assert!(printed.contains("as :: cq_storage :: BuildWithStatistics < _ > > :: build_with_statistics"), "{printed}");
-            assert!(printed.contains(&format!("build_with_statistics :: < {selected_rows} , {selected_maximum} >")), "{printed}");
+            assert!(
+                printed.contains(
+                    "as :: cq_storage :: BuildWithStatistics < _ > > :: build_with_statistics"
+                ),
+                "{printed}"
+            );
+            assert!(
+                printed.contains(&format!(
+                    "build_with_statistics :: < {selected_rows} , {selected_maximum} >"
+                )),
+                "{printed}"
+            );
         } else {
-            assert!(printed.contains("as :: cq_storage :: Build < _ > > :: build"), "{printed}");
+            assert!(
+                printed.contains("as :: cq_storage :: Build < _ > > :: build"),
+                "{printed}"
+            );
             assert!(!printed.contains("BuildWithStatistics"), "{printed}");
         }
         assert!(!printed.contains("BuildWithSidecar"), "{printed}");

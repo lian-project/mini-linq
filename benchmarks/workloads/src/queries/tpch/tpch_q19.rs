@@ -71,12 +71,14 @@ pub fn load(root: &Path, _config: &str) -> Result<Data, Box<dyn Error>> {
             root.join("lineitem.parquet"),
             Default::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         part: PartLoader::parquet_interned_refined::<relation_refinement!(Part)>(
             root.join("part.parquet"),
             Default::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         dictionaries,
     })
 }

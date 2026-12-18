@@ -74,23 +74,28 @@ pub fn eager_distinct(source: &ir::Program, arguments: TokenStream) -> syn::Resu
     let mut target = source.clone();
     let mut matched = BTreeSet::new();
     let mut added = Vec::with_capacity(source.program.definitions.len());
-    ir::uniqueness(source, &facts.headings, &facts.disjoint, |definition, inherited| {
-        let name = symbol_name(&definition.name);
-        let heading = &facts.headings[&name];
-        let mut add = false;
-        if selected.includes(&definition.name) {
-            if let Operator::Project(p) = &definition.operator {
-                if heading.len() < facts.headings[&symbol_name(&p.input)].len() {
-                    matched.insert(name);
-                    if inherited.is_none() {
-                        add = true;
+    ir::uniqueness(
+        source,
+        &facts.headings,
+        &facts.disjoint,
+        |definition, inherited| {
+            let name = symbol_name(&definition.name);
+            let heading = &facts.headings[&name];
+            let mut add = false;
+            if selected.includes(&definition.name) {
+                if let Operator::Project(p) = &definition.operator {
+                    if heading.len() < facts.headings[&symbol_name(&p.input)].len() {
+                        matched.insert(name);
+                        if inherited.is_none() {
+                            add = true;
+                        }
                     }
                 }
             }
-        }
-        added.push(add);
-        definition.canon.is_some() || add
-    });
+            added.push(add);
+            definition.canon.is_some() || add
+        },
+    );
     for (definition, add) in target.program.definitions.iter_mut().zip(added) {
         if add {
             definition.canon = Some(Default::default());
@@ -342,10 +347,7 @@ impl syn::parse::Parse for SmallestSelection {
 }
 
 /// Follow unary inputs to their Physical rename definition.
-fn provider_definition(
-    definitions: &[ir::Definition],
-    result: &syn::Ident,
-) -> Option<String> {
+fn provider_definition(definitions: &[ir::Definition], result: &syn::Ident) -> Option<String> {
     let mut result = result;
     loop {
         let definition = definitions
@@ -371,7 +373,10 @@ fn opaque(operator: &Operator) -> bool {
 
 fn independent_relational(operator: &Operator, candidate: &str) -> bool {
     !opaque(operator)
-        && !operator.operands().iter().any(|id| symbol_name(id) == candidate)
+        && !operator
+            .operands()
+            .iter()
+            .any(|id| symbol_name(id) == candidate)
 }
 
 /// Change selected semijoin membership reads to lazy only when every read
@@ -401,9 +406,15 @@ pub fn lazy_semijoins(source: &ir::Program, arguments: TokenStream) -> syn::Resu
                     Operator::Probe(_, other) => {
                         symbol_name(&other.right) != right || sorted(&other.columns) != columns
                     }
-                    Operator::Bounded(b) => b.read.left.is_none() || symbol_name(&b.read.right) != right
-                        || b.read.key.len() != columns.len()
-                        || b.read.key.iter().any(|k| !columns.contains(&symbol_name(k))),
+                    Operator::Bounded(b) => {
+                        b.read.left.is_none()
+                            || symbol_name(&b.read.right) != right
+                            || b.read.key.len() != columns.len()
+                            || b.read
+                                .key
+                                .iter()
+                                .any(|k| !columns.contains(&symbol_name(k)))
+                    }
                     Operator::Semi(_, other) | Operator::Anti(_, other) => {
                         symbol_name(&other.right) != right
                             || sorted(&other.columns) != columns

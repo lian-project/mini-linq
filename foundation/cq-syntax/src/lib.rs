@@ -208,7 +208,11 @@ impl RelationDecl {
                 "result declarations cannot declare input refinements",
             ));
         }
-        if let Some(refinement) = self.columns.iter().find_map(|column| column.refinement.as_ref()) {
+        if let Some(refinement) = self
+            .columns
+            .iter()
+            .find_map(|column| column.refinement.as_ref())
+        {
             return Err(syn::Error::new_spanned(
                 refinement,
                 "result declarations cannot declare input refinements",

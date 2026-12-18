@@ -104,7 +104,13 @@ pub fn propagate_columns(
     analysis: &crate::Analysis,
     mut used: BTreeMap<String, BTreeSet<String>>,
 ) -> BTreeMap<String, Vec<String>> {
-    for definition in analysis.executable(physical).program.definitions.iter().rev() {
+    for definition in analysis
+        .executable(physical)
+        .program
+        .definitions
+        .iter()
+        .rev()
+    {
         let name = symbol_name(&definition.name);
         let output = used[&name].clone();
         let mut demand = |input: &Ident, extra: BTreeSet<String>| {
@@ -119,7 +125,9 @@ pub fn propagate_columns(
             );
         };
         match &definition.operator {
-            Operator::Select(s) | Operator::Point(_, s) => demand(&s.input, columns_used(&s.condition)),
+            Operator::Select(s) | Operator::Point(_, s) => {
+                demand(&s.input, columns_used(&s.condition))
+            }
             Operator::Bounded(_) => {
                 let s = crate::executable::selection(&definition.operator)
                     .expect("STR-Executable: an executable bounded read is a closed window");

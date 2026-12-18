@@ -14,13 +14,33 @@ impl syn::parse::Parse for Fixture {
         let physical = input.parse()?;
         let structures = structures::Program::parse(input, &physical)?;
         let program = input.parse()?;
-        Ok(Self { physical, structures, program })
+        Ok(Self {
+            physical,
+            structures,
+            program,
+        })
     }
 }
 
-impl From<(structures::physical::Program, structures::Program, cq_lang_sequence::Program)> for Fixture {
-    fn from((physical, structures, program): (structures::physical::Program, structures::Program, cq_lang_sequence::Program)) -> Self {
-        Self { physical, structures, program }
+impl
+    From<(
+        structures::physical::Program,
+        structures::Program,
+        cq_lang_sequence::Program,
+    )> for Fixture
+{
+    fn from(
+        (physical, structures, program): (
+            structures::physical::Program,
+            structures::Program,
+            cq_lang_sequence::Program,
+        ),
+    ) -> Self {
+        Self {
+            physical,
+            structures,
+            program,
+        }
     }
 }
 
@@ -72,12 +92,24 @@ fn facade_target_plan_equals_the_shared_planner_without_authored_decomposition()
     ))
     .unwrap();
     let machine = cq_sequence_tasks::machine();
-    let expected =
-        cq_sequence_plan::decompose(&source.physical, &source.structures, &source.program, &machine, &cq_sequence_tasks::catalog()).unwrap();
+    let expected = cq_sequence_plan::decompose(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &machine,
+        &cq_sequence_tasks::catalog(),
+    )
+    .unwrap();
     assert_eq!(actual.physical, expected.physical);
     assert_eq!(actual.structures, expected.structures);
     assert_eq!(actual.program, expected.program);
-    cq_lang_sequence::check_grading(&actual.physical, &actual.structures, &actual.program, &machine).unwrap();
+    cq_lang_sequence::check_grading(
+        &actual.physical,
+        &actual.structures,
+        &actual.program,
+        &machine,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -109,7 +141,10 @@ fn authored_grade_output_and_tile_precede_facade_planning() {
     })
     .unwrap();
     assert_eq!(actual, expected);
-    let replay = cq_sequence_plan::decompose(&expected.physical, &expected.structures, &expected.program,
+    let replay = cq_sequence_plan::decompose(
+        &expected.physical,
+        &expected.structures,
+        &expected.program,
         &cq_sequence_tasks::machine(),
         &cq_sequence_tasks::catalog(),
     )
@@ -133,7 +168,10 @@ fn sequential_facade_planning_uses_the_exported_catalog() {
         result = input;
     ))
     .unwrap();
-    let expected = cq_sequence_plan::decompose(&source.physical, &source.structures, &source.program,
+    let expected = cq_sequence_plan::decompose(
+        &source.physical,
+        &source.structures,
+        &source.program,
         &cq_sequence_pull::machine(),
         &cq_sequence_pull::catalog(),
     )
@@ -150,17 +188,36 @@ fn union_occurrences_have_legal_task_boundaries() {
         struct Q;
         relation r(x:i32);
         answer(x) :- { r(x) } | { r(x) };
-    }).unwrap();
+    })
+    .unwrap();
     source.program.graded = None;
-    let planned = cq_sequence_plan::decompose(&source.physical, &source.structures, &source.program,
+    let planned = cq_sequence_plan::decompose(
+        &source.physical,
+        &source.structures,
+        &source.program,
         &cq_sequence_tasks::machine(),
         &cq_sequence_tasks::catalog(),
-    ).unwrap_or_else(|error| panic!("{error}\n{}", quote!(#source)));
-    let facts =
-        cq_lang_sequence::check_grading(&planned.physical, &planned.structures, &planned.program, &cq_sequence_tasks::machine()).unwrap();
+    )
+    .unwrap_or_else(|error| panic!("{error}\n{}", quote!(#source)));
+    let facts = cq_lang_sequence::check_grading(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &cq_sequence_tasks::machine(),
+    )
+    .unwrap();
     assert!(facts.dispatches.len() >= 2);
-    assert_ne!(facts.dispatches[0].outer_store, facts.dispatches[1].outer_store);
-    let rendered = cq_sequence_tasks::translate(&planned.physical, &planned.structures, &planned.program, &facts).unwrap();
+    assert_ne!(
+        facts.dispatches[0].outer_store,
+        facts.dispatches[1].outer_store
+    );
+    let rendered = cq_sequence_tasks::translate(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &facts,
+    )
+    .unwrap();
     let rendered = quote!(#rendered).to_string();
     assert!(rendered.contains("fold_tiles"), "{rendered}");
     assert!(rendered.contains("Iterator :: chain"), "{rendered}");
@@ -179,7 +236,8 @@ fn task_union_answers_preserve_set_semantics() {
             struct Q;
             relation r(x:i32);
             answer(x) :- { r(x) } | { r(x) };
-        }.collect();
+        }
+        .collect();
         actual.sort();
         let expected: std::collections::BTreeSet<_> = r.iter().map(|(x,)| (x,)).collect();
         let expected: Vec<_> = expected.into_iter().collect();
@@ -201,7 +259,8 @@ fn task_union_with_distinct_arms_preserves_all_answers() {
         relation r(x:i32);
         relation s(x:i32);
         answer(x) :- { r(x) } | { s(x) };
-    }.collect();
+    }
+    .collect();
     actual.sort();
     assert_eq!(actual, vec![(&-1,), (&1,), (&2,), (&3,)]);
 }

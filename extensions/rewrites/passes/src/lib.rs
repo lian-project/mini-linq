@@ -39,6 +39,6 @@ pub use physical::{
     eager_distinct, hoist, lazy_semijoins, merge_joins, retain_streams, smallest_intersections,
 };
 pub use structures::{
-    expand_lookups, hashed_runs, join_filter, membership, normalized_key_distinct, radix_spline_runs, retain_lookups,
-    sorted_runs,
+    expand_lookups, hashed_runs, join_filter, membership, normalized_key_distinct,
+    radix_spline_runs, retain_lookups, sorted_runs,
 };

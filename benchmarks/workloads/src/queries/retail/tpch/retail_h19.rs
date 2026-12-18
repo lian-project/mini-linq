@@ -83,16 +83,20 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
     assert!(CONFIGS.contains(&config), "unknown H19 configuration");
     let mut dictionaries = Dictionaries::default();
     Ok(Data {
-        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<relation_refinement!(Lineitem)>(
+        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<
+            relation_refinement!(Lineitem),
+        >(
             root.join("lineitem.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         part: <relation_loader!(Part)>::parquet_interned_refined::<relation_refinement!(Part)>(
             root.join("part.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         dictionaries,
     })
 }

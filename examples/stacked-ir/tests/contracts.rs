@@ -59,11 +59,23 @@ fn all_corpus_rust_expressions_are_unchanged() {
         let reference = cq_structure_selection::compile(&source).unwrap();
         let stacked = cq_structure_selection::compile(&returned).unwrap();
         let reference_sequence = cq_sequence_lowering::compile(&source, &reference).unwrap();
-        let reference_analysis = cq_lang_sequence::check_grading(&source, &reference, &reference_sequence, &machine).unwrap();
-        let reference = cq_sequence_pull::translate(&source, &reference, &reference_sequence, &reference_analysis).unwrap();
+        let reference_analysis =
+            cq_lang_sequence::check_grading(&source, &reference, &reference_sequence, &machine)
+                .unwrap();
+        let reference = cq_sequence_pull::translate(
+            &source,
+            &reference,
+            &reference_sequence,
+            &reference_analysis,
+        )
+        .unwrap();
         let stacked_sequence = cq_sequence_lowering::compile(&returned, &stacked).unwrap();
-        let stacked_analysis = cq_lang_sequence::check_grading(&returned, &stacked, &stacked_sequence, &machine).unwrap();
-        let stacked = cq_sequence_pull::translate(&returned, &stacked, &stacked_sequence, &stacked_analysis).unwrap();
+        let stacked_analysis =
+            cq_lang_sequence::check_grading(&returned, &stacked, &stacked_sequence, &machine)
+                .unwrap();
+        let stacked =
+            cq_sequence_pull::translate(&returned, &stacked, &stacked_sequence, &stacked_analysis)
+                .unwrap();
         assert_eq!(reference, stacked, "{}", scenario.name);
         assert_eq!(
             reference.to_token_stream().to_string(),

@@ -133,9 +133,7 @@ mod zone_docs;
 mod parquet_source;
 
 pub use columnar::{ColumnarField, ColumnarLoader, ColumnarRelation};
-pub use cq_io_macros::{
-    columnar_relation_loaders, interned_relation_loaders, relation_loaders,
-};
+pub use cq_io_macros::{columnar_relation_loaders, interned_relation_loaders, relation_loaders};
 pub use cq_storage::dedup::{PrefixOrderError, PrefixOrdered, verify_prefix_order};
 pub use csv_source::{Csv, CsvOptions, read_csv};
 pub use intern::{
@@ -148,7 +146,9 @@ pub use scalar::{Date, Decimal};
 pub use zone::{ColumnAt, MinMax, NoBounds, ZoneField, ZoneMetadata, ZoneRows, ZoneSchema, column};
 
 #[cfg(feature = "parquet")]
-pub use parquet_source::{ColumnError, Parquet, ParquetOptions, read_parquet, read_parquet_with_manifest};
+pub use parquet_source::{
+    ColumnError, Parquet, ParquetOptions, read_parquet, read_parquet_with_manifest,
+};
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -367,25 +367,24 @@ impl Batch<'_> {
             BatchData::Csv(records) => {
                 for record in records {
                     let value = &record[source];
-                    visit(value).map_err(|message| self.csv_error(record, column, value, message))?;
+                    visit(value)
+                        .map_err(|message| self.csv_error(record, column, value, message))?;
                 }
                 Ok(())
             }
             #[cfg(feature = "parquet")]
-            BatchData::Parquet(batch, first_row) => parquet_source::parse_arrow_into(
-                batch.column(source).as_ref(),
-                visit,
-                |_| {},
-            )
-            .map_err(|error| {
-                Error::new(
-                    self.file,
-                    first_row + error.row as u64,
-                    column,
-                    error.value,
-                    error.message,
-                )
-            }),
+            BatchData::Parquet(batch, first_row) => {
+                parquet_source::parse_arrow_into(batch.column(source).as_ref(), visit, |_| {})
+                    .map_err(|error| {
+                        Error::new(
+                            self.file,
+                            first_row + error.row as u64,
+                            column,
+                            error.value,
+                            error.message,
+                        )
+                    })
+            }
         }
     }
 
@@ -434,7 +433,13 @@ impl Batch<'_> {
         }
     }
 
-    fn csv_error(&self, record: &csv::StringRecord, column: &str, value: &str, message: String) -> Error {
+    fn csv_error(
+        &self,
+        record: &csv::StringRecord,
+        column: &str,
+        value: &str,
+        message: String,
+    ) -> Error {
         Error::new(
             self.file,
             record.position().map_or(1, csv::Position::line),

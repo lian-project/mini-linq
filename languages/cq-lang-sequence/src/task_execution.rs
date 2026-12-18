@@ -32,7 +32,12 @@ pub struct Execution {
 }
 
 /// Formal rule BE-TaskProducer: term ancestry, never emitted identifiers, determines task ownership.
-pub fn analyze(physical: &crate::structures::physical::Program, structure_analysis: &crate::structures::Analysis, program: &Program, analysis: &Analysis) -> Execution {
+pub fn analyze(
+    physical: &crate::structures::physical::Program,
+    structure_analysis: &crate::structures::Analysis,
+    program: &Program,
+    analysis: &Analysis,
+) -> Execution {
     fn input_result(term: &Term, analysis: &Analysis) -> Option<String> {
         match term {
             Term::Rows(name) => Some(symbol_name(name)),
@@ -77,16 +82,14 @@ pub fn analyze(physical: &crate::structures::physical::Program, structure_analys
                 .filter(|result| {
                     structure_analysis.physical.hosts.contains_key(result)
                         && !structure_analysis.selections.contains_key(result)
-                        && physical.program.definitions.iter().any(
-                            |definition| {
-                                symbol_name(&definition.name) == *result
-                                    && matches!(&definition.operator,
+                        && physical.program.definitions.iter().any(|definition| {
+                            symbol_name(&definition.name) == *result
+                                && matches!(&definition.operator,
                                     crate::structures::physical::Operator::Rename(rename)
                                     if !matches!(structure_analysis.repr.get(result),
                                         Some(crate::structures::Repr::Positions { .. }))
                                         || rename.constants.is_none())
-                            },
-                        )
+                        })
                 });
             *tile += 1;
             yes
@@ -102,14 +105,30 @@ pub fn analyze(physical: &crate::structures::physical::Program, structure_analys
             Term::Choose(arms) => {
                 for (_, arm) in arms {
                     producers.extend(visit(
-                        arm, owner, ordinal, tile, physical, structure_analysis, analysis, named, nodes,
+                        arm,
+                        owner,
+                        ordinal,
+                        tile,
+                        physical,
+                        structure_analysis,
+                        analysis,
+                        named,
+                        nodes,
                     ));
                 }
             }
             Term::Union(arms) => {
                 for arm in arms {
                     producers.extend(visit(
-                        arm, owner, ordinal, tile, physical, structure_analysis, analysis, named, nodes,
+                        arm,
+                        owner,
+                        ordinal,
+                        tile,
+                        physical,
+                        structure_analysis,
+                        analysis,
+                        named,
+                        nodes,
                     ));
                 }
             }
@@ -123,7 +142,17 @@ pub fn analyze(physical: &crate::structures::physical::Program, structure_analys
             | Term::Group(_, inner)
             | Term::Canon(inner)
             | Term::Store { inner, .. } => {
-                producers = visit(inner, owner, ordinal, tile, physical, structure_analysis, analysis, named, nodes);
+                producers = visit(
+                    inner,
+                    owner,
+                    ordinal,
+                    tile,
+                    physical,
+                    structure_analysis,
+                    analysis,
+                    named,
+                    nodes,
+                );
             }
         }
         if distributing {

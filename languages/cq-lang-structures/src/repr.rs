@@ -190,7 +190,11 @@ pub struct ReprBase {
 /// Unlike a positional read, a representation can retain several occurrences
 /// and carry computed values alongside their positions. Do not relax `lineages`:
 /// selection/keyset/read still require its original single-base proof.
-pub fn representation_bases(physical: &crate::physical::Program, _program: &Program, facts: &Analysis) -> BTreeMap<String, Vec<Lineage>> {
+pub fn representation_bases(
+    physical: &crate::physical::Program,
+    _program: &Program,
+    facts: &Analysis,
+) -> BTreeMap<String, Vec<Lineage>> {
     let physical = facts.executable(physical);
     let mut result: BTreeMap<String, Vec<Lineage>> = BTreeMap::new();
     let scoped: BTreeSet<_> = facts
@@ -233,7 +237,9 @@ pub fn representation_bases(physical: &crate::physical::Program, _program: &Prog
             Operator::Bind(bind) => of(&bind.input),
             Operator::Guard(guard) => of(&guard.input),
             Operator::Anti(_, keyed) => of(&keyed.left),
-            Operator::Unit(_) | Operator::Union(_) | Operator::Group(_) | Operator::Bounded(_) => Vec::new(),
+            Operator::Unit(_) | Operator::Union(_) | Operator::Group(_) | Operator::Bounded(_) => {
+                Vec::new()
+            }
         };
         for origin in &mut origins {
             origin.columns.retain(|column, _| {
@@ -246,7 +252,11 @@ pub fn representation_bases(physical: &crate::physical::Program, _program: &Prog
     result
 }
 
-pub(crate) fn check(physical: &crate::physical::Program, program: &Program, facts: &Analysis) -> syn::Result<BTreeMap<String, Repr>> {
+pub(crate) fn check(
+    physical: &crate::physical::Program,
+    program: &Program,
+    facts: &Analysis,
+) -> syn::Result<BTreeMap<String, Repr>> {
     let origins = representation_bases(physical, program, facts);
     let mut result = BTreeMap::new();
     // STR-Repr: Each carried occurrence has truthful injective lineage; lineage

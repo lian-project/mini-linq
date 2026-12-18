@@ -244,7 +244,10 @@ impl<K, V> HashIndex<'_, K, V> {
     /// Largest occurrence bucket when requested; an initialized empty build
     /// publishes zero. Never forces the deferred source.
     pub fn stat_max_group(&self) -> Option<u64> {
-        self.state.buckets.get().and_then(|_| self.state.max_group.get())
+        self.state
+            .buckets
+            .get()
+            .and_then(|_| self.state.max_group.get())
     }
 }
 impl<'a, K: Eq + Hash + 'a, V: Copy + 'a, I: Iterator<Item = (K, V)> + 'a> Build<I>
@@ -288,8 +291,9 @@ where
         source: I,
         mut sidecar: S,
     ) -> (Self, S::Output) {
-        let index =
-            <Self as crate::BuildWithStatistics<I>>::build_with_statistics::<ROWS, MAX_GROUP>(source);
+        let index = <Self as crate::BuildWithStatistics<I>>::build_with_statistics::<ROWS, MAX_GROUP>(
+            source,
+        );
         // This eager attachment observes the same single initialization that
         // publishes the provider's buckets. No boxed or per-row dynamic observer.
         index.state.buckets.get_or_init(|| {
@@ -725,16 +729,21 @@ mod tests {
                     lazy_provider.stat_max_group(),
                     MAX_GROUP.then_some(if rows.is_empty() { 0 } else { 3 })
                 );
-                let (eager_provider, observed) =
-                    crate::sharded::Index::build_with_sidecar::<ROWS, MAX_GROUP>(
-                        source(),
-                        Observed(Vec::new()),
-                    );
+                let (eager_provider, observed) = crate::sharded::Index::build_with_sidecar::<
+                    ROWS,
+                    MAX_GROUP,
+                >(source(), Observed(Vec::new()));
                 assert_eq!(observed, expected);
                 assert_eq!(polls.get(), rows.len() * 2);
-                assert_eq!(eager_provider.stat_rows(), ROWS.then_some(rows.len() as u64));
+                assert_eq!(
+                    eager_provider.stat_rows(),
+                    ROWS.then_some(rows.len() as u64)
+                );
                 assert_eq!(eager_provider.stat_keys(), lazy_provider.stat_keys());
-                assert_eq!(eager_provider.stat_max_group(), lazy_provider.stat_max_group());
+                assert_eq!(
+                    eager_provider.stat_max_group(),
+                    lazy_provider.stat_max_group()
+                );
                 for key in [1, 2, 9] {
                     let expected: Vec<_> = rows
                         .iter()
@@ -909,8 +918,8 @@ mod tests {
         assert_eq!(index.stat_max_group(), None);
     }
     use super::*;
-    use std::cell::Cell;
     use crate::BuildWithStatistics;
+    use std::cell::Cell;
 
     #[test]
     fn statistics_demands_preserve_lazy_polling_and_optional_publications() {
@@ -1038,15 +1047,17 @@ mod tests {
     fn repeated_prefix_keeps_doubling_growth() {
         fn check<const ROWS: bool, const MAX_GROUP: bool>() {
             let n = UNIQUE_PREFIX * 3;
-            let index = HashIndex::build_with_statistics::<ROWS, MAX_GROUP>(
-                (0..n).map(|i| (i % 1000, i)),
-            );
+            let index =
+                HashIndex::build_with_statistics::<ROWS, MAX_GROUP>((0..n).map(|i| (i % 1000, i)));
             let buckets = index.buckets();
             assert_eq!(buckets.index.table.len(), 1000);
             assert!(buckets.index.table.capacity() < UNIQUE_PREFIX);
             assert!(buckets.values.capacity() < UNIQUE_PREFIX);
             assert_eq!(index.stat_rows(), ROWS.then_some(n as u64));
-            assert_eq!(index.stat_max_group(), MAX_GROUP.then_some(n.div_ceil(1000) as u64));
+            assert_eq!(
+                index.stat_max_group(),
+                MAX_GROUP.then_some(n.div_ceil(1000) as u64)
+            );
             assert_eq!(index.lookup(&999).count(), n / 1000);
         }
         check::<false, false>();

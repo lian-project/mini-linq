@@ -2,7 +2,10 @@
 //! recorded unchanged in VO. CQ has no ordering syntax; these facts rank nothing.
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use syn::{Ident, Token, parse::{Parse, ParseStream}};
+use syn::{
+    Ident, Token,
+    parse::{Parse, ParseStream},
+};
 
 pub mod kw {
     syn::custom_keyword!(ordering);
@@ -27,7 +30,10 @@ impl Parse for DriverPolicy {
         match name.to_string().as_str() {
             "WrittenOrder" => Ok(Self::WrittenOrder),
             "DeltaFirst" => Ok(Self::DeltaFirst),
-            _ => Err(syn::Error::new_spanned(name, "expected WrittenOrder or DeltaFirst")),
+            _ => Err(syn::Error::new_spanned(
+                name,
+                "expected WrittenOrder or DeltaFirst",
+            )),
         }
     }
 }
@@ -52,7 +58,10 @@ impl Parse for SharedDemand {
         syn::parenthesized!(columns in input);
         Ok(Self {
             relation,
-            columns: columns.parse_terminated(number, Token![,])?.into_iter().collect(),
+            columns: columns
+                .parse_terminated(number, Token![,])?
+                .into_iter()
+                .collect(),
         })
     }
 }
@@ -76,8 +85,12 @@ pub struct ReadOrigin {
     pub orders: Vec<Vec<usize>>,
 }
 fn indices(input: ParseStream<'_>) -> syn::Result<Vec<usize>> {
-    let content; syn::bracketed!(content in input);
-    Ok(content.parse_terminated(number, Token![,])?.into_iter().collect())
+    let content;
+    syn::bracketed!(content in input);
+    Ok(content
+        .parse_terminated(number, Token![,])?
+        .into_iter()
+        .collect())
 }
 fn list(values: &[usize]) -> TokenStream {
     let values = values.iter().copied().map(syn::Index::from);
@@ -88,18 +101,40 @@ impl Parse for ReadOrigin {
         let alias = input.parse()?;
         input.parse::<Token![=]>()?;
         let relation = input.parse()?;
-        let body; syn::bracketed!(body in input);
-        let columns = body.parse_terminated(Ident::parse, Token![,])?.into_iter().collect();
+        let body;
+        syn::bracketed!(body in input);
+        let columns = body
+            .parse_terminated(Ident::parse, Token![,])?
+            .into_iter()
+            .collect();
         let unordered = indices(input)?;
         let recursive = input.parse::<syn::LitBool>()?.value;
-        let orders; syn::bracketed!(orders in input);
-        let orders = orders.parse_terminated(indices, Token![,])?.into_iter().collect();
-        Ok(Self {alias, relation, columns, unordered, recursive, orders})
+        let orders;
+        syn::bracketed!(orders in input);
+        let orders = orders
+            .parse_terminated(indices, Token![,])?
+            .into_iter()
+            .collect();
+        Ok(Self {
+            alias,
+            relation,
+            columns,
+            unordered,
+            recursive,
+            orders,
+        })
     }
 }
 impl ToTokens for ReadOrigin {
     fn to_tokens(&self, t: &mut TokenStream) {
-        let Self {alias,relation,columns,unordered,recursive,orders} = self;
+        let Self {
+            alias,
+            relation,
+            columns,
+            unordered,
+            recursive,
+            orders,
+        } = self;
         let unordered = list(unordered);
         let orders = orders.iter().map(|v| list(v));
         t.extend(quote!(#alias = #relation [#(#columns),*] #unordered #recursive [#(#orders),*]));
@@ -132,28 +167,53 @@ impl OrderingFacts {
         self.origins.iter().find(|r| r.alias == *relation)
     }
     pub fn admits(&self, relation: &cq_syntax::RelationDecl, key: &[usize], column: usize) -> bool {
-        let Some(origin) = self.origin(&relation.name) else { return true };
-        let ordinal = |i: usize| origin.columns.iter().position(|v| v == &relation.columns[i].name);
-        let Some(source) = ordinal(column) else { return false };
-        !origin.unordered.contains(&source) && (!origin.recursive || origin.orders.iter().any(|order|
-            order.get(key.len()) == Some(&source) &&
-            order[..key.len()].iter().all(|c| key.iter().any(|k| ordinal(*k) == Some(*c)))))
+        let Some(origin) = self.origin(&relation.name) else {
+            return true;
+        };
+        let ordinal = |i: usize| {
+            origin
+                .columns
+                .iter()
+                .position(|v| v == &relation.columns[i].name)
+        };
+        let Some(source) = ordinal(column) else {
+            return false;
+        };
+        !origin.unordered.contains(&source)
+            && (!origin.recursive
+                || origin.orders.iter().any(|order| {
+                    order.get(key.len()) == Some(&source)
+                        && order[..key.len()]
+                            .iter()
+                            .all(|c| key.iter().any(|k| ordinal(*k) == Some(*c)))
+                }))
     }
     /// Formal rule VO-OrderingInputs: The permutation is a bijection on its positions, seed iff no delta, and a delta indexes the permutation.
     pub fn check(&self) -> syn::Result<()> {
         let mut seen = vec![false; self.permutation.len()];
         for &position in &self.permutation {
             let Some(slot) = seen.get_mut(position) else {
-                return Err(syn::Error::new_spanned(self, "VO-OrderingInputs: permutation is not a bijection"));
+                return Err(syn::Error::new_spanned(
+                    self,
+                    "VO-OrderingInputs: permutation is not a bijection",
+                ));
             };
             if std::mem::replace(slot, true) {
-                return Err(syn::Error::new_spanned(self, "VO-OrderingInputs: permutation is not a bijection"));
+                return Err(syn::Error::new_spanned(
+                    self,
+                    "VO-OrderingInputs: permutation is not a bijection",
+                ));
             }
         }
         if self.seed != self.delta.is_none()
-            || self.delta.is_some_and(|delta| delta >= self.permutation.len())
+            || self
+                .delta
+                .is_some_and(|delta| delta >= self.permutation.len())
         {
-            return Err(syn::Error::new_spanned(self, "VO-OrderingInputs: seed and delta facts disagree"));
+            return Err(syn::Error::new_spanned(
+                self,
+                "VO-OrderingInputs: seed and delta facts disagree",
+            ));
         }
         Ok(())
     }
@@ -187,7 +247,10 @@ impl Parse for OrderingFacts {
         body.parse::<Token![=]>()?;
         let permutation;
         syn::bracketed!(permutation in body);
-        let permutation = permutation.parse_terminated(number, Token![,])?.into_iter().collect();
+        let permutation = permutation
+            .parse_terminated(number, Token![,])?
+            .into_iter()
+            .collect();
         body.parse::<Token![,]>()?;
         body.parse::<kw::shared_demand>()?;
         body.parse::<Token![=]>()?;
@@ -197,39 +260,67 @@ impl Parse for OrderingFacts {
         } else {
             let demands;
             syn::bracketed!(demands in body);
-            Some(demands.parse_terminated(SharedDemand::parse, Token![,])?.into_iter().collect())
+            Some(
+                demands
+                    .parse_terminated(SharedDemand::parse, Token![,])?
+                    .into_iter()
+                    .collect(),
+            )
         };
         let origins = if body.peek(Token![,]) {
             body.parse::<Token![,]>()?;
             body.parse::<kw::origins>()?;
             body.parse::<Token![=]>()?;
-            let inputs; syn::bracketed!(inputs in body);
-            inputs.parse_terminated(ReadOrigin::parse, Token![,])?.into_iter().collect()
-        } else { Vec::new() };
-        let rule = if body.peek(Ident) { Some(body.parse()?) } else { None };
+            let inputs;
+            syn::bracketed!(inputs in body);
+            inputs
+                .parse_terminated(ReadOrigin::parse, Token![,])?
+                .into_iter()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let rule = if body.peek(Ident) {
+            Some(body.parse()?)
+        } else {
+            None
+        };
         if !body.is_empty() {
             return Err(body.error("unexpected ordering facts"));
         }
-        Ok(Self { delta, seed, driver, permutation, shared_demand, origins, rule })
+        Ok(Self {
+            delta,
+            seed,
+            driver,
+            permutation,
+            shared_demand,
+            origins,
+            rule,
+        })
     }
 }
 impl ToTokens for OrderingFacts {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let seed = self.seed;
-        let delta = self.delta.map_or_else(|| quote!(none), |value| {
-            let value = syn::Index::from(value);
-            quote!(#value)
-        });
+        let delta = self.delta.map_or_else(
+            || quote!(none),
+            |value| {
+                let value = syn::Index::from(value);
+                quote!(#value)
+            },
+        );
         let driver = self.driver;
         let permutation = self.permutation.iter().copied().map(syn::Index::from);
-        let shared_demand = self.shared_demand.as_ref().map_or_else(
-            || quote!(none),
-            |demands| quote!([#(#demands),*]),
-        );
+        let shared_demand = self
+            .shared_demand
+            .as_ref()
+            .map_or_else(|| quote!(none), |demands| quote!([#(#demands),*]));
         let origins = &self.origins;
         let origins = (!origins.is_empty()).then(|| quote!(, origins = [#(#origins),*]));
         let rule = &self.rule;
-        tokens.extend(quote!(ordering(seed = #seed, delta = #delta, driver = #driver,
-            permutation = [#(#permutation),*], shared_demand = #shared_demand #origins #rule)));
+        tokens.extend(
+            quote!(ordering(seed = #seed, delta = #delta, driver = #driver,
+            permutation = [#(#permutation),*], shared_demand = #shared_demand #origins #rule)),
+        );
     }
 }

@@ -426,7 +426,12 @@ impl<'a> Printer<'a> {
                     guard.environment.as_ref(),
                 );
                 let aliases = if self.encoded.blocks.reads.contains_key(name) {
-                    self.blocked_rust_aliases(name, &input_name, &guard.condition, guard.environment.as_ref())
+                    self.blocked_rust_aliases(
+                        name,
+                        &input_name,
+                        &guard.condition,
+                        guard.environment.as_ref(),
+                    )
                 } else {
                     self.rust_aliases(&input_name, &guard.condition, guard.environment.as_ref())
                 };
@@ -525,7 +530,12 @@ impl<'a> Printer<'a> {
                 let pattern =
                     self.bind_columns(&input_name, &used.into_iter().collect::<Vec<_>>(), false);
                 let shadows = if self.encoded.blocks.reads.contains_key(name) {
-                    self.blocked_rust_aliases(name, &input_name, &bind.expression, bind.environment.as_ref())
+                    self.blocked_rust_aliases(
+                        name,
+                        &input_name,
+                        &bind.expression,
+                        bind.environment.as_ref(),
+                    )
                 } else {
                     self.rust_aliases(&input_name, &bind.expression, bind.environment.as_ref())
                 };

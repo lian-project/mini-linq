@@ -399,7 +399,9 @@ fn choose_join_filters(
             continue;
         };
         let columns: Vec<_> = keyed.columns.iter().map(symbol_name).collect();
-        for candidate in structures::join_filter_candidates(physical, target, &facts, &symbol_name(&d.name)) {
+        for candidate in
+            structures::join_filter_candidates(physical, target, &facts, &symbol_name(&d.name))
+        {
             let origin = &facts.lineage[&candidate.scan];
             if !candidate.filtered
                 || !bases.contains(&origin.base)

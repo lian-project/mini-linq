@@ -16,13 +16,33 @@ impl syn::parse::Parse for Fixture {
         let physical = input.parse()?;
         let structures = structures::Program::parse(input, &physical)?;
         let program = input.parse()?;
-        Ok(Self { physical, structures, program })
+        Ok(Self {
+            physical,
+            structures,
+            program,
+        })
     }
 }
 
-impl From<(structures::physical::Program, structures::Program, cq_lang_sequence::Program)> for Fixture {
-    fn from((physical, structures, program): (structures::physical::Program, structures::Program, cq_lang_sequence::Program)) -> Self {
-        Self { physical, structures, program }
+impl
+    From<(
+        structures::physical::Program,
+        structures::Program,
+        cq_lang_sequence::Program,
+    )> for Fixture
+{
+    fn from(
+        (physical, structures, program): (
+            structures::physical::Program,
+            structures::Program,
+            cq_lang_sequence::Program,
+        ),
+    ) -> Self {
+        Self {
+            physical,
+            structures,
+            program,
+        }
     }
 }
 
@@ -76,7 +96,10 @@ fn program(sequence: proc_macro2::TokenStream, grades: proc_macro2::TokenStream)
 }
 
 // Project distinct host witnesses before testing canonicalization of repeated rows.
-fn witness_program(sequence: proc_macro2::TokenStream, grades: proc_macro2::TokenStream) -> Fixture {
+fn witness_program(
+    sequence: proc_macro2::TokenStream,
+    grades: proc_macro2::TokenStream,
+) -> Fixture {
     syn::parse2(quote::quote! {
         physical {
             relation R(a:i32,witness:i32);
@@ -120,12 +143,23 @@ fn tasks_canon_shapes_use_parallel_sort_and_remove_cross_part_duplicates() {
     let mut checks = Vec::new();
     for (sequence, grades) in cases {
         let program = witness_program(sequence, grades);
-        let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-        let expression = cq_sequence_tasks::translate_with(&program.physical, &program.structures, &program.program, &facts,
-        cq_sequence_tasks::Config {
-            grain: 127,
-            ..Default::default()
-        },)
+        let facts = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
+        let expression = cq_sequence_tasks::translate_with(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+            cq_sequence_tasks::Config {
+                grain: 127,
+                ..Default::default()
+            },
+        )
         .unwrap();
         let rendered = expression.to_token_stream().to_string();
         assert!(
@@ -228,15 +262,34 @@ fn tasks_answer_heads_use_parallel_sort_without_hash_or_clone_bounds() {
             }
         })
         .unwrap();
-        let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-        let structures_facts = structures::contract::check(&program.physical, &program.structures).unwrap();
+        let facts = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
+        let structures_facts =
+            structures::contract::check(&program.physical, &program.structures).unwrap();
         assert!(
             structures_facts
                 .head_dedup
                 .contains_key(&returned.to_string())
         );
-        let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
-        let profiled = cq_sequence_tasks::translate_profile(&program.physical, &program.structures, &program.program, &facts).unwrap();
+        let expression = translate(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
+        let profiled = cq_sequence_tasks::translate_profile(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
         for expression in [expression, profiled] {
             let rendered = expression.to_token_stream().to_string();
             assert!(
@@ -301,8 +354,20 @@ fn tasks_wide_valuation_canon_compares_every_field() {
         graded tasks { r at host; input at host; result at host; }
     })
     .unwrap();
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let rendered = expression.to_token_stream().to_string();
     assert!(
         rendered.contains("dedup :: Sort > :: par_sort"),
@@ -356,7 +421,13 @@ fn checked_publication_owns_rows_once_and_aliases_without_copying() {
             alias at host; parts at pool; joined at host; result at host;
         },
     );
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
     assert!(matches!(
         facts.publications["borrowed"],
         Publication::BorrowHost { .. }
@@ -371,7 +442,13 @@ fn checked_publication_owns_rows_once_and_aliases_without_copying() {
             source: "retained".into()
         }
     );
-    let tasks = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let tasks = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let tokens = tasks.to_token_stream().to_string();
     assert!(
         tokens.contains("let __cq_key_source_retained ="),
@@ -418,7 +495,13 @@ fn collective_at_separated_pool_is_rejected() {
         quote::quote!(input = store rows r; result = fold count input; answer = store rows r;),
         quote::quote!(input at host; result at pool; answer at host;),
     );
-    let error = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap_err();
+    let error = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap_err();
     assert!(error.to_string().contains("BE-Collective"), "{error}");
 }
 
@@ -428,11 +511,22 @@ fn leaf_task_fold_is_a_sequential_loop() {
         quote::quote!(input = store rows r; result = store fold count input; answer = store rows r;),
         quote::quote!(input at host; result at pool.task; answer at host;),
     );
-    let analysis = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = translate(&program.physical, &program.structures, &program.program, &analysis)
-        .unwrap()
-        .to_token_stream()
-        .to_string();
+    let analysis = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &analysis,
+    )
+    .unwrap()
+    .to_token_stream()
+    .to_string();
     assert!(expression.contains("Iterator :: fold"), "{expression}");
     assert!(!expression.contains("rayon"));
 }
@@ -444,7 +538,13 @@ fn flatten_at_pool_is_rejected_even_with_tile() {
         quote::quote!(input at host; result at pool;),
     );
     // Strip-mining does not make the separated pool collaborative.
-    let error = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap_err();
+    let error = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap_err();
     assert!(error.to_string().contains("BE-Collective"), "{error}");
 }
 
@@ -454,11 +554,22 @@ fn host_placement_does_not_emit_parallel_operations() {
         quote::quote!(input = store rows r; result = store input;),
         quote::quote!(input at host; result at host;),
     );
-    let analysis = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = translate(&program.physical, &program.structures, &program.program, &analysis)
-        .unwrap()
-        .to_token_stream()
-        .to_string();
+    let analysis = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &analysis,
+    )
+    .unwrap()
+    .to_token_stream()
+    .to_string();
     assert!(!expression.contains("rayon"));
 }
 
@@ -468,8 +579,20 @@ fn pool_tile_and_store_emit_indexed_parallel_buffers() {
         quote::quote!(input = store rows r; result = store tile 64 input;),
         quote::quote!(input at host; result at pool;),
     );
-    let analysis = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = translate(&program.physical, &program.structures, &program.program, &analysis).unwrap();
+    let analysis = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &analysis,
+    )
+    .unwrap();
     let rendered = expression.to_token_stream().to_string();
     assert!(rendered.contains("tile_rows (64usize)"), "{rendered}");
     assert!(!rendered.contains("rayon :: prelude"), "{rendered}");
@@ -538,7 +661,8 @@ fn segment_program() -> Fixture {
     }
     structures
         .structures
-        .declare(&provider.structures.structures.providers.declarations).unwrap();
+        .declare(&provider.structures.structures.providers.declarations)
+        .unwrap();
     syn::parse_quote! {
         #physical
         #structures
@@ -556,12 +680,24 @@ fn segment_program() -> Fixture {
 #[test]
 fn distributing_tile_keeps_the_whole_segment_inside_the_worker() {
     let program = segment_program();
-    let analysis = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+    let analysis = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
     assert_eq!(
         analysis.tilings["parts"],
         vec![cq_lang_sequence::Tiling::Distribute]
     );
-    let expression = translate(&program.physical, &program.structures, &program.program, &analysis).unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &analysis,
+    )
+    .unwrap();
     let workers = worker_bodies(&expression);
     assert_eq!(workers.len(), 1, "{}", expression.to_token_stream());
     let worker = workers[0].to_token_stream().to_string();
@@ -591,14 +727,38 @@ fn distributing_tile_keeps_the_whole_segment_inside_the_worker() {
 #[test]
 fn pool_store_joins_task_local_rows_in_driver_order_without_deduplicating() {
     let program = segment_program();
-    let analysis = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let tasks = translate(&program.physical, &program.structures, &program.program, &analysis).unwrap();
+    let analysis = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let tasks = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &analysis,
+    )
+    .unwrap();
     let mut sequential = program.clone();
     sequential.program.graded = Some(syn::parse_quote! {
         graded tasks { r at host; input at host; parts at host; result at host; }
     });
-    let facts = check_grading(&sequential.physical, &sequential.structures, &sequential.program, &machine()).unwrap();
-    let pull = cq_sequence_pull::translate(&sequential.physical, &sequential.structures, &sequential.program, &facts).unwrap();
+    let facts = check_grading(
+        &sequential.physical,
+        &sequential.structures,
+        &sequential.program,
+        &machine(),
+    )
+    .unwrap();
+    let pull = cq_sequence_pull::translate(
+        &sequential.physical,
+        &sequential.structures,
+        &sequential.program,
+        &facts,
+    )
+    .unwrap();
     let source = quote::quote! {
         fn main() {
             let R: &[(i32,i32)] = &[(1,10),(1,11),(2,20),(3,-30)];
@@ -694,7 +854,13 @@ fn grouped_fold_requires_host_even_at_a_sequential_task_leaf() {
             })
             .unwrap(),
         );
-        let error = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap_err();
+        let error = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("BE-Group"), "{error}");
     }
 }
@@ -703,12 +869,48 @@ fn grouped_fold_requires_host_even_at_a_sequential_task_leaf() {
 fn host_grouped_tasks_and_pull_execute_the_same_valuation_fold() {
     let keyed = grouped_program(false, true);
     let global = grouped_program(true, true);
-    let keyed_facts = check_grading(&keyed.physical, &keyed.structures, &keyed.program, &machine()).unwrap();
-    let global_facts = check_grading(&global.physical, &global.structures, &global.program, &machine()).unwrap();
-    let keyed_tasks = translate(&keyed.physical, &keyed.structures, &keyed.program, &keyed_facts).unwrap();
-    let global_tasks = translate(&global.physical, &global.structures, &global.program, &global_facts).unwrap();
-    let keyed_pull = cq_sequence_pull::translate(&keyed.physical, &keyed.structures, &keyed.program, &keyed_facts).unwrap();
-    let global_pull = cq_sequence_pull::translate(&global.physical, &global.structures, &global.program, &global_facts).unwrap();
+    let keyed_facts = check_grading(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &machine(),
+    )
+    .unwrap();
+    let global_facts = check_grading(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &machine(),
+    )
+    .unwrap();
+    let keyed_tasks = translate(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &keyed_facts,
+    )
+    .unwrap();
+    let global_tasks = translate(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &global_facts,
+    )
+    .unwrap();
+    let keyed_pull = cq_sequence_pull::translate(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &keyed_facts,
+    )
+    .unwrap();
+    let global_pull = cq_sequence_pull::translate(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &global_facts,
+    )
+    .unwrap();
     assert!(!keyed_tasks.to_token_stream().to_string().contains("rayon"));
     let source = quote::quote! {
         fn main() {
@@ -759,21 +961,57 @@ fn joined_tiles_canonicalize_complete_valuations_before_grouping() {
                 r at host; groups at host; output_rows at host;
             }
         });
-        let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+        let facts = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
         assert_eq!(
             facts.tilings["parts"],
             vec![cq_lang_sequence::Tiling::Distribute]
         );
-        let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+        let expression = translate(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
         assert_eq!(worker_bodies(&expression).len(), 1);
         expression
     };
     let keyed_tasks = translate_tiled(keyed.clone());
     let global_tasks = translate_tiled(global.clone());
-    let keyed_facts = check_grading(&keyed.physical, &keyed.structures, &keyed.program, &machine()).unwrap();
-    let global_facts = check_grading(&global.physical, &global.structures, &global.program, &machine()).unwrap();
-    let keyed_pull = cq_sequence_pull::translate(&keyed.physical, &keyed.structures, &keyed.program, &keyed_facts).unwrap();
-    let global_pull = cq_sequence_pull::translate(&global.physical, &global.structures, &global.program, &global_facts).unwrap();
+    let keyed_facts = check_grading(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &machine(),
+    )
+    .unwrap();
+    let global_facts = check_grading(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &machine(),
+    )
+    .unwrap();
+    let keyed_pull = cq_sequence_pull::translate(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &keyed_facts,
+    )
+    .unwrap();
+    let global_pull = cq_sequence_pull::translate(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &global_facts,
+    )
+    .unwrap();
     let source = quote::quote! {
         fn main() {
             // Projected complete valuations span several 64-row tiles. Different
@@ -852,15 +1090,25 @@ fn merge_input_fixture(sequence: proc_macro2::TokenStream) -> Fixture {
     let structures = cq_structure_selection::compile(&physical).unwrap();
     let mut program: cq_lang_sequence::Program = syn::parse2(quote::quote! {
         sequence { #sequence }
-    }).unwrap();
+    })
+    .unwrap();
     program.graded = Some(cq_lang_sequence::Graded {
         machine: syn::parse_quote!(tasks),
-        grades: program.sequence.definitions.iter().map(|definition| cq_lang_sequence::Grade {
-            name: definition.name.clone(),
-            level: vec![syn::parse_quote!(host)],
-        }).collect(),
+        grades: program
+            .sequence
+            .definitions
+            .iter()
+            .map(|definition| cq_lang_sequence::Grade {
+                name: definition.name.clone(),
+                level: vec![syn::parse_quote!(host)],
+            })
+            .collect(),
     });
-    Fixture { physical, structures, program }
+    Fixture {
+        physical,
+        structures,
+        program,
+    }
 }
 
 #[test]
@@ -884,15 +1132,30 @@ fn merge_rejects_partition_ancestry_even_after_flatten_and_aliases() {
         },
     ] {
         let fixture = merge_input_fixture(sequence);
-        cq_lang_sequence::contract::check(&fixture.physical, &fixture.structures, &fixture.program).unwrap();
-        assert!(check_grading(&fixture.physical, &fixture.structures, &fixture.program, &machine()).is_err());
+        cq_lang_sequence::contract::check(&fixture.physical, &fixture.structures, &fixture.program)
+            .unwrap();
+        assert!(
+            check_grading(
+                &fixture.physical,
+                &fixture.structures,
+                &fixture.program,
+                &machine()
+            )
+            .is_err()
+        );
     }
     let complete = merge_input_fixture(quote::quote! {
         l = rows l; r = rows r;
         complete = store flatten tile 2 l;
         result = store flatten lookup r [a] complete;
     });
-    check_grading(&complete.physical, &complete.structures, &complete.program, &machine()).unwrap();
+    check_grading(
+        &complete.physical,
+        &complete.structures,
+        &complete.program,
+        &machine(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -902,9 +1165,12 @@ fn merge_partition_advice_tiles_the_completed_join() {
         result = store flatten lookup r [a] l;
     });
     let rewritten = cq_sequence_plan::rewrites::partition(
-        &fixture.physical, &fixture.structures, &fixture.program,
+        &fixture.physical,
+        &fixture.structures,
+        &fixture.program,
         quote::quote!(result, 2),
-    ).unwrap();
+    )
+    .unwrap();
     let expected: cq_lang_sequence::Program = syn::parse_quote! {
         sequence {
             l = rows l; r = rows r;
@@ -913,7 +1179,13 @@ fn merge_partition_advice_tiles_the_completed_join() {
         graded tasks { l at host; r at host; result at host; }
     };
     assert_eq!(rewritten, expected);
-    check_grading(&fixture.physical, &fixture.structures, &rewritten, &machine()).unwrap();
+    check_grading(
+        &fixture.physical,
+        &fixture.structures,
+        &rewritten,
+        &machine(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -923,11 +1195,20 @@ fn unflattened_merge_segment_does_not_partition_its_source() {
         result = store map joined l;
     });
     let rewritten = cq_sequence_plan::rewrites::partition(
-        &fixture.physical, &fixture.structures, &fixture.program,
+        &fixture.physical,
+        &fixture.structures,
+        &fixture.program,
         quote::quote!(result, 2),
-    ).unwrap();
+    )
+    .unwrap();
     assert_eq!(rewritten, fixture.program);
-    check_grading(&fixture.physical, &fixture.structures, &rewritten, &machine()).unwrap();
+    check_grading(
+        &fixture.physical,
+        &fixture.structures,
+        &rewritten,
+        &machine(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -938,9 +1219,12 @@ fn planned_grouped_host_merge_preserves_exact_multiplicity_across_tasks() {
     });
     fixture.program.graded = None;
     let (physical, structures, sequence, analysis) = cq_sequence_conformance::plan(
-        &fixture.physical, &fixture.structures, &fixture.program,
+        &fixture.physical,
+        &fixture.structures,
+        &fixture.program,
         cq_sequence_conformance::Target::Tasks,
-    ).unwrap();
+    )
+    .unwrap();
     let expression = translate(&physical, &structures, &sequence, &analysis).unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
@@ -984,11 +1268,23 @@ fn key_partitioned_groups_preserve_exact_valuations_and_empty_global_identity() 
         program.program.graded = Some(syn::parse_quote! {
             graded tasks { input at host; parts at pool; output_rows at host; }
         });
-        let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+        let facts = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
         if global {
             assert_eq!(facts.shapes["parts"], vec![cq_lang_sequence::Len::Lit(1)]);
         }
-        let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+        let expression = translate(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
         let rendered = expression.to_token_stream().to_string();
         assert!(rendered.contains("combine :: route_by"), "{rendered}");
         assert!(rendered.contains("combine :: map_parts"), "{rendered}");
@@ -1004,10 +1300,34 @@ fn key_partitioned_groups_preserve_exact_valuations_and_empty_global_identity() 
     };
     let keyed_tasks = translate_partitioned(keyed.clone(), false);
     let global_tasks = translate_partitioned(global.clone(), true);
-    let keyed_facts = check_grading(&keyed.physical, &keyed.structures, &keyed.program, &machine()).unwrap();
-    let global_facts = check_grading(&global.physical, &global.structures, &global.program, &machine()).unwrap();
-    let keyed_pull = cq_sequence_pull::translate(&keyed.physical, &keyed.structures, &keyed.program, &keyed_facts).unwrap();
-    let global_pull = cq_sequence_pull::translate(&global.physical, &global.structures, &global.program, &global_facts).unwrap();
+    let keyed_facts = check_grading(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &machine(),
+    )
+    .unwrap();
+    let global_facts = check_grading(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &machine(),
+    )
+    .unwrap();
+    let keyed_pull = cq_sequence_pull::translate(
+        &keyed.physical,
+        &keyed.structures,
+        &keyed.program,
+        &keyed_facts,
+    )
+    .unwrap();
+    let global_pull = cq_sequence_pull::translate(
+        &global.physical,
+        &global.structures,
+        &global.program,
+        &global_facts,
+    )
+    .unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
             // Projected duplicates span routing chunks; only two of the 64
@@ -1061,7 +1381,13 @@ fn globally_unique_tiles_fold_partial_aggregates_with_one_empty_identity() {
     program.program.graded = Some(syn::parse_quote! {
         graded tasks { input at host; partials at pool; output_rows at host; }
     });
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
     assert_eq!(
         facts.shapes["partials"],
         vec![cq_lang_sequence::Len::Lit(1)]
@@ -1070,7 +1396,13 @@ fn globally_unique_tiles_fold_partial_aggregates_with_one_empty_identity() {
         facts.tilings["partials"],
         vec![cq_lang_sequence::Tiling::Distribute]
     );
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let rendered = expression.to_token_stream().to_string();
     assert!(rendered.contains("let __cq_partials"), "{rendered}");
     assert!(rendered.contains("parallel :: map_index"), "{rendered}");
@@ -1128,7 +1460,8 @@ fn routed_provider_program(routing: proc_macro2::TokenStream, named: bool) -> Fi
     }
     structures
         .structures
-        .declare(&authored.structures.structures.providers.declarations).unwrap();
+        .declare(&authored.structures.structures.providers.declarations)
+        .unwrap();
     let (provider, grade) = if named {
         (
             quote::quote! {
@@ -1167,7 +1500,8 @@ fn routed_providers_keep_subset_and_reordered_keys_through_named_publication() {
         for named in [false, true] {
             for width in [1, 64] {
                 let mut program = routed_provider_program(routing.clone(), named);
-                let definition = program.program
+                let definition = program
+                    .program
                     .sequence
                     .definitions
                     .iter_mut()
@@ -1181,12 +1515,24 @@ fn routed_providers_keep_subset_and_reordered_keys_through_named_publication() {
                     panic!("partition fixture");
                 };
                 *parts = width;
-                let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+                let facts = check_grading(
+                    &program.physical,
+                    &program.structures,
+                    &program.program,
+                    &machine(),
+                )
+                .unwrap();
                 assert_eq!(
                     facts.capabilities[&("r".into(), vec!["a".into(), "b".into()])],
                     cq_lang_sequence::structures::Capability::Exact,
                 );
-                let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+                let expression = translate(
+                    &program.physical,
+                    &program.structures,
+                    &program.program,
+                    &facts,
+                )
+                .unwrap();
                 let description = format!("routing [{routing}], named={named}, width={width}");
                 checks.push(quote::quote! {
                     let actual: Vec<(i32,i32,i32)> = pool.install(|| {
@@ -1254,10 +1600,17 @@ fn catalog_retention_materializes_new_providers_and_preserves_native_entry_ident
             result at host; output_rows at host;
         }
     };
-    let target =
-        cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap();
+    let target = cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap();
     assert!(
-        target.program
+        target
+            .program
             .sequence
             .definitions
             .iter()
@@ -1287,19 +1640,41 @@ fn catalog_retention_materializes_new_providers_and_preserves_native_entry_ident
             cq_lang_sequence::structures::Structure::Rows { provider, .. }
                 if provider.ty == syn::parse_quote!(::std::vec::Vec<_>)))
     );
-    cq_lang_sequence::check_rewrite(&source.physical, &source.structures, &source.program, &target.physical, &target.structures, &target.program).unwrap();
-    let facts = check_grading(&target.physical, &target.structures, &target.program, &machine()).unwrap();
-    translate(&target.physical, &target.structures, &target.program, &facts).unwrap();
+    cq_lang_sequence::check_rewrite(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &target.physical,
+        &target.structures,
+        &target.program,
+    )
+    .unwrap();
+    let facts = check_grading(
+        &target.physical,
+        &target.structures,
+        &target.program,
+        &machine(),
+    )
+    .unwrap();
+    translate(
+        &target.physical,
+        &target.structures,
+        &target.program,
+        &facts,
+    )
+    .unwrap();
 }
 
 #[test]
 fn base_relation_tile_uses_borrowed_rows_and_keeps_the_joined_answer() {
     let mut source = segment_program();
-    source.program
+    source
+        .program
         .sequence
         .definitions
         .retain(|definition| definition.name != "input" && definition.name != "result");
-    source.program
+    source
+        .program
         .graded
         .as_mut()
         .unwrap()
@@ -1319,11 +1694,22 @@ fn base_relation_tile_uses_borrowed_rows_and_keeps_the_joined_answer() {
         }
     }
     inline(&mut source.program.sequence.definitions.last_mut().unwrap().term);
-    let analysis = check_grading(&source.physical, &source.structures, &source.program, &machine()).unwrap();
-    let rendered = translate(&source.physical, &source.structures, &source.program, &analysis)
-        .unwrap()
-        .to_token_stream()
-        .to_string();
+    let analysis = check_grading(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &machine(),
+    )
+    .unwrap();
+    let rendered = translate(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &analysis,
+    )
+    .unwrap()
+    .to_token_stream()
+    .to_string();
     assert!(rendered.contains("TileSource"), "{rendered}");
     assert!(rendered.contains("tile_rows"), "{rendered}");
     assert!(!rendered.contains("let __cq_driver = ("));
@@ -1333,7 +1719,8 @@ fn base_relation_tile_uses_borrowed_rows_and_keeps_the_joined_answer() {
 #[test]
 fn paired_flatten_fuses_the_following_stream_until_publication() {
     let mut source = segment_program();
-    source.program
+    source
+        .program
         .sequence
         .definitions
         .iter_mut()
@@ -1341,8 +1728,20 @@ fn paired_flatten_fuses_the_following_stream_until_publication() {
         .unwrap()
         .term = syn::parse_quote!(store map projected map mapped compact selected
             flatten lookup r [a] flatten tile 64 input);
-    let analysis = check_grading(&source.physical, &source.structures, &source.program, &machine()).unwrap();
-    let expression = translate(&source.physical, &source.structures, &source.program, &analysis).unwrap();
+    let analysis = check_grading(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &analysis,
+    )
+    .unwrap();
     let workers = worker_bodies(&expression);
     assert_eq!(workers.len(), 1);
     let body = workers[0].to_token_stream().to_string();
@@ -1381,10 +1780,17 @@ fn task_catalog_retains_membership_fallbacks_before_shared_reads() {
             output_rows = store result;
         }
     };
-    let target =
-        cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap();
+    let target = cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap();
     assert!(
-        target.program
+        target
+            .program
             .sequence
             .definitions
             .iter()
@@ -1431,9 +1837,23 @@ fn raw_full_key_host_membership_is_published_before_shared_task_reads() {
             r at host; input at host; parts at pool; output_rows at host;
         }
     };
-    let target =
-        cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap();
-    cq_lang_sequence::check_rewrite(&source.physical, &source.structures, &source.program, &target.physical, &target.structures, &target.program).unwrap();
+    let target = cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap();
+    cq_lang_sequence::check_rewrite(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &target.physical,
+        &target.structures,
+        &target.program,
+    )
+    .unwrap();
     let native: syn::Type = syn::parse_quote!(::cq_storage::AdaptiveMembership<_, 16777216>);
     assert!(target.structures.structures.entries.iter().any(|entry| {
         entry.name == "r"
@@ -1452,8 +1872,20 @@ fn raw_full_key_host_membership_is_published_before_shared_task_reads() {
         target.program.sequence.definitions[0].term,
         cq_lang_sequence::Term::Store { .. }
     ));
-    let facts = check_grading(&target.physical, &target.structures, &target.program, &machine()).unwrap();
-    let tasks = translate(&target.physical, &target.structures, &target.program, &facts).unwrap();
+    let facts = check_grading(
+        &target.physical,
+        &target.structures,
+        &target.program,
+        &machine(),
+    )
+    .unwrap();
+    let tasks = translate(
+        &target.physical,
+        &target.structures,
+        &target.program,
+        &facts,
+    )
+    .unwrap();
     assert_eq!(worker_bodies(&tasks).len(), 1);
     assert!(
         !tasks
@@ -1467,8 +1899,20 @@ fn raw_full_key_host_membership_is_published_before_shared_task_reads() {
             r at host; input at host; parts at host; output_rows at host;
         }
     });
-    let facts = check_grading(&sequential.physical, &sequential.structures, &sequential.program, &machine()).unwrap();
-    let pull = cq_sequence_pull::translate(&sequential.physical, &sequential.structures, &sequential.program, &facts).unwrap();
+    let facts = check_grading(
+        &sequential.physical,
+        &sequential.structures,
+        &sequential.program,
+        &machine(),
+    )
+    .unwrap();
+    let pull = cq_sequence_pull::translate(
+        &sequential.physical,
+        &sequential.structures,
+        &sequential.program,
+        &facts,
+    )
+    .unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
             let populated = [(1, 10), (2, 20), (3, 30), (4, 40)];
@@ -1514,8 +1958,14 @@ fn membership_projected_probes_keep_native_keysets() {
             output_rows = store result;
         }
     };
-    let target =
-        cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap();
+    let target = cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap();
     let native: syn::Type = syn::parse_quote!(::cq_storage::AdaptiveKeySet<_, ::cq_storage::BorrowedI64TupleCodec, 16777216>);
     assert!(
         target
@@ -1552,23 +2002,46 @@ fn type_directed_membership_keeps_routed_provider_construction() {
         }
     };
     let catalog = cq_sequence_tasks::catalog();
-    let source = cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &catalog).map(Fixture::from).unwrap();
-    let planned = cq_sequence_plan::decompose_with_key_partitions(&source.physical, &source.structures, &source.program, &machine(),
-    &catalog,
-    &[cq_sequence_plan::KeyPartitionPolicy {
-        name: syn::parse_quote!(r),
-        select: true,
-    }],)
+    let source = cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &catalog,
+    )
+    .map(Fixture::from)
     .unwrap();
-    let facts = check_grading(&planned.physical, &planned.structures, &planned.program, &machine()).unwrap();
+    let planned = cq_sequence_plan::decompose_with_key_partitions(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &machine(),
+        &catalog,
+        &[cq_sequence_plan::KeyPartitionPolicy {
+            name: syn::parse_quote!(r),
+            select: true,
+        }],
+    )
+    .unwrap();
+    let facts = check_grading(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &machine(),
+    )
+    .unwrap();
     let native: syn::Type = syn::parse_quote!(::cq_storage::AdaptiveMembership<_, 16777216>);
     let inner = &facts.routed_providers["r"][&0];
     assert_eq!(inner.token, "adaptive_membership");
     assert_eq!(inner.ty, native);
-    let rendered = translate(&planned.physical, &planned.structures, &planned.program, &facts)
-        .unwrap()
-        .to_token_stream()
-        .to_string();
+    let rendered = translate(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &facts,
+    )
+    .unwrap()
+    .to_token_stream()
+    .to_string();
     assert!(
         rendered.contains("build_from_parts_with_router"),
         "{rendered}"
@@ -1585,7 +2058,8 @@ fn adaptive_provider_guard_selects_identity_and_routed_builds_at_runtime() {
         parts,
         inner: Box::new(Term::Ref(syn::parse_quote!(provider_input))),
     };
-    program.program
+    program
+        .program
         .sequence
         .definitions
         .iter_mut()
@@ -1605,8 +2079,20 @@ fn adaptive_provider_guard_selects_identity_and_routed_builds_at_runtime() {
             (Guard::Else, part(64)),
         ])),
     };
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let mut expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let mut expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let rendered = expression.to_token_stream().to_string();
     assert!(rendered.contains("ProviderParts :: new"), "{rendered}");
     assert_eq!(
@@ -1616,7 +2102,8 @@ fn adaptive_provider_guard_selects_identity_and_routed_builds_at_runtime() {
     );
     assert!(rendered.contains(". source () . map"), "{rendered}");
     let mut forced = program.clone();
-    forced.program
+    forced
+        .program
         .sequence
         .definitions
         .iter_mut()
@@ -1626,19 +2113,41 @@ fn adaptive_provider_guard_selects_identity_and_routed_builds_at_runtime() {
         capacity: None,
         inner: Box::new(part(64)),
     };
-    let forced_facts = check_grading(&forced.physical, &forced.structures, &forced.program, &machine()).unwrap();
-    let mut forced_expression = translate(&forced.physical, &forced.structures, &forced.program, &forced_facts).unwrap();
-    let mut configured_one = cq_sequence_tasks::translate_with(&program.physical, &program.structures, &program.program, &facts,
-    cq_sequence_tasks::Config {
-        threads: Some(1),
-        ..Default::default()
-    },)
+    let forced_facts = check_grading(
+        &forced.physical,
+        &forced.structures,
+        &forced.program,
+        &machine(),
+    )
     .unwrap();
-    let mut configured_many = cq_sequence_tasks::translate_with(&program.physical, &program.structures, &program.program, &facts,
-    cq_sequence_tasks::Config {
-        threads: Some(24),
-        ..Default::default()
-    },)
+    let mut forced_expression = translate(
+        &forced.physical,
+        &forced.structures,
+        &forced.program,
+        &forced_facts,
+    )
+    .unwrap();
+    let mut configured_one = cq_sequence_tasks::translate_with(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+        cq_sequence_tasks::Config {
+            threads: Some(1),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut configured_many = cq_sequence_tasks::translate_with(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+        cq_sequence_tasks::Config {
+            threads: Some(24),
+            ..Default::default()
+        },
+    )
     .unwrap();
     struct ObserveBuild;
     impl VisitMut for ObserveBuild {
@@ -1770,7 +2279,8 @@ fn deferred_provider_program(tiled: bool, host_bound: bool) -> Fixture {
     }
     structures
         .structures
-        .declare(&authored.structures.structures.providers.declarations).unwrap();
+        .declare(&authored.structures.structures.providers.declarations)
+        .unwrap();
     let (source, source_grade) = if tiled {
         (
             quote::quote! {
@@ -1905,13 +2415,15 @@ fn deferred_provider_source_is_once_only_and_profiles_only_real_staging() {
             let deferred = matches!(mode, "deferred" | "opaque");
             let forced = mode == "forced";
             if mode == "shared" {
-                let provider = program.program
+                let provider = program
+                    .program
                     .sequence
                     .definitions
                     .iter()
                     .position(|definition| definition.name == "provider")
                     .unwrap();
-                program.program
+                program
+                    .program
                     .sequence
                     .definitions
                     .insert(provider, syn::parse_quote!(shared = provider_input;));
@@ -1931,7 +2443,8 @@ fn deferred_provider_source_is_once_only_and_profiles_only_real_staging() {
                     syn::parse_quote!(guarded = pipe guard raw if (opaque_positive(c));),
                 );
             } else if forced {
-                program.program
+                program
+                    .program
                     .sequence
                     .definitions
                     .iter_mut()
@@ -1939,7 +2452,13 @@ fn deferred_provider_source_is_once_only_and_profiles_only_real_staging() {
                     .unwrap()
                     .term = syn::parse_quote!(store partition_k[a,b](64) provider_input);
             }
-            let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+            let facts = check_grading(
+                &program.physical,
+                &program.structures,
+                &program.program,
+                &machine(),
+            )
+            .unwrap();
             assert_eq!(
                 facts.publications["provider_input"],
                 if deferred {
@@ -1950,7 +2469,13 @@ fn deferred_provider_source_is_once_only_and_profiles_only_real_staging() {
                     cq_lang_sequence::Publication::OwnRows { staged: true }
                 }
             );
-            let mut expression = cq_sequence_tasks::translate_profile(&program.physical, &program.structures, &program.program, &facts).unwrap();
+            let mut expression = cq_sequence_tasks::translate_profile(
+                &program.physical,
+                &program.structures,
+                &program.program,
+                &facts,
+            )
+            .unwrap();
             if tiled {
                 // All Rust is total and retains the distributing task schedule.
                 assert_eq!(
@@ -1965,7 +2490,13 @@ fn deferred_provider_source_is_once_only_and_profiles_only_real_staging() {
             };
             observer.visit_expr_mut(&mut expression);
             assert_eq!(observer.factories, usize::from(deferred));
-            let mut plain = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+            let mut plain = translate(
+                &program.physical,
+                &program.structures,
+                &program.program,
+                &facts,
+            )
+            .unwrap();
             let mut plain_observer = ObserveDeferred {
                 factories: 0,
                 deferred,
@@ -2114,10 +2645,22 @@ fn keyed_partial_maps_merge_at_host_and_preserve_empty_input() {
         program.program.graded = Some(syn::parse_quote! {
             graded tasks { input at host; partials at pool; output_rows at host; }
         });
-        let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+        let facts = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
         assert_eq!(facts.partial_groups["partials"], vec![true]);
         assert_eq!(facts.shapes["partials"].len(), 1);
-        let tasks = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+        let tasks = translate(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
         let rendered = tasks.to_token_stream().to_string();
         assert!(rendered.contains("parallel :: map_index"), "{rendered}");
         assert!(
@@ -2134,13 +2677,31 @@ fn keyed_partial_maps_merge_at_host_and_preserve_empty_input() {
         if stored_parts {
             assert!(rendered.contains("combine :: owned_tiles"), "{rendered}");
         }
-        cq_sequence_tasks::translate_profile(&program.physical, &program.structures, &program.program, &facts).unwrap();
+        cq_sequence_tasks::translate_profile(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
         let mut sequential = program.clone();
         sequential.program.graded = Some(syn::parse_quote! {
             graded tasks { input at host; partials at host; output_rows at host; }
         });
-        let sequential_facts = check_grading(&sequential.physical, &sequential.structures, &sequential.program, &machine()).unwrap();
-        let pull = cq_sequence_pull::translate(&sequential.physical, &sequential.structures, &sequential.program, &sequential_facts).unwrap();
+        let sequential_facts = check_grading(
+            &sequential.physical,
+            &sequential.structures,
+            &sequential.program,
+            &machine(),
+        )
+        .unwrap();
+        let pull = cq_sequence_pull::translate(
+            &sequential.physical,
+            &sequential.structures,
+            &sequential.program,
+            &sequential_facts,
+        )
+        .unwrap();
         executions.push(quote::quote! {
             let mut actual: Vec<_> = (#tasks).map(|(key,n,sum,low,high)| (*key,n,sum,low,high)).collect();
             actual.sort();
@@ -2151,7 +2712,13 @@ fn keyed_partial_maps_merge_at_host_and_preserve_empty_input() {
         });
         program.program.evidence = Default::default();
         // Input-set uniqueness does not depend on planning estimates.
-        check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+        check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
     }
     run_partition_fixture(quote::quote! {
         fn main() {
@@ -2204,7 +2771,14 @@ fn late_covering_program(input: proc_macro2::TokenStream) -> Fixture {
         graded tasks { input at host; b at host; result at host; }
     })
     .unwrap();
-    cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap()
+    cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap()
 }
 
 #[test]
@@ -2248,10 +2822,18 @@ fn retained_scans_never_use_join_filters_before_the_covering_build() {
     // fast path. Both precede the covering provider in Sequence order.
     for input in [quote::quote!(rows l), quote::quote!(map l rows l)] {
         let program = late_covering_program(input);
-        let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-        let structures_facts = structures::contract::check(&program.physical, &program.structures).unwrap();
+        let facts = check_grading(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &machine(),
+        )
+        .unwrap();
+        let structures_facts =
+            structures::contract::check(&program.physical, &program.structures).unwrap();
         assert!(!structures_facts.join_filters["l"].is_empty());
-        let context = cq_print::Context::new(&program.physical, &program.structures, &structures_facts);
+        let context =
+            cq_print::Context::new(&program.physical, &program.structures, &structures_facts);
         let filters = structures_facts
             .join_filters
             .iter()
@@ -2261,7 +2843,13 @@ fn retained_scans_never_use_join_filters_before_the_covering_build() {
                     .map(move |index| context.join_filter_ident(scan, index).to_string())
             })
             .collect();
-        let mut expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+        let mut expression = translate(
+            &program.physical,
+            &program.structures,
+            &program.program,
+            &facts,
+        )
+        .unwrap();
         Bindings {
             filters,
             declared: BTreeSet::new(),
@@ -2274,7 +2862,8 @@ fn retained_scans_never_use_join_filters_before_the_covering_build() {
 fn covering_filters_leave_provider_capabilities_to_the_rust_boundary() {
     let mut source = late_covering_program(quote::quote!(rows l));
     source.program.graded = None;
-    cq_lang_sequence::contract::check(&source.physical, &source.structures, &source.program).unwrap();
+    cq_lang_sequence::contract::check(&source.physical, &source.structures, &source.program)
+        .unwrap();
     use cq_lang_sequence::structures::provider::base::{declaration, declarations};
     // One declared token with several opaque spellings: no check reads them.
     let opaque: cq_lang_sequence::structures::Declaration = syn::parse_quote!(
@@ -2307,11 +2896,20 @@ fn covering_filters_leave_provider_capabilities_to_the_rust_boundary() {
             let mut declared = vec![opaque.clone()];
             declared.extend(declarations());
             candidate.structures.structures.declare(&declared).unwrap();
-            cq_lang_sequence::structures::record_join_filter_policies(&candidate.physical, &mut candidate.structures).unwrap();
+            cq_lang_sequence::structures::record_join_filter_policies(
+                &candidate.physical,
+                &mut candidate.structures,
+            )
+            .unwrap();
             // Structure checks validate the covering relation, key and declared
             // support, not the opaque provider spelling. Construction-attached
             // sidecar and lookup obligations are Rust's; no scalar ABI is guessed.
-            cq_lang_sequence::contract::check(&candidate.physical, &candidate.structures, &candidate.program).unwrap();
+            cq_lang_sequence::contract::check(
+                &candidate.physical,
+                &candidate.structures,
+                &candidate.program,
+            )
+            .unwrap();
         }
     }
 }
@@ -2336,13 +2934,25 @@ fn tiled_folds_count_rows_within_each_tile_not_joined_tile_iterators() {
         sequence { input = store rows r; result = store group g tile 2 input; }
         graded tasks { input at host; result at pool; }
     };
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
     assert_eq!(
         facts.tilings["result"],
         vec![cq_lang_sequence::Tiling::Distribute]
     );
     assert_eq!(facts.partial_groups["result"], [true]);
-    let tasks = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let tasks = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
             for R in [&[][..], &[(1i32,)][..], &[(1,), (2,), (3,), (4,), (5,)][..]] {
@@ -2375,29 +2985,46 @@ fn constant_key_provider_program() -> Fixture {
             result = store flatten lookup r [a,b] input;
         }
     };
-    cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap()
+    cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap()
 }
 
 #[test]
 fn planner_does_not_route_on_constant_bound_provider_keys() {
     let source = constant_key_provider_program();
-    cq_lang_sequence::contract::check(&source.physical, &source.structures, &source.program).unwrap();
-    let structures_facts = structures::contract::check(&source.physical, &source.structures).unwrap();
+    cq_lang_sequence::contract::check(&source.physical, &source.structures, &source.program)
+        .unwrap();
+    let structures_facts =
+        structures::contract::check(&source.physical, &source.structures).unwrap();
     assert!(
         structures_facts.filtered["r"]
             .constants
             .iter()
             .any(|binding| binding.column == "a")
     );
-    let planned =
-        cq_sequence_plan::decompose(&source.physical, &source.structures, &source.program, &machine(), &cq_sequence_tasks::catalog()).unwrap();
+    let planned = cq_sequence_plan::decompose(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &machine(),
+        &cq_sequence_tasks::catalog(),
+    )
+    .unwrap();
     assert!(!planned.trace.iter().any(|advice| {
         matches!(advice, cq_sequence_plan::Advice::KeyPartition(partition)
             if partition.name == "provider")
     }));
     assert!(
         cq_sequence_plan::decompose_with_key_partitions(
-            &source.physical, &source.structures, &source.program,
+            &source.physical,
+            &source.structures,
+            &source.program,
             &machine(),
             &cq_sequence_tasks::catalog(),
             &[cq_sequence_plan::KeyPartitionPolicy {
@@ -2420,7 +3047,8 @@ fn routed_provider_projects_the_stored_key_after_constant_elision() {
             keyed.provider = cq_lang_sequence::structures::Provider {
                 token: syn::parse_quote!(sharded),
                 inner: Some(Box::new(
-                    cq_lang_sequence::structures::provider::base::declaration("sharded_index").instance(),
+                    cq_lang_sequence::structures::provider::base::declaration("sharded_index")
+                        .instance(),
                 )),
                 input: None,
                 radix: None,
@@ -2434,7 +3062,8 @@ fn routed_provider_projects_the_stored_key_after_constant_elision() {
     program
         .structures
         .structures
-        .declare(&cq_lang_sequence::structures::provider::base::declarations()).unwrap();
+        .declare(&cq_lang_sequence::structures::provider::base::declarations())
+        .unwrap();
     program.program.sequence = syn::parse_quote! {
         sequence {
             provider_input = store map r rows raw;
@@ -2448,8 +3077,20 @@ fn routed_provider_projects_the_stored_key_after_constant_elision() {
             provider_input at host; provider at pool; input at host; result at host;
         }
     });
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
             let probes = [(7, 2), (8, 2), (7, 3), (7, 9)];
@@ -2481,15 +3122,39 @@ fn nested_tiles_keep_canonicalization_at_the_innermost_rows() {
     // BE-Output: innermost-tile canon leaves cross-tile duplicates in the answer,
     // which is a query answer only when a canonical consumer owns the set boundary.
     program.physical.program.consumer_canonical = Some(syn::parse_quote!(consumer canonical;));
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
     assert!(facts.tilings["result"].contains(&cq_lang_sequence::Tiling::Distribute));
-    let tasks = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let tasks = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let mut sequential = program.clone();
     sequential.program.graded = Some(syn::parse_quote! {
         graded tasks { input at host; result at host; }
     });
-    let sequential_facts = check_grading(&sequential.physical, &sequential.structures, &sequential.program, &machine()).unwrap();
-    let pull = cq_sequence_pull::translate(&sequential.physical, &sequential.structures, &sequential.program, &sequential_facts).unwrap();
+    let sequential_facts = check_grading(
+        &sequential.physical,
+        &sequential.structures,
+        &sequential.program,
+        &machine(),
+    )
+    .unwrap();
+    let pull = cq_sequence_pull::translate(
+        &sequential.physical,
+        &sequential.structures,
+        &sequential.program,
+        &sequential_facts,
+    )
+    .unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
             for R in [&[][..], &[(1i32,0i32)][..], &[(1,0), (1,1), (2,2), (2,3), (1,4)][..]] {
@@ -2521,8 +3186,20 @@ fn literal_filtered_host_tiles_retain_the_source_predicate() {
         }
         graded tasks { input at host; result at pool; }
     };
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     assert!(!worker_bodies(&expression).is_empty());
     run_partition_fixture(quote::quote! {
         fn main() {
@@ -2557,10 +3234,23 @@ fn flattened_key_covers_restore_positional_reads() {
         }
         graded tasks { input at host; parts at pool; joined at host; result at host; }
     };
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let structures_facts = structures::contract::check(&program.physical, &program.structures).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let structures_facts =
+        structures::contract::check(&program.physical, &program.structures).unwrap();
     assert!(structures_facts.reads.contains_key("selected"));
-    let mut expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let mut expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     struct Reads(usize);
     impl VisitMut for Reads {
         fn visit_expr_path_mut(&mut self, path: &mut syn::ExprPath) {
@@ -2605,10 +3295,23 @@ fn filtered_host_tiles_apply_predicates_without_collecting_the_host() {
     program.program.graded = Some(syn::parse_quote! {
         graded tasks { b at host; parts at pool; joined at host; result at host; }
     });
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let structures_facts = structures::contract::check(&program.physical, &program.structures).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let structures_facts =
+        structures::contract::check(&program.physical, &program.structures).unwrap();
     assert!(!structures_facts.join_filters["l"].is_empty());
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let rendered = expression.to_token_stream().to_string();
     assert!(rendered.contains("position_range"), "{rendered}");
     assert!(
@@ -2658,12 +3361,24 @@ fn borrowed_host_key_cover_uses_host_tiles_without_input_collection() {
             input at host; parts at pool; joined at host; result at host;
         },
     );
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
     assert!(matches!(
         facts.publications["input"],
         cq_lang_sequence::Publication::BorrowHost { .. }
     ));
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let rendered = expression.to_token_stream().to_string();
     assert!(rendered.contains("__cq_route_source"), "{rendered}");
     assert!(
@@ -2722,9 +3437,18 @@ fn fused_fallback_providers_keep_their_prefix_local_constructor() {
         }
     };
     let catalog = cq_sequence_tasks::catalog();
-    let source = cq_sequence_tasks::select_providers(&source.physical, &source.structures, &source.program, &catalog).map(Fixture::from).unwrap();
-    cq_lang_sequence::contract::check(&source.physical, &source.structures, &source.program).unwrap();
-    let structures_facts = structures::contract::check(&source.physical, &source.structures).unwrap();
+    let source = cq_sequence_tasks::select_providers(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &catalog,
+    )
+    .map(Fixture::from)
+    .unwrap();
+    cq_lang_sequence::contract::check(&source.physical, &source.structures, &source.program)
+        .unwrap();
+    let structures_facts =
+        structures::contract::check(&source.physical, &source.structures).unwrap();
     assert!(
         structures_facts.physical.fused["answer"]
             .members
@@ -2732,17 +3456,38 @@ fn fused_fallback_providers_keep_their_prefix_local_constructor() {
     );
     assert!(
         cq_sequence_plan::rewrites::key_partition(
-            &source.physical, &source.structures, &source.program,
+            &source.physical,
+            &source.structures,
+            &source.program,
             quote::quote!(positive, staged, [a], 64),
         )
         .is_err()
     );
-    let planned = cq_sequence_plan::decompose(&source.physical, &source.structures, &source.program, &machine(), &catalog).unwrap();
+    let planned = cq_sequence_plan::decompose(
+        &source.physical,
+        &source.structures,
+        &source.program,
+        &machine(),
+        &catalog,
+    )
+    .unwrap();
     assert!(!planned.trace.iter().any(|advice| matches!(advice,
         cq_sequence_plan::Advice::KeyPartition(partition) if partition.name == "positive"
     )));
-    let facts = check_grading(&planned.physical, &planned.structures, &planned.program, &machine()).unwrap();
-    let expression = translate(&planned.physical, &planned.structures, &planned.program, &facts).unwrap();
+    let facts = check_grading(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = translate(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &facts,
+    )
+    .unwrap();
     run_partition_fixture(quote::quote! {
         fn main() {
             for threads in [1,4] {
@@ -2781,12 +3526,14 @@ fn expansion_counters_preserve_profile_handles_in_nested_tasks() {
     // Shared task probes need a Sync provider, as in segment_program.
     for entry in &mut structures.structures.entries {
         if let cq_lang_sequence::structures::Structure::Built { keyed, .. } = &mut entry.structure {
-            keyed.provider = cq_lang_sequence::structures::provider::base::declaration("sorted_run").instance();
+            keyed.provider =
+                cq_lang_sequence::structures::provider::base::declaration("sorted_run").instance();
         }
     }
     structures
         .structures
-        .declare(&cq_lang_sequence::structures::provider::base::declarations()).unwrap();
+        .declare(&cq_lang_sequence::structures::provider::base::declarations())
+        .unwrap();
     let program: Fixture = syn::parse_quote! {
         #physical
         #structures
@@ -2804,8 +3551,20 @@ fn expansion_counters_preserve_profile_handles_in_nested_tasks() {
             parts at pool; joined_rows at host; output_rows at host;
         }
     };
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    let expression = cq_sequence_tasks::translate_profile(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    let expression = cq_sequence_tasks::translate_profile(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     assert!(!worker_bodies(&expression).is_empty());
     run_partition_fixture(quote::quote! {
         fn main() {
@@ -2864,42 +3623,142 @@ fn blocked_tasks_borrow_disjoint_ranges_and_canon_logical_keys() {
         graded tasks { parts at pool; collected at host; out at host; answer_stream at host; }
         #representation
     };
-    let facts = check_grading(&program.physical, &program.structures, &program.program, &machine()).unwrap();
-    assert!(facts.task_execution.definitions["parts"].iter().any(|node| node.borrowed_host.as_deref() == Some("r")));
-    let expression = translate(&program.physical, &program.structures, &program.program, &facts).unwrap();
+    let facts = check_grading(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &machine(),
+    )
+    .unwrap();
+    assert!(
+        facts.task_execution.definitions["parts"]
+            .iter()
+            .any(|node| node.borrowed_host.as_deref() == Some("r"))
+    );
+    let expression = translate(
+        &program.physical,
+        &program.structures,
+        &program.program,
+        &facts,
+    )
+    .unwrap();
     let mut forged = program.clone();
-    forged.program.sequence.definitions[0].term = syn::parse_quote!(store flatten map v map g map q map p tile 17 rows r);
-    assert!(check_grading(&forged.physical, &forged.structures, &forged.program, &machine()).is_err());
-    let selected = cq_sequence_tasks::select_providers(&physical, &structures, &lowered, &cq_sequence_tasks::catalog()).map(Fixture::from).unwrap();
-    let planned = cq_sequence_plan::decompose(&selected.physical, &selected.structures, &selected.program, &machine(),&cq_sequence_tasks::catalog()).unwrap();
-    let planned_facts = check_grading(&planned.physical, &planned.structures, &planned.program, &machine()).unwrap();
+    forged.program.sequence.definitions[0].term =
+        syn::parse_quote!(store flatten map v map g map q map p tile 17 rows r);
+    assert!(
+        check_grading(
+            &forged.physical,
+            &forged.structures,
+            &forged.program,
+            &machine()
+        )
+        .is_err()
+    );
+    let selected = cq_sequence_tasks::select_providers(
+        &physical,
+        &structures,
+        &lowered,
+        &cq_sequence_tasks::catalog(),
+    )
+    .map(Fixture::from)
+    .unwrap();
+    let planned = cq_sequence_plan::decompose(
+        &selected.physical,
+        &selected.structures,
+        &selected.program,
+        &machine(),
+        &cq_sequence_tasks::catalog(),
+    )
+    .unwrap();
+    let planned_facts = check_grading(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &machine(),
+    )
+    .unwrap();
     assert!(planned_facts.task_execution.definitions.values().flatten().any(|node| node.borrowed_host.as_deref() == Some("r"))
         || (planned.program.representation.blocks.routing.contains_key("r")
             && planned_facts.publications.values().any(|publication| matches!(publication, cq_lang_sequence::Publication::BorrowHost { result, .. } if result == "r"))));
-    let planned_expression = translate(&planned.physical, &planned.structures, &planned.program, &planned_facts).unwrap();
+    let planned_expression = translate(
+        &planned.physical,
+        &planned.structures,
+        &planned.program,
+        &planned_facts,
+    )
+    .unwrap();
     let mut routed = program.clone();
     routed.program.sequence.definitions[0].term = syn::parse_quote!(
         store flatten map v map g map q map p partition_k[x](64) source
     );
-    routed.program.sequence.definitions.insert(0, cq_lang_sequence::Definition {
-        name: syn::parse_quote!(source),
-        term: syn::parse_quote!(store rows r),
-    });
-    routed.program.graded.as_mut().unwrap().grades.insert(0, syn::parse_quote!(source at host;));
-    cq_lang_sequence::blocks::record_routing(&routed.physical, &routed.structures, &mut routed.program).unwrap();
-    let routed_facts = check_grading(&routed.physical, &routed.structures, &routed.program, &machine()).unwrap();
-    let routed_expression = translate(&routed.physical, &routed.structures, &routed.program, &routed_facts).unwrap();
+    routed.program.sequence.definitions.insert(
+        0,
+        cq_lang_sequence::Definition {
+            name: syn::parse_quote!(source),
+            term: syn::parse_quote!(store rows r),
+        },
+    );
+    routed
+        .program
+        .graded
+        .as_mut()
+        .unwrap()
+        .grades
+        .insert(0, syn::parse_quote!(source at host;));
+    cq_lang_sequence::blocks::record_routing(
+        &routed.physical,
+        &routed.structures,
+        &mut routed.program,
+    )
+    .unwrap();
+    let routed_facts = check_grading(
+        &routed.physical,
+        &routed.structures,
+        &routed.program,
+        &machine(),
+    )
+    .unwrap();
+    let routed_expression = translate(
+        &routed.physical,
+        &routed.structures,
+        &routed.program,
+        &routed_facts,
+    )
+    .unwrap();
     let rendered = routed_expression.to_token_stream().to_string();
     assert!(rendered.contains("div_ceil (1024usize)"), "{rendered}");
     let printed = routed.to_token_stream();
     assert_eq!(syn::parse2::<Fixture>(printed).unwrap(), routed);
     let mut missing_read = routed.clone();
     missing_read.program.representation.blocks.routing.clear();
-    assert!(check_grading(&missing_read.physical, &missing_read.structures, &missing_read.program, &machine()).is_err());
+    assert!(
+        check_grading(
+            &missing_read.physical,
+            &missing_read.structures,
+            &missing_read.program,
+            &machine()
+        )
+        .is_err()
+    );
     let mut wrong_field = routed;
     let other = wrong_field.structures.encoded.blocks.scans["r"].columns["b"];
-    wrong_field.program.representation.blocks.routing.get_mut("r").unwrap().insert("x".into(), other);
-    assert!(check_grading(&wrong_field.physical, &wrong_field.structures, &wrong_field.program, &machine()).is_err());
+    wrong_field
+        .program
+        .representation
+        .blocks
+        .routing
+        .get_mut("r")
+        .unwrap()
+        .insert("x".into(), other);
+    assert!(
+        check_grading(
+            &wrong_field.physical,
+            &wrong_field.structures,
+            &wrong_field.program,
+            &machine()
+        )
+        .is_err()
+    );
     run_partition_fixture(quote::quote! {
         use cq_storage::scan::*;
         use cq_storage::scan::format::{Domain,DomainId};

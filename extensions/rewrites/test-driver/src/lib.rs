@@ -84,11 +84,12 @@ pub fn capture_physical(input: TokenStream) -> TokenStream {
     .into()
 }
 
-
 /// Capture both independent stack entries for rewrite correspondence tests.
 #[proc_macro]
 pub fn capture_structures_stack(input: TokenStream) -> TokenStream {
-    cq_stage::Structures::<cq_testkit::physical::Program, cq_testkit::structures::Program>::pass::<syn::Expr>(input.into(), |physical, structures, _| {
+    cq_stage::Structures::<cq_testkit::physical::Program, cq_testkit::structures::Program>::pass::<
+        syn::Expr,
+    >(input.into(), |physical, structures, _| {
         let text = quote!(#physical #structures).to_string();
         Ok(syn::parse_quote!(#text))
     })

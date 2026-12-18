@@ -267,7 +267,11 @@ fn get<'a, K: Ord, V>(map: &'a BTreeMap<K, V>, key: &K, message: &str) -> syn::R
 
 /// Formal rule STR-CarrierRead: check original obligations and recorded facts,
 /// not equality to a preferred realization. No selector is called here.
-pub(crate) fn check(physical: &crate::physical::Program, program: &Program, facts: &Analysis) -> syn::Result<()> {
+pub(crate) fn check(
+    physical: &crate::physical::Program,
+    program: &Program,
+    facts: &Analysis,
+) -> syn::Result<()> {
     if program.encoded == Contract::default() {
         return Ok(());
     }
@@ -592,19 +596,15 @@ pub(crate) fn check(physical: &crate::physical::Program, program: &Program, fact
             }
             (Consumer::Relational(consumer), ReadPurpose::PreserveCarrier) => {
                 require(
-                    physical
-                        .program
-                        .definitions
-                        .iter()
-                        .any(|definition| {
-                            symbol_name(&definition.name) == *consumer
-                                && (consumer == &expected.producer
-                                    || definition
-                                        .operator
-                                        .operands()
-                                        .iter()
-                                        .any(|input| symbol_name(input) == expected.producer))
-                        }),
+                    physical.program.definitions.iter().any(|definition| {
+                        symbol_name(&definition.name) == *consumer
+                            && (consumer == &expected.producer
+                                || definition
+                                    .operator
+                                    .operands()
+                                    .iter()
+                                    .any(|input| symbol_name(input) == expected.producer))
+                    }),
                     "unrelated relational consumer",
                 )?;
             }
@@ -714,8 +714,12 @@ impl Wire for DomainId {
     }
 }
 impl Wire for cq_syntax::LogicalTypeId {
-    fn read(input: ParseStream<'_>) -> syn::Result<Self> { input.parse() }
-    fn emit(&self, tokens: &mut TokenStream) { self.to_tokens(tokens); }
+    fn read(input: ParseStream<'_>) -> syn::Result<Self> {
+        input.parse()
+    }
+    fn emit(&self, tokens: &mut TokenStream) {
+        self.to_tokens(tokens);
+    }
 }
 impl<T: Wire> Wire for Option<T> {
     fn read(input: ParseStream<'_>) -> syn::Result<Self> {
@@ -944,20 +948,75 @@ record!(Contract {
 });
 mod blocked_wire {
     use super::*;
-    use crate::blocks::{Column, Source, Scan, Predicate, FieldRead, Read, Contract, Summary, Prune, Test, Translation, Strategy, ReadAction};
-    atoms!(Summary { None, BlockMinMax, VectorMinMax });
-    atoms!(Prune { None, BlockMinMax, VectorMinMax });
-    atoms!(Test { Encoded, DecodeCodes });
+    use crate::blocks::{
+        Column, Contract, FieldRead, Predicate, Prune, Read, ReadAction, Scan, Source, Strategy,
+        Summary, Test, Translation,
+    };
+    atoms!(Summary {
+        None,
+        BlockMinMax,
+        VectorMinMax
+    });
+    atoms!(Prune {
+        None,
+        BlockMinMax,
+        VectorMinMax
+    });
+    atoms!(Test {
+        Encoded,
+        DecodeCodes
+    });
     atoms!(Translation { S1Ordinal });
-    atoms!(Strategy { Window, Point, Formula });
-    atoms!(ReadAction { Owned, BorrowedScoped, Ordinal });
-    record!(Column { slot, logical, declaration, widths });
-    record!(Source { block_rows, vector_rows, summary, columns });
+    atoms!(Strategy {
+        Window,
+        Point,
+        Formula
+    });
+    atoms!(ReadAction {
+        Owned,
+        BorrowedScoped,
+        Ordinal
+    });
+    record!(Column {
+        slot,
+        logical,
+        declaration,
+        widths
+    });
+    record!(Source {
+        block_rows,
+        vector_rows,
+        summary,
+        columns
+    });
     record!(Scan { source, columns });
-    record!(Predicate { input, source, columns, prune, test, strategy, translation, preserves });
-    record!(FieldRead { representation, action });
-    record!(Read { id, input, consumer, purpose, fields });
-    record!(Contract { sources, scans, predicates, reads });
+    record!(Predicate {
+        input,
+        source,
+        columns,
+        prune,
+        test,
+        strategy,
+        translation,
+        preserves
+    });
+    record!(FieldRead {
+        representation,
+        action
+    });
+    record!(Read {
+        id,
+        input,
+        consumer,
+        purpose,
+        fields
+    });
+    record!(Contract {
+        sources,
+        scans,
+        predicates,
+        reads
+    });
 }
 impl Wire for Consumer {
     fn read(input: ParseStream<'_>) -> syn::Result<Self> {

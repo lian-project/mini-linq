@@ -102,8 +102,7 @@ impl Body<'_, '_> {
                 let mut originals = Vec::new();
                 let mut operands = Vec::new();
                 let columns = facts.free.values().cloned().collect::<Vec<_>>();
-                for (branch, plan) in block.branches.iter().zip(&planned.branches)
-                {
+                for (branch, plan) in block.branches.iter().zip(&planned.branches) {
                     let mut input = over.or(domain);
                     if correlated && block.kind == cq::blocks::Kind::Fallback {
                         for previous in &originals {
@@ -159,16 +158,16 @@ impl Body<'_, '_> {
                     operands.push(positive);
                 }
                 let origin = ra::BlockOrigin {
-                        block_token: Default::default(),
-                        free_token: Default::default(),
-                        free_bracket: Default::default(),
-                        free: facts.free.values().cloned().collect(),
-                        interface_token: Default::default(),
-                        interface_bracket: Default::default(),
-                        interface: facts.interface.values().cloned().collect(),
-                        fallback: (block.kind == cq::blocks::Kind::Fallback).then(Default::default),
-                        over: None,
-                        domain: None,
+                    block_token: Default::default(),
+                    free_token: Default::default(),
+                    free_bracket: Default::default(),
+                    free: facts.free.values().cloned().collect(),
+                    interface_token: Default::default(),
+                    interface_bracket: Default::default(),
+                    interface: facts.interface.values().cloned().collect(),
+                    fallback: (block.kind == cq::blocks::Kind::Fallback).then(Default::default),
+                    over: None,
+                    domain: None,
                 };
                 if correlated {
                     self.correlated.insert(clause);

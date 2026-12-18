@@ -164,7 +164,11 @@ fn birth(
 }
 
 /// Select indexes by minimum chain cover of read keys (Subotić et al., 2018).
-pub fn min_chain_cover_indexes(physical: &ir::physical::Program, source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn min_chain_cover_indexes(
+    physical: &ir::physical::Program,
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     let choices: Vec<Choice> = if arguments.is_empty() {
         Vec::new()
     } else {
@@ -257,7 +261,9 @@ pub fn min_chain_cover_indexes(physical: &ir::physical::Program, source: &ir::Pr
                 .collect();
             let singletons: Vec<Vec<String>> = layout.iter().map(|c| vec![c.clone()]).collect();
             if choices[choice].levels.iter().any(|l| l.columns.len() != 1)
-                || layout.iter().any(|c| !physical_facts.headings[&name].contains(c))
+                || layout
+                    .iter()
+                    .any(|c| !physical_facts.headings[&name].contains(c))
                 || demands
                     .iter()
                     .any(|d| ir::prefix_depth(&singletons, d).is_none())

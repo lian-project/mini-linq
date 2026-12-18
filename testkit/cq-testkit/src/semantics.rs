@@ -111,21 +111,28 @@ pub fn evaluate_plan<'a>(
                 let mut input = left.map_or_else(|| right.clone(), |l| l.join(right));
                 let comparisons: Vec<_> = std::iter::once(&join.search)
                     .chain(join.summary.iter())
-                    .flat_map(|field| field.bounds.iter().map(move |bound| {
-                        cq_syntax::Constraint::Compare {
-                            left: cq_syntax::constraint::Term::Variable(field.column.clone()),
-                            comparison: bound.op,
-                            right: bound.term.clone(),
-                        }
-                    }))
+                    .flat_map(|field| {
+                        field
+                            .bounds
+                            .iter()
+                            .map(move |bound| cq_syntax::Constraint::Compare {
+                                left: cq_syntax::constraint::Term::Variable(field.column.clone()),
+                                comparison: bound.op,
+                                right: bound.term.clone(),
+                            })
+                    })
                     .collect();
                 input.rows.retain(|row| {
                     comparisons.iter().all(|c| evaluate_constraint(c, row))
-                        && join.predicates.iter().filter(|p| p.residual).all(|p| match &p.test {
-                            ra::ReadTest::Restrict(..) => true, // enforced on the RHS
-                            ra::ReadTest::Select(theta) => theta_passes(theta, row),
-                            ra::ReadTest::Guard(g) => evaluate_predicate(&g.condition, row),
-                        })
+                        && join
+                            .predicates
+                            .iter()
+                            .filter(|p| p.residual)
+                            .all(|p| match &p.test {
+                                ra::ReadTest::Restrict(..) => true, // enforced on the RHS
+                                ra::ReadTest::Select(theta) => theta_passes(theta, row),
+                                ra::ReadTest::Guard(g) => evaluate_predicate(&g.condition, row),
+                            })
                 });
                 if join.membership {
                     input.project(left.map_or_else(BTreeSet::new, |l| l.heading.clone()))
@@ -143,7 +150,9 @@ pub fn evaluate_plan<'a>(
             }
             ra::Operator::Select(select) => {
                 let mut input = definitions[&symbol_name(&select.input)].clone();
-                input.rows.retain(|row| theta_passes(&select.condition, row));
+                input
+                    .rows
+                    .retain(|row| theta_passes(&select.condition, row));
                 input
             }
             ra::Operator::Guard(guard) => {
@@ -181,5 +190,8 @@ pub fn evaluate_plan<'a>(
 
 fn theta_passes(theta: &ra::Theta, row: &Binding) -> bool {
     theta.equalities.iter().all(|e| evaluate_equality(e, row))
-        && theta.constraints.iter().all(|c| evaluate_constraint(c, row))
+        && theta
+            .constraints
+            .iter()
+            .all(|c| evaluate_constraint(c, row))
 }

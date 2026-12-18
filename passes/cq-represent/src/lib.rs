@@ -83,7 +83,10 @@ fn representation(
 }
 
 /// Leave representation decisions unchanged unless explicitly requested.
-pub fn compile(physical: &structures::physical::Program, source: &structures::Program) -> syn::Result<structures::Program> {
+pub fn compile(
+    physical: &structures::physical::Program,
+    source: &structures::Program,
+) -> syn::Result<structures::Program> {
     compile_with(physical, source, TokenStream::new())
 }
 
@@ -169,7 +172,11 @@ pub fn compile_with(
 }
 
 /// Check additive decisions structurally, without invoking the compiler policy.
-pub fn check(physical: &structures::physical::Program, source: &structures::Program, target: &structures::Program) -> syn::Result<()> {
+pub fn check(
+    physical: &structures::physical::Program,
+    source: &structures::Program,
+    target: &structures::Program,
+) -> syn::Result<()> {
     structures::check_rewrite(physical, source, physical, target)?;
     let facts = structures::contract::check(physical, source)?;
     let eligible = eligible(physical, source, &facts);

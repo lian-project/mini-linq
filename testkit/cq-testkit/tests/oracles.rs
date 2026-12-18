@@ -189,14 +189,15 @@ fn vo_literals_filter_before_fine_projections_and_reductions() {
     use syn::parse::Parser;
     let program = (|input: syn::parse::ParseStream<'_>| cq_testkit::vo::Program::parse(input, &cq))
         .parse2(quote::quote! {
-        valuation {
-            reduce R@0 with S@1(x);
-            R@0(_);
-            R@0(x);
-            S@1(x);
-            R@2();
-        }
-    }).unwrap();
+            valuation {
+                reduce R@0 with S@1(x);
+                R@0(_);
+                R@0(x);
+                S@1(x);
+                R@2();
+            }
+        })
+        .unwrap();
     let database = Database::from([
         (
             "R".into(),

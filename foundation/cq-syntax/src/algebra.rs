@@ -662,7 +662,9 @@ impl Bind {
     /// An annotation on a destructuring pattern describes the item as a whole,
     /// not the type of any individual field.
     pub fn annotated_column(&self) -> Option<&Ident> {
-        let syn::Pat::Ident(pattern) = &self.pattern else { return None };
+        let syn::Pat::Ident(pattern) = &self.pattern else {
+            return None;
+        };
         (self.annotation.is_some() && pattern.by_ref.is_none() && pattern.subpat.is_none())
             .then_some(&pattern.ident)
     }
@@ -680,17 +682,28 @@ impl Bind {
             }
         }
         self.annotated_column()?;
-        if self.for_token.is_some() || self.capture.is_some()
+        if self.for_token.is_some()
+            || self.capture.is_some()
             || !matches!(&self.pattern, syn::Pat::Ident(p) if p.attrs.is_empty())
         {
             return None;
         }
-        let syn::Expr::Unary(u) = ungroup(&self.expression) else { return None };
-        if !matches!(u.op, syn::UnOp::Deref(_)) || !u.attrs.is_empty() { return None }
-        let syn::Expr::Path(p) = ungroup(&u.expr) else { return None };
-        if !p.attrs.is_empty() || p.qself.is_some() { return None }
+        let syn::Expr::Unary(u) = ungroup(&self.expression) else {
+            return None;
+        };
+        if !matches!(u.op, syn::UnOp::Deref(_)) || !u.attrs.is_empty() {
+            return None;
+        }
+        let syn::Expr::Path(p) = ungroup(&u.expr) else {
+            return None;
+        };
+        if !p.attrs.is_empty() || p.qself.is_some() {
+            return None;
+        }
         let source = p.path.get_ident()?;
-        self.environment.as_ref().is_none_or(|env| env.variables.iter().any(|v| v == source))
+        self.environment
+            .as_ref()
+            .is_none_or(|env| env.variables.iter().any(|v| v == source))
             .then_some(source)
     }
 
@@ -796,7 +809,6 @@ pub struct Project {
     #[parse(CommaList::parse_terminated)]
     pub attributes: CommaList<Ident>,
 }
-
 
 /// Accumulated heading and declared (noncomputed) column types of a union.
 #[derive(Default)]

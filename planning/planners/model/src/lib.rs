@@ -1,10 +1,13 @@
 //! Offline static advice from recorded candidate facts and declared safe bounds.
 //! Runtime guards and compiler-default selection are deliberately outside this stage.
 #![forbid(unsafe_code)]
-use std::{any::{Any, TypeId}, collections::{BTreeMap, BTreeSet}};
-use serde::{Deserialize, Serialize};
-use cq_evidence::Rational;
 use crate::record::{ClauseKind, Version};
+use cq_evidence::Rational;
+use serde::{Deserialize, Serialize};
+use std::{
+    any::{Any, TypeId},
+    collections::{BTreeMap, BTreeSet},
+};
 
 pub mod bounds;
 pub mod enumerate;
@@ -42,10 +45,17 @@ pub struct Space {
     pub phased: usize,
 }
 impl Default for Space {
-    fn default() -> Self { Self { partial_reads: PartialReads::Rows, phased: 1 } }
+    fn default() -> Self {
+        Self {
+            partial_reads: PartialReads::Rows,
+            phased: 1,
+        }
+    }
 }
 impl Space {
-    fn is_default(&self) -> bool { *self == Self::default() }
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 impl std::str::FromStr for PartialReads {
     type Err = crate::record::ExportError;
@@ -95,7 +105,10 @@ pub struct CostStep {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum IndexVersion { Full, Delta }
+pub enum IndexVersion {
+    Full,
+    Delta,
+}
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IndexDemand {
@@ -120,7 +133,10 @@ pub struct Candidate {
 impl Candidate {
     /// Whether every occurrence is read once and fully: an atom order.
     pub fn is_atom_order(&self) -> bool {
-        self.steps.iter().filter_map(|step| step.read.as_ref()).all(|read| !read.partial)
+        self.steps
+            .iter()
+            .filter_map(|step| step.read.as_ref())
+            .all(|read| !read.partial)
     }
 }
 
@@ -135,8 +151,15 @@ pub struct DeltaCost {
     #[serde(default = "zero", skip_serializing_if = "is_zero")]
     pub once: Rational,
 }
-fn zero() -> Rational { Rational { numerator: "0".into(), denominator: "1".into() } }
-fn is_zero(value: &Rational) -> bool { value.numerator == "0" }
+fn zero() -> Rational {
+    Rational {
+        numerator: "0".into(),
+        denominator: "1".into(),
+    }
+}
+fn is_zero(value: &Rational) -> bool {
+    value.numerator == "0"
+}
 /// Whole-run upper certificate: constant plus sourced F/N variables.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -173,7 +196,13 @@ pub struct CandidateCost {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Comparison { Equal, LeftDominates, RightDominates, Crossing, Unknown }
+pub enum Comparison {
+    Equal,
+    LeftDominates,
+    RightDominates,
+    Crossing,
+    Unknown,
+}
 
 pub const REPORT_SCHEMA: &str = "mini-linq.static-advice.v1";
 /// RK-Margin: a declared policy, not a fact. A valuation replaces the
@@ -192,14 +221,24 @@ pub const ROBUST: f64 = 30.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Decision { Changed, Retained, Unknown }
+pub enum Decision {
+    Changed,
+    Retained,
+    Unknown,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AdmissionOwner { Admit, InPlan }
+pub enum AdmissionOwner {
+    Admit,
+    InPlan,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum AdmissionHint { Admit {}, At { level: usize } }
+pub enum AdmissionHint {
+    Admit {},
+    At { level: usize },
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FixedAdmission {
@@ -243,7 +282,9 @@ pub enum Search {
     Truncated,
 }
 impl Search {
-    fn is_exact(&self) -> bool { *self == Self::Exact }
+    fn is_exact(&self) -> bool {
+        *self == Self::Exact
+    }
 }
 
 /// What a hole's decision rests on.
@@ -270,7 +311,9 @@ pub enum Basis {
     PerRow,
 }
 impl Basis {
-    fn is_certified(&self) -> bool { *self == Self::Certified }
+    fn is_certified(&self) -> bool {
+        *self == Self::Certified
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -345,24 +388,43 @@ fn error(message: impl Into<String>) -> crate::record::ExportError {
     crate::record::ExportError(message.into())
 }
 fn rational(value: &Rational) -> crate::record::Result<num_rational::BigRational> {
-    let numerator = value.numerator.parse::<num_bigint::BigInt>().map_err(|_| error("invalid rational numerator"))?;
-    let denominator = value.denominator.parse::<num_bigint::BigInt>().map_err(|_| error("invalid rational denominator"))?;
+    let numerator = value
+        .numerator
+        .parse::<num_bigint::BigInt>()
+        .map_err(|_| error("invalid rational numerator"))?;
+    let denominator = value
+        .denominator
+        .parse::<num_bigint::BigInt>()
+        .map_err(|_| error("invalid rational denominator"))?;
     if denominator <= num_bigint::BigInt::from(0) || numerator < num_bigint::BigInt::from(0) {
-        return Err(error("cost rational must be nonnegative with positive denominator"));
+        return Err(error(
+            "cost rational must be nonnegative with positive denominator",
+        ));
     }
     Ok(num_rational::BigRational::new(numerator, denominator))
 }
 fn encoded(value: num_rational::BigRational) -> Rational {
-    Rational { numerator: value.numer().to_string(), denominator: value.denom().to_string() }
+    Rational {
+        numerator: value.numer().to_string(),
+        denominator: value.denom().to_string(),
+    }
 }
 fn stratum(hole: &crate::record::Hole) -> usize {
     use crate::record::{Origin, ViewScan};
     match hole.origin {
-        Origin::Rule { stratum, .. } | Origin::NegativeKey { stratum, .. }
-            | Origin::View { scan: ViewScan::Delta { stratum }, .. } => stratum,
+        Origin::Rule { stratum, .. }
+        | Origin::NegativeKey { stratum, .. }
+        | Origin::View {
+            scan: ViewScan::Delta { stratum },
+            ..
+        } => stratum,
         // A view load runs once the inputs are loaded, before every stratum:
         // what it demands is owed from the first stratum on.
-        Origin::View { scan: ViewScan::Load { .. }, .. } | Origin::Cq {} => 0,
+        Origin::View {
+            scan: ViewScan::Load { .. },
+            ..
+        }
+        | Origin::Cq {} => 0,
     }
 }
 /// Every valuation of one hole beside its estimate, and the valuation the
@@ -393,20 +455,38 @@ pub struct Model<'a> {
 }
 
 impl<'a> Model<'a> {
-    pub fn new(dataset: bounds::Dataset<'a>, target: &'a str, space: Space,
-        profile: Option<(&'a estimate::Profile, &'a estimate::Synthesized)>) -> record::Result<Self> {
-        let model = bounds::BoundModel::for_dataset(dataset, target, profile.map(|(_, facts)| facts))?
-            .with_partial_reads(space.partial_reads);
+    pub fn new(
+        dataset: bounds::Dataset<'a>,
+        target: &'a str,
+        space: Space,
+        profile: Option<(&'a estimate::Profile, &'a estimate::Synthesized)>,
+    ) -> record::Result<Self> {
+        let model =
+            bounds::BoundModel::for_dataset(dataset, target, profile.map(|(_, facts)| facts))?
+                .with_partial_reads(space.partial_reads);
         let input = dataset.input;
-        let prepared = input.holes.iter().map(|hole| enumerate::prepare(input, hole, space)).collect::<record::Result<Vec<_>>>()?;
-        Ok(Self { dataset, target, space, model, prepared, profile })
+        let prepared = input
+            .holes
+            .iter()
+            .map(|hole| enumerate::prepare(input, hole, space))
+            .collect::<record::Result<Vec<_>>>()?;
+        Ok(Self {
+            dataset,
+            target,
+            space,
+            model,
+            prepared,
+            profile,
+        })
     }
 
     /// Resolve structural row ceilings only if ranking needs them. The
     /// predicate identifies relations changing during fixpoint iteration.
-    pub fn infer_rows(&mut self,
+    pub fn infer_rows(
+        &mut self,
         graph: impl FnOnce() -> record::Result<(inferred::Inferred, inferred::InputFacts)>,
-        changing: impl Fn(usize) -> bool) -> record::Result<()> {
+        changing: impl Fn(usize) -> bool,
+    ) -> record::Result<()> {
         self.model.fill_rows(&self.prepared, graph, changing)
     }
 
@@ -420,22 +500,63 @@ impl<'a> Model<'a> {
     pub fn listed_with(&self, optimizer: &Optimizer) -> record::Result<Vec<Listing>> {
         let input = self.dataset.input;
         let none = BTreeSet::new();
-        input.holes.iter().zip(&self.prepared).map(|(hole, prepared)| {
-            let Ok(mut estimator) = rank::Estimator::new(&self.model, hole, prepared.reads(), &none, &none, &optimizer.pricing)? else {
-                return Ok(Listing { valuations: prepared.all().into_iter().map(|plan| Valued { plan, estimate: None, steps: Vec::new() }).collect(), searched: None, search: None });
-            };
-            let mut valuations = Vec::new();
-            for plan in prepared.all() {
-                let estimable = plan.unbounded.is_empty();
-                let steps = if estimable { estimator.steps(&plan.steps)? } else { Vec::new() };
-                let estimate = if estimable {
-                    steps.iter().try_rfold(0.0, |rest, step| enumerate::estimate((*step)? + rest))
-                } else { None };
-                valuations.push(Valued { plan, estimate, steps });
-            }
-            let (search, searched) = optimizer.search(prepared, &mut estimator, false)?;
-            Ok(Listing { valuations, searched: searched.map(|found| (found.candidate, found.work)), search: Some(search) })
-        }).collect()
+        input
+            .holes
+            .iter()
+            .zip(&self.prepared)
+            .map(|(hole, prepared)| {
+                let Ok(mut estimator) = rank::Estimator::new(
+                    &self.model,
+                    hole,
+                    prepared.reads(),
+                    &none,
+                    &none,
+                    &optimizer.pricing,
+                )?
+                else {
+                    return Ok(Listing {
+                        valuations: prepared
+                            .all()
+                            .into_iter()
+                            .map(|plan| Valued {
+                                plan,
+                                estimate: None,
+                                steps: Vec::new(),
+                            })
+                            .collect(),
+                        searched: None,
+                        search: None,
+                    });
+                };
+                let mut valuations = Vec::new();
+                for plan in prepared.all() {
+                    let estimable = plan.unbounded.is_empty();
+                    let steps = if estimable {
+                        estimator.steps(&plan.steps)?
+                    } else {
+                        Vec::new()
+                    };
+                    let estimate = if estimable {
+                        steps
+                            .iter()
+                            .try_rfold(0.0, |rest, step| enumerate::estimate((*step)? + rest))
+                    } else {
+                        None
+                    };
+                    valuations.push(Valued {
+                        plan,
+                        estimate,
+                        steps,
+                    });
+                }
+                let (search, searched) = optimizer.search(prepared, &mut estimator, false)?;
+                Ok(Listing {
+                    valuations,
+                    searched: searched.map(|found| (found.candidate, found.work)),
+                    search: Some(search),
+                })
+            })
+            .collect()
     }
 
     /// Default composition. The measured policy has no privileged path
@@ -447,35 +568,68 @@ impl<'a> Model<'a> {
     /// Analyze once per model, then reprice under the compiler's exclusions.
     /// Unassigned holes use the ordinary valuation search. The analysis may
     /// propose orders, but never supplies a checked candidate or certificate.
-    pub fn proposals_with(&self, analyze: impl FnOnce(&mut Orders<'_>) -> record::Result<()>) -> record::Result<Proposals<'_>> {
+    pub fn proposals_with(
+        &self,
+        analyze: impl FnOnce(&mut Orders<'_>) -> record::Result<()>,
+    ) -> record::Result<Proposals<'_>> {
         self.optimize(Optimizer::default(), analyze)
     }
 
     /// Use one optimizer for standalone scores, search under index sharing,
     /// retries with production exclusions, and downstream execution prices.
     /// Pass `|_| Ok(())` to search every hole without order recommendations.
-    pub fn optimize(&self, optimizer: Optimizer, analyze: impl FnOnce(&mut Orders<'_>) -> record::Result<()>) -> record::Result<Proposals<'_>> {
+    pub fn optimize(
+        &self,
+        optimizer: Optimizer,
+        analyze: impl FnOnce(&mut Orders<'_>) -> record::Result<()>,
+    ) -> record::Result<Proposals<'_>> {
         let bounds::Dataset { input, evidence } = self.dataset;
         let target = self.target;
         let synthesized = self.profile.map(|(_, facts)| facts);
         // The declared relations with a predicted fact.
-        let estimated: BTreeSet<&str> = synthesized.into_iter().flat_map(|extended| extended.facts.keys())
-            .filter_map(|id| id.strip_prefix(estimate::ESTIMATE)).filter_map(|rest| rest.split(':').next()).collect();
+        let estimated: BTreeSet<&str> = synthesized
+            .into_iter()
+            .flat_map(|extended| extended.facts.keys())
+            .filter_map(|id| id.strip_prefix(estimate::ESTIMATE))
+            .filter_map(|rest| rest.split(':').next())
+            .collect();
         let statistics = synthesized.map_or(evidence, |extended| &extended.evidence);
         let mut planned = Vec::with_capacity(input.holes.len());
         planned.resize_with(input.holes.len(), || None);
-        analyze(&mut Orders { input, evidence, statistics, target, prepared: &self.prepared, planned: &mut planned })?;
+        analyze(&mut Orders {
+            input,
+            evidence,
+            statistics,
+            target,
+            prepared: &self.prepared,
+            planned: &mut planned,
+        })?;
         let profile = match self.profile {
             Some((profile, extended)) => Some(ProfileUse {
-                hash: crate::record::sha256(serde_json::to_string(profile).map_err(|e| error(e.to_string()))?),
-                examples: profile.examples.iter().map(|example| example.dataset_hash.clone()).collect(),
+                hash: crate::record::sha256(
+                    serde_json::to_string(profile).map_err(|e| error(e.to_string()))?,
+                ),
+                examples: profile
+                    .examples
+                    .iter()
+                    .map(|example| example.dataset_hash.clone())
+                    .collect(),
                 facts: extended.facts.clone(),
             }),
             _ => None,
         };
-        let evidence_hash = crate::record::sha256(evidence.canonical_json().map_err(|e| error(e.to_string()))?);
+        let evidence_hash = crate::record::sha256(
+            evidence
+                .canonical_json()
+                .map_err(|e| error(e.to_string()))?,
+        );
         Ok(Proposals {
-            source: self, optimizer, planned, estimated, profile, evidence_hash,
+            source: self,
+            optimizer,
+            planned,
+            estimated,
+            profile,
+            evidence_hash,
             excluded: vec![Excluded::default(); input.holes.len()],
         })
     }
@@ -486,8 +640,12 @@ impl<'a> Model<'a> {
 pub trait OrderDecision: 'static {
     fn order(&self) -> &[usize];
     fn reason(&self) -> String;
-    fn truncated(&self) -> bool { false }
-    fn basis(&self) -> Basis { Basis::Predicted }
+    fn truncated(&self) -> bool {
+        false
+    }
+    fn basis(&self) -> Basis {
+        Basis::Predicted
+    }
 
     /// Offer borrowed views for consumers that do not know the decision's
     /// concrete type. Only called for a matching, selected recommendation.
@@ -519,7 +677,9 @@ trait ErasedDecision: OrderDecision {
     fn concrete(&self) -> &dyn Any;
 }
 impl<D: OrderDecision> ErasedDecision for D {
-    fn concrete(&self) -> &dyn Any { self }
+    fn concrete(&self) -> &dyn Any {
+        self
+    }
 }
 
 struct Recommendation {
@@ -542,26 +702,50 @@ pub struct Orders<'a> {
 }
 
 impl<'a> Orders<'a> {
-    pub fn input(&self) -> &'a record::PlannerInput { self.input }
-    pub fn evidence(&self) -> &'a cq_evidence::DatasetEvidence { self.evidence }
+    pub fn input(&self) -> &'a record::PlannerInput {
+        self.input
+    }
+    pub fn evidence(&self) -> &'a cq_evidence::DatasetEvidence {
+        self.evidence
+    }
     /// Includes estimates carried from the selected profile, if any.
-    pub fn statistics(&self) -> &'a cq_evidence::DatasetEvidence { self.statistics }
-    pub fn target(&self) -> &'a str { self.target }
+    pub fn statistics(&self) -> &'a cq_evidence::DatasetEvidence {
+        self.statistics
+    }
+    pub fn target(&self) -> &'a str {
+        self.target
+    }
 
     /// Reconstruct a complete full-read schedule, including forced checks.
     /// Never silently normalize a different order into the supplied witness.
     pub fn recommend(&mut self, hole: usize, decision: impl OrderDecision) -> record::Result<()> {
-        let slot = self.planned.get_mut(hole).ok_or_else(|| error(format!("unknown hole {hole}")))?;
-        if slot.is_some() { return Err(error(format!("multiple order decisions for hole {hole}"))); }
+        let slot = self
+            .planned
+            .get_mut(hole)
+            .ok_or_else(|| error(format!("unknown hole {hole}")))?;
+        if slot.is_some() {
+            return Err(error(format!("multiple order decisions for hole {hole}")));
+        }
         let basis = decision.basis();
         if basis == Basis::Certified {
             return Err(error("an order analysis cannot certify its own choice"));
         }
-        let candidate = self.prepared[hole].replay_order(decision.order())
-            .ok_or_else(|| error(format!("hole {hole}: infeasible or incomplete source occurrence order")))?;
+        let candidate = self.prepared[hole]
+            .replay_order(decision.order())
+            .ok_or_else(|| {
+                error(format!(
+                    "hole {hole}: infeasible or incomplete source occurrence order"
+                ))
+            })?;
         *slot = Some(Recommendation {
-            candidate, reason: decision.reason(), basis,
-            search: if decision.truncated() { Search::Truncated } else { Search::Physical },
+            candidate,
+            reason: decision.reason(),
+            basis,
+            search: if decision.truncated() {
+                Search::Truncated
+            } else {
+                Search::Physical
+            },
             witness: Box::new(decision),
         });
         Ok(())
@@ -584,12 +768,18 @@ impl Proposals<'_> {
     // retain the recorded incumbent when it reads and introduces identically.
     fn selected_order(&self, hole: &HoleAdvice) -> Option<&Recommendation> {
         let choice = self.planned.get(hole.hole)?.as_ref()?;
-        if hole.origin != self.source.dataset.input.holes[hole.hole].origin { return None; }
+        if hole.origin != self.source.dataset.input.holes[hole.hole].origin {
+            return None;
+        }
         let selected = &hole.candidates.get(hole.selected)?.plan;
-        if selected == &choice.candidate || (selected == &self.source.prepared[hole.hole].incumbent
-            && enumerate::same(&choice.candidate, selected)) {
+        if selected == &choice.candidate
+            || (selected == &self.source.prepared[hole.hole].incumbent
+                && enumerate::same(&choice.candidate, selected))
+        {
             Some(choice)
-        } else { None }
+        } else {
+            None
+        }
     }
 
     /// The original decision, never a projection offered in its place.
@@ -601,7 +791,10 @@ impl Proposals<'_> {
     /// missing or mismatched view cannot change the valuation or its cost.
     pub fn projection<P: OrderProjection>(&self, hole: &HoleAdvice) -> Option<&P> {
         let choice = self.selected_order(hole)?;
-        let mut request = ProjectionRequest { requested: TypeId::of::<P>(), value: None };
+        let mut request = ProjectionRequest {
+            requested: TypeId::of::<P>(),
+            value: None,
+        };
         choice.witness.provide(&mut request);
         let view = request.value?.downcast_ref::<P>()?;
         view.matches(&choice.candidate).then_some(view)
@@ -611,13 +804,24 @@ impl Proposals<'_> {
     /// once per scan, and cannot be divided over that scan's workers.
     pub fn evaluation_work(&self, hole: &HoleAdvice) -> record::Result<Option<f64>> {
         let plan = &hole.candidates[hole.selected].plan;
-        if !plan.unbounded.is_empty() { return Ok(None); }
+        if !plan.unbounded.is_empty() {
+            return Ok(None);
+        }
         let none = BTreeSet::new();
         let Ok(mut estimator) = rank::Estimator::new(
-            &self.source.model, &self.source.dataset.input.holes[hole.hole],
-            self.source.prepared[hole.hole].reads(), &plan.demands, &none, &self.optimizer.pricing,
-        )? else { return Ok(None) };
-        if estimator.relative() { return Ok(None); }
+            &self.source.model,
+            &self.source.dataset.input.holes[hole.hole],
+            self.source.prepared[hole.hole].reads(),
+            &plan.demands,
+            &none,
+            &self.optimizer.pricing,
+        )?
+        else {
+            return Ok(None);
+        };
+        if estimator.relative() {
+            return Ok(None);
+        }
         let work = estimator.total(&plan.steps)?;
         estimator.take_failure()?;
         Ok(work)
@@ -625,7 +829,9 @@ impl Proposals<'_> {
 
     /// Same CE environment as the search, including carried degree facts.
     pub fn statistics(&self) -> &cq_evidence::DatasetEvidence {
-        self.source.profile.map_or(self.source.dataset.evidence, |(_, facts)| &facts.evidence)
+        self.source
+            .profile
+            .map_or(self.source.dataset.evidence, |(_, facts)| &facts.evidence)
     }
 
     /// Rank each hole, certify the valuations weighed and account for shared
@@ -636,12 +842,29 @@ impl Proposals<'_> {
         let model = &self.source.model;
         let (holes, shared) = plan_holes(self)?;
         Ok(AdviceReport {
-            schema: REPORT_SCHEMA.into(), input_hash: input.input_hash.clone(), identity: input.identity.clone(),
-            evidence_hash: self.evidence_hash.clone(), dataset_hash: evidence.dataset.hash.clone(), target: target.into(),
-            target_constants: evidence.targets[target].clone(), space: self.source.space, profile: self.profile.clone(),
-            inferred_rows: model.inferred_rows.iter().map(|(name, bound)| (name.clone(), bound.rows.value.to_string())).collect(),
-            missing_relations: holes.iter().flat_map(|hole| hole.missing_reads.values().cloned()).collect(),
-            whole_run: sum_selected(&holes)?, holes, index_union: shared, advice: String::new(), validation: String::new(),
+            schema: REPORT_SCHEMA.into(),
+            input_hash: input.input_hash.clone(),
+            identity: input.identity.clone(),
+            evidence_hash: self.evidence_hash.clone(),
+            dataset_hash: evidence.dataset.hash.clone(),
+            target: target.into(),
+            target_constants: evidence.targets[target].clone(),
+            space: self.source.space,
+            profile: self.profile.clone(),
+            inferred_rows: model
+                .inferred_rows
+                .iter()
+                .map(|(name, bound)| (name.clone(), bound.rows.value.to_string()))
+                .collect(),
+            missing_relations: holes
+                .iter()
+                .flat_map(|hole| hole.missing_reads.values().cloned())
+                .collect(),
+            whole_run: sum_selected(&holes)?,
+            holes,
+            index_union: shared,
+            advice: String::new(),
+            validation: String::new(),
         })
     }
 }
@@ -664,21 +887,47 @@ type IndexUnion = BTreeMap<usize, BTreeSet<IndexDemand>>;
 /// Priority orders holes within each stratum. Index ownership follows that
 /// order; the policy never supplies its own demands or cost certificate.
 fn plan_holes(proposals: &Proposals<'_>) -> crate::record::Result<(Vec<HoleAdvice>, IndexUnion)> {
-    let Proposals { source, optimizer, planned, excluded, .. } = proposals;
+    let Proposals {
+        source,
+        optimizer,
+        planned,
+        excluded,
+        ..
+    } = proposals;
     let bounds::Dataset { input, evidence } = source.dataset;
     let (model, prepared) = (&source.model, &source.prepared);
     let none = BTreeSet::new();
     let mut rank = Vec::with_capacity(input.holes.len());
     for (index, hole) in input.holes.iter().enumerate() {
-        let standalone = match rank::Estimator::new(model, hole, prepared[index].reads(), &none, &excluded[index].indexes, &optimizer.pricing)? {
-            Ok(mut estimator) => optimizer.search(&prepared[index], &mut estimator, excluded[index].partial.is_some())?.1.map(|found| found.work),
+        let standalone = match rank::Estimator::new(
+            model,
+            hole,
+            prepared[index].reads(),
+            &none,
+            &excluded[index].indexes,
+            &optimizer.pricing,
+        )? {
+            Ok(mut estimator) => optimizer
+                .search(
+                    &prepared[index],
+                    &mut estimator,
+                    excluded[index].partial.is_some(),
+                )?
+                .1
+                .map(|found| found.work),
             Err(_) => None,
         };
         rank.push((index, stratum(hole), standalone));
     }
-    let priority = |index: usize, work| optimizer::Priority { hole: &input.holes[index], work };
-    rank.sort_by(|a, b| a.1.cmp(&b.1)
-        .then_with(|| optimizer.compare(priority(a.0, a.2), priority(b.0, b.2))).then(a.0.cmp(&b.0)));
+    let priority = |index: usize, work| optimizer::Priority {
+        hole: &input.holes[index],
+        work,
+    };
+    rank.sort_by(|a, b| {
+        a.1.cmp(&b.1)
+            .then_with(|| optimizer.compare(priority(a.0, a.2), priority(b.0, b.2)))
+            .then(a.0.cmp(&b.0))
+    });
     let mut shared: BTreeMap<usize, BTreeSet<IndexDemand>> = BTreeMap::new();
     // Recorded full indexes survive component boundaries. Charge each demand
     // once for the program, while retaining per-stratum union ownership below.
@@ -691,7 +940,8 @@ fn plan_holes(proposals: &Proposals<'_>) -> crate::record::Result<(Vec<HoleAdvic
                 key.sort_unstable();
                 let demand = IndexDemand {
                     logical_relation: cq_syntax::symbol_name(&demand.relation),
-                    version: IndexVersion::Full, key,
+                    version: IndexVersion::Full,
+                    key,
                 };
                 known.insert(demand.clone());
                 shared.entry(stratum(hole)).or_default().insert(demand);
@@ -701,7 +951,14 @@ fn plan_holes(proposals: &Proposals<'_>) -> crate::record::Result<(Vec<HoleAdvic
     let mut reports = vec![None; input.holes.len()];
     for (planning_rank, (index, component, standalone)) in rank.into_iter().enumerate() {
         let hole = &input.holes[index];
-        let mut advice = plan_hole(proposals, hole, &prepared[index], planned[index].as_ref(), &known, &excluded[index])?;
+        let mut advice = plan_hole(
+            proposals,
+            hole,
+            &prepared[index],
+            planned[index].as_ref(),
+            &known,
+            &excluded[index],
+        )?;
         for fact in &evidence.relative {
             advice.citations.insert(fact.id.clone());
             advice.citations.insert(fact.factor.id.clone());
@@ -711,10 +968,16 @@ fn plan_holes(proposals: &Proposals<'_>) -> crate::record::Result<(Vec<HoleAdvic
         advice.standalone_estimate = standalone.map(|work| work.ceil() as u64);
         advice.shared_before = known.clone();
         known.extend(demands.iter().cloned());
-        shared.entry(component).or_default().extend(demands.iter().cloned());
+        shared
+            .entry(component)
+            .or_default()
+            .extend(demands.iter().cloned());
         reports[index] = Some(advice);
     }
-    let holes = reports.into_iter().map(|r| r.ok_or_else(|| error("missing planned hole"))).collect::<crate::record::Result<Vec<_>>>()?;
+    let holes = reports
+        .into_iter()
+        .map(|r| r.ok_or_else(|| error("missing planned hole")))
+        .collect::<crate::record::Result<Vec<_>>>()?;
     Ok((holes, shared))
 }
 
@@ -728,26 +991,47 @@ fn plan_hole(
     known: &BTreeSet<IndexDemand>,
     excluded: &Excluded,
 ) -> crate::record::Result<HoleAdvice> {
-    let Proposals { source, optimizer, estimated, .. } = proposals;
+    let Proposals {
+        source,
+        optimizer,
+        estimated,
+        ..
+    } = proposals;
     let model = &source.model;
     let incumbent = &prepared.incumbent;
-    let predicted = !optimizer.pricing.is_stock() || incumbent.steps.iter().filter_map(|step| step.read.as_ref())
-        .any(|read| estimated.contains(read.logical_relation.as_str()));
+    let predicted = !optimizer.pricing.is_stock()
+        || incumbent
+            .steps
+            .iter()
+            .filter_map(|step| step.read.as_ref())
+            .any(|read| estimated.contains(read.logical_relation.as_str()));
     let mut kept: Vec<(Candidate, Option<f64>)> = vec![(incumbent.clone(), None)];
     let mut units: Vec<Option<f64>> = Vec::new();
     let mut selected = 0;
     let mut decision = Decision::Unknown;
     let mut search = Search::Exact;
     let mut reason;
-    let (mut estimator, missing_reads) = match rank::Estimator::new(model, hole, prepared.reads(), known, &excluded.indexes, &optimizer.pricing)? {
-        Ok(estimator) => { let unknown = estimator.unknown().clone(); (Some(estimator), unknown) }
+    let (mut estimator, missing_reads) = match rank::Estimator::new(
+        model,
+        hole,
+        prepared.reads(),
+        known,
+        &excluded.indexes,
+        &optimizer.pricing,
+    )? {
+        Ok(estimator) => {
+            let unknown = estimator.unknown().clone();
+            (Some(estimator), unknown)
+        }
         Err(missing) => (None, missing),
     };
     let bounded = estimator.as_ref().is_some_and(rank::Estimator::bounded);
     let per_row = estimator.as_ref().is_some_and(rank::Estimator::relative);
     if let Some(order) = planned {
         search = order.search;
-        if let Some(estimator) = &mut estimator { kept[0].1 = estimator.total(&incumbent.steps)?; }
+        if let Some(estimator) = &mut estimator {
+            kept[0].1 = estimator.total(&incumbent.steps)?;
+        }
         reason = order.reason.clone();
         if !excluded.indexes.is_empty() || excluded.partial.is_some() {
             decision = Decision::Retained;
@@ -756,36 +1040,68 @@ fn plan_hole(
             decision = Decision::Retained;
             reason = format!("{reason}; the recorded order reads the same");
         } else {
-            let work = match &mut estimator { Some(estimator) => estimator.total(&order.candidate.steps)?, None => None };
+            let work = match &mut estimator {
+                Some(estimator) => estimator.total(&order.candidate.steps)?,
+                None => None,
+            };
             kept.push((order.candidate.clone(), work));
             (selected, decision) = (1, Decision::Changed);
         }
-        if let Some(estimator) = &mut estimator { estimator.take_failure()?; }
+        if let Some(estimator) = &mut estimator {
+            estimator.take_failure()?;
+        }
     } else if !incumbent.unbounded.is_empty() {
-        reason = format!("the incumbent has no finite model ({}); retain recorded structural order", incumbent.unbounded.join("; "));
+        reason = format!(
+            "the incumbent has no finite model ({}); retain recorded structural order",
+            incumbent.unbounded.join("; ")
+        );
     } else if let Some(mut estimator) = estimator {
         kept[0].1 = estimator.total(&incumbent.steps)?;
-        let (strategy, winner) = optimizer.search(prepared, &mut estimator, excluded.partial.is_some())?;
+        let (strategy, winner) =
+            optimizer.search(prepared, &mut estimator, excluded.partial.is_some())?;
         search = strategy;
         // The winner, kept beside the incumbent unless it is the incumbent.
         let winner = winner.map(|found| {
-            if enumerate::same(&found.candidate, incumbent) { return 0; }
+            if enumerate::same(&found.candidate, incumbent) {
+                return 0;
+            }
             kept.push((found.candidate, Some(found.work)));
             kept.len() - 1
         });
         let mut offers = optimizer::Offers {
-            hole, prepared, estimator: &mut estimator, kept: &mut kept, winner, search, selected: 0,
+            hole,
+            prepared,
+            estimator: &mut estimator,
+            kept: &mut kept,
+            winner,
+            search,
+            selected: 0,
         };
         reason = optimizer.decide(&mut offers)?;
         (selected, decision) = (offers.selected, offers.decision());
-        units = kept.iter().map(|(plan, _)| estimator.unit(&plan.steps)).collect();
+        units = kept
+            .iter()
+            .map(|(plan, _)| estimator.unit(&plan.steps))
+            .collect();
     } else {
-        reason = if missing_reads.is_empty() { "no changing occurrence in the steady hole".into() } else { String::new() };
+        reason = if missing_reads.is_empty() {
+            "no changing occurrence in the steady hole".into()
+        } else {
+            String::new()
+        };
     }
     if !missing_reads.is_empty() {
-        if !reason.is_empty() { reason.push_str("; "); }
+        if !reason.is_empty() {
+            reason.push_str("; ");
+        }
         reason.push_str("missing estimate inputs: ");
-        reason.push_str(&missing_reads.iter().map(|(at, missing)| format!("clause {at} {missing}")).collect::<Vec<_>>().join("; "));
+        reason.push_str(
+            &missing_reads
+                .iter()
+                .map(|(at, missing)| format!("clause {at} {missing}"))
+                .collect::<Vec<_>>()
+                .join("; "),
+        );
     }
     // VP-Structural: no fact decides the hole, so the planner advises
     // nothing and the compiler's own schedule stands. A clause order
@@ -810,17 +1126,36 @@ fn plan_hole(
         reason = format!("{reason}; production rejects the change: {rejection}");
     }
     if let Some(gap) = &excluded.partial {
-        reason = format!("{reason}; valuations with partial reads are not advised: under step advice production provisions no index on {} {:?} {:?}",
-            gap.logical_relation, gap.version, gap.key);
+        reason = format!(
+            "{reason}; valuations with partial reads are not advised: under step advice production provisions no index on {} {:?} {:?}",
+            gap.logical_relation, gap.version, gap.key
+        );
     }
     if let Some(gap) = excluded.indexes.first() {
-        reason = format!("{reason}; {} index(es) production does not provision are excluded, e.g. {} {:?} {:?}",
-            excluded.indexes.len(), gap.logical_relation, gap.version, gap.key);
+        reason = format!(
+            "{reason}; {} index(es) production does not provision are excluded, e.g. {} {:?} {:?}",
+            excluded.indexes.len(),
+            gap.logical_relation,
+            gap.version,
+            gap.key
+        );
     }
-    let candidates = kept.into_iter().enumerate().map(|(at, (plan, estimate))| Ok(CandidateRecord {
-        cost: model.cost(hole, &plan, known)?, plan, estimate: estimate.map(|work| work.ceil() as u64),
-        unit: units.get(at).copied().flatten().map(|frames| frames.ceil() as u64),
-    })).collect::<crate::record::Result<Vec<_>>>()?;
+    let candidates = kept
+        .into_iter()
+        .enumerate()
+        .map(|(at, (plan, estimate))| {
+            Ok(CandidateRecord {
+                cost: model.cost(hole, &plan, known)?,
+                plan,
+                estimate: estimate.map(|work| work.ceil() as u64),
+                unit: units
+                    .get(at)
+                    .copied()
+                    .flatten()
+                    .map(|frames| frames.ceil() as u64),
+            })
+        })
+        .collect::<crate::record::Result<Vec<_>>>()?;
     let mut citations = candidates[selected].cost.citations.clone();
     if bounded && planned.is_none() && !structural {
         for read in prepared.reads() {
@@ -830,11 +1165,32 @@ fn plan_hole(
         }
     }
     Ok(HoleAdvice {
-        hole: hole.id, origin: hole.origin.clone(), planning_rank: 0, standalone_estimate: None, shared_before: BTreeSet::new(),
-        citations, candidates, selected, decision, reason,
-        admission: None, search, missing_reads,
-        basis: if let Some(order) = planned { order.basis } else if structural { Basis::Structural } else if per_row { Basis::PerRow }
-            else if predicted { Basis::Predicted } else if bounded { Basis::Bounded } else { Basis::Certified },
+        hole: hole.id,
+        origin: hole.origin.clone(),
+        planning_rank: 0,
+        standalone_estimate: None,
+        shared_before: BTreeSet::new(),
+        citations,
+        candidates,
+        selected,
+        decision,
+        reason,
+        admission: None,
+        search,
+        missing_reads,
+        basis: if let Some(order) = planned {
+            order.basis
+        } else if structural {
+            Basis::Structural
+        } else if per_row {
+            Basis::PerRow
+        } else if predicted {
+            Basis::Predicted
+        } else if bounded {
+            Basis::Bounded
+        } else {
+            Basis::Certified
+        },
     })
 }
 
@@ -842,11 +1198,19 @@ fn sum_selected(holes: &[HoleAdvice]) -> crate::record::Result<Option<LinearCost
     let mut constant = num_rational::BigRational::from_integer(0.into());
     let mut terms: BTreeMap<String, num_rational::BigRational> = BTreeMap::new();
     for hole in holes {
-        let Some(cost) = &hole.candidates[hole.selected].cost.whole_run else { return Ok(None) };
+        let Some(cost) = &hole.candidates[hole.selected].cost.whole_run else {
+            return Ok(None);
+        };
         constant += rational(&cost.constant)?;
         for (variable, coefficient) in &cost.terms {
-            *terms.entry(variable.clone()).or_insert_with(|| num_rational::BigRational::from_integer(0.into())) += rational(coefficient)?;
+            *terms
+                .entry(variable.clone())
+                .or_insert_with(|| num_rational::BigRational::from_integer(0.into())) +=
+                rational(coefficient)?;
         }
     }
-    Ok(Some(LinearCost { constant: encoded(constant), terms: terms.into_iter().map(|(k, v)| (k, encoded(v))).collect() }))
+    Ok(Some(LinearCost {
+        constant: encoded(constant),
+        terms: terms.into_iter().map(|(k, v)| (k, encoded(v))).collect(),
+    }))
 }

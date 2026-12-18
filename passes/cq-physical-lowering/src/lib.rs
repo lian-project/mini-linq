@@ -109,9 +109,10 @@ pub fn compile_with(
             return_semi: Default::default(),
         },
     };
-    let headings = info.iter().map(|(name, row)| {
-        (name.clone(), row.heading.iter().cloned().collect())
-    }).collect();
+    let headings = info
+        .iter()
+        .map(|(name, row)| (name.clone(), row.heading.iter().cloned().collect()))
+        .collect();
     let disjoint = physical::disjoint_unions(&target, &headings);
     let mut boundaries = Vec::with_capacity(target.program.definitions.len());
     let unique = physical::uniqueness(&target, &headings, &disjoint, |definition, inherited| {
@@ -219,8 +220,16 @@ fn operators(
                 };
                 let lh = &info[&symbol_name(left)];
                 let heading = &info[&symbol_name(right)].heading;
-                let columns = requirements[&symbol_name(name)].requirement.columns.iter()
-                    .map(|c| &lh.bindings[heading.iter().nth(c.index as usize).expect("checked IX ordinal")]);
+                let columns = requirements[&symbol_name(name)]
+                    .requirement
+                    .columns
+                    .iter()
+                    .map(|c| {
+                        &lh.bindings[heading
+                            .iter()
+                            .nth(c.index as usize)
+                            .expect("checked IX ordinal")]
+                    });
                 scan(&mut reads, left);
                 let keyed = physical::Keyed {
                     choice: Some(if matches!(op, Op::Semijoin(_)) {
@@ -290,7 +299,10 @@ fn operators(
     (operators, reads)
 }
 
-fn modes(operations: &[ix::ra::Definition], reads: &BTreeMap<String, Reads>) -> Vec<physical::Mode> {
+fn modes(
+    operations: &[ix::ra::Definition],
+    reads: &BTreeMap<String, Reads>,
+) -> Vec<physical::Mode> {
     operations
         .iter()
         .map(|d| {
@@ -300,9 +312,7 @@ fn modes(operations: &[ix::ra::Definition], reads: &BTreeMap<String, Reads>) -> 
                     physical::Mode::Let(Default::default())
                 }
                 Op::Rename(_) => physical::Mode::Pipe(Default::default()),
-                _ if result.keyed || result.count >= 2 => {
-                    physical::Mode::Let(Default::default())
-                }
+                _ if result.keyed || result.count >= 2 => physical::Mode::Let(Default::default()),
                 _ => physical::Mode::Pipe(Default::default()),
             }
         })
@@ -342,21 +352,22 @@ fn fuse_modes(
             }
         }
         let all_local = operators.iter().enumerate().all(|(i, op)| {
-            !operands(op).any(|operand| operand == prefix) || members.contains(&symbol_name(&operations[i].result))
+            !operands(op).any(|operand| operand == prefix)
+                || members.contains(&symbol_name(&operations[i].result))
         });
         if all_local && !reads[&prefix].keyed {
             if let Some(i) = operations
                 .iter()
                 .position(|d| symbol_name(&d.result) == prefix)
             {
-                if !matches!(&operations[i].operator, Op::Rename(rename) if rename.constants.is_some()) {
+                if !matches!(&operations[i].operator, Op::Rename(rename) if rename.constants.is_some())
+                {
                     modes[i] = physical::Mode::Pipe(Default::default());
                 }
             }
         }
     }
 }
-
 
 fn scan(reads: &mut BTreeMap<String, Reads>, operand: &Ident) {
     reads
@@ -403,8 +414,9 @@ pub fn erase(target: &physical::Program) -> ix::ra::Program {
                         })),
                         physical::Operator::Unit(u) => Op::Unit(u.clone()),
                         physical::Operator::Rename(r) => Op::Rename(r.clone()),
-                        physical::Operator::Select(s)
-                        | physical::Operator::Point(_, s) => Op::Select(s.clone()),
+                        physical::Operator::Select(s) | physical::Operator::Point(_, s) => {
+                            Op::Select(s.clone())
+                        }
                         physical::Operator::Bounded(b) => Op::Bounded(Box::new(b.read.clone())),
                         physical::Operator::Bind(b) => Op::Bind(b.clone()),
                         physical::Operator::Guard(g) => Op::Guard(g.clone()),
@@ -439,14 +451,20 @@ pub fn erase(target: &physical::Program) -> ix::ra::Program {
 }
 
 /// Formal rule CK-Demands: Verify each Physical read against the actual IX descriptor of its RA reader.
-fn check_demands(info: &ix::ra::Analysis, requirements: &Requirements<'_>, target: &physical::Program) -> syn::Result<()> {
+fn check_demands(
+    info: &ix::ra::Analysis,
+    requirements: &Requirements<'_>,
+    target: &physical::Program,
+) -> syn::Result<()> {
     let analysis = physical::contract::check(target)?;
     for d in &target.program.definitions {
         if let physical::Operator::Bounded(b) = &d.operator {
             let index = requirements[&symbol_name(&d.name)];
             if b.demand != index.name {
-                return Err(syn::Error::new_spanned(&b.demand,
-                    format!("bounded read `{}` needs demand `{}`", d.name, index.name)));
+                return Err(syn::Error::new_spanned(
+                    &b.demand,
+                    format!("bounded read `{}` needs demand `{}`", d.name, index.name),
+                ));
             }
         }
     }
@@ -471,10 +489,15 @@ fn check_demands(info: &ix::ra::Analysis, requirements: &Requirements<'_>, targe
                 let r = &index.requirement;
                 let heading = &info[input].heading;
                 symbol_name(&r.relation) == *input
-                    && r.columns.iter().filter_map(|c| heading.iter().nth(c.index as usize)).eq(columns)
-                    && matches!((r.supply.kind(), supply),
+                    && r.columns
+                        .iter()
+                        .filter_map(|c| heading.iter().nth(c.index as usize))
+                        .eq(columns)
+                    && matches!(
+                        (r.supply.kind(), supply),
                         (ix::SupplyKind::Const, ix::syntax::SupplyKind::Const)
-                        | (ix::SupplyKind::Stream, ix::syntax::SupplyKind::Stream))
+                            | (ix::SupplyKind::Stream, ix::syntax::SupplyKind::Stream)
+                    )
             }) {
                 return Err(syn::Error::new_spanned(
                     &definition.name,

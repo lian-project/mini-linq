@@ -86,36 +86,50 @@ pub fn load(root: &std::path::Path, config: &str) -> Result<Data, Box<dyn std::e
     let _ = config;
     let mut dictionaries = cq_load::Dictionaries::default();
     let data = Data {
-        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<relation_refinement!(Lineitem)>(
+        lineitem: <relation_loader!(Lineitem)>::parquet_interned_refined::<
+            relation_refinement!(Lineitem),
+        >(
             root.join("lineitem.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        partsupp: <relation_loader!(PartSupp)>::parquet_interned_refined::<relation_refinement!(PartSupp)>(
+        )?
+        .into_inner(),
+        partsupp: <relation_loader!(PartSupp)>::parquet_interned_refined::<
+            relation_refinement!(PartSupp),
+        >(
             root.join("partsupp.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
         part: <relation_loader!(Part)>::parquet_interned_refined::<relation_refinement!(Part)>(
             root.join("part.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<relation_refinement!(Supplier)>(
+        )?
+        .into_inner(),
+        supplier: <relation_loader!(Supplier)>::parquet_interned_refined::<
+            relation_refinement!(Supplier),
+        >(
             root.join("supplier.parquet"),
             cq_load::ParquetOptions::default(),
             &mut dictionaries,
-        )?.into_inner(),
-        orders: <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
-            root.join("orders.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
-        nation: <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
-            root.join("nation.parquet"),
-            cq_load::ParquetOptions::default(),
-            &mut dictionaries,
-        )?.into_inner(),
+        )?
+        .into_inner(),
+        orders:
+            <relation_loader!(Orders)>::parquet_interned_refined::<relation_refinement!(Orders)>(
+                root.join("orders.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
+        nation:
+            <relation_loader!(Nation)>::parquet_interned_refined::<relation_refinement!(Nation)>(
+                root.join("nation.parquet"),
+                cq_load::ParquetOptions::default(),
+                &mut dictionaries,
+            )?
+            .into_inner(),
         green_names: cq_load::dictionary_where(&dictionaries, "p_name", |value: &str| {
             value.contains("green")
         }),

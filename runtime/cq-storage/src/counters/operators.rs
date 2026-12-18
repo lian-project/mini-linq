@@ -617,7 +617,8 @@ pub(crate) struct DeferredClock(Option<OperatorClock>);
 impl DeferredBuild {
     pub(crate) fn cardinality(&self, rows: usize) {
         self.0.update(|metrics| {
-            self.0.add_rows(metrics.stored_rows.get_or_insert(0), rows as u64);
+            self.0
+                .add_rows(metrics.stored_rows.get_or_insert(0), rows as u64);
         });
     }
     pub(crate) fn start(&self) -> DeferredClock {
@@ -962,4 +963,3 @@ mod tests {
         assert!(operators().is_empty());
     }
 }
-

@@ -248,7 +248,11 @@ impl<K, V, C> RadixSplineRun<K, V, C> {
     /// Borrow the full-key extrema; `None` denotes a proven empty publication.
     pub fn key_bounds(&self) -> Option<(&K, &K)> {
         let (first, last) = self.bounds?;
-        self.runs[first].rows.keys.first().zip(self.runs[last].rows.keys.last())
+        self.runs[first]
+            .rows
+            .keys
+            .first()
+            .zip(self.runs[last].rows.keys.last())
     }
 }
 
@@ -495,7 +499,8 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> RadixS
                     }
                     let _ = self.key_count.set(rows.keys.len());
                     if let Some(max_group) = &self.max_group {
-                        let _ = max_group.set(rows.max_group.expect("requested maximum group size"));
+                        let _ =
+                            max_group.set(rows.max_group.expect("requested maximum group size"));
                     }
                     rows.items.into_rows()
                 }
@@ -667,7 +672,10 @@ where
     I: Iterator<Item = (K, V)>,
     S: crate::SidecarBuilder<K>,
 {
-    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(source: I, mut sidecar: S) -> (Self, S::Output) {
+    fn build_with_sidecar<const ROWS: bool, const MAX_GROUP: bool>(
+        source: I,
+        mut sidecar: S,
+    ) -> (Self, S::Output) {
         let run = Self::from_column_rows_with_statistics(
             source.inspect(|(key, _)| sidecar.observe(key)),
             4,
@@ -756,10 +764,8 @@ impl<K: OrderKey<Ordinal = u64> + Copy, V: Copy, C: ItemColumns<Row = V>> RadixS
             )));
         }
         // Only endpoint metadata is reduced at publication; no key/payload scan.
-        let first = (0..self.runs.len())
-            .min_by_key(|&i| self.runs[i].rows.keys.first());
-        let last = (0..self.runs.len())
-            .max_by_key(|&i| self.runs[i].rows.keys.last());
+        let first = (0..self.runs.len()).min_by_key(|&i| self.runs[i].rows.keys.first());
+        let last = (0..self.runs.len()).max_by_key(|&i| self.runs[i].rows.keys.last());
         self.bounds = first.zip(last);
     }
 }
@@ -783,8 +789,13 @@ mod tests {
         assert!(!view.any_in(&300, &(u64::MAX - 1)));
         assert!(run.key_count.get().is_none());
         assert!(run.compact.get().is_none());
-        assert!(run.runs.iter().all(|segment| segment.state.membership.as_ref()
-            .is_none_or(|membership| membership.bits.get().is_none())));
+        assert!(run.runs.iter().all(|segment| {
+            segment
+                .state
+                .membership
+                .as_ref()
+                .is_none_or(|membership| membership.bits.get().is_none())
+        }));
         assert_eq!(run.len(), 257);
         assert_eq!(run.stat_keys(), Some(257));
         assert_eq!(run.stat_max_group(), None);
@@ -817,28 +828,48 @@ mod tests {
             }
             for requested in [false, true] {
                 let run = if requested {
-                    RadixSplineRun::<_, _, C>::build_with_statistics::<true, true>(input.iter().copied())
+                    RadixSplineRun::<_, _, C>::build_with_statistics::<true, true>(
+                        input.iter().copied(),
+                    )
                 } else {
-                    RadixSplineRun::<_, _, C>::build_with_statistics::<true, false>(input.iter().copied())
+                    RadixSplineRun::<_, _, C>::build_with_statistics::<true, false>(
+                        input.iter().copied(),
+                    )
                 };
                 let maximum = requested.then(|| {
-                    oracle.values().map(|items| items.len() as u64).max().unwrap_or(0)
+                    oracle
+                        .values()
+                        .map(|items| items.len() as u64)
+                        .max()
+                        .unwrap_or(0)
                 });
                 assert_eq!(run.stat_rows(), Some(input.len() as u64));
                 assert_eq!(run.stat_keys(), Some(oracle.len() as u64));
                 assert_eq!(run.stat_runs(), Some(u64::from(!input.is_empty())));
                 assert_eq!(run.stat_max_group(), maximum);
-                assert_eq!(run.key_bounds(), oracle.first_key_value().zip(oracle.last_key_value())
-                    .map(|((lo, _), (hi, _))| (lo, hi)));
+                assert_eq!(
+                    run.key_bounds(),
+                    oracle
+                        .first_key_value()
+                        .zip(oracle.last_key_value())
+                        .map(|((lo, _), (hi, _))| (lo, hi))
+                );
                 assert_eq!(run.max_group.is_some(), requested);
-                assert!(run.runs.iter().all(|segment| segment.rows.max_group.is_some() == requested));
+                assert!(
+                    run.runs
+                        .iter()
+                        .all(|segment| segment.rows.max_group.is_some() == requested)
+                );
                 assert_eq!((&run).rows().collect::<Vec<_>>(), expected);
                 for (&key, items) in &oracle {
                     assert_eq!(run.count(&key), items.len());
                     assert_eq!((&run).lookup(&key).collect::<Vec<_>>(), *items);
                 }
                 assert!(run.compact.get().is_none());
-                assert_eq!(run.items(), expected.iter().map(|pair| pair.1).collect::<Vec<_>>());
+                assert_eq!(
+                    run.items(),
+                    expected.iter().map(|pair| pair.1).collect::<Vec<_>>()
+                );
                 assert_eq!(run.stat_max_group(), maximum);
             }
         }
@@ -846,7 +877,13 @@ mod tests {
         for input in [
             vec![],
             vec![(u64::MAX, (7, 8))],
-            vec![(2, (7, 8)), (1, (9, 10)), (2, (7, 8)), (1, (9, 10)), (2, (3, 4))],
+            vec![
+                (2, (7, 8)),
+                (1, (9, 10)),
+                (2, (7, 8)),
+                (1, (9, 10)),
+                (2, (3, 4)),
+            ],
             (0..2049).map(|i| ((i * 73) % 31, (i, i + 1))).collect(),
         ] {
             check::<Vec<(u64, u64)>>(&input);
@@ -859,7 +896,8 @@ mod tests {
         use crate::BuildWithStatistics;
 
         let mut input: Vec<_> = (0_u64..256).map(|key| (key, key)).collect();
-        let mut run = RadixSplineRun::<_, _>::build_with_statistics::<true, false>(input.iter().copied());
+        let mut run =
+            RadixSplineRun::<_, _>::build_with_statistics::<true, false>(input.iter().copied());
         let delta = [(7, 1000), (u64::MAX, 2000)];
         run.merge(delta);
         input.extend(delta);
@@ -869,7 +907,11 @@ mod tests {
         assert_eq!(run.stat_max_group(), None);
         assert_eq!(run.key_bounds(), Some((&0, &u64::MAX)));
         assert!(run.max_group.is_none());
-        assert!(run.runs.iter().all(|segment| segment.rows.max_group.is_none()));
+        assert!(
+            run.runs
+                .iter()
+                .all(|segment| segment.rows.max_group.is_none())
+        );
         let view = crate::RunFilterView::new(&run, |key| key);
         assert!(view.test(&7));
         assert!(view.any_in(&u64::MAX, &u64::MAX));
@@ -879,14 +921,22 @@ mod tests {
         assert_eq!(run.range(&7), (7, 9));
         assert!(run.key_count.get().is_none());
         assert!(run.compact.get().is_none());
-        assert!(run.runs.iter().all(|segment| segment.state.membership.as_ref()
-            .is_none_or(|membership| membership.bits.get().is_none())));
+        assert!(run.runs.iter().all(|segment| {
+            segment
+                .state
+                .membership
+                .as_ref()
+                .is_none_or(|membership| membership.bits.get().is_none())
+        }));
         assert_eq!(run.len(), 257);
         assert_eq!(run.stat_keys(), Some(257));
         assert_eq!(run.stat_max_group(), None);
         let mut expected = input.clone();
         expected.sort_by_key(|pair| pair.0);
-        assert_eq!(run.items(), expected.iter().map(|pair| pair.1).collect::<Vec<_>>());
+        assert_eq!(
+            run.items(),
+            expected.iter().map(|pair| pair.1).collect::<Vec<_>>()
+        );
         assert_eq!(run.stat_max_group(), None);
         run.merge([]);
         assert_eq!(run.stat_keys(), Some(257));
@@ -913,7 +963,10 @@ mod tests {
         assert!(run.runs[0].rows.max_group.is_none());
         assert!(run.compact.get().is_none());
         assert_eq!((&run).rows().collect::<Vec<_>>(), expected);
-        assert_eq!(run.items(), expected.iter().map(|pair| pair.1).collect::<Vec<_>>());
+        assert_eq!(
+            run.items(),
+            expected.iter().map(|pair| pair.1).collect::<Vec<_>>()
+        );
         assert_eq!(run.stat_max_group(), None);
     }
 
@@ -927,15 +980,17 @@ mod tests {
                 assert_eq!(run.stat_max_group(), Some(0));
                 assert_eq!(run.stat_runs(), Some(0));
                 assert_eq!(run.key_bounds(), None);
-                let input: Vec<_> = (0..1024).map(|i| {
-                    let key = match i {
-                        0 => i64::MIN,
-                        1 => i64::MAX,
-                        _ if i % 3 == 0 => 7,
-                        _ => ((i * 73) % 127) as i64 - 63,
-                    };
-                    (key, i)
-                }).collect();
+                let input: Vec<_> = (0..1024)
+                    .map(|i| {
+                        let key = match i {
+                            0 => i64::MIN,
+                            1 => i64::MAX,
+                            _ if i % 3 == 0 => 7,
+                            _ => ((i * 73) % 127) as i64 - 63,
+                        };
+                        (key, i)
+                    })
+                    .collect();
                 let mut oracle = std::collections::BTreeMap::<i64, u64>::new();
                 let mut occurrences = 0_u64;
                 for batch in input.chunks(batch_size) {
@@ -946,11 +1001,19 @@ mod tests {
                     }
                     assert_eq!(run.stat_rows(), Some(occurrences));
                     assert_eq!(run.stat_runs(), Some(run.runs.len() as u64));
-                    assert_eq!(run.key_bounds(), oracle.first_key_value().zip(oracle.last_key_value())
-                        .map(|((lo, _), (hi, _))| (lo, hi)));
+                    assert_eq!(
+                        run.key_bounds(),
+                        oracle
+                            .first_key_value()
+                            .zip(oracle.last_key_value())
+                            .map(|((lo, _), (hi, _))| (lo, hi))
+                    );
                     let single = run.runs.len() == 1;
                     assert_eq!(run.stat_keys(), single.then_some(oracle.len() as u64));
-                    assert_eq!(run.stat_max_group(), single.then(|| *oracle.values().max().unwrap()));
+                    assert_eq!(
+                        run.stat_max_group(),
+                        single.then(|| *oracle.values().max().unwrap())
+                    );
                     assert!(run.compact.get().is_none());
                 }
                 run.items();
@@ -968,9 +1031,10 @@ mod tests {
             .map(|i| (((i * 73) % 2053), (i, i + 7)))
             .collect();
         for batch_size in [1, 97, 1024, input.len()] {
-            let mut run = RadixSplineRun::<_, _, (Vec<u64>, Vec<u64>)>::build_with_statistics::<true, false>(
-                std::iter::empty(),
-            );
+            let mut run = RadixSplineRun::<_, _, (Vec<u64>, Vec<u64>)>::build_with_statistics::<
+                true,
+                false,
+            >(std::iter::empty());
             assert_eq!(run.stat_max_group(), None);
             run.merge([]);
             assert_eq!(run.stat_max_group(), None);
@@ -980,7 +1044,11 @@ mod tests {
                 published += batch.len();
                 assert_eq!(run.stat_rows(), Some(published as u64));
                 assert_eq!(run.stat_max_group(), None);
-                assert!(run.runs.iter().all(|segment| segment.rows.max_group.is_none()));
+                assert!(
+                    run.runs
+                        .iter()
+                        .all(|segment| segment.rows.max_group.is_none())
+                );
                 assert!(run.key_count.get().is_none());
                 assert!(run.compact.get().is_none());
                 let mut expected = input[..published].to_vec();
@@ -989,7 +1057,10 @@ mod tests {
             }
             let mut expected = input.clone();
             expected.sort_by_key(|pair| pair.0);
-            assert_eq!(run.items(), expected.iter().map(|pair| pair.1).collect::<Vec<_>>());
+            assert_eq!(
+                run.items(),
+                expected.iter().map(|pair| pair.1).collect::<Vec<_>>()
+            );
             assert_eq!(run.stat_keys(), Some(2053));
             assert_eq!(run.stat_max_group(), None);
             assert!(run.max_group.is_none());
@@ -999,7 +1070,8 @@ mod tests {
     #[test]
     fn metadata_and_borrowed_filters_never_read_unselected_payload_columns() {
         let mut run = RadixSplineRun::<u64, (u64, u64), ObservedColumns>::from_column_rows(
-            (0..128).map(|key| (key, (key, key + 1000))), 4,
+            (0..128).map(|key| (key, (key, key + 1000))),
+            4,
         );
         run.merge([(7, (7, 2000)), (u64::MAX, (0, 3000))]);
         let view = crate::RunFilterView::new(&run, |key| key);
@@ -1011,19 +1083,25 @@ mod tests {
         assert_eq!(run.stat_keys(), None);
         assert_eq!(run.stat_max_group(), None);
         assert_eq!(run.key_bounds(), Some((&0, &u64::MAX)));
-        let selected: Vec<_> = run.column_groups(&7)
+        let selected: Vec<_> = run
+            .column_groups(&7)
             .flat_map(|(columns, range)| columns.columns.0[range].iter().copied())
             .collect();
         assert_eq!(selected, [7, 7]);
-        assert!(run.runs.iter().all(|segment| segment.rows.items.reads.get() == 0));
+        assert!(
+            run.runs
+                .iter()
+                .all(|segment| segment.rows.items.reads.get() == 0)
+        );
         assert!(run.compact.get().is_none());
         assert!(run.key_count.get().is_none());
     }
 
     #[test]
     fn retained_single_run_expansion_searches_the_directory_once() {
-        let run =
-            RadixSplineRun::from_pairs((0_u64..200).flat_map(|key| (0..16).map(move |item| (key, item))));
+        let run = RadixSplineRun::from_pairs(
+            (0_u64..200).flat_map(|key| (0..16).map(move |item| (key, item))),
+        );
         DIRECTORY_SEARCHES.with(|searches| searches.set(0));
         let saved = (&run).lookup(&64);
         assert_eq!(DIRECTORY_SEARCHES.with(|searches| searches.get()), 1);
@@ -1234,7 +1312,9 @@ mod tests {
             // SAFETY: the arrays above are immutable, exactly grouped, and the
             // collinear spline/directory describe these keys with zero error.
             let view = unsafe {
-                RadixSplineRunView::from_parts(&keys, &offsets, &items, &points, &radix, metadata, &state)
+                RadixSplineRunView::from_parts(
+                    &keys, &offsets, &items, &points, &radix, metadata, &state,
+                )
             };
             assert_eq!(view.keys(), keys);
             assert_eq!(view.items(), items);

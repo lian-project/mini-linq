@@ -75,8 +75,12 @@ pub(crate) fn partition(
     };
     let keys = keys
         .iter()
-        .map(|key| emitter.context().blocked_route_key(result, &symbol_name(key))
-            .unwrap_or_else(|| emitter.context().access(result, &symbol_name(key))))
+        .map(|key| {
+            emitter
+                .context()
+                .blocked_route_key(result, &symbol_name(key))
+                .unwrap_or_else(|| emitter.context().access(result, &symbol_name(key)))
+        })
         .collect::<Vec<_>>();
     let key = cq_print::group(&keys);
     let context = emitter.context();

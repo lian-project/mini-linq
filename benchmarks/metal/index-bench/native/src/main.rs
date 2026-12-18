@@ -2,7 +2,9 @@
 //! Usage: native-index-bench [distinct_keys=1048576] [probes=262144] [reps=5]
 //! Input is already grouped; builds are CPU-only. Enumeration uses a checksum
 //! sink, not full tuple materialization. All modes are warm, single-threaded.
-use cq_storage::{Build, ExactMembership, HashIndex, IndexRead, NoDense, RadixSplineRun, SortedRun};
+use cq_storage::{
+    Build, ExactMembership, HashIndex, IndexRead, NoDense, RadixSplineRun, SortedRun,
+};
 use std::{hint::black_box, time::Instant};
 
 fn mix(mut x: u64) -> u64 {

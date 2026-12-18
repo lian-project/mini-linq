@@ -1,8 +1,8 @@
 use cq_lang_structures::{self as ir, Structure};
 use cq_rewrite_passes::{retain_lookups, sorted_runs};
+use cq_testkit::corpus::parse_structures_capture;
 use quote::{ToTokens, quote};
 use syn::parse::Parser;
-use cq_testkit::corpus::parse_structures_capture;
 
 fn custom_payload() -> ir::Declaration {
     syn::parse_quote!(
@@ -49,9 +49,14 @@ fn triangle_records_both_prefix_witnesses_at_first_probe() {
         assert_eq!(share.force, "candidate");
         assert!(facts.witnesses.contains_key(first));
     }
-    assert_eq!(retain_lookups(&physical, &target, quote!()).unwrap(), target);
     assert_eq!(
-        (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, &physical)).parse2(target.to_token_stream()).unwrap(),
+        retain_lookups(&physical, &target, quote!()).unwrap(),
+        target
+    );
+    assert_eq!(
+        (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, &physical))
+            .parse2(target.to_token_stream())
+            .unwrap(),
         target
     );
 }
@@ -100,7 +105,10 @@ fn declared_host_lookup_retains_exact_snapshot_ranges() {
     let facts = ir::contract::check(&physical, &target).unwrap();
     assert_eq!(facts.shares["s"].force, "p");
     assert!(facts.witnesses.contains_key("s"));
-    assert_eq!(retain_lookups(&physical, &target, quote!()).unwrap(), target);
+    assert_eq!(
+        retain_lookups(&physical, &target, quote!()).unwrap(),
+        target
+    );
     source.structures.entries[3] = syn::parse_quote! {
         r host result(p) = @snapshot as Snapshot<1> [x] supports [retain];
     };
@@ -164,7 +172,10 @@ fn triangle_prefix_witnesses_do_not_escape() {
         syn::parse_quote!(pre_s rows = @sort as ::cq_storage::dedup::Sort;),
         syn::parse_quote!(pre_s canon = rows;),
     ]);
-    assert_eq!(retain_lookups(&physical, &escaping, quote!()).unwrap(), escaping);
+    assert_eq!(
+        retain_lookups(&physical, &escaping, quote!()).unwrap(),
+        escaping
+    );
 }
 
 fn hashed_source() -> (ir::physical::Program, ir::Program) {
@@ -192,7 +203,12 @@ fn source() -> (ir::physical::Program, ir::Program) {
 #[test]
 fn records_one_checked_cursor_and_roundtrips_idempotently() {
     let (physical, source) = source();
-    assert!(ir::contract::check(&physical, &source).unwrap().shares.is_empty());
+    assert!(
+        ir::contract::check(&physical, &source)
+            .unwrap()
+            .shares
+            .is_empty()
+    );
     let target = retain_lookups(&physical, &source, quote!()).unwrap();
     ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
     let facts = ir::contract::check(&physical, &target).unwrap();
@@ -203,9 +219,14 @@ fn records_one_checked_cursor_and_roundtrips_idempotently() {
     assert_eq!(facts.shares["s"].force, "p");
     assert_eq!(facts.witnesses.len(), 1);
     assert!(facts.witnesses.contains_key("s"));
-    assert_eq!(retain_lookups(&physical, &target, quote!()).unwrap(), target);
     assert_eq!(
-        (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, &physical)).parse2(target.to_token_stream()).unwrap(),
+        retain_lookups(&physical, &target, quote!()).unwrap(),
+        target
+    );
+    assert_eq!(
+        (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, &physical))
+            .parse2(target.to_token_stream())
+            .unwrap(),
         target
     );
     assert!(retain_lookups(&physical, &source, quote!(unexpected)).is_err());
@@ -239,13 +260,22 @@ fn a_custom_provider_with_declared_support_is_eligible() {
     }
     source.structures.declare(&[custom_payload()]).unwrap();
     let target = retain_lookups(&physical, &source, quote!()).unwrap();
-    assert_eq!(ir::contract::check(&physical, &target).unwrap().witnesses.len(), 1);
+    assert_eq!(
+        ir::contract::check(&physical, &target)
+            .unwrap()
+            .witnesses
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn hash_index_does_not_claim_a_copy_cursor() {
     let (physical, source) = hashed_source();
-    assert_eq!(retain_lookups(&physical, &source, quote!()).unwrap(), source);
+    assert_eq!(
+        retain_lookups(&physical, &source, quote!()).unwrap(),
+        source
+    );
 }
 
 #[test]
@@ -269,7 +299,10 @@ fn a_probe_before_the_semi_does_not_share() {
         built.ty,
         syn::parse_quote!(::cq_storage::SortedRun<_, _, ::cq_storage::I64Codec>)
     );
-    assert_eq!(retain_lookups(&physical, &source, quote!()).unwrap(), source);
+    assert_eq!(
+        retain_lookups(&physical, &source, quote!()).unwrap(),
+        source
+    );
 }
 
 #[test]
@@ -290,7 +323,10 @@ fn retained_rows_and_canon_are_not_witness_escape_paths() {
         .declare(&cq_lang_structures::provider::base::declarations())
         .unwrap();
     ir::contract::check(&physical, &retained).unwrap();
-    assert_eq!(retain_lookups(&physical, &retained, quote!()).unwrap(), retained);
+    assert_eq!(
+        retain_lookups(&physical, &retained, quote!()).unwrap(),
+        retained
+    );
 
     let (mut physical, mut canonical) = source();
     let definition = physical
@@ -310,7 +346,10 @@ fn retained_rows_and_canon_are_not_witness_escape_paths() {
         .declare(&cq_lang_structures::provider::base::declarations())
         .unwrap();
     ir::contract::check(&physical, &canonical).unwrap();
-    assert_eq!(retain_lookups(&physical, &canonical, quote!()).unwrap(), canonical);
+    assert_eq!(
+        retain_lookups(&physical, &canonical, quote!()).unwrap(),
+        canonical
+    );
 }
 
 #[test]
@@ -346,9 +385,11 @@ fn composes_with_the_pinned_sorted_runs_fixture() {
     let physical: ir::physical::Program =
         syn::parse_str(include_str!("fixtures/representations.physical")).unwrap();
     let source = (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, &physical))
-        .parse_str(include_str!("fixtures/representations.structures")).unwrap();
+        .parse_str(include_str!("fixtures/representations.structures"))
+        .unwrap();
     let expected = (|input: syn::parse::ParseStream<'_>| ir::Program::parse(input, &physical))
-        .parse_str(include_str!("fixtures/sorted_runs.structures")).unwrap();
+        .parse_str(include_str!("fixtures/sorted_runs.structures"))
+        .unwrap();
     let sorted = sorted_runs(&physical, &source, quote!()).unwrap();
     assert_eq!(sorted, expected);
     let target = retain_lookups(&physical, &sorted, quote!()).unwrap();

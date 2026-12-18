@@ -105,7 +105,11 @@ impl Checker {
 
     /// Seed an invocation with its checked source. Opaque syntax stays in the
     /// prefix proof; subsequent Sequence proofs refer to that interned identity.
-    pub fn new(physical: &physical::Program, structures: &cq_lang_structures::Program, program: &Program) -> syn::Result<Self> {
+    pub fn new(
+        physical: &physical::Program,
+        structures: &cq_lang_structures::Program,
+        program: &Program,
+    ) -> syn::Result<Self> {
         let mut checker = Self::default();
         checker.check_shared(physical, structures, program)?;
         Ok(checker)
@@ -202,17 +206,43 @@ impl Checker {
 
     /// Borrow immutable checked facts without cloning their complete analysis.
     /// Only structural facts are shared; machine grading is always rechecked.
-    pub fn check_shared(&mut self, physical: &physical::Program, structures: &cq_lang_structures::Program, program: &Program) -> syn::Result<std::rc::Rc<Analysis>> {
+    pub fn check_shared(
+        &mut self,
+        physical: &physical::Program,
+        structures: &cq_lang_structures::Program,
+        program: &Program,
+    ) -> syn::Result<std::rc::Rc<Analysis>> {
         analyze(physical, structures, program, self).map(|checked| checked.analysis.clone())
     }
 
-    pub fn check(&mut self, physical: &physical::Program, structures: &cq_lang_structures::Program, program: &Program) -> syn::Result<Analysis> {
+    pub fn check(
+        &mut self,
+        physical: &physical::Program,
+        structures: &cq_lang_structures::Program,
+        program: &Program,
+    ) -> syn::Result<Analysis> {
         self.check_shared(physical, structures, program)
             .map(|analysis| (*analysis).clone())
     }
 
-    pub fn check_rewrite_in(&mut self, source_physical: &physical::Program, source_structures: &cq_lang_structures::Program, source: &Program, target_physical: &physical::Program, target_structures: &cq_lang_structures::Program, target: &Program) -> syn::Result<()> {
-        check_rewrite_in(source_physical, source_structures, source, target_physical, target_structures, target, self)
+    pub fn check_rewrite_in(
+        &mut self,
+        source_physical: &physical::Program,
+        source_structures: &cq_lang_structures::Program,
+        source: &Program,
+        target_physical: &physical::Program,
+        target_structures: &cq_lang_structures::Program,
+        target: &Program,
+    ) -> syn::Result<()> {
+        check_rewrite_in(
+            source_physical,
+            source_structures,
+            source,
+            target_physical,
+            target_structures,
+            target,
+            self,
+        )
     }
 
     pub fn check_grading(
@@ -223,9 +253,17 @@ impl Checker {
         machine: &crate::Machine,
     ) -> syn::Result<Analysis> {
         let refine = |refining: &crate::Refining<'_>| {
-            Ok(((), machine.refine.map_or(Ok(crate::RangePublications::new()), |refine| refine(refining))?))
+            Ok((
+                (),
+                machine
+                    .refine
+                    .map_or(Ok(crate::RangePublications::new()), |refine| {
+                        refine(refining)
+                    })?,
+            ))
         };
-        self.check_refined(physical, structures, program, machine, refine).map(|(analysis, ())| analysis)
+        self.check_refined(physical, structures, program, machine, refine)
+            .map(|(analysis, ())| analysis)
     }
 
     /// Grade with a caller-supplied refinement in place of `machine.refine`.
@@ -238,7 +276,15 @@ impl Checker {
         refine: impl FnOnce(&crate::Refining<'_>) -> syn::Result<(R, crate::RangePublications)>,
     ) -> syn::Result<(Analysis, R)> {
         let proof = analyze(physical, structures, program, self)?;
-        crate::grading::check_grading_in(physical, structures, program, machine, (*proof.analysis).clone(), &proof.prefix.analysis, refine)
+        crate::grading::check_grading_in(
+            physical,
+            structures,
+            program,
+            machine,
+            (*proof.analysis).clone(),
+            &proof.prefix.analysis,
+            refine,
+        )
     }
 }
 
@@ -247,7 +293,11 @@ fn fail<T>(term: &impl ToTokens, rule: &str, message: &str) -> syn::Result<T> {
 }
 
 /// Check a Sequence annotation against its separately supplied base programs.
-pub fn check(physical: &physical::Program, structures: &cq_lang_structures::Program, program: &Program) -> syn::Result<Analysis> {
+pub fn check(
+    physical: &physical::Program,
+    structures: &cq_lang_structures::Program,
+    program: &Program,
+) -> syn::Result<Analysis> {
     Checker::default().check(physical, structures, program)
 }
 
@@ -265,7 +315,10 @@ fn check_native_read(
         Capability::Range => matches!(read, HostRead::Range | HostRead::Ordered),
         Capability::Ordered => read == HostRead::Ordered,
         Capability::Candidates => read == HostRead::Candidates,
-        Capability::Resident | Capability::Distinct | Capability::Positions | Capability::ComparatorRows => false,
+        Capability::Resident
+        | Capability::Distinct
+        | Capability::Positions
+        | Capability::ComparatorRows => false,
     };
     if !covers || !matches!(read, HostRead::Membership | HostRead::Exact) {
         return fail(
@@ -277,7 +330,10 @@ fn check_native_read(
     Ok(())
 }
 
-pub(crate) fn check_native_grading(structures: &cq_lang_structures::Analysis, analysis: &Analysis) -> syn::Result<()> {
+pub(crate) fn check_native_grading(
+    structures: &cq_lang_structures::Analysis,
+    analysis: &Analysis,
+) -> syn::Result<()> {
     for (key, required) in &analysis.lookup_capabilities {
         if let Some(native) = structures.natives.get(key) {
             let provider = Ident::new(&key.0, proc_macro2::Span::call_site());
@@ -287,7 +343,12 @@ pub(crate) fn check_native_grading(structures: &cq_lang_structures::Analysis, an
     Ok(())
 }
 
-fn analyze(physical: &physical::Program, structures: &cq_lang_structures::Program, program: &Program, context: &Checker) -> syn::Result<std::rc::Rc<CheckedProof>> {
+fn analyze(
+    physical: &physical::Program,
+    structures: &cq_lang_structures::Program,
+    program: &Program,
+    context: &Checker,
+) -> syn::Result<std::rc::Rc<CheckedProof>> {
     let prefix = context.structures(physical, structures)?;
     analyze_in(program, context, prefix)
 }
@@ -351,7 +412,11 @@ fn analyze_in(
             shapes: BTreeMap::new(),
             tilings: BTreeMap::new(),
             partial_groups: BTreeMap::new(),
-            prefix_bounds: crate::bounds::record(prefix.execution(), &prefix.analysis.bounded_witnesses, program),
+            prefix_bounds: crate::bounds::record(
+                prefix.execution(),
+                &prefix.analysis.bounded_witnesses,
+                program,
+            ),
             views: BTreeSet::new(),
             stores: BTreeMap::new(),
             publications: BTreeMap::new(),
@@ -379,7 +444,12 @@ fn analyze_in(
         prefix: &prefix,
         support: &context.support,
     };
-    crate::bounds::check(prefix.execution(), &prefix.analysis.bounded_witnesses, program, &checker.analysis.prefix_bounds)?;
+    crate::bounds::check(
+        prefix.execution(),
+        &prefix.analysis.bounded_witnesses,
+        program,
+        &checker.analysis.prefix_bounds,
+    )?;
     let mut publication_facts = BTreeMap::new();
     for definition in &program.sequence.definitions {
         let name = symbol_name(&definition.name);
@@ -394,7 +464,9 @@ fn analyze_in(
         if matches!(definition.term, Term::Store { .. }) {
             publication_facts.insert(name.clone(), publication::Input::from(&fact));
         }
-        if checker.prefix.analysis
+        if checker
+            .prefix
+            .analysis
             .physical
             .headings
             .contains_key(&name)
@@ -449,7 +521,11 @@ fn analyze_in(
         let returned = symbol_name(&prefix.physical_program.program.returned);
         let answer = Meaning::Result(returned.clone());
         let Some(last) = program.sequence.definitions.last() else {
-            return fail(program, "BE-Output", "a Sequence program must publish its returned result");
+            return fail(
+                program,
+                "BE-Output",
+                "a Sequence program must publish its returned result",
+            );
         };
         let fact = &checker.facts[&symbol_name(&last.name)];
         let indexed = prefix.analysis.head_dedup.contains_key(&returned);
@@ -508,10 +584,29 @@ fn analyze_in(
     )?;
     checker.analysis.witness_cut_publications =
         crate::witness_schedule::cut_publications(program, prefix.execution(), &checker.analysis);
-    publication::derive(prefix.execution(), &prefix.analysis, program, &mut checker.analysis, &publication_facts)?;
-    checker.analysis.task_execution = crate::task_execution::analyze(prefix.execution(), &prefix.analysis, program, &checker.analysis);
-    crate::blocks::check_task_covers(prefix.execution(), &prefix.program, program, &prefix.analysis, &checker.analysis)?;
-    program.evidence.check(prefix.execution(), &prefix.analysis, &checker.analysis)?;
+    publication::derive(
+        prefix.execution(),
+        &prefix.analysis,
+        program,
+        &mut checker.analysis,
+        &publication_facts,
+    )?;
+    checker.analysis.task_execution = crate::task_execution::analyze(
+        prefix.execution(),
+        &prefix.analysis,
+        program,
+        &checker.analysis,
+    );
+    crate::blocks::check_task_covers(
+        prefix.execution(),
+        &prefix.program,
+        program,
+        &prefix.analysis,
+        &checker.analysis,
+    )?;
+    program
+        .evidence
+        .check(prefix.execution(), &prefix.analysis, &checker.analysis)?;
     Ok(context.remember(CheckedProof {
         prefix: prefix.clone(),
         sequence: program.sequence.clone(),
@@ -535,10 +630,7 @@ fn has_capacity(term: &Term) -> bool {
 impl Checked<'_> {
     fn require_store(&self, name: &Ident) -> syn::Result<()> {
         let result = symbol_name(name);
-        if !self.prefix.analysis
-            .physical
-            .hosts
-            .contains_key(&result)
+        if !self.prefix.analysis.physical.hosts.contains_key(&result)
             && !self.stored_results.contains(&result)
         {
             return fail(
@@ -577,7 +669,9 @@ impl Checked<'_> {
     fn heading(&self, meaning: &Meaning) -> Vec<String> {
         match meaning {
             Meaning::Result(name) => self.prefix.analysis.physical.headings[name].clone(),
-            Meaning::Host(name) => self.prefix.analysis
+            Meaning::Host(name) => self
+                .prefix
+                .analysis
                 .host_layouts
                 .get(name)
                 .cloned()
@@ -607,7 +701,9 @@ impl Checked<'_> {
             Vec<String>,
         )> = Vec::new();
         for column in columns {
-            let declared = self.prefix.analysis
+            let declared = self
+                .prefix
+                .analysis
                 .physical
                 .rows
                 .values()
@@ -650,7 +746,11 @@ impl Checked<'_> {
         physical::inherited_key(
             &definition.operator,
             &self.prefix.analysis.physical.headings[&symbol_name(name)],
-            self.prefix.analysis.physical.disjoint.contains(&symbol_name(name)),
+            self.prefix
+                .analysis
+                .physical
+                .disjoint
+                .contains(&symbol_name(name)),
             |operand| {
                 let result = symbol_name(operand);
                 if let Some((meaning, unique)) = input
@@ -704,7 +804,11 @@ impl Checked<'_> {
         matches!(
             analysis.canonical.get(name),
             Some(cq_lang_structures::CanonSource::Rows(_))
-        ) && analysis.physical.modes.get(name).is_some_and(|mode| *mode != ModeKind::Pipe)
+        ) && analysis
+            .physical
+            .modes
+            .get(name)
+            .is_some_and(|mode| *mode != ModeKind::Pipe)
             && analysis.retained.contains_key(name)
             && analysis.rows_held(name)
             && !analysis.selections.contains_key(name)
@@ -742,7 +846,11 @@ impl Checked<'_> {
                 let unique = physical::inherited_key(
                     &definition.operator,
                     &self.prefix.analysis.physical.headings[&symbol_name(&definition.name)],
-                    self.prefix.analysis.physical.disjoint.contains(&symbol_name(&definition.name)),
+                    self.prefix
+                        .analysis
+                        .physical
+                        .disjoint
+                        .contains(&symbol_name(&definition.name)),
                     |_| arm_keys.next().and_then(|fact| fact.unique.as_deref()),
                 );
                 let mut result = facts.remove(0);
@@ -776,10 +884,7 @@ impl Checked<'_> {
                         self.require_store(name)?;
                     }
                     Meaning::Result(name_string.clone())
-                } else if self.prefix.analysis
-                    .host_layouts
-                    .contains_key(&name_string)
-                {
+                } else if self.prefix.analysis.host_layouts.contains_key(&name_string) {
                     Meaning::Host(name_string.clone())
                 } else {
                     return fail(name, "BE-Alpha", "rows names no retained result or host");
@@ -850,33 +955,46 @@ impl Checked<'_> {
                     } = inner.as_ref()
                 {
                     let definition = self.physical(name)?;
-                    let witness = self.prefix.analysis.bounded_witnesses.get(&symbol_name(name));
+                    let witness = self
+                        .prefix
+                        .analysis
+                        .bounded_witnesses
+                        .get(&symbol_name(name));
                     let (left, right, mut expected): (_, _, Vec<_>) = if let Some(w) = witness {
-                        (symbol_name(&w.left), symbol_name(&w.right), w.key.iter().map(symbol_name).collect())
+                        (
+                            symbol_name(&w.left),
+                            symbol_name(&w.right),
+                            w.key.iter().map(symbol_name).collect(),
+                        )
                     } else {
                         let keyed = match &definition.operator {
-                        Operator::Semi(_, keyed) | Operator::Anti(_, keyed) => keyed,
-                        Operator::Probe(_, keyed)
-                            if self.prefix.analysis.membership.contains(&(
-                                symbol_name(provider),
-                                {
-                                    let mut keys: Vec<_> = keys.iter().map(symbol_name).collect();
-                                    keys.sort();
-                                    keys
-                                },
-                            )) =>
-                        {
-                            keyed
-                        }
-                        _ => {
-                            return fail(
-                                name,
-                                "BE-Alpha",
-                                "membership compact needs a membership operator",
-                            );
-                        }
+                            Operator::Semi(_, keyed) | Operator::Anti(_, keyed) => keyed,
+                            Operator::Probe(_, keyed)
+                                if self.prefix.analysis.membership.contains(&(
+                                    symbol_name(provider),
+                                    {
+                                        let mut keys: Vec<_> =
+                                            keys.iter().map(symbol_name).collect();
+                                        keys.sort();
+                                        keys
+                                    },
+                                )) =>
+                            {
+                                keyed
+                            }
+                            _ => {
+                                return fail(
+                                    name,
+                                    "BE-Alpha",
+                                    "membership compact needs a membership operator",
+                                );
+                            }
                         };
-                        (symbol_name(&keyed.left), symbol_name(&keyed.right), keyed.columns.iter().map(symbol_name).collect())
+                        (
+                            symbol_name(&keyed.left),
+                            symbol_name(&keyed.right),
+                            keyed.columns.iter().map(symbol_name).collect(),
+                        )
                     };
                     expected.sort();
                     let mut columns: Vec<_> = keys.iter().map(symbol_name).collect();
@@ -893,8 +1011,23 @@ impl Checked<'_> {
                         );
                     }
                     // A witness needs candidate payloads, not just a nonempty bucket.
-                    let reader = witness.map(|w| &self.prefix.execution().program.definitions[self.prefix.physical[&w.probe]].name).unwrap_or(name);
-                    self.provider(provider, &columns, if witness.is_some() { Capability::Exact } else { Capability::Membership }, Some(reader))?;
+                    let reader = witness
+                        .map(|w| {
+                            &self.prefix.execution().program.definitions
+                                [self.prefix.physical[&w.probe]]
+                                .name
+                        })
+                        .unwrap_or(name);
+                    self.provider(
+                        provider,
+                        &columns,
+                        if witness.is_some() {
+                            Capability::Exact
+                        } else {
+                            Capability::Membership
+                        },
+                        Some(reader),
+                    )?;
                     self.analysis
                         .provider_reads
                         .entry(owner.into())
@@ -922,8 +1055,17 @@ impl Checked<'_> {
                     if self.same_meaning(&source, &Meaning::Result(current.clone())) {
                         break;
                     }
-                    if self.prefix.analysis.bounded_witnesses.contains_key(&current) {
-                        return fail(name, "BE-Alpha", "bounded membership requires a witness compact");
+                    if self
+                        .prefix
+                        .analysis
+                        .bounded_witnesses
+                        .contains_key(&current)
+                    {
+                        return fail(
+                            name,
+                            "BE-Alpha",
+                            "bounded membership requires a witness compact",
+                        );
                     }
                     let definition = self
                         .prefix
@@ -1109,8 +1251,7 @@ impl Checked<'_> {
                     .into_iter()
                     .flatten()
                     .filter_map(|(index, input)| {
-                        let definition =
-                            &self.prefix.execution().program.definitions[*index];
+                        let definition = &self.prefix.execution().program.definitions[*index];
                         self.same_meaning(&fact.meaning, &Meaning::Result(input.clone()))
                             .then_some(definition)
                     })
@@ -1129,7 +1270,9 @@ impl Checked<'_> {
                         cq_lang_structures::ReaderRef::Result(symbol_name(reader)),
                     );
                 }
-                let capability = if self.prefix.analysis
+                let capability = if self
+                    .prefix
+                    .analysis
                     .membership
                     .contains(&(provider_name.clone(), names.clone()))
                 {
@@ -1231,8 +1374,7 @@ impl Checked<'_> {
                                 self.same_meaning(inner.as_ref(), &Meaning::Result(input.clone()))
                             })
                         {
-                            let definition =
-                                &self.prefix.execution().program.definitions[*index];
+                            let definition = &self.prefix.execution().program.definitions[*index];
                             fact.meaning = Meaning::Result(symbol_name(&definition.name));
                         }
                     }
@@ -1342,15 +1484,30 @@ impl Checked<'_> {
                             &self.prefix.analysis,
                         );
                         let column_name = symbol_name(column);
-                        let blocked_result = |name: &str| origins.get(name)
-                            .into_iter().flatten().any(|origin| {
-                                self.prefix.program.encoded.blocks.scans.contains_key(&origin.occurrence)
+                        let blocked_result = |name: &str| {
+                            origins.get(name).into_iter().flatten().any(|origin| {
+                                self.prefix
+                                    .program
+                                    .encoded
+                                    .blocks
+                                    .scans
+                                    .contains_key(&origin.occurrence)
                                     && origin.columns.contains_key(&column_name)
-                            });
-                        let blocked_host = |name: &str| self.prefix.program.encoded.blocks.scans
-                            .values().any(|scan| {
-                                self.prefix.program.encoded.obligations.sources[&scan.source].relation == name
-                            });
+                            })
+                        };
+                        let blocked_host = |name: &str| {
+                            self.prefix
+                                .program
+                                .encoded
+                                .blocks
+                                .scans
+                                .values()
+                                .any(|scan| {
+                                    self.prefix.program.encoded.obligations.sources[&scan.source]
+                                        .relation
+                                        == name
+                                })
+                        };
                         fn blocked_field(
                             meaning: &Meaning,
                             blocked: &impl Fn(&str) -> bool,
@@ -1359,14 +1516,18 @@ impl Checked<'_> {
                             match meaning {
                                 Meaning::Result(name) => blocked(name),
                                 Meaning::Host(name) => host(name),
-                                Meaning::Lookup(provider, _, inner) =>
-                                    blocked(provider) || blocked_field(inner, blocked, host),
+                                Meaning::Lookup(provider, _, inner) => {
+                                    blocked(provider) || blocked_field(inner, blocked, host)
+                                }
                                 Meaning::Fold(_, _) => false,
                             }
                         }
                         if blocked_field(&fact.meaning, &blocked_result, &blocked_host) {
-                            return fail(column, "BE-Blocks",
-                                "sum requires an owned computed operand, not a blocked source field");
+                            return fail(
+                                column,
+                                "BE-Blocks",
+                                "sum requires an owned computed operand, not a blocked source field",
+                            );
                         }
                     }
                 }
@@ -1563,7 +1724,9 @@ impl Checked<'_> {
         let key = (name.clone(), keys.to_vec());
         // Whole-relation access was established by Structures; no keyed trait
         // is required. Retention was checked by provider().
-        if self.prefix.analysis
+        if self
+            .prefix
+            .analysis
             .read_accesses
             .get(&name)
             .and_then(|reads| reads.get(keys))
@@ -1632,20 +1795,22 @@ impl Checked<'_> {
             // already hold. Repeated inherited reads add no stronger premise.
             return Ok(());
         }
-        if required != Capability::Membership && self.prefix.analysis.membership.contains(&key)
-        {
+        if required != Capability::Membership && self.prefix.analysis.membership.contains(&key) {
             return fail(
                 provider,
                 "BE-Bind",
                 "enumeration requires Exact/Range/Ordered, not Membership capability",
             );
         }
-        let ty = self.prefix.analysis
+        let ty = self
+            .prefix
+            .analysis
             .built_on(&name, keys)
             .map(|(ty, _)| ty.clone())
             .or_else(|| {
                 let operator = |consumer: &str| {
-                    self.prefix.execution()
+                    self.prefix
+                        .execution()
                         .program
                         .definitions
                         .iter()
@@ -1684,7 +1849,8 @@ impl Checked<'_> {
                     .map(|(_, ty)| ty.clone())
             })
             .or_else(|| {
-                self.prefix.analysis
+                self.prefix
+                    .analysis
                     .keysets
                     .get(&key)
                     .map(|keyset| keyset.provider.clone())
@@ -1722,7 +1888,9 @@ impl Checked<'_> {
     fn statistic(&self, read: &crate::stats::Guard) -> syn::Result<()> {
         use cq_lang_structures::stats::{Placement, Unit};
         let reference = &read.reference;
-        let Some(publication) = self.prefix.analysis
+        let Some(publication) = self
+            .prefix
+            .analysis
             .publications
             .get(&symbol_name(&reference.publication))
         else {
@@ -1786,10 +1954,7 @@ impl Checked<'_> {
         match len {
             Len::Input(name)
                 if self.facts.contains_key(name)
-                    || self.prefix.analysis
-                        .physical
-                        .headings
-                        .contains_key(name)
+                    || self.prefix.analysis.physical.headings.contains_key(name)
                     || self.prefix.analysis.host_layouts.contains_key(name) =>
             {
                 Ok(())
@@ -1862,11 +2027,33 @@ fn constant_len(len: &Len) -> Option<usize> {
 
 /// Rewrites preserve final support by construction and preserve the Physical
 /// plan, except for independently checked catalog retention.
-pub fn check_rewrite(source_physical: &physical::Program, source_structures: &cq_lang_structures::Program, source: &Program, target_physical: &physical::Program, target_structures: &cq_lang_structures::Program, target: &Program) -> syn::Result<()> {
-    Checker::default().check_rewrite_in(source_physical, source_structures, source, target_physical, target_structures, target)
+pub fn check_rewrite(
+    source_physical: &physical::Program,
+    source_structures: &cq_lang_structures::Program,
+    source: &Program,
+    target_physical: &physical::Program,
+    target_structures: &cq_lang_structures::Program,
+    target: &Program,
+) -> syn::Result<()> {
+    Checker::default().check_rewrite_in(
+        source_physical,
+        source_structures,
+        source,
+        target_physical,
+        target_structures,
+        target,
+    )
 }
 
-fn check_rewrite_in(source_physical: &physical::Program, source_structures: &cq_lang_structures::Program, source: &Program, target_physical: &physical::Program, target_structures: &cq_lang_structures::Program, target: &Program, context: &Checker) -> syn::Result<()> {
+fn check_rewrite_in(
+    source_physical: &physical::Program,
+    source_structures: &cq_lang_structures::Program,
+    source: &Program,
+    target_physical: &physical::Program,
+    target_structures: &cq_lang_structures::Program,
+    target: &Program,
+    context: &Checker,
+) -> syn::Result<()> {
     if !source
         .representation
         .identity
@@ -1901,8 +2088,13 @@ fn check_rewrite_in(source_physical: &physical::Program, source_structures: &cq_
     // Catalog selection may retain host renames and replace their keyed
     // fallbacks, while preserving opaque syntax and the original scans.
     let storage_retyped = !unchanged
-        && cq_lang_structures::check_retention_rewrite(source_physical, source_structures, target_physical, target_structures)
-            .is_ok();
+        && cq_lang_structures::check_retention_rewrite(
+            source_physical,
+            source_structures,
+            target_physical,
+            target_structures,
+        )
+        .is_ok();
     // Formal rule BE-PhysicalPreserved: Only checked catalog retention may change the prefix.
     if !unchanged && !storage_retyped {
         return fail(
@@ -1956,7 +2148,11 @@ mod tests {
             let physical = input.parse()?;
             let structures = cq_lang_structures::Program::parse(input, &physical)?;
             let program = input.parse()?;
-            Ok(Self { physical, structures, program })
+            Ok(Self {
+                physical,
+                structures,
+                program,
+            })
         }
     }
 
@@ -2019,7 +2215,13 @@ mod tests {
                 last = rows grouped;
             }
         };
-        let proof = analyze(&fixture.physical, &fixture.structures, &fixture.program, &Checker::default()).unwrap();
+        let proof = analyze(
+            &fixture.physical,
+            &fixture.structures,
+            &fixture.program,
+            &Checker::default(),
+        )
+        .unwrap();
         assert_eq!(proof.facts["before"].unique, Some(vec!["k".into()]));
         for name in ["after", "last"] {
             assert_eq!(proof.facts[name].unique, Some(vec!["k".into(), "n".into()]));
@@ -2045,7 +2247,13 @@ mod tests {
                 output = canon map output after;
             }
         };
-        let proof = analyze(&fixture.physical, &fixture.structures, &fixture.program, &Checker::default()).unwrap();
+        let proof = analyze(
+            &fixture.physical,
+            &fixture.structures,
+            &fixture.program,
+            &Checker::default(),
+        )
+        .unwrap();
         assert_eq!(proof.facts["before"].unique, None);
         assert_eq!(proof.facts["after"].unique, Some(vec!["a".into()]));
     }

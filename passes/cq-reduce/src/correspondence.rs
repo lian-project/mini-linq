@@ -7,7 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Check the source domain, unchanged steps, and reduction obligations.
 /// A full tree reducer obeys dependencies, but need not use breadth-first order.
 /// Formal rule CK-Reduce: Check erasure, filtered support versions, tree obligations and exact block cuts.
-pub fn check(cq: &vo::cq::Program, source: &vo::Program, target: &vo::Program, options: &Options) -> syn::Result<()> {
+pub fn check(
+    cq: &vo::cq::Program,
+    source: &vo::Program,
+    target: &vo::Program,
+    options: &Options,
+) -> syn::Result<()> {
     let source_info = vo::contract::check(cq, source)?;
     vo::contract::check(cq, target)?;
     check_steps(
@@ -15,11 +20,7 @@ pub fn check(cq: &vo::cq::Program, source: &vo::Program, target: &vo::Program, o
         &source.valuation.steps,
         &target.valuation.steps,
         &source_info,
-        &super::scope_graph(
-            &cq.query.body,
-            &source.valuation.steps,
-            &BTreeSet::new(),
-        ),
+        &super::scope_graph(&cq.query.body, &source.valuation.steps, &BTreeSet::new()),
         options,
         &cq.name,
     )
@@ -54,7 +55,10 @@ fn check_steps(
         Some(graph.clone().join_tree.ok_or_else(|| {
             syn::Error::new_spanned(
                 body,
-                format!("query `{}`: FullReducer reduction requires an acyclic query", name),
+                format!(
+                    "query `{}`: FullReducer reduction requires an acyclic query",
+                    name
+                ),
             )
         })?)
     } else {
@@ -352,7 +356,9 @@ fn check_partial_reducer(
             let Reduction::With(_, support) = &reduction.reduction;
             let edge = (reduction.clause(), support.clause());
             if Some(edge.0) == root || Some(edge.1) == root {
-                return Err(fail("PartialReducer forbids the outer as target or support"));
+                return Err(fail(
+                    "PartialReducer forbids the outer as target or support",
+                ));
             }
             if actual.insert(edge, position).is_some() {
                 return Err(fail("PartialReducer forbids duplicate reduction edges"));
@@ -463,7 +469,9 @@ fn check_partial_reducer(
                 && !cuts.contains(&(parent, child))
                 && earlier >= position
             {
-                return Err(fail("PartialReducer block cuts must precede tree reductions"));
+                return Err(fail(
+                    "PartialReducer block cuts must precede tree reductions",
+                ));
             }
         }
         if let Some(&rank) = ranks.get(&(parent, child)) {

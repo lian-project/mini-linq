@@ -34,7 +34,11 @@ fn main() {
                 host,
                 &cq,
                 scenario.cq,
-                Some(format!("{} {}", physical.to_token_stream(), structures.to_token_stream())),
+                Some(format!(
+                    "{} {}",
+                    physical.to_token_stream(),
+                    structures.to_token_stream()
+                )),
             );
         }
     }

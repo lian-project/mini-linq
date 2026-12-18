@@ -690,7 +690,9 @@ pub(super) fn check(module: &Program) -> syn::Result<()> {
                             .domain
                             .as_ref()
                             .and_then(|domain| domain.id)
-                            .is_some_and(|domain| literal_code(captures, domain, argument).is_some());
+                            .is_some_and(|domain| {
+                                literal_code(captures, domain, argument).is_some()
+                            });
                     if column.domain.is_some()
                         && rust::variable(argument).is_none()
                         && !translated_literal

@@ -398,7 +398,14 @@ fn nonexpanding_host(
             Term::Store { inner, .. }
             | Term::Tile { inner, .. }
             | Term::Flatten(inner)
-            | Term::Canon(inner) => bound(physical, structures_analysis, source, analysis, inner, before),
+            | Term::Canon(inner) => bound(
+                physical,
+                structures_analysis,
+                source,
+                analysis,
+                inner,
+                before,
+            ),
             Term::Map(name, inner) | Term::Compact(name, inner) => {
                 let child = if matches!(term, Term::Compact(_, _)) {
                     match inner.as_ref() {
@@ -408,15 +415,32 @@ fn nonexpanding_host(
                 } else {
                     inner.as_ref()
                 };
-                let (host, input) = bound(physical, structures_analysis, source, analysis, child, before)?;
+                let (host, input) = bound(
+                    physical,
+                    structures_analysis,
+                    source,
+                    analysis,
+                    child,
+                    before,
+                )?;
                 extends(physical, structures_analysis, name, input).then_some((host, name))
             }
             Term::Choose(arms) => {
                 let (_, first) = arms.first()?;
-                let first = bound(physical, structures_analysis, source, analysis, first, before)?;
+                let first = bound(
+                    physical,
+                    structures_analysis,
+                    source,
+                    analysis,
+                    first,
+                    before,
+                )?;
                 arms.iter()
                     .skip(1)
-                    .all(|(_, arm)| bound(physical, structures_analysis, source, analysis, arm, before) == Some(first))
+                    .all(|(_, arm)| {
+                        bound(physical, structures_analysis, source, analysis, arm, before)
+                            == Some(first)
+                    })
                     .then_some(first)
             }
             Term::Union(_)
@@ -426,11 +450,30 @@ fn nonexpanding_host(
             | Term::PartitionK { .. } => None,
         }
     }
-    bound(physical, structures_analysis, source, analysis, term, before).map(|(host, _)| host.to_owned())
+    bound(
+        physical,
+        structures_analysis,
+        source,
+        analysis,
+        term,
+        before,
+    )
+    .map(|(host, _)| host.to_owned())
 }
 
-pub fn key_partition(physical: &physical::Program, structures: &structures::Program, source: &Program, arguments: TokenStream) -> syn::Result<(physical::Program, structures::Program, Program)> {
-    key_partition_in(&mut Default::default(), physical, structures, source, &syn::parse2(arguments)?)
+pub fn key_partition(
+    physical: &physical::Program,
+    structures: &structures::Program,
+    source: &Program,
+    arguments: TokenStream,
+) -> syn::Result<(physical::Program, structures::Program, Program)> {
+    key_partition_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        source,
+        &syn::parse2(arguments)?,
+    )
 }
 
 /// Introduce a named publication before routing. Grading separately proves that
@@ -842,6 +885,13 @@ pub fn key_partition_in(
         },
     );
     cq_lang_sequence::blocks::record_routing(physical, &target_structures, &mut target)?;
-    checker.check_rewrite_in(physical, structures, source, physical, &target_structures, &target)?;
+    checker.check_rewrite_in(
+        physical,
+        structures,
+        source,
+        physical,
+        &target_structures,
+        &target,
+    )?;
     Ok((physical.clone(), target_structures, target))
 }

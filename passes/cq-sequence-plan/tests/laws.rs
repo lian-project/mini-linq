@@ -212,22 +212,45 @@ fn reorderable_multi_join() -> (Physical, Structures, Program) {
     (physical, structures, program)
 }
 
-fn replay(physical: &Physical, structures: &Structures, source: &Program, machine: &Machine, planned: &Planned) -> Analysis {
+fn replay(
+    physical: &Physical,
+    structures: &Structures,
+    source: &Program,
+    machine: &Machine,
+    planned: &Planned,
+) -> Analysis {
     let (mut current_physical, mut current_structures, mut current) =
         (physical.clone(), structures.clone(), source.clone());
     for (index, advice) in planned.trace.iter().enumerate() {
         let (next_physical, next_structures, next) = advice
             .apply(&current_physical, &current_structures, &current)
             .unwrap_or_else(|error| panic!("trace step {index} {advice:?}: {error}"));
-        check_rewrite(&current_physical, &current_structures, &current, &next_physical, &next_structures, &next)
-            .unwrap_or_else(|error| panic!("rewrite law at step {index} {advice:?}: {error}"));
+        check_rewrite(
+            &current_physical,
+            &current_structures,
+            &current,
+            &next_physical,
+            &next_structures,
+            &next,
+        )
+        .unwrap_or_else(|error| panic!("rewrite law at step {index} {advice:?}: {error}"));
         (current_physical, current_structures, current) = (next_physical, next_structures, next);
     }
     assert_eq!(current_physical, planned.physical);
     assert_eq!(current_structures, planned.structures);
-    assert_eq!(current, planned.program, "trace must reconstruct the exact returned syntax");
-    check_rewrite(physical, structures, source, &current_physical, &current_structures, &current)
-        .expect("the complete trace preserves the source");
+    assert_eq!(
+        current, planned.program,
+        "trace must reconstruct the exact returned syntax"
+    );
+    check_rewrite(
+        physical,
+        structures,
+        source,
+        &current_physical,
+        &current_structures,
+        &current,
+    )
+    .expect("the complete trace preserves the source");
     check_grading(&current_physical, &current_structures, &current, machine)
         .expect("the final replay must satisfy machine grading")
 }
@@ -243,14 +266,8 @@ fn decomposition_preserves_join_order_with_count_evidence() {
         let available = catalog(&machine);
         let ordinary = decompose(&physical, &structures, &source, &machine, &available).unwrap();
         let advised = decompose(&physical, &structures, &estimated, &machine, &available).unwrap();
-        assert_eq!(
-            ordinary.physical,
-            physical
-        );
-        assert_eq!(
-            advised.physical,
-            physical
-        );
+        assert_eq!(ordinary.physical, physical);
+        assert_eq!(advised.physical, physical);
         assert_eq!(advised.program.evidence, estimated.evidence);
         replay(&physical, &structures, &source, &machine, &ordinary);
         replay(&physical, &structures, &estimated, &machine, &advised);
@@ -264,14 +281,20 @@ fn decomposition_preserves_join_order_with_count_evidence() {
 #[test]
 fn decomposition_preserves_authored_sequence_and_join_order() {
     let (physical, mut structures, source) = filtered_multi_join();
-    let (authored_physical, authored_structures, authored) = Advice::Store(syn::parse_quote!(jr)).apply(&physical, &structures, &source).unwrap();
+    let (authored_physical, authored_structures, authored) = Advice::Store(syn::parse_quote!(jr))
+        .apply(&physical, &structures, &source)
+        .unwrap();
     for machine in machines() {
         let available = catalog(&machine);
-        let planned = decompose(&authored_physical, &authored_structures, &authored, &machine, &available).unwrap();
-        assert_eq!(
-            planned.physical,
-            authored_physical
-        );
+        let planned = decompose(
+            &authored_physical,
+            &authored_structures,
+            &authored,
+            &machine,
+            &available,
+        )
+        .unwrap();
+        assert_eq!(planned.physical, authored_physical);
         assert!(matches!(
             planned
                 .program
@@ -283,13 +306,16 @@ fn decomposition_preserves_authored_sequence_and_join_order() {
                 .term,
             Term::Store { .. }
         ));
-        replay(&authored_physical, &authored_structures, &authored, &machine, &planned);
+        replay(
+            &authored_physical,
+            &authored_structures,
+            &authored,
+            &machine,
+            &planned,
+        );
 
         let decomposed = decompose(&physical, &structures, &source, &machine, &available).unwrap();
-        assert_eq!(
-            decomposed.physical,
-            physical
-        );
+        assert_eq!(decomposed.physical, physical);
         replay(&physical, &structures, &source, &machine, &decomposed);
     }
 }
@@ -297,8 +323,17 @@ fn decomposition_preserves_authored_sequence_and_join_order() {
 #[test]
 fn pl_closure_replays_every_intermediate_rewrite_and_final_grading() {
     for machine in machines() {
-        for (physical, structures, source) in [scan(quote!(input = rows r; result = input;)), join()] {
-            let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        for (physical, structures, source) in
+            [scan(quote!(input = rows r; result = input;)), join()]
+        {
+            let planned = decompose(
+                &physical,
+                &structures,
+                &source,
+                &machine,
+                &catalog(&machine),
+            )
+            .unwrap();
             assert!(
                 !planned.trace.is_empty(),
                 "unauthored scheduling needs advice"
@@ -320,11 +355,16 @@ fn pl_closure_replays_every_intermediate_rewrite_and_final_grading() {
 fn pl_det_repeated_inputs_produce_identical_programs_and_traces() {
     for machine in machines() {
         let catalog = catalog(&machine);
-        for (physical, structures, source) in [scan(quote!(input = rows r; result = input;)), join()] {
+        for (physical, structures, source) in
+            [scan(quote!(input = rows r; result = input;)), join()]
+        {
             let before = source.clone();
             let first = decompose(&physical, &structures, &source, &machine, &catalog).unwrap();
             for _ in 0..4 {
-                assert_eq!(decompose(&physical, &structures, &source, &machine, &catalog).unwrap(), first);
+                assert_eq!(
+                    decompose(&physical, &structures, &source, &machine, &catalog).unwrap(),
+                    first
+                );
             }
             assert_eq!(source, before, "planning must not mutate its input");
         }
@@ -334,12 +374,20 @@ fn pl_det_repeated_inputs_produce_identical_programs_and_traces() {
 #[test]
 fn pl_precedence_keeps_authored_grades_while_filling_missing_grades() {
     for machine in machines() {
-        let (physical, mut structures, mut source) = scan(quote!(input = store rows r; result = store input;));
+        let (physical, mut structures, mut source) =
+            scan(quote!(input = store rows r; result = store input;));
         let machine_name = &machine.name;
         source.graded =
             Some(syn::parse2(quote!(graded #machine_name { result at host; })).unwrap());
         let authored = source.graded.as_ref().unwrap().grades[0].clone();
-        let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap();
         let grades = &planned.program.graded.as_ref().unwrap().grades;
         assert_eq!(
             grades
@@ -367,7 +415,14 @@ fn pl_precedence_keeps_authored_tile_width_and_items() {
             result = store tile 7 items 3 input;
         });
         let authored = source.sequence.definitions[1].term.clone();
-        let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap();
         assert_eq!(planned.program.sequence.definitions[1].term, authored);
         assert!(!planned.trace.iter().any(|advice| matches!(advice,
             Advice::Tile { name, .. } | Advice::Partition { name, .. } | Advice::Segment { name, .. }
@@ -390,7 +445,14 @@ fn pl_precedence_keeps_each_authored_output_protocol_and_capacity() {
                 result = store capacity 123 input;
             });
             source.sequence.output = Some(protocol.clone());
-            let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+            let planned = decompose(
+                &physical,
+                &structures,
+                &source,
+                &machine,
+                &catalog(&machine),
+            )
+            .unwrap();
             assert_eq!(planned.program.sequence.output, Some(protocol));
             assert!(matches!(
                 planned.program.sequence.definitions.last().unwrap().term,
@@ -431,7 +493,14 @@ fn pl_precedence_fully_authored_schedule_is_an_exact_fixed_point() {
             })
             .unwrap(),
         );
-        let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap();
         assert_eq!(planned.program, source);
         assert!(
             planned.trace.is_empty(),
@@ -446,9 +515,15 @@ fn pl_precedence_rejects_replacing_an_authored_machine() {
     for machine in machines() {
         let (physical, mut structures, mut source) = scan(quote!(result = store rows r;));
         source.graded = Some(syn::parse_quote!(graded other_machine { result at host; }));
-        let error = decompose(&physical, &structures, &source, &machine, &catalog(&machine))
-            .unwrap_err()
-            .to_string();
+        let error = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(error.contains("PL-Precedence"), "{error}");
     }
 }
@@ -477,7 +552,8 @@ fn catalog_rejects_an_unmet_codec_obligation() {
 
 #[test]
 fn catalog_rejects_an_unmet_canon_obligation() {
-    let (physical, mut structures, source) = scan(quote!(input = store rows r; result = store canon input;));
+    let (physical, mut structures, source) =
+        scan(quote!(input = store rows r; result = store canon input;));
     for machine in machines() {
         let mut available = catalog(&machine);
         decompose(&physical, &structures, &source, &machine, &available)
@@ -512,8 +588,13 @@ fn catalog_provider_scope_is_the_read_level_not_the_host_store() {
     assert_eq!(analysis.levels["result"], ["host"]);
     // An unauthored read can move to host; an explicitly authored descendant
     // read remains a catalog error rather than silently changing its grade.
-    let authored =
-        cq_sequence_plan::rewrites::grade(&physical, &structures, &source, quote!(target, result at device)).unwrap();
+    let authored = cq_sequence_plan::rewrites::grade(
+        &physical,
+        &structures,
+        &source,
+        quote!(target, result at device),
+    )
+    .unwrap();
     assert!(decompose(&physical, &structures, &authored, &machine, &available).is_err());
     available.providers[0].levels = vec![vec!["host".into(), "device".into(), "block".into()]];
     let planned = decompose(&physical, &structures, &source, &machine, &available).unwrap();
@@ -530,7 +611,14 @@ fn host_views_are_not_materialized_before_an_existing_host_store() {
             retained = store input;
             result = store retained;
         });
-        let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap();
         assert!(matches!(
             planned.program.sequence.definitions[0].term,
             cq_lang_sequence::Term::Rows(_)
@@ -574,10 +662,24 @@ fn distinct_union_drivers_publish_in_deterministic_separate_dispatches() {
         }
     };
     let machine = machines().pop().unwrap();
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     assert_eq!(
         planned,
-        decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap()
+        decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine)
+        )
+        .unwrap()
     );
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert_eq!(analysis.levels["joined"], ["host"]);
@@ -629,7 +731,14 @@ fn rust_without_identity_facts_and_its_feeds_stay_host() {
         }
     };
     let machine = machines().pop().unwrap();
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     for name in ["l", "joined", "selected"] {
         assert_eq!(analysis.levels[name], ["host"], "{name}");
@@ -671,7 +780,14 @@ fn relational_code_predicates_do_not_imply_host_placement() {
         }
     };
     let machine = machines().pop().unwrap();
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert!(analysis.levels["selected"].len() > 1);
     assert!(analysis.levels["numeric"].len() > 1);
@@ -694,7 +810,8 @@ fn host_opaque_filter_uploads_projected_index_before_device_lookups() {
     let machine = machines().pop().unwrap();
     let available = catalog(&machine);
     let structures = cq_structure_selection::compile(&physical).unwrap();
-    let (physical, structures) = cq_sequence_plan::select_from_catalog(&physical, &structures, &available).unwrap();
+    let (physical, structures) =
+        cq_sequence_plan::select_from_catalog(&physical, &structures, &available).unwrap();
     let facts = cq_lang_sequence::structures::contract::check(&physical, &structures).unwrap();
     assert_eq!(facts.layouts["selected"], ["a"]);
     let mut source = cq_sequence_lowering::compile(&physical, &structures).unwrap();
@@ -753,17 +870,15 @@ fn automatic_h09_keeps_retained_dependencies_in_their_read_extent() {
     let machine = machines().pop().unwrap();
     let available = catalog(&machine);
     let structures = cq_structure_selection::compile(&physical).unwrap();
-    let (physical, structures) = cq_sequence_plan::select_from_catalog(&physical, &structures, &available).unwrap();
+    let (physical, structures) =
+        cq_sequence_plan::select_from_catalog(&physical, &structures, &available).unwrap();
     let mut source = cq_sequence_lowering::compile(&physical, &structures).unwrap();
     source.evidence = syn::parse_quote!(evidence from authored("passes/cq-sequence-plan/tests/laws.rs fixture") {
         count Part = 200000; count Orders = 1500000; count Lineitem = 6001215;
         count PartSupp = 800000; count Supplier = 10000; count Nation = 25;
     });
     let planned = decompose(&physical, &structures, &source, &machine, &available).unwrap();
-    assert_eq!(
-        planned.physical,
-        physical
-    );
+    assert_eq!(planned.physical, physical);
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert_eq!(analysis.levels["p"], ["host"]);
     assert_eq!(analysis.levels["green"], ["host"]);
@@ -795,7 +910,14 @@ fn host_predicate_publishes_a_retained_lookup_without_moving_its_producer() {
         }
     };
     let machine = machines().pop().unwrap();
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert_eq!(analysis.levels["joined"], ["host"]);
     assert_eq!(analysis.levels["selected"], ["host"]);
@@ -843,7 +965,14 @@ fn host_choice_publishes_counts_even_when_arms_do_not_read_the_counted_rows() {
             (Guard::Else, *inner.clone()),
         ]);
         source.graded = Some(syn::parse_quote!(graded target { result at host; }));
-        let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap();
         let analysis = replay(&physical, &structures, &source, &machine, &planned);
         assert_eq!(analysis.levels["result"], ["host"]);
         assert_eq!(analysis.levels["counted"], ["host"]);
@@ -894,7 +1023,14 @@ fn retained_row_comparisons_publish_before_provider_lookup() {
                 result = store canon map answer present;
             }
         };
-        let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+        let planned = decompose(
+            &physical,
+            &structures,
+            &source,
+            &machine,
+            &catalog(&machine),
+        )
+        .unwrap();
         let analysis = replay(&physical, &structures, &source, &machine, &planned);
         assert_eq!(analysis.levels["provider_input"], ["host"]);
         if row_bound {
@@ -966,7 +1102,14 @@ fn resource_bounded_planning_separates_expanding_stages_with_checked_stores() {
             })
             .count())
     });
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert!(
         planned
@@ -989,7 +1132,14 @@ fn resource_recovery_prefers_smaller_items_before_smaller_tiles() {
     let mut machine = machines().pop().unwrap();
     machine.root.children[0].children[0].shared_bytes = Some(1);
     machine.layout = Some(|shape| Ok(shape.items));
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert!(
         analysis
@@ -1019,7 +1169,14 @@ fn resource_recovery_uses_smaller_machine_derived_tiles() {
     let mut machine = machines().pop().unwrap();
     machine.root.children[0].children[0].shared_bytes = Some(16);
     machine.layout = Some(|shape| Ok(shape.tile.unwrap_or(1)));
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     replay(&physical, &structures, &source, &machine, &planned);
     assert!(planned.trace.iter().any(|step| matches!(
         step,
@@ -1051,15 +1208,23 @@ fn resource_rejection_handles_nested_diagnostics() {
         ));
         Err(errors)
     });
-    let errors = decompose(&physical, &structures, &source, &machine, &catalog(&machine))
-        .err()
-        .expect("the supplied layout rejects every candidate");
+    let errors = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .err()
+    .expect("the supplied layout rejects every candidate");
     let diagnostics: Vec<_> = errors.into_iter().map(|error| error.to_string()).collect();
     // Candidate/rewrite annotations may change, but neither test-owned payload
     // may disappear when a nested syn::Error is propagated.
     for component in COMPONENTS {
         assert!(
-            diagnostics.iter().any(|message| message.ends_with(component)),
+            diagnostics
+                .iter()
+                .any(|message| message.ends_with(component)),
             "lost layout diagnostic {component:?}: {diagnostics:?}"
         );
     }
@@ -1083,7 +1248,14 @@ fn resource_recovery_splits_only_one_boundary_when_two_dispatches_fit() {
             })
             .count())
     });
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     assert_eq!(
         planned
@@ -1149,20 +1321,41 @@ fn resource_split_after_an_expansion_stores_after_its_bound_filters() {
             })
             .count())
     });
-    let planned = decompose(&physical, &structures, &source, &machine, &catalog(&machine)).unwrap();
+    let planned = decompose(
+        &physical,
+        &structures,
+        &source,
+        &machine,
+        &catalog(&machine),
+    )
+    .unwrap();
     let analysis = replay(&physical, &structures, &source, &machine, &planned);
     let stores: Vec<_> = planned
         .trace
         .iter()
         .filter_map(|step| match step {
-            Advice::Store(name) | Advice::StoreLevel(name) if !["l", "r", "s", "t"].iter().any(|root| name == root) => Some(name.to_string()),
+            Advice::Store(name) | Advice::StoreLevel(name)
+                if !["l", "r", "s", "t"].iter().any(|root| name == root) =>
+            {
+                Some(name.to_string())
+            }
             _ => None,
         })
         .collect();
     // One split: after `j` it is the last bound filter `g`, after `k` it is `k`.
     assert!(stores == ["g"] || stores == ["k"], "{stores:?}");
-    assert!(!planned.trace.iter().any(|step| matches!(step, Advice::StoreLevel(name) if name == "j")));
-    assert!(analysis.resources.values().all(|usage| usage.required_bytes <= 2));
+    assert!(
+        !planned
+            .trace
+            .iter()
+            .any(|step| matches!(step, Advice::StoreLevel(name) if name == "j"))
+    );
+    assert!(
+        analysis
+            .resources
+            .values()
+            .all(|usage| usage.required_bytes <= 2)
+    );
 }
 
 // PL-Catalog: a program declaring a token the target declares must declare it

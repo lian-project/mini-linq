@@ -14,9 +14,7 @@ fn named_grammar_is_generic_and_rejects_duplicates() {
         pipeline.to_token_stream().to_string(),
         quote!(pipeline { d, a(x), x, y, b, c(y), z, r, s, p }).to_string()
     );
-    assert!(
-        syn::parse2::<Configuration>(quote!(pipeline { plan = a; plan = b; })).is_err()
-    );
+    assert!(syn::parse2::<Configuration>(quote!(pipeline { plan = a; plan = b; })).is_err());
     assert!(syn::parse2::<Configuration>(quote!(pipeline { unknown = a; })).is_err());
 }
 
@@ -186,9 +184,7 @@ fn observed_boundaries_are_prefixes_of_the_resolved_queue() {
         (Boundary::Grade, 9),
         (Boundary::Rust, 10),
     ] {
-        let ordinary = Configuration::default()
-            .resolve(defaults.clone())
-            .unwrap();
+        let ordinary = Configuration::default().resolve(defaults.clone()).unwrap();
         let observed = Configuration::default()
             .resolve_observed(defaults.clone(), boundary, syn::parse_quote!(receiver))
             .unwrap();
@@ -229,14 +225,20 @@ fn sequence_entry_runs_authored_advice_before_the_selected_planner() {
         plan = custom(expected);
         decompose = [authored];
     });
-    let pipeline = config.clone().resolve_sequence(sequence_defaults(), None).unwrap();
+    let pipeline = config
+        .clone()
+        .resolve_sequence(sequence_defaults(), None)
+        .unwrap();
     assert_eq!(
         pipeline.to_token_stream().to_string(),
         quote!(pipeline { authored, custom(expected), sequential, translate_pull }).to_string(),
     );
-    let observed = config.resolve_sequence(
-        sequence_defaults(), Some((Boundary::Decompose, syn::parse_quote!(capture))),
-    ).unwrap();
+    let observed = config
+        .resolve_sequence(
+            sequence_defaults(),
+            Some((Boundary::Decompose, syn::parse_quote!(capture))),
+        )
+        .unwrap();
     assert_eq!(
         observed.to_token_stream().to_string(),
         quote!(pipeline { authored, custom(expected) } observe { capture }).to_string(),

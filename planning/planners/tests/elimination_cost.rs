@@ -13,12 +13,15 @@ fn leaf_first_product_is_rejected_and_connected_plan_keeps_24_row_bound() {
     let leaf_first = syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream| vo::Program::parse(input, &normal),
         quote! { valuation {
-            R@0(_,a); R@0(b,a); T@2(b,_,_);
-            S@1(c); T@2(b,c,_); T@2(b,c,k);
-        }
-    })
+                R@0(_,a); R@0(b,a); T@2(b,_,_);
+                S@1(c); T@2(b,c,_); T@2(b,c,k);
+            }
+        },
+    )
     .unwrap();
-    let error = vo::contract::check(&normal, &leaf_first).unwrap_err().to_string();
+    let error = vo::contract::check(&normal, &leaf_first)
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("I3"), "{error}");
     assert!(cq_relational_lowering::compile(&normal, &leaf_first).is_err());
     let fixed = compile(&source, Planner::EliminationFine).unwrap();

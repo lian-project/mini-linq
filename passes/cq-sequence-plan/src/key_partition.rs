@@ -2,9 +2,9 @@
 //! their keys; global groups route complete valuations before per-part Canon,
 //! or consider contiguous partial groups when Physical records no input canon.
 use crate::rewrites::KeyPartition;
-use cq_lang_sequence::structures::{self, physical};
 use crate::{Advice, Planned};
 use cq_lang_sequence::structures::physical::Operator;
+use cq_lang_sequence::structures::{self, physical};
 use cq_lang_sequence::{Analysis, Catalog, Machine, Program, Term};
 use cq_syntax::symbol_name;
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,7 +50,15 @@ pub fn decompose_with_key_partitions(
     catalog: &Catalog,
     policies: &[KeyPartitionPolicy],
 ) -> syn::Result<Planned> {
-    super::decompose_in(&mut Default::default(), physical, structures, program, machine, catalog, policies)
+    super::decompose_in(
+        &mut Default::default(),
+        physical,
+        structures,
+        program,
+        machine,
+        catalog,
+        policies,
+    )
 }
 
 pub(crate) fn validate(program: &Program, policies: &[KeyPartitionPolicy]) -> syn::Result<()> {
@@ -94,7 +102,17 @@ pub(crate) fn choices(
         .iter()
         .filter(|definition| !policies.iter().any(|policy| policy.name == definition.name))
         .filter(|definition| !provider_store(&definition.term))
-        .filter(|definition| keys(physical, structures, &structures_analysis, facts, &definition.name, &definition.term).is_some())
+        .filter(|definition| {
+            keys(
+                physical,
+                structures,
+                &structures_analysis,
+                facts,
+                &definition.name,
+                &definition.term,
+            )
+            .is_some()
+        })
         .map(|definition| definition.name.clone())
         .collect();
     let mut choices = vec![policies.to_vec()];
@@ -166,7 +184,12 @@ pub(crate) fn apply(
     // only exact lookup. Provider routing must inspect the completed schedule.
     let structures_analysis = structures::contract::check(&planned.physical, &planned.structures)?;
     let facts = if providers {
-        std::rc::Rc::new(checker.check_grading(&planned.physical, &planned.structures, &planned.program, machine)?)
+        std::rc::Rc::new(checker.check_grading(
+            &planned.physical,
+            &planned.structures,
+            &planned.program,
+            machine,
+        )?)
     } else {
         checker.check_shared(&planned.physical, &planned.structures, &planned.program)?
     };
@@ -194,11 +217,22 @@ pub(crate) fn apply(
         if provider != providers || (!enabled && !provider) {
             continue;
         }
-        let Some(mut keys) = keys(&planned.physical, &planned.structures, &structures_analysis, &facts, &definition.name, &definition.term)
-        else {
+        let Some(mut keys) = keys(
+            &planned.physical,
+            &planned.structures,
+            &structures_analysis,
+            &facts,
+            &definition.name,
+            &definition.term,
+        ) else {
             continue;
         };
-        if partial_groups && partial_group(structures_analysis.executable(&planned.physical), &definition.term) {
+        if partial_groups
+            && partial_group(
+                structures_analysis.executable(&planned.physical),
+                &definition.term,
+            )
+        {
             keys.clear();
         } else if keys.is_empty() {
             continue;
@@ -217,42 +251,42 @@ pub(crate) fn apply(
             }) {
                 continue;
             }
-            let supported = planned.structures
-                .structures
-                .entries
-                .iter()
-                .all(|entry| {
-                    if symbol_name(&entry.name) != *result {
-                        return true;
-                    }
-                    let cq_lang_sequence::structures::Structure::Built { keyed, .. } =
-                        &entry.structure
-                    else {
-                        return true;
-                    };
-                    // Sharded supplies complete-key lookup, not Candidates or
-                    // nested candidate traversal. Keep multi-level providers
-                    // native even when their explicit lookup is exact.
-                    if keyed.levels.len() != 1 {
-                        return false;
-                    }
-                    let Ok(routed) =
-                        cq_lang_sequence::structures::provider::base::declaration("sharded")
-                            .compose(keyed.provider.clone())
-                    else {
-                        return false;
-                    };
-                    facts.obligations.iter().all(|obligation| match obligation {
-                        cq_lang_sequence::Obligation::Provider {
-                            provider,
-                            capability,
-                            ..
-                        } if provider == result => crate::catalog::provider_available(
-                            &structures_analysis, &facts, catalog, provider, capability, &routed,
-                        ),
-                        _ => true,
-                    })
-                });
+            let supported = planned.structures.structures.entries.iter().all(|entry| {
+                if symbol_name(&entry.name) != *result {
+                    return true;
+                }
+                let cq_lang_sequence::structures::Structure::Built { keyed, .. } = &entry.structure
+                else {
+                    return true;
+                };
+                // Sharded supplies complete-key lookup, not Candidates or
+                // nested candidate traversal. Keep multi-level providers
+                // native even when their explicit lookup is exact.
+                if keyed.levels.len() != 1 {
+                    return false;
+                }
+                let Ok(routed) =
+                    cq_lang_sequence::structures::provider::base::declaration("sharded")
+                        .compose(keyed.provider.clone())
+                else {
+                    return false;
+                };
+                facts.obligations.iter().all(|obligation| match obligation {
+                    cq_lang_sequence::Obligation::Provider {
+                        provider,
+                        capability,
+                        ..
+                    } if provider == result => crate::catalog::provider_available(
+                        &structures_analysis,
+                        &facts,
+                        catalog,
+                        provider,
+                        capability,
+                        &routed,
+                    ),
+                    _ => true,
+                })
+            });
             if !supported {
                 continue;
             }
@@ -509,7 +543,14 @@ fn provider_store(term: &Term) -> bool {
         if !matches!(inner.as_ref(), Term::Canon(_) | Term::Group(_, _)))
 }
 
-fn keys(physical: &physical::Program, structures: &structures::Program, structures_analysis: &structures::Analysis, facts: &Analysis, name: &Ident, term: &Term) -> Option<Vec<Ident>> {
+fn keys(
+    physical: &physical::Program,
+    structures: &structures::Program,
+    structures_analysis: &structures::Analysis,
+    facts: &Analysis,
+    name: &Ident,
+    term: &Term,
+) -> Option<Vec<Ident>> {
     // Sequence names resolve in the executable graph Structures checked.
     let physical = structures_analysis.executable(physical);
     match term {
@@ -546,7 +587,14 @@ fn keys(physical: &physical::Program, structures: &structures::Program, structur
         Term::Store { inner, .. }
             if matches!(inner.as_ref(), Term::Canon(_) | Term::Group(_, _)) =>
         {
-            keys(physical, structures, structures_analysis, facts, name, inner)
+            keys(
+                physical,
+                structures,
+                structures_analysis,
+                facts,
+                name,
+                inner,
+            )
         }
         Term::Store { inner, .. } if !contains_partition(inner) => {
             // BE-KeyPart consumes flat valuations, not an existing tiled or
@@ -612,21 +660,17 @@ fn keys(physical: &physical::Program, structures: &structures::Program, structur
             }) {
                 return None;
             }
-            let layout = structures
-                .structures
-                .entries
-                .iter()
-                .find_map(|entry| {
-                    if symbol_name(&entry.name) != *result {
-                        return None;
+            let layout = structures.structures.entries.iter().find_map(|entry| {
+                if symbol_name(&entry.name) != *result {
+                    return None;
+                }
+                match &entry.structure {
+                    cq_lang_sequence::structures::Structure::Built { keyed, .. } => {
+                        Some(keyed.level_names())
                     }
-                    match &entry.structure {
-                        cq_lang_sequence::structures::Structure::Built { keyed, .. } => {
-                            Some(keyed.level_names())
-                        }
-                        _ => None,
-                    }
-                })?;
+                    _ => None,
+                }
+            })?;
             if layout.first()? != first {
                 return None;
             }
@@ -653,10 +697,16 @@ fn group_name(term: &Term) -> Option<&Ident> {
 // Physical records no canon on this group's input; do not repeat uniqueness.
 fn partial_group(physical: &physical::Program, term: &Term) -> bool {
     group_name(term).is_some_and(|name| {
-        physical.program.definitions.iter()
+        physical
+            .program
+            .definitions
+            .iter()
             .find(|definition| definition.name == *name)
             .is_some_and(|definition| match &definition.operator {
-                Operator::Group(group) => physical.program.definitions.iter()
+                Operator::Group(group) => physical
+                    .program
+                    .definitions
+                    .iter()
                     .find(|input| input.name == group.input)
                     .is_some_and(|input| input.canon.is_none()),
                 _ => false,
@@ -665,7 +715,10 @@ fn partial_group(physical: &physical::Program, term: &Term) -> bool {
 }
 
 pub(crate) fn has_partial_groups(physical: &physical::Program, program: &Program) -> bool {
-    program.sequence.definitions.iter()
+    program
+        .sequence
+        .definitions
+        .iter()
         .any(|definition| partial_group(physical, &definition.term))
 }
 

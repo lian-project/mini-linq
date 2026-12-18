@@ -77,7 +77,13 @@ impl<S> Parquet<S> {
         key_columns: &[(&str, Option<crate::set_manifest::KeyEncoding>)],
     ) -> Result<Self> {
         Ok(Self {
-            reader: ParquetReader::open_with_manifest(path, options, columns, Some(manifest), key_columns)?,
+            reader: ParquetReader::open_with_manifest(
+                path,
+                options,
+                columns,
+                Some(manifest),
+                key_columns,
+            )?,
             schema: PhantomData,
         })
     }
@@ -121,7 +127,8 @@ impl<'a> ParquetReader<'a> {
         }
         let mut input = File::open(file)
             .map_err(|error| Error::new(file, 0, "<file>", "", error.to_string()))?;
-        let reader_input = input.try_clone()
+        let reader_input = input
+            .try_clone()
             .map_err(|error| Error::new(file, 0, "<file>", "", error.to_string()))?;
         let builder = ParquetRecordBatchReaderBuilder::try_new(reader_input)
             .map_err(|error| Error::new(file, 0, "<schema>", "<unreadable>", error.to_string()))?;
@@ -136,13 +143,23 @@ impl<'a> ParquetReader<'a> {
                 return Err(Error::new(file, 1, *name, *name, "duplicate source column"));
             }
         }
-        let mapping = columns.iter().map(|column| {
-            names.iter().position(|name| name == column)
-                .ok_or_else(|| Error::new(file, 1, *column, "<missing>", "missing source column"))
-        }).collect::<Result<Vec<_>>>()?;
+        let mapping = columns
+            .iter()
+            .map(|column| {
+                names.iter().position(|name| name == column).ok_or_else(|| {
+                    Error::new(file, 1, *column, "<missing>", "missing source column")
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
         // Hash the same opened file used by the reader, never a second pathname.
         let certified_set = manifest.is_some_and(|manifest| {
-            crate::set_manifest::certified(manifest, file, &mut input, builder.schema(), key_columns)
+            crate::set_manifest::certified(
+                manifest,
+                file,
+                &mut input,
+                builder.schema(),
+                key_columns,
+            )
         });
         let reader = builder
             .with_batch_size(options.batch_size)
@@ -233,7 +250,8 @@ pub fn read_parquet_with_manifest<S: Relation>(
 where
     S::Row: Ord,
 {
-    let mut source = Parquet::<S>::open_certified(path.as_ref(), options, S::COLUMNS, manifest, S::KEY_COLUMNS)?;
+    let mut source =
+        Parquet::<S>::open_certified(path.as_ref(), options, S::COLUMNS, manifest, S::KEY_COLUMNS)?;
     let certified_set = source.certified_set();
     // DECODE ?: this fold reconstructs rows for the caller's tuple-vector host.
     let mut rows = source.try_fold(Vec::new(), |mut rows, batch| {

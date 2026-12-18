@@ -90,7 +90,9 @@ fn every_planner_preserves_generator_mode_and_dependencies() {
             .position(|step| matches!(step, vo::Step::Guard(..)))
             .unwrap();
         changed.valuation.steps.swap(generator, guard);
-        let error = vo::contract::check(&normal, &changed).unwrap_err().to_string();
+        let error = vo::contract::check(&normal, &changed)
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("I2"), "{planner:?}: {error}");
 
         let mut changed = valuation;
@@ -205,8 +207,14 @@ fn retail_h07_selections_belong_to_atoms_with_and_without_blocks() {
                     }
                 }
                 if let ra::Operator::Bounded(read) = &definition.operator {
-                    assert!(read.left.is_none() && !read.membership, "blocks={blocks} {planner:?}");
-                    assert_eq!(read.search, syn::parse_quote!(ship_date identity [2 >= 10 exact, 2 <= 20 exact]));
+                    assert!(
+                        read.left.is_none() && !read.membership,
+                        "blocks={blocks} {planner:?}"
+                    );
+                    assert_eq!(
+                        read.search,
+                        syn::parse_quote!(ship_date identity [2 >= 10 exact, 2 <= 20 exact])
+                    );
                     assert!(target.plan.definitions.iter().any(|d| d.result == read.right &&
                         matches!(&d.operator, ra::Operator::Rename(r) if r.relation == "Lineitem")),
                         "blocks={blocks} {planner:?}: {}", target.to_token_stream());
@@ -355,10 +363,14 @@ fn hypergraph_reduces_cyclic_block_branches_and_acyclic_descendants_independentl
         cuts,
         [("R".into(), "block".into()), ("T".into(), "block".into())]
     );
-    let nested = block.branches[0].steps.iter().find_map(|step| match step {
-        vo::Step::Block(nested, _) => Some(nested),
-        _ => None,
-    }).expect("nested frontier block");
+    let nested = block.branches[0]
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            vo::Step::Block(nested, _) => Some(nested),
+            _ => None,
+        })
+        .expect("nested frontier block");
     // Neither U nor V has a filter, so this branch has no useful tree reduction.
     assert!(
         !nested.branches[0]
@@ -492,8 +504,11 @@ fn authored_ra_fixtures_remain_valid_for_each_planner() {
                 let normal = cq::normal::normalize(&source).unwrap();
                 let database = databases::binary_database(&normal, seed);
                 let expected = cq_semantics::evaluate_cq(&normal, &database);
-                assert_eq!(semantics::evaluate_ra(&algebra, &database).output, expected,
-                    "{stem}: algebra/database {seed}");
+                assert_eq!(
+                    semantics::evaluate_ra(&algebra, &database).output,
+                    expected,
+                    "{stem}: algebra/database {seed}"
+                );
             }
         }
     }
@@ -505,49 +520,96 @@ fn le_omits_redundant_zero_checks_in_the_census_schedules() {
         ("cartesian", vec!["R @ 0 (x) ;", "S @ 1 (y) ;"]),
         ("existential", vec!["R @ 0 (x) ;", "S @ 1 (y , z) ;"]),
         ("ya_disconnected", vec!["R @ 0 (x) ;", "S @ 1 (y , z) ;"]),
-        ("ya_disconnected_reduced", vec!["R @ 0 (x) ;", "S @ 1 (y , z) ;"]),
-        ("barbell", vec![
-            "R @ 0 (x , y) ;", "S @ 1 (y , _) ;", "T @ 2 (x , _) ;",
-            "Bridge @ 3 (x , _) ;", "S @ 1 (y , z) ;", "T @ 2 (x , z) ;",
-            "Bridge @ 3 (x , u) ;", "U @ 4 (u , _) ;", "W @ 6 (u , _) ;",
-            "U @ 4 (u , v) ;", "V @ 5 (v , _) ;", "V @ 5 (v , w) ;",
-            "W @ 6 (u , w) ;",
-        ]),
+        (
+            "ya_disconnected_reduced",
+            vec!["R @ 0 (x) ;", "S @ 1 (y , z) ;"],
+        ),
+        (
+            "barbell",
+            vec![
+                "R @ 0 (x , y) ;",
+                "S @ 1 (y , _) ;",
+                "T @ 2 (x , _) ;",
+                "Bridge @ 3 (x , _) ;",
+                "S @ 1 (y , z) ;",
+                "T @ 2 (x , z) ;",
+                "Bridge @ 3 (x , u) ;",
+                "U @ 4 (u , _) ;",
+                "W @ 6 (u , _) ;",
+                "U @ 4 (u , v) ;",
+                "V @ 5 (v , _) ;",
+                "V @ 5 (v , w) ;",
+                "W @ 6 (u , w) ;",
+            ],
+        ),
     ] {
-        let source = SCENARIOS.iter().find(|scenario| scenario.name == name)
-            .unwrap().parse_cq().unwrap();
+        let source = SCENARIOS
+            .iter()
+            .find(|scenario| scenario.name == name)
+            .unwrap()
+            .parse_cq()
+            .unwrap();
         let (normal, target) = compile_valuation(&source, Planner::Le).unwrap();
-        let actual: Vec<_> = target.valuation.steps.iter()
+        let actual: Vec<_> = target
+            .valuation
+            .steps
+            .iter()
             .filter(|step| matches!(step, vo::Step::Atom(..)))
-            .cloned().collect();
-        let expected: Vec<vo::Step> = expected.into_iter()
-            .map(|step| syn::parse_str(step).unwrap()).collect();
+            .cloned()
+            .collect();
+        let expected: Vec<vo::Step> = expected
+            .into_iter()
+            .map(|step| syn::parse_str(step).unwrap())
+            .collect();
         assert_eq!(actual, expected, "{name}");
         check_valuation(&source, &target, Planner::Le).unwrap();
         if name != "barbell" {
-            assert!(target.valuation.steps.iter().all(|step|
-                !matches!(step, vo::Step::Atom(atom, _) if atom.variables().next().is_none())));
+            assert!(target.valuation.steps.iter().all(
+                |step| !matches!(step, vo::Step::Atom(atom, _) if atom.variables().next().is_none())
+            ));
             let mut redundant = target.clone();
-            let mut probe = redundant.valuation.steps.iter().find_map(|step| match step {
-                vo::Step::Atom(atom, _) if atom.clause() == 1 => Some(atom.clone()),
-                _ => None,
-            }).unwrap();
-            probe.columns = probe.columns.iter()
-                .map(|_| vo::Column::Dropped(Default::default())).collect();
-            let before = redundant.valuation.steps.iter()
-                .position(|step| matches!(step, vo::Step::Atom(..))).unwrap();
-            redundant.valuation.steps.insert(before, vo::Step::Atom(probe, Default::default()));
+            let mut probe = redundant
+                .valuation
+                .steps
+                .iter()
+                .find_map(|step| match step {
+                    vo::Step::Atom(atom, _) if atom.clause() == 1 => Some(atom.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            probe.columns = probe
+                .columns
+                .iter()
+                .map(|_| vo::Column::Dropped(Default::default()))
+                .collect();
+            let before = redundant
+                .valuation
+                .steps
+                .iter()
+                .position(|step| matches!(step, vo::Step::Atom(..)))
+                .unwrap();
+            redundant
+                .valuation
+                .steps
+                .insert(before, vo::Step::Atom(probe, Default::default()));
             assert!(vo::contract::check(&normal, &redundant).is_err(), "{name}");
             continue;
         }
         let mut late = target.clone();
         let check = 5;
-        let atom_positions: Vec<_> = late.valuation.steps.iter().enumerate()
+        let atom_positions: Vec<_> = late
+            .valuation
+            .steps
+            .iter()
+            .enumerate()
             .filter_map(|(index, step)| matches!(step, vo::Step::Atom(..)).then_some(index))
             .collect();
         let step = late.valuation.steps.remove(atom_positions[check]);
         late.valuation.steps.push(step);
-        assert!(check_valuation(&source, &late, Planner::Le).is_err(), "{name}");
+        assert!(
+            check_valuation(&source, &late, Planner::Le).is_err(),
+            "{name}"
+        );
     }
 }
 
@@ -559,24 +621,45 @@ fn le_root_guard_does_not_replace_the_written_outer_stream() {
     };
     let (normal, valuation) = compile_valuation(&source, Planner::Le).unwrap();
     check_valuation(&source, &valuation, Planner::Le).unwrap();
-    assert!(matches!(&valuation.valuation.steps[0], vo::Step::Atom(atom, _)
-        if atom.relation == "Gate" && atom.variables().next().is_none()));
+    assert!(
+        matches!(&valuation.valuation.steps[0], vo::Step::Atom(atom, _)
+        if atom.relation == "Gate" && atom.variables().next().is_none())
+    );
     let facts = vo::contract::check(&normal, &valuation).unwrap();
-    let introducers: Vec<_> = valuation.valuation.steps.iter().zip(&facts.introduces)
+    let introducers: Vec<_> = valuation
+        .valuation
+        .steps
+        .iter()
+        .zip(&facts.introduces)
         .filter_map(|(step, introduced)| match step {
             vo::Step::Atom(atom, _) if !introduced.is_empty() => Some(atom.relation.to_string()),
             _ => None,
-        }).collect();
+        })
+        .collect();
     assert_eq!(introducers, ["R", "S"]);
     let algebra = compile(&source, Planner::Le).unwrap();
-    for rows in [vec![], vec![vec![6]], vec![vec![7]], vec![vec![6], vec![7], vec![8]]] {
+    for rows in [
+        vec![],
+        vec![vec![6]],
+        vec![vec![7]],
+        vec![vec![6], vec![7], vec![8]],
+    ] {
         let database = std::collections::BTreeMap::from([
-            ("R".into(), std::collections::BTreeSet::from([vec![1], vec![2]])),
-            ("S".into(), std::collections::BTreeSet::from([vec![3], vec![4]])),
+            (
+                "R".into(),
+                std::collections::BTreeSet::from([vec![1], vec![2]]),
+            ),
+            (
+                "S".into(),
+                std::collections::BTreeSet::from([vec![3], vec![4]]),
+            ),
             ("Gate".into(), rows.into_iter().collect()),
         ]);
         let expected = cq_semantics::evaluate_cq(&source, &database);
-        assert_eq!(valuation_semantics::evaluate(&normal, &valuation, &database), expected);
+        assert_eq!(
+            valuation_semantics::evaluate(&normal, &valuation, &database),
+            expected
+        );
         assert_eq!(semantics::evaluate_ra(&algebra, &database).output, expected);
     }
 }
@@ -889,7 +972,9 @@ fn every_planner_places_rust_by_its_free_variables() {
         delayed.valuation.steps.push(step);
         assert_eq!(
             vo::contract::check(&normal, &delayed).is_err(),
-            analysis.introduces[guard + 1..].iter().any(|names| !names.is_empty()),
+            analysis.introduces[guard + 1..]
+                .iter()
+                .any(|names| !names.is_empty()),
             "{planner:?}",
         );
         let mut unbound = valuation.clone();
@@ -924,7 +1009,8 @@ fn checks_admit_free_relational_rankings() {
     let alternative = syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream| vo::Program::parse(input, &normal),
         quote! { valuation { S@1(y,z); R@0(x,y); } },
-    ).unwrap();
+    )
+    .unwrap();
     let (target, _) = cq_relational_lowering::compile(&normal, &alternative).unwrap();
     check(&simple, &target).unwrap();
     for planner in [

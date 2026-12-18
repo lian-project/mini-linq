@@ -36,7 +36,11 @@ pub type Database = BTreeMap<String, Vec<Vec<String>>>;
 pub type Parameters = BTreeMap<String, String>;
 
 /// The `(cq ...)` document of `program`'s normal form.
-pub fn cq_document(program: &cq::Program, database: &Database, parameters: &Parameters) -> Result<String> {
+pub fn cq_document(
+    program: &cq::Program,
+    database: &Database,
+    parameters: &Parameters,
+) -> Result<String> {
     let normal = cq::normal::normalize(program).map_err(|e| format!("normalize: {e}"))?;
     cq::normal::check(&normal).map_err(|e| format!("WF-NF: {e}"))?;
     let query = &normal.query;
@@ -46,14 +50,30 @@ pub fn cq_document(program: &cq::Program, database: &Database, parameters: &Para
         .head
         .args
         .iter()
-        .map(|a| cq::rust::variable(a).map(name).ok_or("non-variable head argument"))
+        .map(|a| {
+            cq::rust::variable(a)
+                .map(name)
+                .ok_or("non-variable head argument")
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let domains: Domains = normal
         .declarations
         .iter()
-        .map(|d| (name(&d.name), d.columns.iter().map(|c| c.domain.as_ref().and_then(|d| d.id)).collect()))
+        .map(|d| {
+            (
+                name(&d.name),
+                d.columns
+                    .iter()
+                    .map(|c| c.domain.as_ref().and_then(|d| d.id))
+                    .collect(),
+            )
+        })
         .collect();
-    let context = Context { logical: &logical, domains: &domains, captures: &query.captures };
+    let context = Context {
+        logical: &logical,
+        domains: &domains,
+        captures: &query.captures,
+    };
     // Out of the fragment as on the token path (`SurfaceConcrete.normalize_any`):
     // a grouped query whose valuation reads a variable at a code-domain column
     // (min/max fold over codes; certify/README.md "Code domains", finding 2).
@@ -68,7 +88,12 @@ pub fn cq_document(program: &cq::Program, database: &Database, parameters: &Para
     let group = match &query.group {
         Some(group) => format!(
             " (group (valuation {}) (keys {}) (aggs {}))",
-            group.valuation.iter().map(name).collect::<Vec<_>>().join(" "),
+            group
+                .valuation
+                .iter()
+                .map(name)
+                .collect::<Vec<_>>()
+                .join(" "),
             group.keys.iter().map(name).collect::<Vec<_>>().join(" "),
             aggregates(&group.aggregates)?
         ),
@@ -82,11 +107,22 @@ pub fn cq_document(program: &cq::Program, database: &Database, parameters: &Para
     );
     let inputs: Vec<_> = normal.inputs().collect();
     let declared: Vec<String> = inputs.iter().map(|d| name(&d.name)).collect();
-    Ok(document("cq", &decls(inputs.into_iter()), database, &declared, parameters, &text))
+    Ok(document(
+        "cq",
+        &decls(inputs.into_iter()),
+        database,
+        &declared,
+        parameters,
+        &text,
+    ))
 }
 
 /// The `(ra ...)` document of `program`.
-pub fn ra_document(program: &ra::Program, database: &Database, parameters: &Parameters) -> Result<String> {
+pub fn ra_document(
+    program: &ra::Program,
+    database: &Database,
+    parameters: &Parameters,
+) -> Result<String> {
     let plan = &program.plan;
     let output_relation = name(&plan.output.head.relation);
     let inputs: Vec<_> = plan
@@ -97,14 +133,22 @@ pub fn ra_document(program: &ra::Program, database: &Database, parameters: &Para
     let declared: Vec<String> = inputs.iter().map(|d| name(&d.name)).collect();
     let mut defs = Vec::new();
     for definition in &plan.definitions {
-        defs.push(format!("({} {})", name(&definition.result), operator(&definition.operator)?));
+        defs.push(format!(
+            "({} {})",
+            name(&definition.result),
+            operator(&definition.operator)?
+        ));
     }
     let head = plan
         .output
         .head
         .args
         .iter()
-        .map(|a| cq::rust::variable(a).map(name).ok_or("non-variable output argument"))
+        .map(|a| {
+            cq::rust::variable(a)
+                .map(name)
+                .ok_or("non-variable output argument")
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let text = format!(
         "(plan {} (defs {}) (output {} ({})))",
@@ -113,14 +157,28 @@ pub fn ra_document(program: &ra::Program, database: &Database, parameters: &Para
         name(&plan.output.input),
         head.join(" ")
     );
-    Ok(document("ra", &decls(inputs.into_iter()), database, &declared, parameters, &text))
+    Ok(document(
+        "ra",
+        &decls(inputs.into_iter()),
+        database,
+        &declared,
+        parameters,
+        &text,
+    ))
 }
 
 /// The authored integer database of a corpus scenario or case.
 pub fn int_database(database: &crate::Database) -> Database {
     database
         .iter()
-        .map(|(name, rows)| (name.clone(), rows.iter().map(|row| row.iter().map(i32::to_string).collect()).collect()))
+        .map(|(name, rows)| {
+            (
+                name.clone(),
+                rows.iter()
+                    .map(|row| row.iter().map(i32::to_string).collect())
+                    .collect(),
+            )
+        })
         .collect()
 }
 
@@ -128,7 +186,10 @@ pub fn int_database(database: &crate::Database) -> Database {
 pub fn typed_value(value: &Value) -> Result<String> {
     match value {
         Value::Str(s) => Ok(format!("(str {})", quote_str(s))),
-        other => other.as_i128().map(|v| v.to_string()).ok_or_else(|| "untyped value".to_string()),
+        other => other
+            .as_i128()
+            .map(|v| v.to_string())
+            .ok_or_else(|| "untyped value".to_string()),
     }
 }
 
@@ -156,7 +217,9 @@ pub fn fuzz_inputs(case: &fuzz::Case) -> Result<(Database, Parameters)> {
         .map(|(relation, rows)| {
             Ok((
                 plain_name(&relation.name),
-                rows.iter().map(|row| row.iter().map(typed_value).collect()).collect::<Result<_>>()?,
+                rows.iter()
+                    .map(|row| row.iter().map(typed_value).collect())
+                    .collect::<Result<_>>()?,
             ))
         })
         .collect();
@@ -215,16 +278,31 @@ fn document(
 
 fn literal(expr: &syn::Expr) -> Result<String> {
     match cq_syntax::rust::unparen(expr) {
-        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => Ok(i.base10_digits().to_string()),
-        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(b), .. }) => Ok(b.value.to_string()),
-        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => Ok(format!("(str {})", quote_str(&s.value()))),
-        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Char(c), .. }) => {
-            Ok(format!("(char {})", quote_str(&c.value().to_string())))
-        }
-        syn::Expr::Unary(syn::ExprUnary { op: syn::UnOp::Neg(_), expr, .. }) => match &**expr {
-            syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => {
-                Ok(format!("-{}", i.base10_digits()))
-            }
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Int(i),
+            ..
+        }) => Ok(i.base10_digits().to_string()),
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Bool(b),
+            ..
+        }) => Ok(b.value.to_string()),
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            ..
+        }) => Ok(format!("(str {})", quote_str(&s.value()))),
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Char(c),
+            ..
+        }) => Ok(format!("(char {})", quote_str(&c.value().to_string()))),
+        syn::Expr::Unary(syn::ExprUnary {
+            op: syn::UnOp::Neg(_),
+            expr,
+            ..
+        }) => match &**expr {
+            syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Int(i),
+                ..
+            }) => Ok(format!("-{}", i.base10_digits())),
             other => Err(format!("literal `-{}`", other.to_token_stream())),
         },
         other => Err(format!("literal `{}`", other.to_token_stream())),
@@ -252,7 +330,11 @@ fn comparison(c: &Comparison) -> &'static str {
 
 fn constraint(c: &Constraint) -> Result<String> {
     Ok(match c {
-        Constraint::Compare { left, comparison: op, right } => {
+        Constraint::Compare {
+            left,
+            comparison: op,
+            right,
+        } => {
             format!("(cmp {} {} {})", comparison(op), term(left)?, term(right)?)
         }
         Constraint::Between { term: t, low, high } => {
@@ -286,7 +368,10 @@ fn single_binder(pattern: &syn::Pat) -> Result<String> {
         syn::Pat::Ident(p) if p.by_ref.is_none() && p.subpat.is_none() => Ok(name(&p.ident)),
         syn::Pat::Type(t) => single_binder(&t.pat),
         syn::Pat::Wild(_) => Ok("_".into()),
-        other => Err(format!("destructuring pattern `{}`", other.to_token_stream())),
+        other => Err(format!(
+            "destructuring pattern `{}`",
+            other.to_token_stream()
+        )),
     }
 }
 
@@ -295,7 +380,11 @@ fn captures(captures: &Captures) -> Result<String> {
     for capture in &captures.items {
         items.push(match capture {
             Capture::Let(binding) => {
-                format!("(let {} {})", single_binder(&binding.pattern)?, rexpr(&binding.expression)?)
+                format!(
+                    "(let {} {})",
+                    single_binder(&binding.pattern)?,
+                    rexpr(&binding.expression)?
+                )
             }
             Capture::Guard(guard) => format!("(if {})", rexpr(&guard.condition)?),
             Capture::Domain(domain) => {
@@ -325,28 +414,63 @@ fn captures(captures: &Captures) -> Result<String> {
 fn domain_key(expr: &syn::Expr) -> Result<String> {
     use syn::{Expr, Lit};
     let args = |list: &syn::punctuated::Punctuated<Expr, syn::Token![,]>| -> Result<String> {
-        Ok(list.iter().map(domain_key).collect::<Result<Vec<_>>>()?.join(","))
+        Ok(list
+            .iter()
+            .map(domain_key)
+            .collect::<Result<Vec<_>>>()?
+            .join(","))
     };
-    let escape = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"").replace('\'', "\\'");
+    let escape = |s: &str| {
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\'', "\\'")
+    };
     Ok(match expr {
         Expr::Group(g) => domain_key(&g.expr)?,
         Expr::Paren(p) => format!("({})", domain_key(&p.expr)?),
-        Expr::Path(p) if p.qself.is_none() && p.path.segments.iter().all(|s| s.arguments.is_none()) => {
+        Expr::Path(p)
+            if p.qself.is_none() && p.path.segments.iter().all(|s| s.arguments.is_none()) =>
+        {
             let segments: Vec<_> = p.path.segments.iter().map(|s| name(&s.ident)).collect();
-            format!("{}{}", if p.path.leading_colon.is_some() { "::" } else { "" }, segments.join("::"))
+            format!(
+                "{}{}",
+                if p.path.leading_colon.is_some() {
+                    "::"
+                } else {
+                    ""
+                },
+                segments.join("::")
+            )
         }
-        Expr::Lit(syn::ExprLit { lit: Lit::Str(s), .. }) => format!("\"{}\"", escape(&s.value())),
-        Expr::Lit(syn::ExprLit { lit: Lit::Char(c), .. }) => format!("'{}'", escape(&c.value().to_string())),
-        Expr::Lit(syn::ExprLit { lit: Lit::Bool(b), .. }) => b.value.to_string(),
+        Expr::Lit(syn::ExprLit {
+            lit: Lit::Str(s), ..
+        }) => format!("\"{}\"", escape(&s.value())),
+        Expr::Lit(syn::ExprLit {
+            lit: Lit::Char(c), ..
+        }) => format!("'{}'", escape(&c.value().to_string())),
+        Expr::Lit(syn::ExprLit {
+            lit: Lit::Bool(b), ..
+        }) => b.value.to_string(),
         Expr::Field(f) => match &f.member {
             syn::Member::Named(field) => format!("{}.{}", domain_key(&f.base)?, name(field)),
-            syn::Member::Unnamed(_) => return Err("code domain expression with a tuple field".into()),
+            syn::Member::Unnamed(_) => {
+                return Err("code domain expression with a tuple field".into());
+            }
         },
         Expr::MethodCall(m) if m.turbofish.is_none() => {
-            format!("{}.{}({})", domain_key(&m.receiver)?, name(&m.method), args(&m.args)?)
+            format!(
+                "{}.{}({})",
+                domain_key(&m.receiver)?,
+                name(&m.method),
+                args(&m.args)?
+            )
         }
         Expr::Call(c) => format!("{}({})", domain_key(&c.func)?, args(&c.args)?),
-        Expr::Unary(syn::ExprUnary { op: syn::UnOp::Deref(_), expr, .. }) => format!("*{}", domain_key(expr)?),
+        Expr::Unary(syn::ExprUnary {
+            op: syn::UnOp::Deref(_),
+            expr,
+            ..
+        }) => format!("*{}", domain_key(expr)?),
         other => return Err(format!("code domain expression of kind `{}`", kind(other))),
     })
 }
@@ -373,7 +497,9 @@ fn path_constant(path: &syn::Path) -> Option<String> {
 /// reading as `x.clone()`), and the lossless (widening) `From` conversions
 /// `i128::from(x)` / `i64::from(x)` (values are exact integers).
 fn is_identity_call(func: &syn::Expr) -> bool {
-    let syn::Expr::Path(p) = func else { return false };
+    let syn::Expr::Path(p) = func else {
+        return false;
+    };
     let text = p.path.to_token_stream().to_string().replace(' ', "");
     let text = text.strip_prefix("::").unwrap_or(&text);
     matches!(
@@ -393,17 +519,30 @@ fn rexpr(expr: &syn::Expr) -> Result<String> {
     Ok(match expr {
         Expr::Paren(p) => rexpr(&p.expr)?,
         Expr::Group(g) => rexpr(&g.expr)?,
-        Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => format!("(int {})", i.base10_digits()),
-        Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(b), .. }) => format!("(bool {})", b.value),
-        Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => format!("(str {})", quote_str(&s.value())),
-        Expr::Lit(syn::ExprLit { lit: syn::Lit::Char(c), .. }) => {
+        Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Int(i),
+            ..
+        }) => format!("(int {})", i.base10_digits()),
+        Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Bool(b),
+            ..
+        }) => format!("(bool {})", b.value),
+        Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            ..
+        }) => format!("(str {})", quote_str(&s.value())),
+        Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Char(c),
+            ..
+        }) => {
             format!("(char {})", quote_str(&c.value().to_string()))
         }
         Expr::Path(p) if p.qself.is_none() => match p.path.get_ident() {
             Some(id) => format!("(var {})", name(id)),
             None => format!(
                 "(int {})",
-                path_constant(&p.path).ok_or_else(|| format!("Rust path `{}`", p.to_token_stream()))?
+                path_constant(&p.path)
+                    .ok_or_else(|| format!("Rust path `{}`", p.to_token_stream()))?
             ),
         },
         Expr::Unary(u) => match u.op {
@@ -432,7 +571,9 @@ fn rexpr(expr: &syn::Expr) -> Result<String> {
             format!("({op} {} {})", rexpr(&b.left)?, rexpr(&b.right)?)
         }
         // Identity conversions: `x.to_owned()`, `x.clone()`, `Some(x).unwrap()`.
-        Expr::MethodCall(m) if m.args.is_empty() && (m.method == "to_owned" || m.method == "clone") => {
+        Expr::MethodCall(m)
+            if m.args.is_empty() && (m.method == "to_owned" || m.method == "clone") =>
+        {
             rexpr(&m.receiver)?
         }
         // Premise StoredCoefficient (certify/theories/RustFragment.v): a
@@ -446,7 +587,9 @@ fn rexpr(expr: &syn::Expr) -> Result<String> {
             rexpr(&m.receiver)?
         }
         Expr::MethodCall(m) if m.args.is_empty() && m.method == "unwrap" => match &*m.receiver {
-            Expr::Call(c) if c.args.len() == 1 && c.func.to_token_stream().to_string() == "Some" => {
+            Expr::Call(c)
+                if c.args.len() == 1 && c.func.to_token_stream().to_string() == "Some" =>
+            {
                 rexpr(&c.args[0])?
             }
             _ => return Err(format!("Rust method call `{}`", m.to_token_stream())),
@@ -466,8 +609,15 @@ fn block(block: &syn::Block, tail: fn(&syn::Expr) -> Result<String>) -> Result<S
                 let init = local.init.as_ref().unwrap();
                 lets.push((single_binder(&local.pat)?, rexpr(&init.expr)?));
             }
-            syn::Stmt::Expr(expr, None) if index + 1 == block.stmts.len() => result = Some(tail(expr)?),
-            other => return Err(format!("Rust block statement `{}`", other.to_token_stream())),
+            syn::Stmt::Expr(expr, None) if index + 1 == block.stmts.len() => {
+                result = Some(tail(expr)?)
+            }
+            other => {
+                return Err(format!(
+                    "Rust block statement `{}`",
+                    other.to_token_stream()
+                ));
+            }
         }
     }
     let mut text = result.ok_or("Rust block without a tail expression")?;
@@ -499,7 +649,9 @@ fn rgen(expr: &syn::Expr) -> Result<String> {
         Expr::Macro(m) if m.mac.path.is_ident("vec") => {
             let items = m
                 .mac
-                .parse_body_with(syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated)
+                .parse_body_with(
+                    syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated,
+                )
                 .map_err(|e| format!("vec! body: {e}"))?;
             let items = items.iter().map(rexpr).collect::<Result<Vec<_>>>()?;
             format!("(vec {})", items.join(" "))
@@ -533,7 +685,10 @@ fn rgen(expr: &syn::Expr) -> Result<String> {
 /// The syntax kind of `expr` for a refusal reason, e.g. `Expr::Call`.
 fn kind(expr: &syn::Expr) -> String {
     let text = format!("{expr:?}");
-    text.split(|c: char| !(c.is_alphanumeric() || c == ':')).next().unwrap_or("?").to_string()
+    text.split(|c: char| !(c.is_alphanumeric() || c == ':'))
+        .next()
+        .unwrap_or("?")
+        .to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -545,27 +700,40 @@ fn binders(body: &cq_syntax::CommaList<cq::BodyItem>, out: &mut BTreeSet<String>
             cq::BodyItem::Positive { atom } => out.extend(atom.variables().map(name)),
             cq::BodyItem::Let(l) => out.extend(cq::rust::bindings(&l.pattern).iter().map(name)),
             cq::BodyItem::For(f) => out.extend(cq::rust::bindings(&f.pattern).iter().map(name)),
-            cq::BodyItem::Block(b) => b.branches.iter().for_each(|branch| binders(&branch.body, out)),
+            cq::BodyItem::Block(b) => b
+                .branches
+                .iter()
+                .for_each(|branch| binders(&branch.body, out)),
             _ => (),
         }
     }
 }
 
 /// The variables bound at a code-domain column of a positive atom.
-fn coded_variables(body: &cq_syntax::CommaList<cq::BodyItem>, domains: &Domains, out: &mut BTreeSet<String>) {
+fn coded_variables(
+    body: &cq_syntax::CommaList<cq::BodyItem>,
+    domains: &Domains,
+    out: &mut BTreeSet<String>,
+) {
     for item in body {
         match item {
             cq::BodyItem::Positive { atom } => {
                 let columns = domains.get(&name(&atom.relation));
                 for (position, argument) in atom.args.iter().enumerate() {
-                    if columns.and_then(|c| c.get(position).copied().flatten()).is_some() {
+                    if columns
+                        .and_then(|c| c.get(position).copied().flatten())
+                        .is_some()
+                    {
                         if let Some(v) = cq::rust::variable(argument) {
                             out.insert(name(v));
                         }
                     }
                 }
             }
-            cq::BodyItem::Block(b) => b.branches.iter().for_each(|branch| coded_variables(&branch.body, domains, out)),
+            cq::BodyItem::Block(b) => b
+                .branches
+                .iter()
+                .for_each(|branch| coded_variables(&branch.body, domains, out)),
             _ => (),
         }
     }
@@ -619,7 +787,9 @@ fn body_item(item: &cq::BodyItem, context: &Context) -> Result<String> {
                 let argument = cq::rust::unparen(argument);
                 if matches!(argument, syn::Expr::Infer(_)) {
                     text.push_str(" _");
-                } else if let Some(v) = cq::rust::variable(argument).filter(|v| logical.contains(&name(v))) {
+                } else if let Some(v) =
+                    cq::rust::variable(argument).filter(|v| logical.contains(&name(v)))
+                {
                     write!(text, " (var {})", name(v)).unwrap();
                 } else if cq_syntax::equality::literal(argument) {
                     write!(text, " (lit {})", literal(argument)?).unwrap();
@@ -632,8 +802,16 @@ fn body_item(item: &cq::BodyItem, context: &Context) -> Result<String> {
         BodyItem::Equality(e) => format!("(identity {} {})", name(&e.left), eq_value(&e.right)?),
         BodyItem::Constraint(c) => format!("(where {})", constraint(c)?),
         BodyItem::Filter(f) => format!("(if {})", rexpr(&f.condition)?),
-        BodyItem::Let(l) => format!("(let {} {})", single_binder(&l.pattern)?, rexpr(&l.expression)?),
-        BodyItem::For(f) => format!("(for {} {})", single_binder(&f.pattern)?, rgen(&f.expression)?),
+        BodyItem::Let(l) => format!(
+            "(let {} {})",
+            single_binder(&l.pattern)?,
+            rexpr(&l.expression)?
+        ),
+        BodyItem::For(f) => format!(
+            "(for {} {})",
+            single_binder(&f.pattern)?,
+            rgen(&f.expression)?
+        ),
         BodyItem::Block(b) => {
             let kind = match b.kind {
                 cq::blocks::Kind::Union => "union",
@@ -655,11 +833,16 @@ fn body_item(item: &cq::BodyItem, context: &Context) -> Result<String> {
 // RA′
 
 fn names<'a>(ids: impl IntoIterator<Item = &'a syn::Ident>) -> String {
-    format!("({})", ids.into_iter().map(name).collect::<Vec<_>>().join(" "))
+    format!(
+        "({})",
+        ids.into_iter().map(name).collect::<Vec<_>>().join(" ")
+    )
 }
 
 fn scope(environment: &Option<cq_syntax::algebra::Environment>) -> String {
-    environment.as_ref().map_or_else(|| "none".into(), |e| names(&e.variables))
+    environment
+        .as_ref()
+        .map_or_else(|| "none".into(), |e| names(&e.variables))
 }
 
 fn theta(condition: &Theta) -> Result<String> {
@@ -668,19 +851,33 @@ fn theta(condition: &Theta) -> Result<String> {
         .iter()
         .map(|e| Ok(format!("({} {})", name(&e.left), eq_value(&e.right)?)))
         .collect::<Result<Vec<_>>>()?;
-    let constraints = condition.constraints.iter().map(constraint).collect::<Result<Vec<_>>>()?;
-    Ok(format!("({}) ({})", equalities.join(" "), constraints.join(" ")))
+    let constraints = condition
+        .constraints
+        .iter()
+        .map(constraint)
+        .collect::<Result<Vec<_>>>()?;
+    Ok(format!(
+        "({}) ({})",
+        equalities.join(" "),
+        constraints.join(" ")
+    ))
 }
 
 fn origin(origin: &Option<BlockOrigin>) -> String {
-    let Some(o) = origin else { return "none".into() };
+    let Some(o) = origin else {
+        return "none".into();
+    };
     format!(
         "(block (free {}) (interface {}) (fallback {}) (over {}) (domain {}))",
         o.free.iter().map(name).collect::<Vec<_>>().join(" "),
         o.interface.iter().map(name).collect::<Vec<_>>().join(" "),
         o.fallback.is_some(),
-        o.over.as_ref().map_or_else(|| "none".into(), |c| name(&c.prefix)),
-        o.domain.as_ref().map_or_else(|| "none".into(), |d| name(&d.input)),
+        o.over
+            .as_ref()
+            .map_or_else(|| "none".into(), |c| name(&c.prefix)),
+        o.domain
+            .as_ref()
+            .map_or_else(|| "none".into(), |d| name(&d.input)),
     )
 }
 
@@ -701,7 +898,12 @@ fn operator(op: &ra::Operator) -> Result<String> {
                 }
                 constants.push(format!("({} {})", name(&c.column), term(&c.value)?));
             }
-            format!("(rename {} ({}) ({}))", name(&r.relation), mapping.join(" "), constants.join(" "))
+            format!(
+                "(rename {} ({}) ({}))",
+                name(&r.relation),
+                mapping.join(" "),
+                constants.join(" ")
+            )
         }
         Operator::NaturalJoin(j) => format!("(join {} {})", name(&j.left), name(&j.right)),
         // Certify reads the submitted RA, not an erased stand-in. Its verified
@@ -719,13 +921,28 @@ fn operator(op: &ra::Operator) -> Result<String> {
         Operator::Bind(b) => {
             let binder = single_binder(&b.pattern)?;
             if b.for_token.is_some() {
-                format!("(bind-for {} {binder} {} {})", name(&b.input), rgen(&b.expression)?, scope(&b.environment))
+                format!(
+                    "(bind-for {} {binder} {} {})",
+                    name(&b.input),
+                    rgen(&b.expression)?,
+                    scope(&b.environment)
+                )
             } else {
-                format!("(bind {} {binder} {} {})", name(&b.input), rexpr(&b.expression)?, scope(&b.environment))
+                format!(
+                    "(bind {} {binder} {} {})",
+                    name(&b.input),
+                    rexpr(&b.expression)?,
+                    scope(&b.environment)
+                )
             }
         }
         Operator::Union(u) => format!("(union {} {})", names(&u.operands), origin(&u.origin)),
-        Operator::Anti(a) => format!("(anti {} {} {})", names(&a.columns), name(&a.left), name(&a.right)),
+        Operator::Anti(a) => format!(
+            "(anti {} {} {})",
+            names(&a.columns),
+            name(&a.left),
+            name(&a.right)
+        ),
         Operator::Group(g) => format!(
             "(group {} ({}) ({}))",
             name(&g.input),
@@ -780,7 +997,11 @@ pub fn surface_document(program: &cq::Program) -> Result<String> {
             None => Ok(format!("(expr {})", rexpr(a)?)),
         })
         .collect::<Result<Vec<_>>>()?;
-    let body = query.body.iter().map(surface_item).collect::<Result<Vec<_>>>()?;
+    let body = query
+        .body
+        .iter()
+        .map(surface_item)
+        .collect::<Result<Vec<_>>>()?;
     Ok(format!(
         "(surface\n (decls {decls})\n (program (squery (rel {}) (head {}) (body {}) {})))\n",
         name(&query.head.relation),
@@ -815,23 +1036,48 @@ fn surface_term(t: &Term) -> Result<String> {
 
 fn surface_pred(c: &Constraint) -> Result<String> {
     Ok(match c {
-        Constraint::Compare { left, comparison: op, right } => {
-            format!("(cmp {} {} {})", comparison(op), surface_term(left)?, surface_term(right)?)
+        Constraint::Compare {
+            left,
+            comparison: op,
+            right,
+        } => {
+            format!(
+                "(cmp {} {} {})",
+                comparison(op),
+                surface_term(left)?,
+                surface_term(right)?
+            )
         }
         Constraint::Between { term, low, high } => {
-            format!("(range= {} {} {})", surface_term(term)?, surface_term(low)?, surface_term(high)?)
+            format!(
+                "(range= {} {} {})",
+                surface_term(term)?,
+                surface_term(low)?,
+                surface_term(high)?
+            )
         }
         Constraint::In { term, literals } => {
-            let values = literals.iter().map(|l| Ok(format!("(lit {})", literal(l)?))).collect::<Result<Vec<_>>>()?;
+            let values = literals
+                .iter()
+                .map(|l| Ok(format!("(lit {})", literal(l)?)))
+                .collect::<Result<Vec<_>>>()?;
             format!("(in {} {})", surface_term(term)?, values.join(" "))
         }
         Constraint::Or(branches) => {
             let conj = |branch: &Vec<Constraint>| -> Result<String> {
-                let mut parts = branch.iter().map(surface_pred).collect::<Result<Vec<_>>>()?.into_iter();
+                let mut parts = branch
+                    .iter()
+                    .map(surface_pred)
+                    .collect::<Result<Vec<_>>>()?
+                    .into_iter();
                 let first = parts.next().ok_or("empty conjunction")?;
                 Ok(parts.fold(first, |acc, p| format!("(and {acc} {p})")))
             };
-            let mut parts = branches.iter().map(conj).collect::<Result<Vec<_>>>()?.into_iter();
+            let mut parts = branches
+                .iter()
+                .map(conj)
+                .collect::<Result<Vec<_>>>()?
+                .into_iter();
             let first = parts.next().ok_or("empty disjunction")?;
             parts.fold(first, |acc, p| format!("(or {acc} {p})"))
         }
@@ -842,20 +1088,37 @@ fn surface_item(item: &cq::BodyItem) -> Result<String> {
     use cq::BodyItem;
     Ok(match item {
         BodyItem::Positive { atom } => {
-            let args = atom.args.iter().map(surface_arg).collect::<Result<Vec<_>>>()?;
+            let args = atom
+                .args
+                .iter()
+                .map(surface_arg)
+                .collect::<Result<Vec<_>>>()?;
             format!("(atom {} {})", name(&atom.relation), args.join(" "))
         }
         BodyItem::Negation(negation) => {
-            let args = negation.atom.args.iter().map(surface_arg).collect::<Result<Vec<_>>>()?;
+            let args = negation
+                .atom
+                .args
+                .iter()
+                .map(surface_arg)
+                .collect::<Result<Vec<_>>>()?;
             format!("(not {} {})", name(&negation.atom.relation), args.join(" "))
         }
         BodyItem::Equality(e) => surface_item(&BodyItem::Constraint(Constraint::from_equality(e)))?,
         BodyItem::Constraint(c) => format!("(where {})", surface_pred(c)?),
         BodyItem::Filter(f) if f.capture.is_none() => format!("(if {})", rexpr(&f.condition)?),
         BodyItem::Let(l) if l.capture.is_none() => {
-            format!("(let {} {})", single_binder(&l.pattern)?, rexpr(&l.expression)?)
+            format!(
+                "(let {} {})",
+                single_binder(&l.pattern)?,
+                rexpr(&l.expression)?
+            )
         }
-        BodyItem::For(f) => format!("(for {} {})", single_binder(&f.pattern)?, rgen(&f.expression)?),
+        BodyItem::For(f) => format!(
+            "(for {} {})",
+            single_binder(&f.pattern)?,
+            rgen(&f.expression)?
+        ),
         BodyItem::Filter(_) | BodyItem::Let(_) => return Err("capture reference".into()),
         BodyItem::Block(b) => {
             let kind = match b.kind {
@@ -868,7 +1131,12 @@ fn surface_item(item: &cq::BodyItem) -> Result<String> {
                 .map(|branch| {
                     Ok(format!(
                         "({})",
-                        branch.body.iter().map(surface_item).collect::<Result<Vec<_>>>()?.join(" ")
+                        branch
+                            .body
+                            .iter()
+                            .map(surface_item)
+                            .collect::<Result<Vec<_>>>()?
+                            .join(" ")
                     ))
                 })
                 .collect::<Result<Vec<_>>>()?;

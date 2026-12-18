@@ -1,8 +1,6 @@
 mod common;
 use common::Stack as Program;
-use cq_lang_sequence::{
-    Analysis, DispatchShape, LevelNode, Machine, ResourceAllocation,
-};
+use cq_lang_sequence::{Analysis, DispatchShape, LevelNode, Machine, ResourceAllocation};
 use quote::quote;
 
 fn machine() -> Machine {
@@ -316,7 +314,10 @@ fn a_host_consumer_requires_expanded_rows_instead_of_virtual_ranges() {
     assert_eq!(parents(&chain[0]), ["a"]);
 }
 
-fn witness_program(schedule: proc_macro2::TokenStream, evidence: proc_macro2::TokenStream) -> Program {
+fn witness_program(
+    schedule: proc_macro2::TokenStream,
+    evidence: proc_macro2::TokenStream,
+) -> Program {
     syn::parse2(quote! {
         physical {
             relation L(a:u32,x:i64); relation R(a:u32,b:u32); relation S(b:u32,y:i64);
@@ -356,7 +357,13 @@ fn witness_tests_keep_their_parent_columns_live_across_an_earlier_payload() {
     let ResourceAllocation::WitnessPayload { parents: carried } = &chain[1] else {
         panic!("expected a cooperative witness payload")
     };
-    assert_eq!(carried.iter().map(|column| column.name.as_str()).collect::<Vec<_>>(), ["b", "x"]);
+    assert_eq!(
+        carried
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect::<Vec<_>>(),
+        ["b", "x"]
+    );
     // Serial under evidence: a membership search, with no candidate level.
     let serial = witness_program(
         quote!(witness w serial window 4;),
@@ -402,8 +409,14 @@ fn a_direct_witness_carries_the_root_ordinal_through_its_unique_expansion() {
         },
     );
     let chain = &shape(&analysis, "result").chains[0];
-    assert!(matches!(chain[0], ResourceAllocation::OrdinalPayload { .. }), "{chain:?}");
-    assert!(matches!(chain[1], ResourceAllocation::WitnessPayload { .. }), "{chain:?}");
+    assert!(
+        matches!(chain[0], ResourceAllocation::OrdinalPayload { .. }),
+        "{chain:?}"
+    );
+    assert!(
+        matches!(chain[1], ResourceAllocation::WitnessPayload { .. }),
+        "{chain:?}"
+    );
     // The fanout of `witness_program` mints its ordinal at the witness: the
     // expansion stays a plain payload.
     let analysis = common::check_grading(&witness_program(quote!(), quote!()), &machine()).unwrap();
@@ -413,6 +426,12 @@ fn a_direct_witness_carries_the_root_ordinal_through_its_unique_expansion() {
             parents: Some(cq_lang_sequence::WitnessParents::Dynamic { site: 0 })
         },
     );
-    assert!(matches!(shape(&analysis, "result").chains[0][0], ResourceAllocation::Payload { .. }));
-    assert!(matches!(shape(&analysis, "result").chains[0][1], ResourceAllocation::WitnessPayload { .. }));
+    assert!(matches!(
+        shape(&analysis, "result").chains[0][0],
+        ResourceAllocation::Payload { .. }
+    ));
+    assert!(matches!(
+        shape(&analysis, "result").chains[0][1],
+        ResourceAllocation::WitnessPayload { .. }
+    ));
 }

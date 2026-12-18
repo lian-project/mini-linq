@@ -7,17 +7,24 @@ fn compile(cq: &cq::Program, source: &cq_lang_vo::Program) -> syn::Result<cq_lan
 }
 
 /// The seam check with the side table of the supplied VO's own lowering.
-fn check(cq: &cq::Program, source: &cq_lang_vo::Program, target: &cq_lang_ra::Program) -> syn::Result<()> {
+fn check(
+    cq: &cq::Program,
+    source: &cq_lang_vo::Program,
+    target: &cq_lang_ra::Program,
+) -> syn::Result<()> {
     let (_, steps) = cq_relational_lowering::compile(cq, source)?;
     cq_relational_lowering::check(cq, source, target, &steps)
 }
 
 /// Structural refinement of a VO the target was not lowered from (CK-RLStructure only).
-fn refines(cq: &cq::Program, source: &cq_lang_vo::Program, target: &cq_lang_ra::Program) -> syn::Result<()> {
+fn refines(
+    cq: &cq::Program,
+    source: &cq_lang_vo::Program,
+    target: &cq_lang_ra::Program,
+) -> syn::Result<()> {
     let analysis = cq_lang_vo::contract::check(cq, source)?;
     cq_relational_lowering::check_reference(cq, &source.valuation.steps, &analysis, target)
 }
-
 
 fn plan(text: &str) -> (cq::Program, cq_lang_vo::Program, cq_lang_ra::Program) {
     let source: cq::Program = syn::parse_str(text).unwrap();
@@ -103,8 +110,10 @@ fn every_ordering_preserves_pure_and_rust_block_interfaces() {
                 cq_order::check(&normal, &ordered, &options)
                     .unwrap_or_else(|e| panic!("{options:?}: {e}"));
                 let ra = compile(&normal, &ordered).unwrap_or_else(|e| panic!("{options:?}: {e}"));
-                check(&normal, &ordered, &ra).unwrap_or_else(|e| panic!("supplied {options:?}: {e}"));
-                refines(&normal, &written, &ra).unwrap_or_else(|e| panic!("written {options:?}: {e}"));
+                check(&normal, &ordered, &ra)
+                    .unwrap_or_else(|e| panic!("supplied {options:?}: {e}"));
+                refines(&normal, &written, &ra)
+                    .unwrap_or_else(|e| panic!("written {options:?}: {e}"));
             }
         }
     }
@@ -157,7 +166,8 @@ fn source_target_contract_rejects_branch_and_negative_mutations() {
 
 #[test]
 fn negative_operands_reject_an_added_selection_by_reference() {
-    let (cq, vo, ra) = plan("struct Q; relation R(x:i32); relation S(x:i32); answer(x) :- {R(x)} else {S(x)};");
+    let (cq, vo, ra) =
+        plan("struct Q; relation R(x:i32); relation S(x:i32); answer(x) :- {R(x)} else {S(x)};");
     let mut changed = ra.clone();
     let position = changed
         .plan
@@ -247,12 +257,20 @@ fn moved_rust_blocks_record_only_their_free_variable_scope() {
              answer(x,y) :- R(x), S(y), {body};"
         ))
         .unwrap();
-        let mut moved = cq_order::compile(&source, &cq_order::Options {
-            heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
-            split: cq_order::Split::Coarse,
-        }).unwrap();
-        let block = moved.valuation.steps.iter()
-            .position(|step| matches!(step, cq_lang_vo::Step::Block(..))).unwrap();
+        let mut moved = cq_order::compile(
+            &source,
+            &cq_order::Options {
+                heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
+                split: cq_order::Split::Coarse,
+            },
+        )
+        .unwrap();
+        let block = moved
+            .valuation
+            .steps
+            .iter()
+            .position(|step| matches!(step, cq_lang_vo::Step::Block(..)))
+            .unwrap();
         if block != 1 {
             let block = moved.valuation.steps.remove(block);
             moved.valuation.steps.insert(1, block);
@@ -286,7 +304,8 @@ fn moved_rust_blocks_record_only_their_free_variable_scope() {
 
 #[test]
 fn identical_rust_payloads_still_have_distinct_sibling_paths() {
-    let (cq, vo, ra) = plan("struct Q; relation R(x:i32); answer(x) :- R(x), {if arm(x)} | {if arm(x)};");
+    let (cq, vo, ra) =
+        plan("struct Q; relation R(x:i32); answer(x) :- R(x), {if arm(x)} | {if arm(x)};");
     let mut changed = ra.clone();
     let position = changed
         .plan
@@ -450,10 +469,7 @@ fn branch_generators_capture_written_environment_and_keep_kind() {
         let (cq, vo, ra) = plan(&format!(
             "struct Q; relation R(a:i32); relation answer(b:i32); answer(b) :- R(a), {{ for b in 0..a }} {separator} {{ for b in 1..a }};"
         ));
-        assert_eq!(
-            parse_vo(&cq, vo.to_token_stream()),
-            vo
-        );
+        assert_eq!(parse_vo(&cq, vo.to_token_stream()), vo);
         assert_eq!(
             syn::parse2::<cq_lang_ra::Program>(ra.to_token_stream()).unwrap(),
             ra
@@ -499,7 +515,8 @@ fn branch_generators_capture_written_environment_and_keep_kind() {
 
 #[test]
 fn branch_literal_constants_are_local_filters_not_disjoint_interface_values() {
-    let (cq, vo, target) = plan("struct Q; relation R(a:i32,b:i32); answer(x) :- {R(x,7)} | {R(x,8)};");
+    let (cq, vo, target) =
+        plan("struct Q; relation R(a:i32,b:i32); answer(x) :- {R(x,7)} | {R(x,8)};");
     let mut changed = target.clone();
     let rename = changed
         .plan
@@ -558,7 +575,10 @@ fn negation_in_hoisted_arms_has_its_free_prefix_domain_before_early_checks() {
                 .unwrap();
             anti.columns.clear();
             cq_lang_ra::contract::check(&changed).unwrap();
-            assert!(check(&normal, &ordered, &changed).is_err(), "{operator}/{split:?}");
+            assert!(
+                check(&normal, &ordered, &changed).is_err(),
+                "{operator}/{split:?}"
+            );
             for seed in 0..16 {
                 let database = databases::binary_database(&source, seed);
                 assert_eq!(
@@ -673,8 +693,12 @@ fn rust_expressions_and_blocks_cannot_delay_ready_filters_past_bindings() {
     let planned = cq_order::compile(&normal, &Default::default()).unwrap();
     let mut moved = planned.clone();
     moved.valuation.steps.swap(1, 2);
-    assert!(cq_lang_vo::contract::check(&normal, &moved).unwrap_err().to_string()
-        .contains("VO-Order I2"));
+    assert!(
+        cq_lang_vo::contract::check(&normal, &moved)
+            .unwrap_err()
+            .to_string()
+            .contains("VO-Order I2")
+    );
     let target = compile(&normal, &planned).unwrap();
     check(&normal, &planned, &target).unwrap();
 
@@ -687,8 +711,12 @@ fn rust_expressions_and_blocks_cannot_delay_ready_filters_past_bindings() {
     let planned = cq_order::compile(&normal, &Default::default()).unwrap();
     let mut late = planned.clone();
     late.valuation.steps.swap(1, 2);
-    assert!(cq_lang_vo::contract::check(&normal, &late).unwrap_err().to_string()
-        .contains("VO-Order I2"));
+    assert!(
+        cq_lang_vo::contract::check(&normal, &late)
+            .unwrap_err()
+            .to_string()
+            .contains("VO-Order I2")
+    );
     let target = compile(&normal, &planned).unwrap();
     check(&normal, &planned, &target).unwrap();
 }
@@ -697,5 +725,6 @@ fn parse_vo(cq: &cq::Program, tokens: proc_macro2::TokenStream) -> cq_lang_vo::P
     syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream<'_>| cq_lang_vo::Program::parse(input, cq),
         tokens,
-    ).unwrap()
+    )
+    .unwrap()
 }

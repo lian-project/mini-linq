@@ -1,24 +1,43 @@
-use crate::{kw, Column};
-use syn::{Token, parse::{Parse, ParseStream}};
+use crate::{Column, kw};
 use quote::{ToTokens, quote};
+use syn::{
+    Token,
+    parse::{Parse, ParseStream},
+};
 
 /// Statistics required by the summary bounds: lower bounds need a maximum,
 /// upper bounds a minimum, and a two-sided window needs both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum SummaryKind { Min, Max, MinMax }
+pub enum SummaryKind {
+    Min,
+    Max,
+    MinMax,
+}
 
 impl Parse for SummaryKind {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let look = input.lookahead1();
-        if look.peek(kw::min) { input.parse::<kw::min>()?; Ok(Self::Min) }
-        else if look.peek(kw::max) { input.parse::<kw::max>()?; Ok(Self::Max) }
-        else if look.peek(kw::minmax) { input.parse::<kw::minmax>()?; Ok(Self::MinMax) }
-        else { Err(look.error()) }
+        if look.peek(kw::min) {
+            input.parse::<kw::min>()?;
+            Ok(Self::Min)
+        } else if look.peek(kw::max) {
+            input.parse::<kw::max>()?;
+            Ok(Self::Max)
+        } else if look.peek(kw::minmax) {
+            input.parse::<kw::minmax>()?;
+            Ok(Self::MinMax)
+        } else {
+            Err(look.error())
+        }
     }
 }
 impl ToTokens for SummaryKind {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        tokens.extend(match self { Self::Min => quote!(min), Self::Max => quote!(max), Self::MinMax => quote!(minmax) });
+        tokens.extend(match self {
+            Self::Min => quote!(min),
+            Self::Max => quote!(max),
+            Self::MinMax => quote!(minmax),
+        });
     }
 }
 
@@ -53,7 +72,10 @@ pub enum Supply {
 pub enum SupplyKind {
     Stream,
     Const,
-    Ordered { column: usize, summary: Option<(usize, SummaryKind)> },
+    Ordered {
+        column: usize,
+        summary: Option<(usize, SummaryKind)>,
+    },
 }
 
 impl Supply {
@@ -63,7 +85,10 @@ impl Supply {
             Self::Const(_) => SupplyKind::Const,
             Self::Ordered(o) => SupplyKind::Ordered {
                 column: o.column.index as usize,
-                summary: o.summary.as_ref().map(|s| (s.column.index as usize, s.kind)),
+                summary: o
+                    .summary
+                    .as_ref()
+                    .map(|s| (s.column.index as usize, s.kind)),
             },
         }
     }
@@ -75,9 +100,12 @@ impl From<SupplyKind> for Supply {
             SupplyKind::Stream => Self::Stream(Default::default()),
             SupplyKind::Const => Self::Const(Default::default()),
             SupplyKind::Ordered { column, summary } => Self::Ordered(Ordered {
-                ordered_token: Default::default(), column: column.into(),
+                ordered_token: Default::default(),
+                column: column.into(),
                 summary: summary.map(|(column, kind)| Summary {
-                    summary_token: Default::default(), column: column.into(), kind,
+                    summary_token: Default::default(),
+                    column: column.into(),
+                    kind,
                 }),
             }),
         }

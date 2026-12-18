@@ -255,7 +255,12 @@ impl Structure {
                 constants: constants
                     .into_iter()
                     .flat_map(|c| &c.bindings)
-                    .map(|e| (symbol_name(&e.column), e.value.to_token_stream().to_string()))
+                    .map(|e| {
+                        (
+                            symbol_name(&e.column),
+                            e.value.to_token_stream().to_string(),
+                        )
+                    })
                     .collect(),
             },
         );
@@ -751,8 +756,11 @@ impl Structure {
         for definition in &program.plan.definitions {
             let node = match &definition.operator {
                 Operator::Union(union) => {
-                    let operands: Vec<_> =
-                        union.operands.iter().map(|id| results[&symbol_name(id)]).collect();
+                    let operands: Vec<_> = union
+                        .operands
+                        .iter()
+                        .map(|id| results[&symbol_name(id)])
+                        .collect();
                     let origin = union.origin.as_ref();
                     let prefix = origin
                         .and_then(|o| o.over.as_ref())
@@ -760,9 +768,8 @@ impl Structure {
                     let domain = origin
                         .and_then(|o| o.domain.as_ref())
                         .map(|domain| results[&symbol_name(&domain.input)]);
-                    let block = origin.map(|origin| {
-                        intern(Self::block_content(origin, operands.len()), atoms)
-                    });
+                    let block = origin
+                        .map(|origin| intern(Self::block_content(origin, operands.len()), atoms));
                     schedule.union_frame(&operands, union, prefix, domain, block)
                 }
                 Operator::Anti(anti) => schedule.anti(
@@ -808,7 +815,9 @@ impl Structure {
                     results[&symbol_name(&j.right)],
                     false,
                 ),
-                Operator::Bounded(_) => unreachable!("RA structural certificates consume semantic erasure"),
+                Operator::Bounded(_) => {
+                    unreachable!("RA structural certificates consume semantic erasure")
+                }
                 Operator::Semijoin(j) => schedule.join(
                     results[&symbol_name(&j.left)],
                     results[&symbol_name(&j.right)],
@@ -924,11 +933,9 @@ impl Structure {
             .iter()
             .any(|&(earlier, later, projected)| {
                 let (a, b) = (intervals[earlier], intervals[later]);
-                !(a.0 <= b.0 && b.1 <= a.1
-                    || projected && b.0 <= a.0 && a.1 <= b.1)
+                !(a.0 <= b.0 && b.1 <= a.1 || projected && b.0 <= a.0 && a.1 <= b.1)
             })
     }
-
 
     /// Check the source structure's obligations against the target's.
     pub fn check(&self, target: &Self) -> Result<(), String> {
@@ -1375,8 +1382,8 @@ fn compare(source: &Structure, target: &Structure) -> Result<(), String> {
 }
 
 mod blocks;
-mod views;
 mod reductions;
+mod views;
 
 pub(super) fn check_reduction_rewrite(
     source: &Program,

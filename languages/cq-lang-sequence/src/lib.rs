@@ -28,8 +28,8 @@ use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{Ident, LitInt, Token, braced, bracketed, parenthesized};
 
-pub mod bounds;
 pub mod blocks;
+pub mod bounds;
 pub mod contract;
 mod evidence;
 mod grading;
@@ -407,16 +407,22 @@ pub struct ResourceColumn {
 /// Ordered lifetime demands, without a target's alignment or byte constants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResourceAllocation {
-    Payload { parents: Vec<ResourceColumn> },
+    Payload {
+        parents: Vec<ResourceColumn>,
+    },
     /// A cooperative PH-Witness expansion (BE-WitnessSchedule): the parent
     /// columns it carries for its continuation and tests. The parent's stable
     /// position is implicit; the target layout adds its fixed-width slot. Under
     /// `WitnessParents::Direct` that slot is the root ordinal.
-    WitnessPayload { parents: Vec<ResourceColumn> },
+    WitnessPayload {
+        parents: Vec<ResourceColumn>,
+    },
     /// An at-most-one-match expansion upstream of a `WitnessParents::Direct`
     /// witness in its dispatch: like `Payload`, and the target layout adds the
     /// fixed-width root ordinal slot carried to every later witness.
-    OrdinalPayload { parents: Vec<ResourceColumn> },
+    OrdinalPayload {
+        parents: Vec<ResourceColumn>,
+    },
     Fold,
 }
 
@@ -686,14 +692,24 @@ impl Representation {
         physical: &structures::physical::Analysis,
         definition: &structures::physical::Definition,
     ) -> Option<String> {
-        if self.encoded.is_empty() { return None }
-        let structures::physical::Operator::Bind(bind) = &definition.operator else { return None };
+        if self.encoded.is_empty() {
+            return None;
+        }
+        let structures::physical::Operator::Bind(bind) = &definition.operator else {
+            return None;
+        };
         let target = cq_syntax::symbol_name(bind.annotated_column()?);
-        if !self.encoded.contains(&target) { return None }
+        if !self.encoded.contains(&target) {
+            return None;
+        }
         let source = cq_syntax::symbol_name(bind.copied_column()?);
-        if !self.encoded.contains(&source) { return None }
+        if !self.encoded.contains(&source) {
+            return None;
+        }
         let input = physical.rows.get(&cq_syntax::symbol_name(&bind.input))?;
-        let output = physical.rows.get(&cq_syntax::symbol_name(&definition.name))?;
+        let output = physical
+            .rows
+            .get(&cq_syntax::symbol_name(&definition.name))?;
         let id = input.logical_type_ids.get(&source)?;
         (output.logical_type_ids.get(&target) == Some(id)
             && input.types.get(&source)? == &bind.annotation.as_ref()?.ty)
@@ -776,8 +792,12 @@ impl Parse for Sequence {
                 let window = body.parse::<LitInt>()?.base10_parse()?;
                 body.parse::<Token![;]>()?;
                 witnesses.push(WitnessStatement { name, window });
-                if !(body.is_empty() || statement(&body, body.peek(kw::witness) || body.peek(kw::output))) {
-                    return Err(body.error("witness schedules must follow every definition, before output"));
+                if !(body.is_empty()
+                    || statement(&body, body.peek(kw::witness) || body.peek(kw::output)))
+                {
+                    return Err(
+                        body.error("witness schedules must follow every definition, before output")
+                    );
                 }
             } else if body.peek(kw::output) && !body.peek2(Token![=]) {
                 body.parse::<kw::output>()?;
@@ -801,10 +821,13 @@ impl Parse for Sequence {
 impl ToTokens for Sequence {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let definitions = &self.definitions;
-        let witnesses = self.witnesses.iter().map(|WitnessStatement { name, window }| {
-            let window = proc_macro2::Literal::u128_unsuffixed(*window);
-            quote! { witness #name serial window #window; }
-        });
+        let witnesses = self
+            .witnesses
+            .iter()
+            .map(|WitnessStatement { name, window }| {
+                let window = proc_macro2::Literal::u128_unsuffixed(*window);
+                quote! { witness #name serial window #window; }
+            });
         let output = self
             .output
             .as_ref()
@@ -1199,21 +1222,51 @@ impl ToTokens for OutputProtocol {
     }
 }
 
-impl<'a> cq_stage::Annotation<(&'a cq_lang_structures::physical::Program, &'a cq_lang_structures::Program)> for Program {
-    fn parse(input: ParseStream<'_>, _base: (&'a cq_lang_structures::physical::Program, &'a cq_lang_structures::Program)) -> syn::Result<Self> {
+impl<'a>
+    cq_stage::Annotation<(
+        &'a cq_lang_structures::physical::Program,
+        &'a cq_lang_structures::Program,
+    )> for Program
+{
+    fn parse(
+        input: ParseStream<'_>,
+        _base: (
+            &'a cq_lang_structures::physical::Program,
+            &'a cq_lang_structures::Program,
+        ),
+    ) -> syn::Result<Self> {
         <Self as Parse>::parse(input)
     }
 
-    fn check(&self, (physical, structures): (&'a cq_lang_structures::physical::Program, &'a cq_lang_structures::Program)) -> syn::Result<()> {
+    fn check(
+        &self,
+        (physical, structures): (
+            &'a cq_lang_structures::physical::Program,
+            &'a cq_lang_structures::Program,
+        ),
+    ) -> syn::Result<()> {
         contract::check(physical, structures, self).map(|_| ())
     }
 
     fn check_rewrite(
-        (source_physical, source_structures): (&'a cq_lang_structures::physical::Program, &'a cq_lang_structures::Program),
+        (source_physical, source_structures): (
+            &'a cq_lang_structures::physical::Program,
+            &'a cq_lang_structures::Program,
+        ),
         source: &Self,
-        (target_physical, target_structures): (&'a cq_lang_structures::physical::Program, &'a cq_lang_structures::Program),
+        (target_physical, target_structures): (
+            &'a cq_lang_structures::physical::Program,
+            &'a cq_lang_structures::Program,
+        ),
         target: &Self,
     ) -> syn::Result<()> {
-        check_rewrite(source_physical, source_structures, source, target_physical, target_structures, target)
+        check_rewrite(
+            source_physical,
+            source_structures,
+            source,
+            target_physical,
+            target_structures,
+            target,
+        )
     }
 }

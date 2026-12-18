@@ -1,8 +1,8 @@
 //! Typed realization-stack transport, separate from the printed IR grammar.
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use syn::parse::{Parse, ParseStream};
 use syn::braced;
+use syn::parse::{Parse, ParseStream};
 
 use crate::{Context, Language, OutputConsumer};
 
@@ -59,9 +59,7 @@ impl<C: Language, V: for<'a> Annotation<&'a C>> Valuation<C, V> {
         input: TokenStream,
         f: impl FnOnce(&C, &V, TokenStream) -> syn::Result<Out>,
     ) -> TokenStream {
-        crate::pass::<Self, Out>(input, |source, args| {
-            f(&source.cq, &source.valuation, args)
-        })
+        crate::pass::<Self, Out>(input, |source, args| f(&source.cq, &source.valuation, args))
     }
 
     pub fn rewrite(
@@ -116,8 +114,12 @@ impl<C: Language, V: for<'a> Annotation<&'a C>> Language for Valuation<C, V> {
     fn check_rewrite(source: &Self, target: &Self) -> syn::Result<()> {
         V::check_rewrite(&source.cq, &source.valuation, &target.cq, &target.valuation)
     }
-    fn context(&self) -> Context { self.cq.context() }
-    fn program_tokens(&self) -> TokenStream { self.valuation.to_token_stream() }
+    fn context(&self) -> Context {
+        self.cq.context()
+    }
+    fn program_tokens(&self) -> TokenStream {
+        self.valuation.to_token_stream()
+    }
 }
 
 /// Physical and its Structures annotation, printed independently in continuations.
@@ -129,7 +131,10 @@ pub struct Structures<P, S> {
 
 impl<P, S> Structures<P, S> {
     pub fn new(physical: P, structures: S) -> Self {
-        Self { physical, structures }
+        Self {
+            physical,
+            structures,
+        }
     }
 }
 
@@ -185,7 +190,10 @@ impl<P: Parse, S: for<'a> Annotation<&'a P>> Parse for Structures<P, S> {
 
 impl<P: ToTokens, S: ToTokens> ToTokens for Structures<P, S> {
     fn to_tokens(&self, output: &mut TokenStream) {
-        let Self { physical, structures } = self;
+        let Self {
+            physical,
+            structures,
+        } = self;
         output.extend(quote!(realization { physical { #physical } structures { #structures } }));
     }
 }
@@ -204,9 +212,15 @@ impl<P: Language, S: for<'a> Annotation<&'a P>> Language for Structures<P, S> {
             &target.structures,
         )
     }
-    fn context(&self) -> Context { self.physical.context() }
-    fn output_consumer(&self) -> Option<&OutputConsumer> { self.structures.output_consumer() }
-    fn program_tokens(&self) -> TokenStream { self.structures.to_token_stream() }
+    fn context(&self) -> Context {
+        self.physical.context()
+    }
+    fn output_consumer(&self) -> Option<&OutputConsumer> {
+        self.structures.output_consumer()
+    }
+    fn program_tokens(&self) -> TokenStream {
+        self.structures.to_token_stream()
+    }
 }
 
 /// Physical, Structures and the Sequence schedule, all separate programs.
@@ -220,7 +234,11 @@ pub struct Sequence<P, S, Q> {
 
 impl<P, S, Q> Sequence<P, S, Q> {
     pub fn new(physical: P, structures: S, sequence: Q) -> Self {
-        Self { physical, structures, sequence }
+        Self {
+            physical,
+            structures,
+            sequence,
+        }
     }
 }
 
@@ -292,7 +310,11 @@ where
 
 impl<P: ToTokens, S: ToTokens, Q: ToTokens> ToTokens for Sequence<P, S, Q> {
     fn to_tokens(&self, output: &mut TokenStream) {
-        let Self { physical, structures, sequence } = self;
+        let Self {
+            physical,
+            structures,
+            sequence,
+        } = self;
         output.extend(quote!(realization {
             physical { #physical } structures { #structures } sequence { #sequence }
         }));
@@ -318,13 +340,19 @@ where
             &target.sequence,
         )
     }
-    fn context(&self) -> Context { self.physical.context() }
-    fn output_consumer(&self) -> Option<&OutputConsumer> { self.sequence.output_consumer() }
+    fn context(&self) -> Context {
+        self.physical.context()
+    }
+    fn output_consumer(&self) -> Option<&OutputConsumer> {
+        self.sequence.output_consumer()
+    }
     /// The complete stack: a Sequence program is checked against, and means
     /// nothing without, the exact Physical and Structures programs it carries.
     /// An observer therefore receives `realization { physical { .. }
     /// structures { .. } sequence { .. } }`, which [`Parse`] reads back.
-    fn program_tokens(&self) -> TokenStream { self.to_token_stream() }
+    fn program_tokens(&self) -> TokenStream {
+        self.to_token_stream()
+    }
 }
 
 /// A complete checked stack and a lower refinement of it (ST-Refine).
@@ -408,9 +436,13 @@ impl<B: Language, A: for<'a> Annotation<&'a B>> Language for Refinement<B, A> {
         B::check_rewrite(&source.base, &target.base)?;
         A::check_rewrite(&source.base, &source.refined, &target.base, &target.refined)
     }
-    fn context(&self) -> Context { self.base.context() }
+    fn context(&self) -> Context {
+        self.base.context()
+    }
     fn output_consumer(&self) -> Option<&OutputConsumer> {
-        self.refined.output_consumer().or_else(|| self.base.output_consumer())
+        self.refined
+            .output_consumer()
+            .or_else(|| self.base.output_consumer())
     }
     /// The selected base program followed by its refinement, in authored order.
     fn program_tokens(&self) -> TokenStream {
@@ -429,4 +461,3 @@ fn program<L: Parse>(input: ParseStream<'_>) -> syn::Result<L> {
     }
     Ok(program)
 }
-

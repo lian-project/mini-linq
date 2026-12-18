@@ -20,7 +20,8 @@ fn program() -> (
             r host scan = @host_scan as ::core::iter::Map<_,_> [];
         }
         },
-    ).unwrap();
+    )
+    .unwrap();
     let program = syn::parse_quote! {
         sequence {
             input = store rows r;
@@ -48,11 +49,17 @@ fn identical_programs_compare_after_the_answer_map_with_duplicate_inputs() {
 fn planning_uses_target_catalogs_and_preserves_authored_decisions() {
     let (physical, structures, original) = program();
     for target in [Target::Sequential, Target::Tasks] {
-        let (planned_physical, planned_structures, planned, _) = plan(&physical, &structures, &original, target).unwrap();
+        let (planned_physical, planned_structures, planned, _) =
+            plan(&physical, &structures, &original, target).unwrap();
         assert_eq!(planned_physical, physical);
         assert_eq!(planned_structures, structures);
         assert_eq!(planned.sequence.definitions, original.sequence.definitions);
-        assert_eq!(plan(&planned_physical, &planned_structures, &planned, target).unwrap().2, planned);
+        assert_eq!(
+            plan(&planned_physical, &planned_structures, &planned, target)
+                .unwrap()
+                .2,
+            planned
+        );
         let (machine, catalog) = match target {
             Target::Sequential => (cq_sequence_pull::machine(), cq_sequence_pull::catalog()),
             Target::Tasks => (cq_sequence_tasks::machine(), cq_sequence_tasks::catalog()),
