@@ -1112,6 +1112,7 @@ fn tile_predicate_definitions(
         Operator::Select(select) | Operator::Point(_, select) => {
             select.input = rename.name.clone();
         }
+        Operator::Bounded(bounded) => bounded.read.right = rename.name.clone(),
         _ => unreachable!("tile predicate is a relational selection"),
     }
     [
@@ -3191,7 +3192,7 @@ mod tests {
         for predicate in [
             syn::parse_quote!(p = pipe select r if (day >= 3i64, day < 9i64);),
             syn::parse_quote!(p = pipe point select r if (day = 5i64);),
-            syn::parse_quote!(p = pipe range select r if (day >= 3i64, day < 9i64);),
+            syn::parse_quote!(p = pipe @p_order bounded [] with r as [] key [] ordered day identity [0 >= 3i64 exact, 0 < 9i64 exact] rows where [0 discharged as [p] select (day >= 3i64, day < 9i64)];),
         ] {
             let definitions = tile_predicate_definitions(&rename, &predicate);
             let interval = crate::rows::origin("p", &definitions).unwrap().unwrap().selection.unwrap();
