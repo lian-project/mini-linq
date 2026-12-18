@@ -298,15 +298,11 @@
 use proc_macro::TokenStream;
 
 macro_rules! physical_rewrites {
-    ($($name:ident => $implementation:path;)*) => {$(
+    ($($name:ident => $implementation:path $(, $resolve:path)?;)*) => {$(
         #[proc_macro]
         pub fn $name(input: TokenStream) -> TokenStream {
-            cq_stage::rewrite_with_planning::<cq_lang_physical::Program>(input.into(), |source, arguments, planning| {
-                let arguments = if stringify!($name) == "smallest_intersections" {
-                    cq_stage::planning::resolve_smallest(arguments, planning)?
-                } else {
-                    arguments
-                };
+            cq_stage::rewrite_with_planning::<cq_lang_physical::Program>(input.into(), |source, arguments, _planning| {
+                $(let arguments = $resolve(arguments, _planning)?;)?
                 $implementation(source, arguments)
             }).into()
         }
@@ -325,5 +321,5 @@ macro_rules! structures_rewrites {
     )*};
 }
 
-cq_rewrite_passes::physical_registry!(physical_rewrites);
+cq_rewrite_passes::physical_registry!(physical_rewrites, cq_stage);
 cq_rewrite_passes::structures_registry!(structures_rewrites);

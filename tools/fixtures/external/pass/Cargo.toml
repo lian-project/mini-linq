@@ -8,6 +8,12 @@ proc-macro = true
 
 [dependencies]
 cq-stage = "=0.1.0"
+cq-lang-cq = "=0.1.0"
+cq-lang-ra = "=0.1.0"
+cq-order = "=0.1.0"
+cq-reduce = "=0.1.0"
+cq-relational-lowering = "=0.1.0"
+cq-planning = "=0.1.0"
 cq-lang-structures = "=0.1.0"
 proc-macro2 = "1"
 syn = { version = "2", features = ["full"] }

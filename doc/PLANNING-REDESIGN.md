@@ -804,11 +804,19 @@ permutation of a body plans to the same order and the same reads.
   evidence, effective statistics and target. Analyses produce `OrderDecision`
   values, not compiler steps. `Orders::recommend` resolves and checks each
   complete source order, rejecting multiple decisions for one hole and
-  self-certified choices. `Proposals::witness` exposes the private decision
-  type only for the matching valuation. The estimator handles unassigned
-  holes and the consumer retains its normal pins and exclusions. This is
-  a selection interface for full reads, not an extension of the set of
-  legal moves.
+  self-certified choices. `Proposals::witness` returns the original decision
+  by concrete type. To share a view without exposing that type, implement
+  `OrderDecision::provide` and call `request.offer(&view)` for each
+  `OrderProjection`. `Proposals::projection::<View>` checks the view against
+  the replayed candidate. For example, offering a `variables::Decided`
+  makes its cuts and factoring key available through `Proposals::realization`
+  when its order, steps, demands and unbounded reasons agree with replay.
+  This checks valuation identity, not the quality of an analysis's estimates
+  or the legality of a target-specific transformation. Both witness paths
+  require the matching selected valuation; a pin or rejection that restores
+  a different incumbent invalidates both. The estimator handles unassigned
+  holes. This is a selection interface for full reads, not an extension of
+  the set of legal moves.
 - **VP-Cost.** An order costs the sum over its variables of the bindings of
   that variable and all before it, each the previous times VP-Bind's
   values: the cost model of Tributary Join (Chu, Balazinska, Suciu,
