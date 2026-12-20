@@ -1,4 +1,4 @@
-//! GPU-Launch balance selection: formal rules GPU-KeyFactorization, GPU-RootSelect,
+//! GPU-Launch balance selection: formal rules GPU-KeyFactorization, GPU-CompactRoots,
 //! GPU-WorkSharing, GPU-BalanceOutput and GPU-BalanceLevels.
 //!
 //! How a dispatch's work is divided among blocks is selected here, once per
@@ -29,9 +29,9 @@ pub(super) struct Published<'a> {
     pub virtual_range: Option<&'a str>,
     pub packed_columns: Option<&'a Vec<String>>,
     pub flat_layout: Option<&'a FlatRows>,
-    /// A witness cut assigns an ordinal to each bag parent of this
+    /// A witness parent materialization assigns an ordinal to each bag parent of this
     /// publication: equal root rows are not interchangeable.
-    pub witness_cut: bool,
+    pub exists_materialize_parent: bool,
     /// SQ-ExpansionCounters: every expansion counts its children in place.
     pub counters: bool,
 }
@@ -51,17 +51,17 @@ pub(super) fn select(
     for (index, (chain, record)) in chains.iter().zip(&execution.chains).enumerate() {
         // Root units divide the dispatch's only chain, read from its source.
         let rooted = chains.len() == 1 && chain.stored.is_none();
-        let mut factor = if rooted && !published.witness_cut {
+        let mut factor = if rooted && !published.exists_materialize_parent {
             key_factorization(compiler, published, chain)?
         } else {
             None
         };
         let select = rooted
-            && matches!(execution.partition, Partition::Spread { .. })
-            && selects(compiler, published, chain);
+            && matches!(execution.partition, Partition::DynamicTiles { .. })
+            && can_compact_roots(compiler, published, chain);
         // GPU-WorkSharing: one expansion over the original roots is
         // distributed by the root tiles alone, without a pool of polling
-        // helpers. A select can concentrate expensive ranges in a few tiles,
+        // helpers. Root compaction can concentrate expensive ranges in a few tiles,
         // and a cooperative witness schedule keeps its pool. A `no_work_sharing;`
         // terminal drops the pool of any other expanding dispatch: its blocks
         // each expand their own root tile.
@@ -99,7 +99,7 @@ pub(super) fn select(
 ///
 /// The terminal requests balancing (`balance_expansions;`). A balanced expansion is a keyed
 /// range read of a run or radix provider with nothing that needs a lane's
-/// own state: no witness, smallest probe, whole-relation read, fold, child
+/// own state: no witness, min-driven probe, whole-relation read, fold, child
 /// slice, deferred range or in-place child count. The output balance takes the
 /// chain's last expansion when only flattens, tiles and maps that keep every
 /// row follow it (a dropped row would leave its reserved output row
@@ -133,7 +133,7 @@ fn balanced_expansions(
         return Ok((None, None));
     }
     let splittable = |at: usize| {
-        matches!(&chain.operations[at], Operation::Lookup { provider, keys, smallest: None, witness: None, .. }
+        matches!(&chain.operations[at], Operation::Lookup { provider, keys, min_driven: None, witness: None, .. }
             if !keys.is_empty()
                 && !compiler.rows.whole_lookups.contains_key(provider)
                 && (compiler.rows.run_provider(provider) || compiler.rows.has_radix_provider(provider)))
@@ -173,11 +173,11 @@ fn cooperative(chain: &Chain) -> bool {
     })
 }
 
-/// GPU-RootSelect eligibility: after the root strip's own tile and flatten,
+/// GPU-CompactRoots eligibility: after the root strip's own tile and flatten,
 /// the chain's first step is a plain range expansion of a radix or run
 /// provider other than the range this dispatch publishes.
-fn selects(compiler: &Compiler<'_>, published: &Published<'_>, chain: &Chain) -> bool {
-    let Some(Operation::Lookup { provider, membership: false, negated: false, smallest: None, witness: None, .. }) =
+fn can_compact_roots(compiler: &Compiler<'_>, published: &Published<'_>, chain: &Chain) -> bool {
+    let Some(Operation::Lookup { provider, membership: false, negated: false, min_driven: None, witness: None, .. }) =
         chain.operations.iter().find(|operation| !matches!(operation, Operation::Tile | Operation::Flatten))
     else {
         return false;
@@ -217,15 +217,15 @@ fn key_factorization(
     let mut reads = BTreeSet::new();
     for operation in &chain.operations {
         match operation {
-            Operation::Lookup { keys, smallest, witness, .. } => {
+            Operation::Lookup { keys, min_driven, witness, .. } => {
                 if let Some(witness) = witness {
                     compiler.witness_parent_slots(witness, &mut reads)?;
                 }
                 for key in keys {
                     reads.insert(compiler.slot(key)?);
                 }
-                if let Some(probe) = smallest {
-                    reads.extend(compiler.smallest_carried(probe)?);
+                if let Some(probe) = min_driven {
+                    reads.extend(compiler.min_driven_carried(probe)?);
                 }
             }
             Operation::Map(name, input) => {

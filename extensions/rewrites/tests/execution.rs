@@ -5,7 +5,7 @@ mod from_ix {
         ix; pipeline {
             mini_linq::passes::lower,
             cq_rewrites::eager_distinct,
-            cq_rewrites::smallest_intersections,
+            cq_rewrites::min_driven_intersections,
             cq_rewrites::lazy_semijoins,
             mini_linq::passes::select,
             mini_linq::passes::sequence, mini_linq::passes::sequential, mini_linq::passes::translate_pull
@@ -17,7 +17,7 @@ mod from_physical {
     cq_rewrite_test_driver::corpus_tests! {
         physical; pipeline {
             cq_rewrites::eager_distinct,
-            cq_rewrites::smallest_intersections,
+            cq_rewrites::min_driven_intersections,
             cq_rewrites::lazy_semijoins,
             mini_linq::passes::select,
             mini_linq::passes::sequence, mini_linq::passes::sequential, mini_linq::passes::translate_pull
@@ -46,11 +46,11 @@ macro_rules! intersection_runner {
 }
 
 intersection_runner!(three_way_default;);
-intersection_runner!(three_way_all; cq_rewrites::smallest_intersections,);
-intersection_runner!(three_way_site; cq_rewrites::smallest_intersections(smallest(r,s,t)),);
+intersection_runner!(three_way_all; cq_rewrites::min_driven_intersections,);
+intersection_runner!(three_way_site; cq_rewrites::min_driven_intersections(min_driven(r,s,t)),);
 
 #[test]
-fn three_way_smallest_executes_each_provider_as_minimum() {
+fn three_way_min_driven_executes_each_provider_as_minimum() {
     let wide: Vec<_> = (0..128).map(|v| (1, v)).collect();
     let l = [(1,)];
     for minimum in 0..3 {

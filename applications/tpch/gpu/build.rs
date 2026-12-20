@@ -561,7 +561,7 @@ fn compile_stage(
         )? {
             pipeline
                 .physical
-                .insert(0, quote!(retain_streams(#leaf)).to_string());
+                .insert(0, quote!(materialize_streams(#leaf)).to_string());
         }
     }
     checked(

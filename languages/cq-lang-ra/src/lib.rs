@@ -338,7 +338,7 @@ fn check_in<'a>(
                         {
                             return Err(syn::Error::new_spanned(
                                 domain,
-                                "a hoisted block domain must have exactly its free heading",
+                                "a decorrelated block domain must have exactly its free heading",
                             ));
                         }
                     }

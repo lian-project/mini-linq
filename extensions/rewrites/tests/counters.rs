@@ -21,11 +21,11 @@ macro_rules! runner {
 
 runner!(first;);
 runner!(eager_distinct; cq_rewrites::eager_distinct);
-runner!(smallest; cq_rewrites::smallest_intersections);
-runner!(combined; cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections);
+runner!(min_driven; cq_rewrites::min_driven_intersections);
+runner!(combined; cq_rewrites::eager_distinct, cq_rewrites::min_driven_intersections);
 
 #[test]
-fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
+fn canonical_prefixes_and_min_driven_intersections_reduce_fan_work() {
     let n = 48;
     let r: Vec<_> = (0..n).map(|b| (0, b)).collect();
     let s: Vec<_> = (0..n).flat_map(|b| (0..n).map(move |c| (b, c))).collect();
@@ -60,14 +60,14 @@ fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
     };
     let first = measured(first);
     let eager_distinct = measured(eager_distinct);
-    let smallest = measured(smallest);
+    let min_driven = measured(min_driven);
     let combined = measured(combined);
     eprintln!(
-        "fan n={n}: first={first:?}\neager_distinct={eager_distinct:?}\nsmallest={smallest:?}\ncombined={combined:?}"
+        "fan n={n}: first={first:?}\neager_distinct={eager_distinct:?}\nsmallest={min_driven:?}\ncombined={combined:?}"
     );
     assert!(eager_distinct.rows_enumerated < first.rows_enumerated);
     assert!(eager_distinct.lookups < first.lookups);
-    assert!(smallest.rows_enumerated < first.rows_enumerated);
+    assert!(min_driven.rows_enumerated < first.rows_enumerated);
     // STR-FullKey makes eager_distinct's T[a,c] probe contains-only: neither a
     // successful witness nor exhaustion enters the storage cursor counters
     // (cq-print/access.rs::host_lookup, cq-storage/adaptive.rs::contains).
@@ -83,7 +83,7 @@ fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
     assert_eq!(eager_distinct.lookups, n * n + n + 1);
     assert_eq!(eager_distinct.candidate_insertions, 0);
 
-    // Smallest counts both S[b] and T[a], enumerates T's one c per b, and
+    // MinDriven counts both S[b] and T[a], enumerates T's one c per b, and
     // checks S[b,c] (cq-physical-realization/intersection.rs). Its separate
     // eager S membership build scans n*n rows, replacing the n*n S payload
     // rows above, but candidate enumeration adds n rows. The extra build
@@ -96,13 +96,13 @@ fn canonical_prefixes_and_smallest_intersections_reduce_fan_work() {
     assert_eq!(combined.lookups, 4 * n + 1);
     assert_eq!(combined.candidate_insertions, n);
     assert!(combined.lookups < eager_distinct.lookups);
-    assert!(combined.rows_enumerated < smallest.rows_enumerated);
+    assert!(combined.rows_enumerated < min_driven.rows_enumerated);
     assert!(combined.rows_enumerated < first.rows_enumerated);
 }
 
 #[test]
 #[allow(non_snake_case)]
-fn active_smallest_matches_authored_corpus_answers_and_empty_inputs() {
+fn active_min_driven_matches_authored_corpus_answers_and_empty_inputs() {
     let case = SCENARIOS
         .iter()
         .find(|s| s.name == "variable_at_a_time_triangle")
@@ -122,7 +122,7 @@ fn active_smallest_matches_authored_corpus_answers_and_empty_inputs() {
     let R = rows("R");
     let S = rows("S");
     let T = rows("T");
-    for run in [first, eager_distinct, smallest, combined] {
+    for run in [first, eager_distinct, min_driven, combined] {
         assert_eq!(run(&R, &S, &T), case.expected_rows());
         assert!(run(&[], &S, &T).is_empty());
         assert!(run(&R, &[], &T).is_empty());

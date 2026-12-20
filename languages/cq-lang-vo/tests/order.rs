@@ -114,13 +114,13 @@ fn recursive_scopes_check_i2_and_i3() {
 }
 
 #[test]
-fn hoisted_visible_names_are_not_supplied_bindings() {
+fn decorrelated_visible_names_are_not_supplied_bindings() {
     let (cq, mut program) = parse(quote! {
         struct Q; relation R(a:i32); relation S(a:i32,b:i32);
         answer(a,b) :- R(a), { where a > 0, S(a,b) } | { where a > 0, S(a,b) };
         valuation {
             R@0(a);
-            block@1(a,b) hoisted {
+            block@1(a,b) decorrelated {
                 where a > 0; S@1.0.1(a,b);
             } | {
                 S@1.1.1(a,b); where a > 0;

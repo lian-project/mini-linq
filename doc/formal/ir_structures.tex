@@ -34,7 +34,7 @@ Entry ::= r = Provider [K]... [supports [Support,...]] [items (rows | columns)]
         | r share = lookup b [K] first s force p;
         | r repr = (tuples | positions {H lineage {a -> c, ...}, ...}
                          owned [O]) [witness {b [K] at s as Type}];
-        | r stage = batch N [expand];
+        | r vectorize = batch N [expand];
 Predicate ::= physical | membership s [K] summary (exact | row)
 ReaderRef ::= scan | candidates | membership | result(Ident)
 HostRead ::= exact | membership | candidates | range | ordered
@@ -341,7 +341,7 @@ support on membership-only builds are rejected. A one-level unit key remains a
 lawful keyed read; empty levels in a multi-level layout do not confer support.
 Default selection records \code{keys} on a one-level, non-membership payload
 build exactly when its chosen token declares it.
-Ordinary complete-key reads and Smallest candidate directories select different
+Ordinary complete-key reads and MinDriven candidate directories select different
 layouts: a capability on a payload index cannot certify a separate candidate
 directory, or conversely.
 
@@ -681,7 +681,7 @@ reading the index.
 }{\mathsf{layouts}(b,\mathcal{C})\text{ preserves Physical and Structures}}
 \end{mathpar}
 The external sorted-runs and radix-spline-runs rewrites change only eligible built
-providers, not host fallbacks or smallest-intersection candidate providers.
+providers, not host fallbacks or min-driven intersection candidate providers.
 Their independent checker preserves Physical and rederives coverage.
 The key-shape premises concern recorded columns, not their Rust types.
 Rust proves the selected provider's ordering and \code{OrderKey} obligations;
@@ -913,11 +913,11 @@ order, within-bucket source order and bag multiplicity. \code{HashIndex} realize
 exact matches; \code{N=1} retains scalar demand with no lookahead or prefetch.
 Both retain one index handle per stream and enumerate payloads without per-row
 reference-count operations. An empty outer stream does not initialize the index.
-For single-level probes over borrowed rows, the staging pass records the former
-fixed lookahead as \code{stage = batch 128} on a total host scan spine
+For single-level probes over borrowed rows, the vectorization pass records the former
+fixed lookahead as \code{vectorize = batch 128} on a total host scan spine
 (rename, relational select/point/range and projection).
 Section~\ref{sec:backend} gives the checked evaluation-unit decision; absent
-stage entries mean scalar demand. Already-reduced/joined streams, opaque guards
+vectorize entries mean scalar demand. Already-reduced/joined streams, opaque guards
 and branches retain scalar demand by default; computed rows and curried access
 retain their existing lookup protocol. The printer consumes the recorded
 decision. No runtime statistics or adaptive choice is used, and bounded

@@ -1,0 +1,16 @@
+//! Sequence conformance for the source_order_variable_at_a_time kernel (32 pairwise configurations).
+#![recursion_limit = "512"]
+#![allow(dead_code)]
+#[macro_use]
+#[path = "support/sequence_conformance.rs"]
+mod conformance;
+#[macro_use]
+#[path = "support/sequence_matrix.rs"]
+mod sequence_matrix;
+
+sequence_matrix!([source_order, variable_at_a_time]; merge_hosts: all);
+
+#[test]
+fn sequential_and_tasks_agree_on_every_corpus_configuration_and_scenario() {
+    conformance::run(32, &["triangle"]);
+}

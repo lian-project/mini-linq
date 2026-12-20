@@ -12,5 +12,5 @@
 //! Core block laws are join distribution over union and `B1 else B2 = B1 union
 //! (B2 anti_F B1)`. Common interface bindings escape; locals do not. The complete
 //! IR retains union/anti, nested occurrence paths and branch Before ancestry.
-//! Rust-free blocks hoist; Rust arms run from one prefix row with ordered else.
+//! Rust-free blocks are decorrelated; Rust arms run from one prefix row with ordered else.
 //!

@@ -89,8 +89,8 @@ consumes.
   * `select` applies context facts to Physical (`passes/cq-structure-selection/src/lib.rs:826-839`).
   * Catalog retention rewrites Physical modes (`languages/cq-lang-structures/src/lib.rs:1859-1956`;
     `passes/cq-sequence-plan/src/rewrites/catalog.rs:440`).
-  * `represent` and `stage` add Structures entries after the `structures`
-    boundary (`passes/cq-represent/src/lib.rs:1-8`; `passes/cq-staging/src/lib.rs:1-3`).
+  * `represent` and `vectorize` add Structures entries after the `structures`
+    boundary (`passes/cq-represent/src/lib.rs:1-8`; `passes/cq-vectorize/src/lib.rs:1-3`).
 
 ## 2. Structures
 
@@ -112,7 +112,7 @@ supplied Physical program (`lib.rs:723-734,757-765`). Analysis records:
 | `Group` | keyed accumulator table | pull `group` → Physical adapter (`sequence-pull/src/lib.rs:897-931`) | finite-map laws (premise, `ir_structures.tex:301-306`) |
 | `Selection`, `KeySet`, `Read` | positional base, lineage, keyset ownership, summary | positional adapters (`sequence-pull/src/lib.rs:445-465`) | Wrong column if lineage is wrong. Lineage is rederived and checked to be total and injective (STR-E-Lineage, `positional.rs:134`; `ir_structures.tex:197-213`) |
 | `JoinFilter` | conservative scan filter covered by an exact probe/semi | scan adapters | Lost rows if the filter is not covered. Coverage checked by STR-JoinFilter (`join_filter.rs:377`; `ir_structures.tex:913-985`); no-false-negative law is a premise |
-| `Share`, `Stage`, `Repr` | by-need lookup, batch lookahead, carriers | printers | Meaning-neutral by design (`ir_structures.tex:892-900`); `Repr` positions carry codes (`ir_structures.tex:1137-1147`) |
+| `Share`, `Vectorize`, `Repr` | by-need lookup, batch lookahead, carriers | printers | Meaning-neutral by design (`ir_structures.tex:892-900`); `Repr` positions carry codes (`ir_structures.tex:1137-1147`) |
 | `encoded` contract, `blocks` | codecs, S1 blocks, predicate translation, consumer read packets | blocked scans (`ir_structures.tex:1030-1181`) | codec injectivity and monotonicity are premises (STR-PreservedOp, RT-Translate) |
 
 The rewrite check requires both contracts and an exactly equal Physical AST

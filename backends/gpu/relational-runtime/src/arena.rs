@@ -116,7 +116,7 @@ impl EpochCut {
         Self::with_shared(pool, members, 0)
     }
 
-    /// Append optional RoundShared u64 counters *after* HEAD's unchanged
+    /// Append optional SharedJoinPrefix u64 counters *after* HEAD's unchanged
     /// head/private layout. Unused counters never enlarge an ordinary read.
     pub fn with_shared(pool: Arc<Pool>, members: &[EpochMember], shared: usize) -> Result<Self> {
         Self::allocate(pool, members, shared, false)
@@ -209,7 +209,7 @@ impl EpochCut {
 
     pub(crate) fn shared_cursor(&self, index: usize, pool: &Arc<Pool>) -> Result<*mut u64> {
         if !self.shared_enabled() || !Arc::ptr_eq(self.words.pool(), pool) || index >= (self.words.len() - self.shared_start) / 2 {
-            return Err("invalid RoundShared cursor pool or slot".into());
+            return Err("invalid SharedJoinPrefix cursor pool or slot".into());
         }
         Ok(self.words.ptr().wrapping_add(self.shared_start + 2 * index).cast())
     }
@@ -217,7 +217,7 @@ impl EpochCut {
     /// Read all active writers and shared counters at a single stream cut.
     /// Reset only the latter: a HEAD head retry still owns its original pair.
     pub fn read_shared(&self) -> Result<Vec<u32>> {
-        if self.small_summary { return Err("small admission has no RoundShared counters".into()); }
+        if self.small_summary { return Err("small admission has no SharedJoinPrefix counters".into()); }
         let words = self.words.to_host()?;
         crate::record_readback();
         unsafe {

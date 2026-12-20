@@ -25,7 +25,7 @@ mod key_partition;
 pub use key_partition::{KeyPartition, key_partition, key_partition_in};
 
 mod witness;
-pub use witness::{witness_cut_in, witness_serial_in};
+pub use witness::{exists_early_exit_in, exists_materialize_parent_in};
 
 mod kw {
     syn::custom_keyword!(items);

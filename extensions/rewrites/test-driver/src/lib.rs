@@ -52,7 +52,7 @@ pub fn corpus_physical(input: TokenStream) -> TokenStream {
     })())
 }
 
-/// Load an authored, adjacent triangle plan for the active smallest rewrite.
+/// Load an authored, adjacent triangle plan for the active min-driven rewrite.
 #[proc_macro]
 pub fn adjacent_triangle(input: TokenStream) -> TokenStream {
     let pipeline = syn::parse_macro_input!(input as Pipeline);

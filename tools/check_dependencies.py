@@ -273,7 +273,7 @@ PLANNER_POLICIES = {
         "fixed": "Realizes recorded restrictions, reductions and partial reads; the Steps correspondence maps names to VO positions.",
     },
     "cq-ra-rewrites": {
-        "public": ["simplify_reductions", "simplify_expansions"],
+        "public": ["eliminate_redundant_semijoins", "eliminate_implied_joins_and_semijoins"],
         "fixed": "Exact lineage absorption and dead expansion elimination are opt-in after lowering.",
     },
     "cq-index-policy": {
@@ -285,16 +285,16 @@ PLANNER_POLICIES = {
         "fixed": "Probe first, eager membership, retention, fusion and canonicalization are chosen inside lowering, replaceable at lower or physical.",
     },
     "cq-structure-selection": {
-        "public": ["compile_with_consumer", "retype", "build_host_reads", "check"],
+        "public": ["compile_with_consumer", "retype", "materialize_base_relations", "check"],
         "fixed": "Native host declarations precede fallback. Built-in trie, hash, ordered, dense membership and dedup selection use base provider tokens.",
     },
     "cq-represent": {
         "public": ["compile_with", "check"],
         "fixed": "Default leaves tuple carriers unchanged; positions selects eligible scan chains.",
     },
-    "cq-staging": {
+    "cq-vectorize": {
         "public": ["compile_with", "check"],
-        "fixed": "Eligible built probes use 128-row lookahead; batch(N) enables additional total scan staging.",
+        "fixed": "Eligible built probes use 128-row lookahead; batch(N) enables additional total scan vectorization.",
     },
     "cq-sequence-lowering": {
         "public": ["compile", "check"],
@@ -318,7 +318,7 @@ PLANNER_POLICIES = {
     },
     "cq-planners-plan": {
         "public": ["Planner::ALL", "compile_valuation", "compile_with_steps", "check_valuation", "check"],
-        "fixed": "Closed optional planner grammar, default WrittenAtomAtATime; Transfer/Hypergraph simplify reductions, LookupExpand simplifies expansions.",
+        "fixed": "Closed optional planner grammar, default SourceOrderAtomAtATime; PredicateTransfer/Hypergraph eliminate redundant semijoins, LookupExpand eliminates implied joins and semijoins.",
     },
     "cq-rewrite-passes": {
         "public": ["physical_registry!", "structures_registry!", "invoke_physical", "invoke_structures"],
@@ -340,11 +340,11 @@ PLANNER_POLICIES = {
                    "enumerate::Strategy", "enumerate::Visitor", "enumerate::Traversal::depth_first",
                    "Optimizer::with_priority", "Optimizer::with_adoption", "optimizer::Adoption",
                    "variables::Planner", "estimate::synthesize", "inferred::Inferred", "skew::cut",
-                   "separation::analyze", "bounds::BoundModel::cost"],
+                   "factorized_storage::analyze", "bounds::BoundModel::cost"],
         "fixed": "Dataset::validate_context checks record target names. Closed place/lookup/bind moves and certificates. Pricing::is_stock controls memo history, demand tracking, missing-step diagnostics and prediction provenance. Order projections require the selected valuation; realization checks Decided against replay.",
         "default": "variables::measured before Dynamic search, stock containment and maintenance prices, expensive_first sharing, Robust adoption (MARGIN/ROBUST); Optimizer::new instead uses Minimum.",
         "search": "Space defaults to Rows and one phased occurrence. Dynamic switches to greedy after its state budget; custom Visitors can prune the checked traversal but not add moves.",
-        "analysis": "Independent pricing can bypass stock measurements. Structural bounds, history synthesis, variable order, skew cuts, keyed pressure and storage separation are distinct analyses.",
+        "analysis": "Independent pricing can bypass stock measurements. Structural bounds, history synthesis, variable order, skew cuts, keyed pressure and factorized storage are distinct analyses.",
     },
 }
 

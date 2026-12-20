@@ -53,12 +53,12 @@ pub enum Advice {
     },
     Output(OutputProtocol),
     /// BE-WitnessSchedule: serial early stop under a checked candidate extent.
-    WitnessSerial {
+    ExistsEarlyExit {
         name: Ident,
         window: u128,
     },
     /// Store a cooperative witness's parent stream for per-position reduction.
-    WitnessCut {
+    ExistsMaterializeParent {
         name: Ident,
         producer: Ident,
     },
@@ -146,11 +146,13 @@ impl Advice {
                 Self::Output(protocol) => {
                     rewrites::output_in(checker, physical, structures, source, quote!(#protocol))
                 }
-                Self::WitnessSerial { name, window } => rewrites::witness_serial_in(
+                Self::ExistsEarlyExit { name, window } => rewrites::exists_early_exit_in(
                     checker, physical, structures, source, name, *window,
                 ),
-                Self::WitnessCut { name, producer } => {
-                    rewrites::witness_cut_in(checker, physical, structures, source, name, producer)
+                Self::ExistsMaterializeParent { name, producer } => {
+                    rewrites::exists_materialize_parent_in(
+                        checker, physical, structures, source, name, producer,
+                    )
                 }
                 Self::Grade {
                     name,
@@ -891,7 +893,7 @@ pub fn serial_witness_window(
         .map(|extent| extent.max(1))
 }
 
-/// Formal rule PL-WitnessSchedule: A PH-Witness whose checked candidate extent is at most the serial window is scheduled serial at that extent; every other witness stays cooperative. A target refinement that needs parent identity cuts a parentless cooperative witness by the checked witness_cut rewrite in its own plan pass.
+/// Formal rule PL-WitnessSchedule: A PH-Witness whose checked candidate extent is at most the serial window is scheduled serial at that extent; every other witness stays cooperative. A target refinement that needs parent identity cuts a parentless cooperative witness by the checked exists_materialize_parent rewrite in its own plan pass.
 fn witness_advice(planned: &Planned, facts: &Analysis) -> syn::Result<Vec<Advice>> {
     let witnesses =
         structures::contract::check(&planned.physical, &planned.structures)?.bounded_witnesses;
@@ -902,7 +904,7 @@ fn witness_advice(planned: &Planned, facts: &Analysis) -> syn::Result<Vec<Advice
         };
         if let Some(window) = serial_witness_window(&witnesses[name], &facts.prefix_bounds) {
             let name = Ident::new(name, planned.program.sequence.definitions[0].name.span());
-            advice.push(Advice::WitnessSerial { name, window });
+            advice.push(Advice::ExistsEarlyExit { name, window });
         }
     }
     Ok(advice)
@@ -1001,7 +1003,7 @@ mod witness_tests {
         );
         assert_eq!(
             advice(&bounded),
-            vec![syn::parse_quote!(witness_serial(w, 32))]
+            vec![syn::parse_quote!(exists_early_exit(w, 32))]
         );
     }
 }

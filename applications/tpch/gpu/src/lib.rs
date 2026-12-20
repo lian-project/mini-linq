@@ -472,7 +472,7 @@ mod tests {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .any(|value| value.as_str().unwrap().starts_with("retain_streams"))
+                    .any(|value| value.as_str().unwrap().starts_with("materialize_streams"))
             );
         }
         Ok(())

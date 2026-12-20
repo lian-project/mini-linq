@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cq_lang_ra::{self as ra, Operator, symbol_name};
 use syn::Ident;
 
-// Formal rule RA-AbsorbPolicy: Absorb only when every use is a direct absorbing join, replacing all uses together to a fixed point.
+// Formal rule RA-RedundantSemijoinPolicy: Absorb only when every use is a direct absorbing join, replacing all uses together to a fixed point.
 pub(super) fn simplify(source: &ra::Program) -> syn::Result<ra::Program> {
     let mut target = source.clone();
     loop {
@@ -152,7 +152,9 @@ impl Lineage<'_> {
 // RA denotes sets. A join whose added columns have no observer can therefore
 // become a semijoin: canon(project_H(L join R)) = canon(L semi R), H ⊆ cols(L).
 // Do not apply this identity across Rust, negative, or block boundaries.
-pub(super) fn eliminate_expansions(mut source: ra::Program) -> syn::Result<ra::Program> {
+pub(super) fn eliminate_implied_joins_and_semijoins(
+    mut source: ra::Program,
+) -> syn::Result<ra::Program> {
     ra::contract::check(&source)?;
     if source.plan.definitions.iter().any(|definition| {
         matches!(

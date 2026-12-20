@@ -112,7 +112,7 @@ fn every_planner_preserves_generator_mode_and_dependencies() {
 }
 
 #[test]
-fn prefix_let_domain_keeps_hoisting_and_waits_before_full_reduction() {
+fn prefix_let_domain_keeps_decorrelation_and_waits_before_full_reduction() {
     let source: cq::Program = syn::parse_quote! { struct Q; relation R(x:i32);
         answer(x) :- R(x), let k:i32 = std::convert::identity(*x), {where k == 1} | {where k == 2};
     };
@@ -400,17 +400,17 @@ fn hypergraph_checker_requires_nested_filtered_reductions() {
     assert!(check_valuation(&source, &target, Planner::Hypergraph).is_err());
 }
 
-/// Transfer runs the forward pass into the stream (R), then the backward pass
+/// PredicateTransfer runs the forward pass into the stream (R), then the backward pass
 /// from it, and only from sides that carry a filter: with R and T filtered,
 /// S is reduced by T, R by S, then S by R and T by S, parents first.
 #[test]
-fn transfer_reduces_forward_into_the_stream_then_backward_from_filtered_sides() {
+fn predicate_transfer_reduces_forward_into_the_stream_then_backward_from_filtered_sides() {
     let source: cq::Program = syn::parse_quote! {
         struct Chain;
         relation R(a:i32,b:i32); relation S(b:i32,c:i32); relation T(c:i32,d:i32);
         answer(a,c) :- R(a,b), where a > 0, S(b,c), T(c,7);
     };
-    let (_, target) = compile_valuation(&source, Planner::Transfer).unwrap();
+    let (_, target) = compile_valuation(&source, Planner::PredicateTransfer).unwrap();
     let reductions: Vec<String> = target
         .valuation
         .steps
@@ -427,7 +427,7 @@ fn transfer_reduces_forward_into_the_stream_then_backward_from_filtered_sides() 
             "reduce T @ 3 with S @ 2 (_ , c) ;",
         ]
     );
-    check_valuation(&source, &target, Planner::Transfer).unwrap();
+    check_valuation(&source, &target, Planner::PredicateTransfer).unwrap();
     let mut missing = target.clone();
     let last = missing
         .valuation
@@ -436,7 +436,7 @@ fn transfer_reduces_forward_into_the_stream_then_backward_from_filtered_sides() 
         .rposition(|step| matches!(step, vo::Step::Reduce(..)))
         .unwrap();
     missing.valuation.steps.remove(last);
-    assert!(check_valuation(&source, &missing, Planner::Transfer).is_err());
+    assert!(check_valuation(&source, &missing, Planner::PredicateTransfer).is_err());
 }
 
 #[test]
@@ -804,7 +804,7 @@ fn lookup_expand_generator_reordering_preserves_dependencies_and_binders() {
         .unwrap();
 
     // y is not a generator dependency: S's expansion may precede or follow it,
-    // provided newly ready T(z) checks drain before the next introduction.
+    // provided newly ready T(z) checks are placed before the next introduction.
     for after in [false, true] {
         let mut reordered = target.clone();
         let step = reordered.valuation.steps.remove(expansion);
@@ -818,7 +818,7 @@ fn lookup_expand_generator_reordering_preserves_dependencies_and_binders() {
             .valuation
             .steps
             .insert(generator + usize::from(after), step);
-        cq_order::drain_ready_checks(&normal, &mut reordered).unwrap();
+        cq_order::place_predicates_eagerly(&normal, &mut reordered).unwrap();
         check_valuation(&source, &reordered, Planner::LookupExpand).unwrap();
     }
 
@@ -850,7 +850,7 @@ fn lookup_expand_generator_reordering_preserves_dependencies_and_binders() {
 fn argument_grammar_is_small_and_strict() {
     assert_eq!(
         syn::parse_str::<Planner>("").unwrap(),
-        Planner::WrittenAtomAtATime
+        Planner::SourceOrderAtomAtATime
     );
     for planner in Planner::ALL {
         assert_eq!(
@@ -859,16 +859,16 @@ fn argument_grammar_is_small_and_strict() {
         );
     }
     for arguments in [
-        "written",
-        "written atom_at_a_time",
-        "written, wide",
+        "source_order",
+        "source_order atom_at_a_time",
+        "source_order, wide",
         "prefix, variable_at_a_time",
         "prefix auto, variable_at_a_time",
         "elimination, variable_at_a_time, extra",
         "hypergraph, variable_at_a_time",
         "hypergraph(extra)",
         "unknown",
-        "written, atom_at_a_time;",
+        "source_order, atom_at_a_time;",
     ] {
         assert!(syn::parse_str::<Planner>(arguments).is_err(), "{arguments}");
     }
@@ -1020,5 +1020,5 @@ fn checks_admit_free_relational_rankings() {
     ] {
         check_valuation(&simple, &alternative, planner).unwrap();
     }
-    assert!(check_valuation(&simple, &alternative, Planner::WrittenAtomAtATime).is_err());
+    assert!(check_valuation(&simple, &alternative, Planner::SourceOrderAtomAtATime).is_err());
 }

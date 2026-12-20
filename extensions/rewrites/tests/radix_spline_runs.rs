@@ -1,5 +1,5 @@
 use cq_lang_structures::{self as ir, Structure};
-use cq_rewrite_passes::{expand_lookups, radix_spline_runs, retain_lookups};
+use cq_rewrite_passes::{carry_lookup_cursors, radix_spline_runs, vectorize_expansions};
 use quote::quote;
 use std::{cell::RefCell, collections::BTreeSet};
 
@@ -24,7 +24,7 @@ macro_rules! payload {
 fn assert_plan(
     captured: &str,
     retained: bool,
-    staged: bool,
+    vectorized: bool,
 ) -> (ir::physical::Program, ir::Program) {
     let (physical, program) = cq_testkit::corpus::parse_structures_capture(captured).unwrap();
     let facts = ir::contract::check(&physical, &program).unwrap();
@@ -36,8 +36,8 @@ fn assert_plan(
     assert!(!facts.membership.contains(&("r".into(), vec!["x".into()])));
     assert_eq!(facts.shares.contains_key("s"), retained);
     assert_eq!(facts.witnesses.contains_key("s"), retained);
-    assert_eq!(facts.expands.contains("p"), staged);
-    assert_eq!(facts.stages.get("p").copied(), staged.then_some(32));
+    assert_eq!(facts.expands.contains("p"), vectorized);
+    assert_eq!(facts.stages.get("p").copied(), vectorized.then_some(32));
     if retained {
         assert_eq!(facts.shares["s"].force, "p");
     }
@@ -51,24 +51,24 @@ macro_rules! numeric_execution {
             let baseline = cq_testkit::corpus::parse_structures_capture(payload!($ty, left, right, visits;
                 cq_rewrite_test_driver::capture_structures_stack
             )).unwrap();
-            for (captured, retained, staged) in [
+            for (captured, retained, vectorized) in [
                 (payload!($ty, left, right, visits;
                     cq_rewrites::radix_spline_runs, cq_rewrite_test_driver::capture_structures_stack
                 ), false, false),
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors,
                     cq_rewrite_test_driver::capture_structures_stack
                 ), true, false),
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_spline_runs, cq_rewrites::expand_lookups(32),
+                    cq_rewrites::radix_spline_runs, cq_rewrites::vectorize_expansions(32),
                     cq_rewrite_test_driver::capture_structures_stack
                 ), false, true),
                 (payload!($ty, left, right, visits;
-                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
-                    cq_rewrites::expand_lookups(32), cq_rewrite_test_driver::capture_structures_stack
+                    cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors,
+                    cq_rewrites::vectorize_expansions(32), cq_rewrite_test_driver::capture_structures_stack
                 ), true, true),
             ] {
-                let rewritten = assert_plan(captured, retained, staged);
+                let rewritten = assert_plan(captured, retained, vectorized);
                 ir::check_rewrite(&baseline.0, &baseline.1, &rewritten.0, &rewritten.1).unwrap();
                 assert_eq!(rewritten.0, baseline.0);
             }
@@ -108,24 +108,24 @@ macro_rules! numeric_execution {
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
                 let retained: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors,
                     mini_linq::passes::sequence, mini_linq::passes::sequential,
                     mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
                 assert_eq!(retained, answers);
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
-                let staged: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_spline_runs, cq_rewrites::expand_lookups(32),
+                let vectorized: BTreeSet<_> = payload!($ty, &left, &right, visits;
+                    cq_rewrites::radix_spline_runs, cq_rewrites::vectorize_expansions(32),
                     mini_linq::passes::sequence, mini_linq::passes::sequential,
                     mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
-                assert_eq!(staged, answers);
+                assert_eq!(vectorized, answers);
                 assert_eq!(*visits.borrow(), expected);
                 visits.borrow_mut().clear();
                 let combined: BTreeSet<_> = payload!($ty, &left, &right, visits;
-                    cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups,
-                    cq_rewrites::expand_lookups(32), mini_linq::passes::sequence,
+                    cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors,
+                    cq_rewrites::vectorize_expansions(32), mini_linq::passes::sequence,
                     mini_linq::passes::sequential, mini_linq::passes::translate_pull
                 ).map(|(x, y)| (*x, *y)).collect();
                 assert_eq!(combined, answers);
@@ -135,10 +135,10 @@ macro_rules! numeric_execution {
     };
 }
 
-numeric_execution!(signed_32_immediate_retained_and_staged, i32);
-numeric_execution!(signed_64_immediate_retained_and_staged, i64);
-numeric_execution!(unsigned_32_immediate_retained_and_staged, u32);
-numeric_execution!(unsigned_64_immediate_retained_and_staged, u64);
+numeric_execution!(signed_32_immediate_retained_and_vectorized, i32);
+numeric_execution!(signed_64_immediate_retained_and_vectorized, i64);
+numeric_execution!(unsigned_32_immediate_retained_and_vectorized, u32);
+numeric_execution!(unsigned_64_immediate_retained_and_vectorized, u64);
 
 macro_rules! owned_probe {
     ($key:expr, $right:expr; $($pipeline:tt)*) => {
@@ -197,7 +197,7 @@ macro_rules! named_query {
 #[test]
 fn named_pipeline_composes_and_executes() {
     let captured = named_query!(left, right;
-        structures = [cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)];
+        structures = [cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors, cq_rewrites::vectorize_expansions(32)];
         print_input = structures;
         print = cq_rewrite_test_driver::capture_structures_stack;
     );
@@ -209,7 +209,7 @@ fn named_pipeline_composes_and_executes() {
     let left = [(i64::MIN,), (-1,), (2,), (i64::MAX,)];
     let right = [(i64::MIN, 1i64), (-1, 2), (-1, -3), (i64::MAX, 4), (-1, 2)];
     let actual: BTreeSet<_> = named_query!(&left, &right;
-        structures = [cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)];
+        structures = [cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors, cq_rewrites::vectorize_expansions(32)];
     ).map(|(a, b)| (*a, *b)).collect();
     let baseline: BTreeSet<_> = named_query!(&left, &right;)
         .map(|(a, b)| (*a, *b))
@@ -285,7 +285,7 @@ fn selection_is_checked_idempotent_and_preserves_defaults() {
 }
 
 #[test]
-fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
+fn composite_membership_trie_and_min_driven_providers_are_not_retyped() {
     let physical = syn::parse_quote! { physical {
         relation L(a:i64,b:i64); relation R(a:i64,b:i64,c:i64);
         l = pipe rename L {a -> x,b -> y};
@@ -320,38 +320,38 @@ fn composite_membership_trie_and_smallest_providers_are_not_retyped() {
         l = pipe rename L {a -> a,b -> b};
         r = let rename R {b -> b,c -> c};
         s = let rename S {a -> a,c -> c};
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         checked = let canon probe first [a,c] candidate,s;
         return checked as answer(a,b,c);
     }};
-    let mut smallest = cq_structure_selection::compile(&physical).unwrap();
-    assert!(smallest.structures.entries.iter().any(|entry| matches!(
+    let mut min_driven = cq_structure_selection::compile(&physical).unwrap();
+    assert!(min_driven.structures.entries.iter().any(|entry| matches!(
         &entry.structure, Structure::Built { keyed, .. } if keyed.levels.len() > 1
     )));
-    smallest
+    min_driven
         .structures
         .entries
         .push(syn::parse_quote!(r = @hash_index as ::cq_storage::HashIndex<'_, _, _> [b];));
-    smallest
+    min_driven
         .structures
         .entries
         .push(syn::parse_quote!(r rows = @vec as ::std::vec::Vec<_>;));
-    smallest
+    min_driven
         .structures
         .declare(&cq_lang_structures::provider::base::declarations())
         .unwrap();
-    ir::contract::check(&physical, &smallest).unwrap();
+    ir::contract::check(&physical, &min_driven).unwrap();
     assert_eq!(
-        radix_spline_runs(&physical, &smallest, quote!()).unwrap(),
-        smallest
+        radix_spline_runs(&physical, &min_driven, quote!()).unwrap(),
+        min_driven
     );
     assert_eq!(
-        retain_lookups(&physical, &smallest, quote!()).unwrap(),
-        smallest
+        carry_lookup_cursors(&physical, &min_driven, quote!()).unwrap(),
+        min_driven
     );
     assert_eq!(
-        expand_lookups(&physical, &smallest, quote!(32)).unwrap(),
-        smallest
+        vectorize_expansions(&physical, &min_driven, quote!(32)).unwrap(),
+        min_driven
     );
 }
 

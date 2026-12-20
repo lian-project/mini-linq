@@ -1,7 +1,7 @@
 // hypergraph_chain.vo.expected: expected VO derived by hand from doc/formal (ir_vo.tex WF-VO-*, passes.tex I1-I5
 // and the planner O-/S-/R- rules), independently of the producer.
 // Every step is preceded by its ordering rule; deterministic tie-breaks are stated below.
-// Planner hypergraph = Plan-Graph: O_{Written,AtomAtATime}; acyclic -> R-FullReducer.
+// Planner hypergraph = Plan-Graph: O_{SourceOrder,AtomAtATime}; acyclic -> R-FullReducer.
 // c0=Edge(a,b), c1=Edge(b,c), c2=Edge(d,c)
 // GYO: (0,a) private, (2,d) private, absorb (0,1) pi(0)=1, (1,b) private, absorb (1,2) pi(1)=2, (2,c) private ->
 // G-Accept. H-JoinTree = [(0,1),(1,2)], root 2.
@@ -19,10 +19,10 @@ valuation {
     reduce Edge @ 1 with Edge @ 2 (_ , c) ;
     // Y-Down 2nd: red(0, pi(0)=1)
     reduce Edge @ 0 with Edge @ 1 (b , _) ;
-    // S-Written 0
+    // S-SourceOrder 0
     Edge @ 0 (a , b) ;
-    // S-Written 1
+    // S-SourceOrder 1
     Edge @ 1 (b , c) ;
-    // S-Written 2
+    // S-SourceOrder 2
     Edge @ 2 (d , c) ;
 }

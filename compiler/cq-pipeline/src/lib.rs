@@ -24,7 +24,7 @@
 //! authored `name!{...}` clauses. The planner then parses and checks CQ.
 //!
 //! Physical records `pipe`, `let`, `exists`, `canon`, `probe first` or
-//! `probe smallest`, `merge`, `semi eager` or `semi lazy`, `point`, and `range`.
+//! `probe min_driven`, `merge`, `semi eager` or `semi lazy`, `point`, and `range`.
 //! Structures records built Rust types and levels, each host read's fallback
 //! type, and each canonical boundary's dedup type, including computed heads.
 //! A printer consumes these decisions through the checked pass queue.
@@ -40,7 +40,7 @@
 //! }
 //! ```
 //! Host fallbacks are recorded per reader/key, including the initial scan of
-//! retained host renames. `candidates`/`membership` record supplemental smallest
+//! retained host renames. `candidates`/`membership` record supplemental min-driven
 //! intersection reads. Lazy membership selects `KeySet<_, false>` by default;
 //! `exists` retains unit rows in `::cq_storage::Exists`, consuming the full input.
 //!

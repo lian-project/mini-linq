@@ -713,7 +713,7 @@ fn recorded_hash_types_print_verbatim_including_explicit_standard_hashers() {
                     | Structure::HeadDedup { .. }
                     | Structure::JoinFilter { .. }
                     | Structure::Repr { .. }
-                    | Structure::Stage { .. }
+                    | Structure::Vectorize { .. }
                     | Structure::Share { .. }
                     | Structure::Native { .. } => continue,
                 };
@@ -733,7 +733,7 @@ fn recorded_hash_types_print_verbatim_including_explicit_standard_hashers() {
 
 /// Default selection and printed Rust must agree with an independent CQ Set
 /// oracle for every host/retained orientation, including shared storage reads.
-fn mixed_smallest_checks() -> Vec<proc_macro2::TokenStream> {
+fn mixed_min_driven_checks() -> Vec<proc_macro2::TokenStream> {
     let query: cq_testkit::cq::Program = syn::parse_quote!(
         struct Mixed;
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
@@ -808,7 +808,7 @@ fn mixed_smallest_checks() -> Vec<proc_macro2::TokenStream> {
             "physical {{
                 relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
                 l = pipe rename L {{a -> a,b -> b}}; {r} {s}
-                candidate = pipe probe smallest [b] l,r;
+                candidate = pipe probe min_driven [b] l,r;
                 checked = let canon semi eager [a,c] candidate,s;
                 return checked as answer(a,b,c);
             }}"
@@ -829,7 +829,7 @@ fn mixed_smallest_checks() -> Vec<proc_macro2::TokenStream> {
             l2 = pipe semi eager [a] l1,members;
             ordered = let merge[b,c] r,r;
             l = pipe semi eager [b] l2,ordered;
-            candidate = pipe probe smallest [b] l,r;
+            candidate = pipe probe min_driven [b] l,r;
             checked = let canon semi eager [a,c] candidate,s;
             return checked as answer(a,b,c);
         }),
@@ -1181,7 +1181,7 @@ fn complete_scenarios_compile_and_execute_against_authored_answers() {
             assert_eq!(actual, expected, #label);
         }));
     }
-    checks.extend(mixed_smallest_checks());
+    checks.extend(mixed_min_driven_checks());
     checks.extend(filtered_checks());
     checks.extend(occurrence_checks());
     let source = quote! {

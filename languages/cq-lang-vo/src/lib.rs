@@ -15,7 +15,7 @@
 //! projection whenever free variables remain; see the premises in
 //! `cq-syntax`.
 
-//! VO records block @path(columns) hoisted/correlated { steps } | { steps }; or else arms, retaining recursive branch steps and reduction occurrence paths R@c.j.k.
+//! VO records block @path(columns) decorrelated/correlated { steps } | { steps }; or else arms, retaining recursive branch steps and reduction occurrence paths R@c.j.k.
 //! Its contract checks coverage and interface scope recursively.
 //!
 //! Core blocks denote finite sets (`denotation.tex`; a panic violates the totality premise and aborts, it is not a value): `{ B1 } | { B2 }` unions projected
@@ -138,7 +138,7 @@ impl syn::parse::Parse for Step {
 }
 
 /// A restriction of one clause's relation, normally before its first subatom.
-/// A hoisted block's finite prefix domain delays reductions until VO binds
+/// A decorrelated block's finite prefix domain delays reductions until VO binds
 /// that block's free columns; a late reduction also filters the current prefix.
 #[derive(Clone, Debug, PartialEq, Eq, syn_derive::Parse, syn_derive::ToTokens)]
 pub struct Reduce {
@@ -211,14 +211,14 @@ pub struct Analysis {
     pub branches: BTreeMap<usize, Vec<Analysis>>,
     /// Binding-only facts for independent ordering checks, indexed by step.
     pub order: Vec<order::StepFacts>,
-    /// For each hoisted block that takes a finite prefix domain: its free
+    /// For each decorrelated block that takes a finite prefix domain: its free
     /// columns the scope's seed does not provide. VO provides them before the
     /// block and before any reduction that reads it.
     pub domain_requires: BTreeMap<usize, BTreeSet<String>>,
     /// Variables bound before each step, in binding order.
     pub bound_before: Vec<Vec<String>>,
     /// Variables the scope's seed and its earlier steps provide before each
-    /// step. It equals `bound_before` except in a hoisted arm without a finite
+    /// step. It equals `bound_before` except in a decorrelated arm without a finite
     /// domain, whose free columns are visible but provided by no seed.
     pub provided_before: Vec<BTreeSet<String>>,
     /// For atom steps: the variables the step newly binds.
@@ -272,7 +272,7 @@ fn analyze_reference(cq: &cq::Program, steps: &[Step]) -> syn::Result<Analysis> 
 }
 
 /// Formal rule WF-VO-Rust: Place each unchanged Rust expression exactly once where its free variables are bound.
-/// Formal rule WF-BlockPlacement: Hoisted arms are Rust-free and a hoisted block taking a finite prefix domain follows its free columns; correlated arms require their free prefix, and repeated reads preserve placement.
+/// Formal rule WF-BlockPlacement: Decorrelated arms are Rust-free and a decorrelated block taking a finite prefix domain follows its free columns; correlated arms require their free prefix, and repeated reads preserve placement.
 fn analyze_steps(
     body: &cq_syntax::CommaList<cq::BodyItem>,
     steps: &[Step],
@@ -331,7 +331,7 @@ fn analyze_steps(
                     && steps.iter().any(|step| {
                         matches!(step, Step::Block(planned, _)
                             if planned.source.clause() == clause
-                                && planned.placement == blocks::Placement::Hoisted)
+                                && planned.placement == blocks::Placement::Decorrelated)
                     })
                 {
                     let required: BTreeSet<_> = facts
@@ -465,8 +465,8 @@ fn analyze_steps(
                     );
                 }
                 let facts = &block_facts[&clause];
-                if block.placement == blocks::Placement::Hoisted && facts.rust {
-                    return error(block, "hoisted blocks cannot contain Rust steps");
+                if block.placement == blocks::Placement::Decorrelated && facts.rust {
+                    return error(block, "decorrelated blocks cannot contain Rust steps");
                 }
                 let correlated = block.placement == blocks::Placement::Correlated;
                 order.atom = true;
@@ -497,11 +497,14 @@ fn analyze_steps(
                     .get(&clause)
                     .is_some_and(|names| names.iter().any(|name| !provided.contains(name)))
                 {
-                    return error(block, "hoisted block precedes its finite prefix domain");
+                    return error(
+                        block,
+                        "decorrelated block precedes its finite prefix domain",
+                    );
                 }
                 let branch_context: Vec<_> = facts.free.keys().cloned().collect();
                 // A correlated arm runs over the prefix and a domain-taking
-                // hoisted arm over its finite domain; any other hoisted arm
+                // decorrelated arm over its finite domain; any other decorrelated arm
                 // starts from no seed.
                 let branch_seed: BTreeSet<String> = if correlated || written.needs_domain(facts) {
                     facts.free.keys().cloned().collect()

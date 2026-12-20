@@ -68,7 +68,7 @@ pub enum Reductions {
     PartialReducer,
 }
 
-/// Formal rule R-Placement: Only independently hoisted block occurrences enter a reducer graph.
+/// Formal rule R-Placement: Only independently decorrelated block occurrences enter a reducer graph.
 fn scope_graph(
     body: &valuation::cq::CommaList<valuation::cq::BodyItem>,
     steps: &[Step],
@@ -86,7 +86,7 @@ fn scope_graph(
     valuation::cq::hypergraph::Analysis::of_body_excluding(body, context, &excluded)
 }
 
-/// The first scheduled atom or independently hoisted block: its outer stream.
+/// The first scheduled atom or independently decorrelated block: its outer stream.
 pub fn outer(steps: &[Step], graph: &valuation::cq::hypergraph::Analysis) -> Option<usize> {
     steps.iter().find_map(|step| match step {
         Step::Atom(a, _) if graph.clauses.contains_key(&a.clause()) => Some(a.clause()),

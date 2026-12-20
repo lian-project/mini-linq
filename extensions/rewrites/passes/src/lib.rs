@@ -6,10 +6,10 @@
 //! Callers retain the supplied Physical program; no Physical program is embedded
 //! in the Structures result.
 //! They preserve declarations, graph, Rust expressions, keys, and unrelated
-//! decisions. `retain_streams` records explicit retention. Shared `retype` and
-//! `build_host_reads` helpers are owned by `cq_structure_selection`.
+//! decisions. `materialize_streams` records explicit materialization. Shared `retype` and
+//! `materialize_base_relations` helpers are owned by `cq_structure_selection`.
 //! Correspondence belongs to the public language checks. `hoist` and
-//! `smallest_intersections` move independent relational definitions earlier;
+//! `min_driven_intersections` move independent relational definitions earlier;
 //! opaque Rust payloads and their dependency/Before contracts are preserved.
 
 //! Physical rewrites preserve union/anti operands, block paths and branch-scoped Before requirements.
@@ -31,14 +31,15 @@ mod physical;
 mod registry;
 mod structures;
 
-pub use cq_structure_selection::{build_host_reads, retype};
+pub use cq_structure_selection::{materialize_base_relations, retype};
 pub use registry::{invoke_physical, invoke_structures};
 
 pub use indexes::{chain_cover, check_chain_cover, min_chain_cover_indexes};
 pub use physical::{
-    eager_distinct, hoist, lazy_semijoins, merge_joins, retain_streams, smallest_intersections,
+    eager_distinct, hoist, lazy_semijoins, materialize_streams, merge_joins,
+    min_driven_intersections,
 };
 pub use structures::{
-    expand_lookups, hashed_runs, join_filter, membership, normalized_key_distinct,
-    radix_spline_runs, retain_lookups, sorted_runs,
+    carry_lookup_cursors, hashed_runs, join_filter, membership, normalized_key_distinct,
+    radix_spline_runs, sorted_runs, vectorize_expansions,
 };

@@ -1,5 +1,5 @@
 use cq_lang_physical::{self as ir, Choice, Mode, Operator};
-use cq_rewrite_passes::{eager_distinct, lazy_semijoins, merge_joins, smallest_intersections};
+use cq_rewrite_passes::{eager_distinct, lazy_semijoins, merge_joins, min_driven_intersections};
 use cq_testkit::{PassCase, SCENARIOS, Scenario, semantics};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -11,7 +11,7 @@ fn cartesian_let_operands_use_whole_relation_reads() {
     let r1 = [(3, 4), (5, 6)];
     cq_storage::counters::reset();
     let built: HashSet<_> = ::mini_linq::compile! {
-        pipeline { physical = [::cq_rewrites::build_host_reads]; }
+        pipeline { physical = [::cq_rewrites::materialize_base_relations]; }
         struct BuiltCartesian;
         relation r0(c0: i32); relation r1(c0: i32, c1: i32);
         relation answer(c0: i32, c1: i32);
@@ -20,7 +20,7 @@ fn cartesian_let_operands_use_whole_relation_reads() {
     .collect();
     assert_eq!(cq_storage::counters::snapshot().index_builds, 0);
     let variable_at_a_time: HashSet<_> = ::mini_linq::compile! {
-        pipeline { plan = ::cq_planners::order(written, variable_at_a_time); }
+        pipeline { plan = ::cq_planners::order(source_order, variable_at_a_time); }
         struct VariableAtATimeCartesian;
         relation r0(c0: i32); relation r1(c0: i32, c1: i32);
         relation answer(c0: i32, c1: i32);
@@ -81,7 +81,7 @@ fn conform(source: ir::Program, expected: &str, rewrite: Rewrite, case_name: &st
 }
 
 #[test]
-fn named_smallest_projects_lookup_keys_and_preserves_full_expansions() {
+fn named_min_driven_projects_lookup_keys_and_preserves_full_expansions() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation L(a:i32); relation R(a:i32,x:i32);
         relation S(a:i32,x:i32,z:i32); relation T(a:i32,x:i32,w:i32);
@@ -96,14 +96,14 @@ fn named_smallest_projects_lookup_keys_and_preserves_full_expansions() {
         out = let canon probe first [a,x] expand_s,t;
         return out as answer(a,x,z,w);
     });
-    assert_eq!(smallest_intersections(&source, quote!()).unwrap(), source);
-    let target = smallest_intersections(&source, quote!(smallest(r, s, t))).unwrap();
+    assert_eq!(min_driven_intersections(&source, quote!()).unwrap(), source);
+    let target = min_driven_intersections(&source, quote!(min_driven(r, s, t))).unwrap();
     ir::check_rewrite(&source, &target).unwrap();
     let facts = ir::contract::check(&target).unwrap();
     assert_eq!(ir::candidate_prefixes(&target, &facts)[0].sides.len(), 3);
     cq_structure_selection::compile(&target).unwrap();
     assert_eq!(
-        smallest_intersections(&target, quote!(smallest(r, s, t))).unwrap(),
+        min_driven_intersections(&target, quote!(min_driven(r, s, t))).unwrap(),
         target
     );
     for name in ["expand_s", "out"] {
@@ -272,54 +272,54 @@ fn eager_distinct_records_the_choice_without_classifying_column_types() {
 }
 
 #[test]
-fn smallest_output_is_pinned_for_adjacent_and_hoisted_corpus_pairs() {
+fn min_driven_output_is_pinned_for_adjacent_and_hoisted_corpus_pairs() {
     let source: ir::Program = syn::parse_str(include_str!("fixtures/adjacent.physical")).unwrap();
     conform(
         source.clone(),
-        include_str!("fixtures/smallest.physical"),
-        smallest_intersections,
+        include_str!("fixtures/min_driven.physical"),
+        min_driven_intersections,
         "variable_at_a_time_triangle",
     );
-    let expected = smallest_intersections(&source, quote!(r4)).unwrap();
+    let expected = min_driven_intersections(&source, quote!(r4)).unwrap();
     assert_eq!(
         expected,
-        smallest_intersections(&source, quote!(all)).unwrap()
+        min_driven_intersections(&source, quote!(all)).unwrap()
     );
     let source = scenario("variable_at_a_time_triangle")
         .parse_physical()
         .unwrap();
-    let expected = include_str!("fixtures/smallest_hoisted.physical");
+    let expected = include_str!("fixtures/min_driven_hoisted.physical");
     conform(
         source.clone(),
         expected,
-        smallest_intersections,
+        min_driven_intersections,
         "variable_at_a_time_triangle",
     );
     let target = syn::parse_str::<ir::Program>(expected).unwrap();
     for args in [quote!(), quote!(all), quote!(r4), quote!(r#r4)] {
-        assert_eq!(smallest_intersections(&source, args).unwrap(), target);
+        assert_eq!(min_driven_intersections(&source, args).unwrap(), target);
     }
-    assert_eq!(smallest_intersections(&target, quote!()).unwrap(), target);
+    assert_eq!(min_driven_intersections(&target, quote!()).unwrap(), target);
     for args in [quote!(r2), quote!(r6), quote!(missing)] {
-        assert!(smallest_intersections(&source, args).is_err());
+        assert!(min_driven_intersections(&source, args).is_err());
     }
 }
 
 #[test]
-fn smallest_three_way_definition_advice_is_exact_and_checked() {
+fn min_driven_three_way_definition_advice_is_exact_and_checked() {
     let source: ir::Program = syn::parse_str(include_str!("fixtures/three_way.physical")).unwrap();
     let expected: ir::Program =
-        syn::parse_str(include_str!("fixtures/three_way_smallest.physical")).unwrap();
+        syn::parse_str(include_str!("fixtures/three_way_min_driven.physical")).unwrap();
     for args in [
         quote!(),
         quote!(all),
         quote!(candidate),
-        quote!(smallest(r, s, t)),
-        quote!(smallest(t, r#r, s)),
+        quote!(min_driven(r, s, t)),
+        quote!(min_driven(t, r#r, s)),
     ] {
-        let target = smallest_intersections(&source, args.clone()).unwrap();
+        let target = min_driven_intersections(&source, args.clone()).unwrap();
         assert_eq!(target, expected);
-        assert_eq!(smallest_intersections(&target, args).unwrap(), target);
+        assert_eq!(min_driven_intersections(&target, args).unwrap(), target);
         ir::check_rewrite(&source, &target).unwrap();
         let facts = ir::contract::check(&target).unwrap();
         let candidates = ir::candidate_prefixes(&target, &facts);
@@ -339,35 +339,35 @@ fn smallest_three_way_definition_advice_is_exact_and_checked() {
     let opaque: ir::Program =
         syn::parse_str(&include_str!("fixtures/three_way.physical").replace("i32", "OpaqueColumn"))
             .unwrap();
-    assert!(smallest_intersections(&opaque, quote!(smallest(r, s, t))).is_ok());
+    assert!(min_driven_intersections(&opaque, quote!(min_driven(r, s, t))).is_ok());
     assert!(!source.program.definitions.iter().any(|definition| matches!(
-        &definition.operator, Operator::Probe(_, key) if matches!(key.choice, Some(Choice::Smallest(_)))
+        &definition.operator, Operator::Probe(_, key) if matches!(key.choice, Some(Choice::MinDriven(_)))
     )));
 }
 
 #[test]
-fn smallest_definition_advice_rejects_missing_and_inadmissible_sites() {
+fn min_driven_definition_advice_rejects_missing_and_inadmissible_sites() {
     let source: ir::Program = syn::parse_str(include_str!("fixtures/three_way.physical")).unwrap();
     for args in [
-        quote!(smallest()),
-        quote!(smallest(r)),
-        quote!(smallest(r, r)),
-        quote!(smallest(r, s)),
-        quote!(smallest(r, s, t_missing)),
-        quote!(smallest(r, s, missing)),
-        quote!(smallest(l, r, s, t)),
-        quote!(smallest(r, s, t), smallest(t, s, r)),
-        quote!(smallest(r, s, t), candidate),
-        quote!(smallest(R, S, T)),
+        quote!(min_driven()),
+        quote!(min_driven(r)),
+        quote!(min_driven(r, r)),
+        quote!(min_driven(r, s)),
+        quote!(min_driven(r, s, t_missing)),
+        quote!(min_driven(r, s, missing)),
+        quote!(min_driven(l, r, s, t)),
+        quote!(min_driven(r, s, t), min_driven(t, s, r)),
+        quote!(min_driven(r, s, t), candidate),
+        quote!(min_driven(R, S, T)),
     ] {
-        assert!(smallest_intersections(&source, args).is_err());
+        assert!(min_driven_intersections(&source, args).is_err());
     }
     for index in [2, 4] {
         let mut blocked = source.clone();
         // An intermediate materialization/canon ends the admissible chain.
         blocked.program.definitions[index].canon = Some(Default::default());
         blocked.program.definitions[index].mode = Mode::Let(Default::default());
-        assert!(smallest_intersections(&blocked, quote!(smallest(r, s, t))).is_err());
+        assert!(min_driven_intersections(&blocked, quote!(min_driven(r, s, t))).is_err());
     }
     let mut ambiguous = source.clone();
     // Independent sites with equal relation contents retain distinct definition names.
@@ -397,13 +397,13 @@ fn smallest_definition_advice_rejects_missing_and_inadmissible_sites() {
         .push(union.program.definitions[2].clone());
     ambiguous.program.returned = syn::parse_quote!(both);
     ir::contract::check(&ambiguous).unwrap();
-    assert!(smallest_intersections(&ambiguous, quote!(smallest(r, s, t))).is_ok());
+    assert!(min_driven_intersections(&ambiguous, quote!(min_driven(r, s, t))).is_ok());
 }
 
 #[test]
-fn smallest_rejects_mutations_of_its_local_premises() {
+fn min_driven_rejects_mutations_of_its_local_premises() {
     let source: ir::Program = syn::parse_str(include_str!("fixtures/adjacent.physical")).unwrap();
-    let target = smallest_intersections(&source, quote!()).unwrap();
+    let target = min_driven_intersections(&source, quote!()).unwrap();
     for mutate in [0, 1, 2] {
         let mut invalid = target.clone();
         match mutate {
@@ -423,7 +423,7 @@ fn smallest_rejects_mutations_of_its_local_premises() {
 }
 
 #[test]
-fn smallest_hoists_relational_dependency_chains_in_order() {
+fn min_driven_hoists_relational_dependency_chains_in_order() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         l = pipe rename L {a -> a,b -> b};
@@ -444,13 +444,13 @@ fn smallest_hoists_relational_dependency_chains_in_order() {
         s1 = pipe point select s0 if (a = 1);
         s2 = pipe @s2_idx bounded [] with s1 as [] key [] ordered c identity [0 >= 0 exact] rows where [0 discharged as [s2] select (c >= 0)];
         s = let project s2 keep {a,c};
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         checked = let canon semi eager [a,c] candidate,s;
         return checked as answer(a,b,c);
     });
-    let target = smallest_intersections(&source, quote!(candidate)).unwrap();
+    let target = min_driven_intersections(&source, quote!(candidate)).unwrap();
     assert_eq!(target, expected);
-    assert_eq!(smallest_intersections(&target, quote!()).unwrap(), target);
+    assert_eq!(min_driven_intersections(&target, quote!()).unwrap(), target);
     ir::check_rewrite(&source, &target).unwrap();
     cq_structure_selection::compile(&target).unwrap();
     let database: cq_testkit::Database = [
@@ -482,7 +482,7 @@ fn smallest_hoists_relational_dependency_chains_in_order() {
 }
 
 #[test]
-fn smallest_visits_independent_pairs_hoisted_before_the_current_candidate() {
+fn min_driven_visits_independent_pairs_hoisted_before_the_current_candidate() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         relation U(d:i32,e:i32); relation V(e:i32,f:i32); relation W(d:i32,f:i32);
@@ -503,38 +503,38 @@ fn smallest_visits_independent_pairs_hoisted_before_the_current_candidate() {
         l = pipe rename L {a -> a,b -> b}; r = pipe rename R {b -> b,c -> c};
         u = pipe rename U {d -> d,e -> e}; v = pipe rename V {e -> e,f -> f};
         w = pipe rename W {d -> d,f -> f};
-        inner = pipe probe smallest [e] u,v;
+        inner = pipe probe min_driven [e] u,v;
         inner_checked = let probe first [d,f] inner,w;
         s = pipe rename S {a -> a,c -> c};
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         checked = pipe probe first [a,c] candidate,s;
         out = let canon probe first [] checked,inner_checked;
         return out as answer(a,b,c,d,e,f);
     });
-    let target = smallest_intersections(&source, quote!(all)).unwrap();
+    let target = min_driven_intersections(&source, quote!(all)).unwrap();
     assert_eq!(target, expected);
     assert_eq!(
-        smallest_intersections(&source, quote!(candidate, inner)).unwrap(),
+        min_driven_intersections(&source, quote!(candidate, inner)).unwrap(),
         target
     );
     assert_eq!(
-        smallest_intersections(&source, quote!(smallest(r, s), smallest(v, w))).unwrap(),
+        min_driven_intersections(&source, quote!(min_driven(r, s), min_driven(v, w))).unwrap(),
         target
     );
-    assert_eq!(smallest_intersections(&target, quote!()).unwrap(), target);
+    assert_eq!(min_driven_intersections(&target, quote!()).unwrap(), target);
     ir::check_rewrite(&source, &target).unwrap();
     cq_structure_selection::compile(&target).unwrap();
-    let named = smallest_intersections(&source, quote!(candidate)).unwrap();
+    let named = min_driven_intersections(&source, quote!(candidate)).unwrap();
     assert!(named.program.definitions.iter().any(|d| d.name == "inner"
         && matches!(&d.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::First(_))))));
     assert_eq!(
-        smallest_intersections(&source, quote!(smallest(s, r))).unwrap(),
+        min_driven_intersections(&source, quote!(min_driven(s, r))).unwrap(),
         named
     );
 }
 
 #[test]
-fn smallest_never_moves_interposed_rust_guards_or_bindings() {
+fn min_driven_never_moves_interposed_rust_guards_or_bindings() {
     let sources: [ir::Program; 2] = [
         syn::parse_quote!(physical {
             relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
@@ -571,14 +571,14 @@ fn smallest_never_moves_interposed_rust_guards_or_bindings() {
             .find(|d| d.name == "checked")
             .unwrap();
         assert!(ir::binary_intersection(candidate, checked, &facts).is_some());
-        assert_eq!(smallest_intersections(&source, quote!()).unwrap(), source);
-        assert!(smallest_intersections(&source, quote!(candidate)).is_err());
-        assert!(smallest_intersections(&source, quote!(smallest(r, s0))).is_err());
+        assert_eq!(min_driven_intersections(&source, quote!()).unwrap(), source);
+        assert!(min_driven_intersections(&source, quote!(candidate)).is_err());
+        assert!(min_driven_intersections(&source, quote!(min_driven(r, s0))).is_err());
     }
 }
 
 #[test]
-fn smallest_does_not_bypass_a_candidate_consumer() {
+fn min_driven_does_not_bypass_a_candidate_consumer() {
     let source: ir::Program = syn::parse_quote!(physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         l = pipe rename L {a -> a,b -> b}; r = pipe rename R {b -> b,c -> c};
@@ -589,8 +589,8 @@ fn smallest_does_not_bypass_a_candidate_consumer() {
         return checked as answer(a,b,c);
     });
     ir::contract::check(&source).unwrap();
-    assert_eq!(smallest_intersections(&source, quote!()).unwrap(), source);
-    assert!(smallest_intersections(&source, quote!(candidate)).is_err());
+    assert_eq!(min_driven_intersections(&source, quote!()).unwrap(), source);
+    assert!(min_driven_intersections(&source, quote!(candidate)).is_err());
 }
 
 #[test]
@@ -653,7 +653,7 @@ fn all_corpus_programs_preserve_erasure_contract_and_set_answers() {
         for rewrite in [
             merge_joins,
             eager_distinct,
-            smallest_intersections,
+            min_driven_intersections,
             lazy_semijoins,
         ] {
             let target =

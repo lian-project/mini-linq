@@ -393,7 +393,7 @@ preparation owned by the target's `gpu::realization::Realization.launches`:
 
 | Decision | Recorded fact / consumer | Status |
 |---|---|---|
-| Grid size | `Partition::{One,Tiles,Spread}` plus `Realization.launches`; invocation occupancy or one optional program-owned one-block/resident envelope per fixed kernel specialization; checked final ABI records live parameters, witnesses and preparation entry; recorded tile caps and sharing determine each grid within that envelope | exact implementation, gates not rerun (GPU-ProgramLaunch; cache hits avoid symbol lookup, allocation and repeated preparation queries) |
+| Grid size | `Partition::{One,Tiles,DynamicTiles}` plus `Realization.launches`; invocation occupancy or one optional program-owned one-block/resident envelope per fixed kernel specialization; checked final ABI records live parameters, witnesses and preparation entry; recorded tile caps and sharing determine each grid within that envelope | exact implementation, gates not rerun (GPU-ProgramLaunch; cache hits avoid symbol lookup, allocation and repeated preparation queries) |
 | Deferred lookup range | `Publication::DeferredRange { provider, keys }`; grading resolves catalog identity and consumers before BE-Resource; accounting and emission share that record | exact (was independent emitter/resource choices) |
 | Range-offset completion | `OffsetScan::DeviceExclusive`; CUB device-wide scan and parallel overflow check before consumers, with per-pool module/workspace reuse | exact (was serial one-block finalize) |
 | Whole-input fold | `FoldCompletion::BlockPartials`; distributed block partials followed by stream-ordered combine | exact (was one-block finalize) |

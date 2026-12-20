@@ -1,7 +1,7 @@
 #![recursion_limit = "1024"]
 //! Directed u32 triangles: `probe first [b]` over authored Range providers,
 //! the default GPU triangle plan (`triangle-smallest` is the measured,
-//! slower `probe smallest` radix configuration).
+//! slower `probe min_driven` radix configuration).
 //!
 //! IDs remain native u32 values through upload, range payload packing and
 //! output decoding. Pair payloads fit u64 words; canonical output retains
@@ -266,7 +266,7 @@ mod tests {
         // unsupported is a span of u32::MAX or more values in one column,
         // not a large vertex id. Exercise each key column independently, the
         // exact boundary span, and a full-domain graph with triangles that
-        // the sparse Smallest plan can enumerate.
+        // the sparse MinDriven plan can enumerate.
         for rows in [
             vec![(0, 0), (u32::MAX, 0)],
             vec![(0, 0), (0, u32::MAX)],

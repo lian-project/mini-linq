@@ -40,7 +40,7 @@ fn defaults() -> Configuration {
         lower = ::mini_linq::passes::lower;
         select = ::mini_linq::passes::select;
         represent = ::mini_linq::passes::represent;
-        stage = ::mini_linq::passes::stage;
+        stage = ::mini_linq::passes::vectorize;
         sequence = ::mini_linq::passes::sequence;
         decompose = [::mini_linq::passes::plan_sequential];
         grade = ::mini_linq::passes::sequential;
@@ -252,7 +252,7 @@ pub fn plan(input: TokenStream) -> TokenStream {
 }
 
 #[cfg(test)]
-mod smallest_resolution_tests {
+mod min_driven_resolution_tests {
     #[test]
     fn carries_actual_tables_without_rewriting_future_invocations() {
         use quote::ToTokens;
@@ -268,7 +268,7 @@ mod smallest_resolution_tests {
         )
         .unwrap();
         let mut pipeline: cq_stage::Pipeline = syn::parse_quote!(
-            pipeline { rewrites::smallest_intersections(smallest(R@0, S@1)), custom }
+            pipeline { rewrites::min_driven_intersections(min_driven(R@0, S@1)), custom }
         );
         let pending = pipeline
             .passes
@@ -291,17 +291,17 @@ mod smallest_resolution_tests {
             pending
         );
         let planning = pipeline.planning.as_ref().unwrap();
-        let resolved = cq_stage::planning::resolve_smallest(
+        let resolved = cq_stage::planning::resolve_min_driven(
             pipeline.passes[0].arguments.clone(),
             Some(planning),
         )
         .unwrap();
         assert!(!resolved.to_string().contains('@'));
         for arguments in [
-            quote::quote!(smallest(Missing)),
-            quote::quote!(smallest(R @ 1)),
+            quote::quote!(min_driven(Missing)),
+            quote::quote!(min_driven(R @ 1)),
         ] {
-            assert!(cq_stage::planning::resolve_smallest(arguments, Some(planning)).is_err());
+            assert!(cq_stage::planning::resolve_min_driven(arguments, Some(planning)).is_err());
         }
     }
 }
@@ -357,11 +357,11 @@ pub fn represent(input: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Structures → Structures total lookahead; `batch(N)` opts into scan staging.
+/// Structures → Structures total lookahead; `batch(N)` opts into scan vectorization.
 #[proc_macro]
-pub fn stage(input: TokenStream) -> TokenStream {
+pub fn vectorize(input: TokenStream) -> TokenStream {
     Structures::rewrite(input.into(), |physical, source, args| {
-        let target = cq_staging::compile_with(physical, source, args)?;
+        let target = cq_vectorize::compile_with(physical, source, args)?;
         Ok((physical.clone(), target))
     })
     .into()
@@ -593,7 +593,7 @@ mod tests {
             quote!(plan = custom_order;),
             quote!(select = custom_selection;),
             quote!(represent = custom_realization;),
-            quote!(stage = custom_staging;),
+            quote!(stage = custom_vectorization;),
         ] {
             let advised = expand_compile(quote! {
                 pipeline { #advice }
@@ -718,7 +718,7 @@ mod tests {
                     lower(consumer = canonical),
                     select(positional(R)),
                     ::mini_linq::passes::represent,
-                    ::mini_linq::passes::stage,
+                    ::mini_linq::passes::vectorize,
                     ::mini_linq::passes::sequence,
                     ::mini_linq::passes::sequential,
                     ::mini_linq::passes::translate_pull

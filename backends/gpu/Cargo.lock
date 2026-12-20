@@ -676,16 +676,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cq-staging"
-version = "0.1.0"
-dependencies = [
- "cq-lang-structures",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "cq-storage"
 version = "0.1.0"
 dependencies = [
@@ -732,6 +722,16 @@ dependencies = [
  "hashbrown 0.15.5",
  "quote",
  "rayon",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "cq-vectorize"
+version = "0.1.0"
+dependencies = [
+ "cq-lang-structures",
+ "proc-macro2",
+ "quote",
  "syn 2.0.119",
 ]
 
@@ -1242,8 +1242,8 @@ dependencies = [
  "cq-sequence-plan",
  "cq-sequence-pull",
  "cq-stage",
- "cq-staging",
  "cq-structure-selection",
+ "cq-vectorize",
  "proc-macro2",
  "quote",
  "syn 2.0.119",

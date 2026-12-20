@@ -74,7 +74,7 @@ macro_rules! query {
                 $($reads)*
                 s share = lookup r [x] first s force p;
                 s repr = tuples witness { r [x] at s as _ };
-                p stage = batch 2 expand;
+                p vectorize = batch 2 expand;
                 out rows = @sort as ::cq_storage::dedup::Sort; out canon = rows;
             }
         }

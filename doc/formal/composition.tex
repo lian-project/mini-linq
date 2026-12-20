@@ -72,11 +72,11 @@ pipeline {
 The order is surface, plan, ix, lower, Physical rewrites, select, Structures
 rewrites, represent, stage, sequence, decompose, grade, print. The shipped defaults
 are \code{plan}, \code{index_demands}, \code{lower}, \code{select},
-\code{represent}, \code{stage}, \code{sequence}, \code{plan_sequential},
+\code{represent}, \code{vectorize}, \code{sequence}, \code{plan_sequential},
 \code{sequential}, and \code{translate_pull}. The default decomposition
 \code{plan_sequential} is selected during configuration resolution, only when
 sequence, grade and decomposition are implicit and no plan, Physical rewrite,
-selection, Structures rewrite, representation or staging advice is authored.
+selection, Structures rewrite, representation or vectorization advice is authored.
 An authored decomposition replaces that default. ST-Entry executes the resolved
 queue unchanged: no pass-name matching or insertion occurs after resolution.
 ST-Sequence is the terminal CPU path; decomposition is a list of Sequence rewrites.

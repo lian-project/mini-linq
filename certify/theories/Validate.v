@@ -2,7 +2,7 @@
 
     [validate q p] accepts when the RA′ plan [p] has the declarations,
     captures and head of the CQ_NF program [q], and the normal form of [p]
-    and the normal form of the written-order plan [W(q)] ([Written.v]),
+    and the normal form of the written-order plan [W(q)] ([SourceOrder.v]),
     both projected to the head names, are equivalent by mutual containment:
 
     - each disjunct is normalised by eliminating variable identities
@@ -30,7 +30,7 @@
 
 From Stdlib Require Import List String Bool Ascii PeanoNat.
 Import ListNotations.
-From MiniLinq Require Import Premises Rows Relational NF Symbolic Written.
+From MiniLinq Require Import Premises Rows Relational NF Symbolic SourceOrder.
 From MiniLinq Require CQ RA.
 
 Section Eqb.
@@ -564,11 +564,11 @@ Definition validate_reason (q : CQ.program V Rust) (p : RA.plan V Rust) : option
     Some "captures differ"%string
   else if negb (list_eqb String.eqb (RA.p_head p) head) then Some "output head differs"%string
   else
-    match written q with
+    match source_order q with
     | None => Some "query outside the written-order translation (W) fragment"%string
     | Some w =>
         match sym_plan H w with
-        | None => Some "written plan outside the normal-form fragment"%string
+        | None => Some "source-order plan outside the normal-form fragment"%string
         | Some N1 =>
             match sym_plan H p with
             | None => Some "plan outside the normal-form fragment (unknown name or unbound constraint variable)"%string
@@ -1004,18 +1004,18 @@ Proof.
   unfold validate. intros E db Hwf params t.
   destruct (validate_reason H reqb q p) as [r|] eqn:Er; [discriminate|]. clear E.
   unfold validate_reason in Er.
-  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)) eqn:Ed; cbn -[nf_equiv written sym_plan] in Er; [|discriminate].
+  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)) eqn:Ed; cbn -[nf_equiv source_order sym_plan] in Er; [|discriminate].
   destruct (list_eqb (capture_eqb reqb) (RA.p_captures p) (CQ.captures (CQ.query_of q))) eqn:Ec;
-    cbn -[nf_equiv written sym_plan] in Er; [|discriminate].
-  destruct (list_eqb String.eqb (RA.p_head p) (CQ.head (CQ.query_of q))) eqn:Eh; cbn -[nf_equiv written sym_plan] in Er; [|discriminate].
-  destruct (written q) as [w|] eqn:Ew; [|discriminate].
+    cbn -[nf_equiv source_order sym_plan] in Er; [|discriminate].
+  destruct (list_eqb String.eqb (RA.p_head p) (CQ.head (CQ.query_of q))) eqn:Eh; cbn -[nf_equiv source_order sym_plan] in Er; [|discriminate].
+  destruct (source_order q) as [w|] eqn:Ew; [|discriminate].
   destruct (sym_plan H w) as [N1|] eqn:E1; [|discriminate].
   destruct (sym_plan H p) as [N2|] eqn:E2; [|discriminate].
   destruct (nf_equiv H reqb nf_fuel nf_depth (map (proj_disj (CQ.head (CQ.query_of q))) N1)
             (map (proj_disj (CQ.head (CQ.query_of q))) N2)) eqn:Eq; [|discriminate].
   apply (list_eqb_sound _ capture_eqb_sound) in Ec. apply (list_eqb_sound _ str_eqb_sound) in Eh.
-  destruct (written_fields q w Ew) as [_ [Cw Hw]].
-  rewrite <- (written_sound H Hfvp q w Ew db Hwf params t).
+  destruct (source_order_fields q w Ew) as [_ [Cw Hw]].
+  rewrite <- (source_order_sound H Hfvp q w Ew db Hwf params t).
   apply (answers_by_nf p w N1 N2); try congruence; rewrite Hw; exact Eq.
 Qed.
 

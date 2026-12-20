@@ -1395,14 +1395,14 @@ fn scheduled_range_obligation_keeps_native_provider() {
 }
 
 #[test]
-fn smallest_candidate_directories_keep_their_native_two_level_providers() {
+fn min_driven_candidate_directories_keep_their_native_two_level_providers() {
     let (physical, structures) = structure_fixture! {
         physical {
             relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
             l = pipe rename L {a -> a,b -> b};
             r = let rename R {b -> b,c -> c};
             s = let rename S {a -> a,c -> c};
-            candidate = pipe probe smallest [b] l,r;
+            candidate = pipe probe min_driven [b] l,r;
             checked = let canon semi eager [a,c] candidate,s;
             return checked as answer(a,b,c);
         }

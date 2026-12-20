@@ -4,7 +4,7 @@ Context: `/data/design-notes/round10/BUG-inner-filter-materialization.md` (secon
 PartialReducer is the bottom-up Yannakakis pass restricted to filter-carrying subtrees
 (`doc/formal/passes.tex:732-751`, R-PartialReducer). On CPU it reduces a hash build that
 exists anyway. The Datalog GPU path inherits it (`dl-round/src/planning.rs`:
-`no_reduce` only with step or smallest advice), and there every reduction becomes
+`no_reduce` only with step or min-driven advice), and there every reduction becomes
 `let semi` + a store + a re-index per invocation.
 
 ## Model

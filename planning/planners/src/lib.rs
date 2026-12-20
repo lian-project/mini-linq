@@ -24,10 +24,10 @@
 //! The pass parses exactly these arguments:
 //!
 //! ```text
-//! written, atom_at_a_time
-//! written, variable_at_a_time
+//! source_order, atom_at_a_time
+//! source_order, variable_at_a_time
 //! hypergraph
-//! transfer
+//! predicate_transfer
 //! lookup_expand
 //! prefix connected, atom_at_a_time
 //! prefix connected, variable_at_a_time
@@ -37,7 +37,7 @@
 //! elimination, variable_at_a_time
 //! ```
 //!
-//! Empty arguments select `written, atom_at_a_time`. Unknown names, missing granularity,
+//! Empty arguments select `source_order, atom_at_a_time`. Unknown names, missing granularity,
 //! and trailing tokens are errors. The same macro can start an explicit queue:
 //!
 //! ```rust
@@ -64,9 +64,9 @@
 //!
 //! | Planner | Recorded valuation |
 //! | --- | --- |
-//! | Written | Written clause order; atom-at-a-time uses full atoms, variable-at-a-time splits each atom in place |
-//! | Hypergraph | Written/atom-at-a-time plus the full upward/downward Yannakakis reducer when acyclic |
-//! | Transfer | AtomAtATime connected growth within written atom runs, with predicate/binding/block boundaries fixed; forward then backward semijoins rooted at the stream |
+//! | SourceOrder | Written clause order; atom-at-a-time uses full atoms, variable-at-a-time splits each atom in place |
+//! | Hypergraph | SourceOrder/atom-at-a-time plus the full upward/downward Yannakakis reducer when acyclic |
+//! | PredicateTransfer | AtomAtATime connected growth within written atom runs, with predicate/binding/block boundaries fixed; forward then backward semijoins rooted at the stream |
 //! | Lookup & Expand | Written outer/Rust chain, early bound-key lookups in GYO ear order, demand-delayed atom-at-a-time expansions, PartialReducer reductions |
 //! | Prefix connected | Ready connected atoms before disconnected atoms, then written position |
 //! | Prefix min_arity | Connected atoms, then smallest resulting heading arity, then written position |
@@ -78,10 +78,10 @@
 //! acyclic branches under cyclic roots may receive tree reducers. Rust guards
 //! stay on their base chain. These are deterministic heuristics without
 //! cardinality estimates or complexity claims.
-//! Hypergraph and Transfer apply checked redundant-support absorption after
+//! Hypergraph and PredicateTransfer apply checked redundant-support absorption after
 //! elaboration. Their VO schedules retain all reduction obligations; the final
 //! RA graph removes only reductions subsumed by remaining exact joins.
-//! Transfer avoids a Cartesian prefix when a later atom in the same run
+//! PredicateTransfer avoids a Cartesian prefix when a later atom in the same run
 //! connects to the bound columns, even if opaque Rust prevents extra reducers.
 //! It does not move predicates or bindings to make that connection.
 //!
@@ -145,7 +145,7 @@
 //! select the first nonempty arm. Two nonempty branches are required; nesting
 //! handles mixed operators. Common interface names escape; other binders stay
 //! local. Join distributes over union, and fallback is `B1 union (B2 anti_F B1)`.
-//! The complete IR records hoisting or per-row fusion, canon/witness decisions,
+//! The complete IR records decorrelation or per-row fusion, canon/witness decisions,
 //! negative references and Rust source paths with inherited Before facts.
 //!
 #![forbid(unsafe_code)]

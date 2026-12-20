@@ -435,7 +435,7 @@ fn analyze_in(
             output: None,
             obligations: Vec::new(),
             witness_schedules: BTreeMap::new(),
-            witness_cut_publications: BTreeMap::new(),
+            exists_materialize_parent_publications: BTreeMap::new(),
         },
         facts: BTreeMap::new(),
         stored_results: BTreeSet::new(),
@@ -582,7 +582,7 @@ fn analyze_in(
         &checker.analysis.prefix_bounds,
         &checker.analysis.results,
     )?;
-    checker.analysis.witness_cut_publications =
+    checker.analysis.exists_materialize_parent_publications =
         crate::witness_schedule::cut_publications(program, prefix.execution(), &checker.analysis);
     publication::derive(
         prefix.execution(),

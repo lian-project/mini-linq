@@ -11,7 +11,7 @@
 //!
 //! Sequence and explicit push printers use these adapters to preserve the physical
 //! operator graph and storage choices while choosing Rust control flow and layout.
-//! When Physical records `probe smallest`, an adjacent k-way intersection enumerates
+//! When Physical records `probe min_driven`, an adjacent k-way intersection enumerates
 //! the smallest runtime candidate set without changing RA/VO order.
 //!
 //! Rows borrow declared host columns and retain owned computed columns. The
@@ -56,7 +56,7 @@ use syn::Ident;
 
 mod intersection;
 mod operators;
-mod stage;
+mod vectorize;
 
 use cq_print::access::{Access, Side};
 use cq_print::{Context, Repr, error, index, sorted};
@@ -144,13 +144,13 @@ pub fn sources_with<'a>(
             position += 1;
             continue;
         }
-        if matches!(&definitions[position].operator, Operator::Probe(_, k) if matches!(k.choice, Some(physical::Choice::Smallest(_))))
+        if matches!(&definitions[position].operator, Operator::Probe(_, k) if matches!(k.choice, Some(physical::Choice::MinDriven(_))))
         {
             let consumed = printer.intersection(&definitions[position..], true)?;
             if consumed == 0 {
                 return error(
                     &definitions[position].name,
-                    "Structures does not discharge smallest candidate reads",
+                    "Structures does not discharge min-driven candidate reads",
                 );
             }
             for definition in &definitions[position..position + consumed] {
@@ -271,7 +271,7 @@ impl<'a> RowEmitter<'a> {
         result
     }
 
-    /// Emit a recorded smallest intersection at its final consuming boundary.
+    /// Emit a recorded min-driven intersection at its final consuming boundary.
     /// Canon and storage remain the surrounding Sequence constructors.
     pub fn intersection(&mut self, name: &str) -> syn::Result<Option<TokenStream>> {
         if !self.printer.intersect {
@@ -284,7 +284,7 @@ impl<'a> RowEmitter<'a> {
                 .enumerate()
                 .find_map(|(position, first)| {
                     if !matches!(&first.operator, Operator::Probe(_, keyed)
-                if matches!(keyed.choice, Some(physical::Choice::Smallest(_))))
+                if matches!(keyed.choice, Some(physical::Choice::MinDriven(_))))
                     {
                         return None;
                     }
@@ -306,7 +306,7 @@ impl<'a> RowEmitter<'a> {
         {
             return error(
                 &definitions[position].name,
-                "Structures does not discharge smallest candidate reads",
+                "Structures does not discharge min-driven candidate reads",
             );
         }
         self.printer
@@ -327,7 +327,7 @@ impl<'a> RowEmitter<'a> {
         if physical::ModeKind::from(&definition.mode) != physical::ModeKind::Pipe
             || !self.printer.carried_witnesses[name].is_empty()
             || (self.printer.analysis.stages.contains_key(name)
-                && !self.printer.probe_stage(name)
+                && !self.printer.vectorized_probe(name)
                 && !self.printer.analysis.reads.contains_key(name))
         {
             return Ok(None);
@@ -450,17 +450,18 @@ impl Printer<'_> {
                 if self.analysis.reads.contains_key(&name)
                     && self.carried_witnesses[&name].is_empty() =>
             {
-                let ids = if let Some(ids) = self.staged_ids(&name) {
+                let ids = if let Some(ids) = self.vectorized_ids(&name) {
                     ids
                 } else {
                     let ids = self.read_ids(&name)?;
-                    self.buffer_stage(&name, ids)
+                    self.buffer_batch(&name, ids)
                 };
                 Repr::Positions(Some(self.profile_stream(&name, ids)))
             }
             physical::ModeKind::Pipe
                 if (!self.carried_witnesses[&name].is_empty()
-                    || (self.analysis.stages.contains_key(&name) && !self.probe_stage(&name)))
+                    || (self.analysis.stages.contains_key(&name)
+                        && !self.vectorized_probe(&name)))
                     && !matches!(definition.operator, Operator::Rename(_)) =>
             {
                 let rows = self.produce(&name, definition)?;
@@ -543,7 +544,7 @@ impl Printer<'_> {
         match self.reprs.get(&name) {
             Some(Repr::Host) => {
                 let rows = self
-                    .staged_rows(&name)
+                    .vectorized_rows(&name)
                     .unwrap_or_else(|| self.host_scan(&name));
                 let rows = if self.physical_analysis.canon.contains(&name) {
                     self.distinct(&self.physical[&name].name, rows)

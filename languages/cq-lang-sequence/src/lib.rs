@@ -202,12 +202,12 @@ pub enum WitnessParents {
     Dynamic { site: usize },
 }
 
-/// BE-WitnessCut: the sizing proof of a dedicated cooperative witness parent
+/// BE-ExistsMaterializeParent: the sizing proof of a dedicated cooperative witness parent
 /// cut, a fresh flat bag store read only by that witness. Its exact count is
 /// never read back by the host: the consumer validates it and replays the
 /// original terminal on overflow, whatever the variant.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WitnessCutCapacity {
+pub enum ExistsMaterializeParentCapacity {
     /// The cut reaches host rows `root` through filters, non-expanding maps
     /// and length-preserving tiles only: at most the host-known `|root|` rows.
     RootBound { root: String },
@@ -664,9 +664,9 @@ pub struct Analysis {
     /// BE-WitnessSchedule: every PH-Witness membership read by the program,
     /// keyed by its membership projection.
     pub witness_schedules: BTreeMap<String, WitnessSchedule>,
-    /// BE-WitnessCut: dedicated parent cuts by store name; aliases of an
+    /// BE-ExistsMaterializeParent: dedicated parent cuts by store name; aliases of an
     /// existing publication or host rows have no entry.
-    pub witness_cut_publications: BTreeMap<String, WitnessCutCapacity>,
+    pub exists_materialize_parent_publications: BTreeMap<String, ExistsMaterializeParentCapacity>,
 }
 
 impl Analysis {

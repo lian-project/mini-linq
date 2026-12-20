@@ -8,7 +8,7 @@ fn expression(source: &str, options: cq_order::Options, decisions: &str) -> Toke
     elaborate_expression(source, options, decisions, false)
 }
 
-fn written_expression(source: &str, decisions: &str) -> TokenStream {
+fn source_order_expression(source: &str, decisions: &str) -> TokenStream {
     elaborate_expression(source, cq_order::Options::default(), decisions, true)
 }
 
@@ -16,11 +16,11 @@ fn elaborate_expression(
     source: &str,
     options: cq_order::Options,
     decisions: &str,
-    written: bool,
+    source_order: bool,
 ) -> TokenStream {
     let source = cq_lang_cq::normal::normalize(&syn::parse_str(source).unwrap()).unwrap();
-    let vo = if written {
-        cq_order::compile_written(&source)
+    let vo = if source_order {
+        cq_order::compile_source_order(&source)
     } else {
         cq_order::compile(&source, &options)
     }
@@ -55,10 +55,10 @@ fn realize(ra: &cq_lang_ra::Program, decisions: &str) -> TokenStream {
 }
 
 #[test]
-fn admissible_values_and_literal_reads_refine_the_written_order() {
+fn admissible_values_and_literal_reads_refine_the_source_order() {
     let mut cases = Vec::new();
     for heuristic in [
-        cq_order::Heuristic::Written,
+        cq_order::Heuristic::SourceOrder,
         cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
         cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
         cq_order::Heuristic::Elimination,
@@ -84,56 +84,56 @@ fn admissible_values_and_literal_reads_refine_the_written_order() {
                 };
                 let source = "struct Q; relation R(k:Key,r:i32); relation S(k:Key); \
                               answer(y) :- R(x,z), S(x), let y:bool = x.flag;";
-                let written = written_expression(source, decisions);
+                let source_order = source_order_expression(source, decisions);
                 let query = expression(source, cq_order::Options { heuristic, split }, decisions);
                 cases.push(quote!({
                     let rows_r = [(Key { id: 1, flag: false }, 0)];
                     let rows_s = [(Key { id: 1, flag: false },), (Key { id: 1, flag: true },)];
                     #r_host #s_host
-                    let expected: Vec<_> = (#written).collect();
+                    let expected: Vec<_> = (#source_order).collect();
                     let actual: Vec<_> = (#query).collect();
                     assert_eq!(actual, expected, "Leibniz join: {}", #label);
                 }));
                 let source = "struct Q; relation R(k:Key,r:i32); answer(flag,z) :- R(x,z), let flag:bool=x.flag;";
-                let written = written_expression(source, decisions);
+                let source_order = source_order_expression(source, decisions);
                 let correlated =
                     expression(source, cq_order::Options { heuristic, split }, decisions);
                 cases.push(quote!({
                     let rows_r = [(Key {id:1,flag:false},0),(Key {id:1,flag:true},1)];
                     #r_host
-                    let mut written: Vec<_> = (#written).collect();
+                    let mut source_order: Vec<_> = (#source_order).collect();
                     let mut actual: Vec<_> = (#correlated).collect();
-                    written.sort(); actual.sort();
-                    assert_eq!(actual,written,"full-row correlation: {}",#label);
+                    source_order.sort(); actual.sort();
+                    assert_eq!(actual,source_order,"full-row correlation: {}",#label);
                 }));
                 let source = "struct Q; relation R(k:Key,r:i32); answer(y) :- R(x,z), let y:i32=if x.flag {10 / *z} else {0};";
-                let written = written_expression(source, decisions);
+                let source_order = source_order_expression(source, decisions);
                 let query = expression(source, cq_order::Options { heuristic, split }, decisions);
                 cases.push(quote!({
                     let rows_r = [(Key {id:1,flag:true},1),(Key {id:1,flag:false},0)];
                     #r_host
-                    let mut written: Vec<_> = (#written).collect();
+                    let mut source_order: Vec<_> = (#source_order).collect();
                     let mut actual: Vec<_> = (#query).collect();
-                    written.sort(); actual.sort();
-                    assert_eq!(actual,written,"total expression preserves correlation: {}",#label);
+                    source_order.sort(); actual.sort();
+                    assert_eq!(actual,source_order,"total expression preserves correlation: {}",#label);
                 }));
             }
         }
     }
     let source = "struct Q; relation R(k:i32,p:i32); \
                   answer(y) :- R(x,z), where x == 5, let y:i32 = *x + 1;";
-    let written = written_expression(source, "decisions {}");
+    let source_order = source_order_expression(source, "decisions {}");
     let point = expression(source, cq_order::Options::default(), "decisions {}");
     cases.push(quote!({
         let rows = [(5_i32,7_i32), (5,8), (6,9)];
         let R = rows.as_slice();
-        let expected: Vec<_> = (#written).collect();
+        let expected: Vec<_> = (#source_order).collect();
         let actual: Vec<_> = (#point).collect();
         assert_eq!(actual, expected, "slice constant read retains the key value");
     }));
     cases.push(quote!({
         let R = ::std::collections::HashMap::from([((5_i32,),vec![(7_i32,), (8,)]), ((6,),vec![(9,)])]);
-        let expected: Vec<_> = (#written).collect();
+        let expected: Vec<_> = (#source_order).collect();
         let actual: Vec<_> = (#point).collect();
         assert_eq!(actual, expected, "native constant read retains the key value");
     }));
@@ -158,7 +158,7 @@ fn canonical_projection_before_an_opaque_guard_enumerates_fan_out_linearly() {
     cq_relational_lowering::check_reference(&normalized, &vo.valuation.steps, &analysis, &ra)
         .unwrap();
     let optimized = realize(&ra, "decisions {project=canon;}");
-    let written = written_expression(source, "decisions {}");
+    let source_order = source_order_expression(source, "decisions {}");
     run_cases(&[quote!({
         fn observe(x: &i32, visits: &::std::cell::Cell<usize>) -> bool {
             visits.set(visits.get()+1);
@@ -170,12 +170,12 @@ fn canonical_projection_before_an_opaque_guard_enumerates_fan_out_linearly() {
             rows_r.push((0,0)); // S has no matching zero key.
             let rows_s: Vec<_> = (0..scale).map(|w| (2,w)).collect();
             let R = rows_r.as_slice(); let S = rows_s.as_slice();
-            let written_visits = ::std::cell::Cell::new(0);
-            let visits = &written_visits;
-            let expected: ::std::collections::BTreeSet<_> = (#written).collect();
+            let source_order_visits = ::std::cell::Cell::new(0);
+            let visits = &source_order_visits;
+            let expected: ::std::collections::BTreeSet<_> = (#source_order).collect();
             // I2 places the written guard immediately after R: once for each
             // R row, including the dangling zero key, before S's fan-out.
-            assert_eq!(written_visits.get(), rows_r.len());
+            assert_eq!(source_order_visits.get(), rows_r.len());
             let optimized_visits = ::std::cell::Cell::new(0);
             let visits = &optimized_visits;
             ::cq_storage::counters::reset();
@@ -193,10 +193,10 @@ fn canonical_projection_before_an_opaque_guard_enumerates_fan_out_linearly() {
         }
         let R: &[(i32,i32)] = &[(0,0)];
         let S: &[(i32,i32)] = &[];
-        let written_visits = ::std::cell::Cell::new(0);
-        let visits = &written_visits;
-        assert_eq!((#written).count(), 0);
-        assert_eq!(written_visits.get(), R.len());
+        let source_order_visits = ::std::cell::Cell::new(0);
+        let visits = &source_order_visits;
+        assert_eq!((#source_order).count(), 0);
+        assert_eq!(source_order_visits.get(), R.len());
         let optimized_visits = ::std::cell::Cell::new(0);
         let visits = &optimized_visits;
         assert_eq!((#optimized).count(), 0);
@@ -212,23 +212,23 @@ fn hypergraph_programs(
     cq_lang_ra::Program,
 ) {
     let ordering = cq_order::Options {
-        heuristic: cq_order::Heuristic::Written,
+        heuristic: cq_order::Heuristic::SourceOrder,
         split: cq_order::Split::AtomAtATime,
     };
-    let written_vo = cq_order::compile(normal, &ordering).unwrap();
-    cq_order::check(normal, &written_vo, &ordering).unwrap();
-    let reference_vo = cq_order::compile_written(normal).unwrap();
+    let source_order_vo = cq_order::compile(normal, &ordering).unwrap();
+    cq_order::check(normal, &source_order_vo, &ordering).unwrap();
+    let reference_vo = cq_order::compile_source_order(normal).unwrap();
     let (reference, steps) = cq_relational_lowering::compile(normal, &reference_vo).unwrap();
     cq_relational_lowering::check(normal, &reference_vo, &reference, &steps).unwrap();
     let reductions = cq_reduce::Options {
         semijoins: cq_reduce::Reductions::FullReducer,
     };
-    let reduced = cq_reduce::compile(normal, &written_vo, &reductions).unwrap();
-    cq_reduce::check(normal, &written_vo, &reduced, &reductions).unwrap();
+    let reduced = cq_reduce::compile(normal, &source_order_vo, &reductions).unwrap();
+    cq_reduce::check(normal, &source_order_vo, &reduced, &reductions).unwrap();
     let (target, steps) = cq_relational_lowering::compile(normal, &reduced).unwrap();
     cq_relational_lowering::check(normal, &reduced, &target, &steps).unwrap();
     cq_lang_ra::check_rewrite(&reference, &target).unwrap();
-    (written_vo, reference, target)
+    (source_order_vo, reference, target)
 }
 
 fn seed_997_normal() -> cq_lang_cq::Program {
@@ -242,9 +242,9 @@ fn seed_997_normal() -> cq_lang_cq::Program {
 }
 
 #[test]
-fn seed_997_hypergraph_executes_against_the_written_reference() {
+fn seed_997_hypergraph_executes_against_the_source_order_reference() {
     let (_, reference, target) = hypergraph_programs(&seed_997_normal());
-    let written = realize(&reference, "");
+    let source_order = realize(&reference, "");
     let hypergraph = realize(&target, "");
     // Saved data.txt is `0 2 3 0 2 0`: both declared inputs are empty.
     let inputs = [
@@ -305,7 +305,7 @@ fn seed_997_hypergraph_executes_against_the_written_reference() {
         ] {
             cases.push(quote!({
                 #rows #host
-                let expected: ::std::collections::BTreeSet<_> = (#written).map(|(a,b)| (a,*b)).collect();
+                let expected: ::std::collections::BTreeSet<_> = (#source_order).map(|(a,b)| (a,*b)).collect();
                 let actual: ::std::collections::BTreeSet<_> = (#hypergraph).map(|(a,b)| (a,*b)).collect();
                 assert_eq!(actual, expected, "seed 997 input {}", #i);
                 if #i == 2 {
@@ -320,7 +320,7 @@ fn seed_997_hypergraph_executes_against_the_written_reference() {
 #[test]
 fn seed_997_literal_occurrences_are_preserved_before_rust() {
     let normal = seed_997_normal();
-    let (written_vo, reference, target) = hypergraph_programs(&normal);
+    let (source_order_vo, reference, target) = hypergraph_programs(&normal);
     let mut changed = reference.clone();
     let constants = changed
         .plan
@@ -336,23 +336,23 @@ fn seed_997_literal_occurrences_are_preserved_before_rust() {
     constants.bindings[0].value =
         cq_lang_vo::syntax::constraint::Term::Literal(Box::new(syn::parse_quote!(99)));
     cq_lang_ra::contract::check(&changed).unwrap();
-    let analysis = cq_lang_vo::contract::check(&normal, &written_vo).unwrap();
+    let analysis = cq_lang_vo::contract::check(&normal, &source_order_vo).unwrap();
     assert!(
         cq_relational_lowering::check_reference(
             &normal,
-            &written_vo.valuation.steps,
+            &source_order_vo.valuation.steps,
             &analysis,
             &changed,
         )
         .is_err()
     );
     assert!(cq_lang_ra::check_rewrite(&reference, &changed).is_err());
-    let written = realize(&reference, "");
+    let source_order = realize(&reference, "");
     let hypergraph = realize(&target, "");
     run_cases(&[quote!({
         let r0: &[(i32,i32,i32)] = &[(-3,1,-3)];
         let r1: &[(i32,i32)] = &[(1,0),(7,-3)];
-        let expected: ::std::collections::BTreeSet<_> = (#written).collect();
+        let expected: ::std::collections::BTreeSet<_> = (#source_order).collect();
         let actual: ::std::collections::BTreeSet<_> = (#hypergraph).collect();
         assert!(expected.is_empty()); assert_eq!(actual, expected);
     })]);
@@ -370,9 +370,9 @@ fn total_generators_preserve_answers_across_plans() {
          answer(value) :- R(x), if std::convert::identity(*x) != 0, \
          for value in total_items(x), S(x);",
     ] {
-        let written = written_expression(source, "decisions {}");
+        let source_order = source_order_expression(source, "decisions {}");
         for heuristic in [
-            cq_order::Heuristic::Written,
+            cq_order::Heuristic::SourceOrder,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
             cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
@@ -403,7 +403,7 @@ fn total_generators_preserve_answers_across_plans() {
                         rows_s.sort_unstable(); rows_s.dedup();
                         let R = rows_r.as_slice();
                         let S = rows_s.as_slice();
-                        let expected = (#written).collect::<::std::collections::BTreeSet<_>>();
+                        let expected = (#source_order).collect::<::std::collections::BTreeSet<_>>();
                         let actual = (#optimized).collect::<::std::collections::BTreeSet<_>>();
                         assert_eq!(actual, expected);
                     }
@@ -417,7 +417,7 @@ fn total_generators_preserve_answers_across_plans() {
 #[test]
 fn seed_105_positional_join_filters_accept_custom_single_level_providers() {
     // Permanent seed 105 corpus input, including every opaque Rust expression.
-    // External hypergraph = WrittenAtomAtATime + FullReducer + simplify_reductions.
+    // External hypergraph = SourceOrderAtomAtATime + FullReducer + eliminate_redundant_semijoins.
     let source = r#"
 struct Fuzz;
 relation r0(c0: i32);
@@ -429,16 +429,16 @@ answer(((v1.to_owned() + v1.to_owned()) - (-(v0.to_owned()))), v1) :- r3(v0, v0)
 "#;
     let normal = cq_lang_cq::normal::normalize(&syn::parse_str(source).unwrap()).unwrap();
     let (_, reference, target) = hypergraph_programs(&normal);
-    let target = cq_ra_rewrites::simplify_reductions(&target).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&target).unwrap();
     cq_lang_ra::check_rewrite(&reference, &target).unwrap();
     let ix = cq_index_policy::compile(&target).unwrap();
     cq_index_policy::check(&target, &ix).unwrap();
     let physical = cq_physical_lowering::compile(&ix).unwrap();
-    let smallest = authored::smallest(&physical).unwrap();
-    cq_lang_physical::check_rewrite(&physical, &smallest).unwrap();
-    cq_physical_lowering::check(&ix, &smallest).unwrap();
+    let min_driven = authored::min_driven(&physical).unwrap();
+    cq_lang_physical::check_rewrite(&physical, &min_driven).unwrap();
+    cq_physical_lowering::check(&ix, &min_driven).unwrap();
     let (selected_physical, selected) =
-        cq_structure_selection::compile_with(&smallest, quote!(positional(r0, r1, r2, r3)))
+        cq_structure_selection::compile_with(&min_driven, quote!(positional(r0, r1, r2, r3)))
             .unwrap();
     let before = cq_lang_structures::contract::check(&selected_physical, &selected).unwrap();
     assert!(
@@ -512,7 +512,7 @@ answer(((v1.to_owned() + v1.to_owned()) - (-(v0.to_owned()))), v1) :- r3(v0, v0)
     assert!(!emitted.contains("BuildWithSidecar"));
     assert!(emitted.contains("Keys :: distinct_keys"));
     assert!(emitted.contains("Keys :: key_count"));
-    let written = realize(&reference, "");
+    let source_order = realize(&reference, "");
 
     // Saved data.txt is `0 4 1 0 2 0 2 0 2 0`: all four inputs empty.
     let inputs = [
@@ -556,7 +556,7 @@ answer(((v1.to_owned() + v1.to_owned()) - (-(v0.to_owned()))), v1) :- r3(v0, v0)
             let r3: &[(i32, i32)] = &[#(#rows3),*];
             let parameter_positive_3: i32 = 3;
             let expected: ::std::collections::BTreeSet<_> =
-                (#written).map(|(a, b)| (integer(a), integer(b))).collect();
+                (#source_order).map(|(a, b)| (integer(a), integer(b))).collect();
             let actual: ::std::collections::BTreeSet<_> =
                 (#expression).into_iter().map(|(a, b)| (integer(a), integer(b))).collect();
             assert_eq!(actual, expected, "seed 105 input {}", #case);

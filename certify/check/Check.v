@@ -2,7 +2,7 @@
     context (no axiom, no admitted lemma).  Run by [certify/check.sh]. *)
 
 From MiniLinq Require Import Premises Rows Relational RustFragment Certify.
-From MiniLinq Require CQ RA NF Symbolic Written Validate Concrete.
+From MiniLinq Require CQ RA NF Symbolic SourceOrder Validate Concrete.
 From MiniLinq Require Surface Normalize NormalizeSound SurfaceConcrete.
 From MiniLinqParser Require Grammar Text Tokens.
 
@@ -27,10 +27,10 @@ Print Assumptions NF.semi_disj_sound.
 Print Assumptions NF.semi_disj_complete.
 Print Assumptions Symbolic.sym_op_sound.
 Print Assumptions Symbolic.sym_plan_sound.
-Print Assumptions Written.item_den_req.
-Print Assumptions Written.neg_rows.
-Print Assumptions Written.item_ok_all.
-Print Assumptions Written.written_sound.
+Print Assumptions SourceOrder.item_den_req.
+Print Assumptions SourceOrder.neg_rows.
+Print Assumptions SourceOrder.item_ok_all.
+Print Assumptions SourceOrder.source_order_sound.
 Print Assumptions Validate.check_hom_sound.
 Print Assumptions Validate.core_from_sound.
 Print Assumptions Validate.prep_sound.

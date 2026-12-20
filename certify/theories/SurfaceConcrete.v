@@ -16,7 +16,7 @@ Definition normalize_surface (s : sprogram value payload) : nres (CQ.program val
   normalize concrete_host payload_var s.
 
 From MiniLinq Require Import Group GroupValidate NormalizeSound Validate.
-From MiniLinq Require Written Symbolic NF.
+From MiniLinq Require SourceOrder Symbolic NF.
 From MiniLinq Require Import Domain.
 
 (** A normal form: a CQ_NF program, or a grouped one (the CQ_NF of the
@@ -170,9 +170,9 @@ Qed.
 Lemma ra_validate_captures q p : ra_validate q p = None -> RA.p_captures p = CQ.captures (CQ.query_of q).
 Proof.
   unfold ra_validate, validate_reason. intros E.
-  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)); cbn -[nf_equiv Written.written Symbolic.sym_plan] in E; [|discriminate].
+  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)); cbn -[nf_equiv SourceOrder.written Symbolic.sym_plan] in E; [|discriminate].
   destruct (list_eqb (capture_eqb payload_eqb) (RA.p_captures p) (CQ.captures (CQ.query_of q))) eqn:Ec;
-    cbn -[nf_equiv Written.written Symbolic.sym_plan] in E; [|discriminate].
+    cbn -[nf_equiv SourceOrder.written Symbolic.sym_plan] in E; [|discriminate].
   apply (list_eqb_sound _ (capture_eqb_sound payload_eqb payload_eqb_sound)) in Ec. exact Ec.
 Qed.
 

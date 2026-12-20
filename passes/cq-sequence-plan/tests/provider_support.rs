@@ -65,7 +65,7 @@ fn catalog_retyping_preserves_live_support_obligations() {
             "s share = lookup r [x] first s force p; s repr = tuples witness { r [x] at s as _ };",
             Support::Retain,
         ),
-        ("p stage = batch 4 expand;", Support::Expand),
+        ("p vectorize = batch 4 expand;", Support::Expand),
         (
             "l join_filter = @filter as Filter build r [x] covering s marker ::cq_load::ColumnAt<0> policy always;",
             Support::Keys,
@@ -101,7 +101,7 @@ fn expansion_support_implies_retention_but_not_the_reverse() {
         &catalog(vec![Support::Expand]),
     )
     .unwrap();
-    let (expanded_physical, expanded) = source("p stage = batch 4 expand;");
+    let (expanded_physical, expanded) = source("p vectorize = batch 4 expand;");
     assert!(
         cq_sequence_plan::select_from_catalog(
             &expanded_physical,
@@ -130,6 +130,6 @@ fn unused_promises_are_replaced_instead_of_leaking_to_new_provider() {
     invalid
         .structures
         .entries
-        .push(syn::parse_quote!(p stage = batch 4 expand;));
+        .push(syn::parse_quote!(p vectorize = batch 4 expand;));
     assert!(structures::contract::check(&selected_physical, &invalid).is_err());
 }

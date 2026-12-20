@@ -5,7 +5,7 @@
 //! its written key columns (a shared non-key column keeps the stream-side
 //! value, as a provider read would), a rename reads the written host columns,
 //! a select applies its written theta, and a group folds its written keys.
-//! Execution choices (`pipe`/`let`/`exists`, `canon`, probe `first`/`smallest`,
+//! Execution choices (`pipe`/`let`/`exists`, `canon`, probe `first`/`min_driven`,
 //! `merge`, semi `eager`/`lazy`, union witnesses and fusion, host sets) do not
 //! change a Set denotation and are ignored. A checker that accepts a changed
 //! record is therefore judged by the answer the changed record denotes.

@@ -2,7 +2,7 @@
 //! the input declares the capability on exactly the read's key
 //! (SEL-NativeHost); every other host read records its fallback provider.
 //! Compatible membership prefixes share trie levels; ordered reads retain their own structure.
-//! Smallest intersections select candidate levels independently for each retained
+//! MinDriven intersections select candidate levels independently for each retained
 //! side; reusable hosts retain their candidate and membership fallbacks.
 //! Membership-only projections with a one-column stored key record dense
 //! membership (rustc requires its `OrderKey`); wider keys record hash
@@ -12,7 +12,7 @@
 //! const supply is one fixed key, answered directly or by scan and filter;
 //! only stream supplies can justify building reusable keyed storage.
 //! Explicit checked decisions are available through [`retype`] and
-//! [`build_host_reads`], independently of optional rewrite macro frontends.
+//! [`materialize_base_relations`], independently of optional rewrite macro frontends.
 //! These preserve the existing Structures and Physical rewrite contracts.
 
 //! Selection preserves Physical union/anti choices and chooses dedup types, anti indices and direct chained-scan union index builds.
@@ -26,10 +26,10 @@
 //! remain opaque and total; only `where` supplies relational constraints.
 //!
 pub mod arguments;
-mod host_reads;
+mod base_relations;
 mod retype;
 
-pub use host_reads::build_host_reads;
+pub use base_relations::materialize_base_relations;
 pub use retype::retype;
 use structures::provider::base as providers;
 
@@ -216,9 +216,9 @@ pub fn compile(source: &physical::Program) -> syn::Result<structures::Program> {
             {
                 continue;
             }
-            // Smallest enumerates candidate keys, rather than probing the
+            // MinDriven enumerates candidate keys, rather than probing the
             // prefix for row payloads. Its two-level demand is recorded below.
-            if matches!(operators[reader], Operator::Probe(_, k) if matches!(k.choice, Some(physical::Choice::Smallest(_))))
+            if matches!(operators[reader], Operator::Probe(_, k) if matches!(k.choice, Some(physical::Choice::MinDriven(_))))
             {
                 continue;
             }
@@ -227,10 +227,10 @@ pub fn compile(source: &physical::Program) -> syn::Result<structures::Program> {
                 && columns == &analysis.headings[result]
                 && reads.iter().all(|(reader, key, supply)| {
                     key == columns && *supply == SupplyKind::Stream
-                        // A shared smallest-intersection adapter also enumerates
+                        // A shared min-driven intersection adapter also enumerates
                         // candidates; retain its existing seek-provider policy.
                         && !matches!(operators[reader], Operator::Probe(_, k)
-                            if matches!(k.choice, Some(physical::Choice::Smallest(_))))
+                            if matches!(k.choice, Some(physical::Choice::MinDriven(_))))
                 })
                 && analysis.merge_reads.get(result).is_none_or(Vec::is_empty);
             let need = if full_key_probe {
@@ -256,7 +256,7 @@ pub fn compile(source: &physical::Program) -> syn::Result<structures::Program> {
         }
     }
 
-    // The k-way smallest-candidate rewrite also reads each relation at
+    // The k-way min-driven intersection rewrite also reads each relation at
     // prefix + new-column for membership. Keep these two-level demands
     // local: host reads, other keys and ordered reads retain their paths.
     let candidate_keys: BTreeSet<_> = candidates

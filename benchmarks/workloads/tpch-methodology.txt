@@ -94,7 +94,7 @@ Configurations
 Every retail query compiles the same authored clauses in these configurations:
 - default: the evidence/atom-at-a-time CQ planner with PartialReducer reductions and default
   recorded Physical decisions; this is already a reduced baseline;
-- no-reduce: the written planner with implicit semijoin reduction disabled;
+- no-reduce: the source-order planner with implicit semijoin reduction disabled;
 - par: the same authored query with Sequence Tasks decomposition, grading and
   translation, retaining stage-local evidence;
   Default/par attach checked DatasetEvidence through the workload adapter in
@@ -120,7 +120,7 @@ Every retail query compiles the same authored clauses in these configurations:
   is not a vectorized blocked-Bloom RPT implementation and does not implement
   RPT+ in-flight adaptive cancellation;
 - le: the Lookup & Expand planner;
-- le_runs: Lookup & Expand with sorted_runs and retain_lookups Structures rewrites;
+- le_runs: Lookup & Expand with sorted_runs and carry_lookup_cursors Structures rewrites;
 - advised: checked stage-local CPU order/reduction advice. Most advice follows
   applications/tpch/gpu/src/advice.rs without device-only storage choices;
   H05 keeps the CPU cycle-closing order documented below. H10/H14 use the
@@ -132,14 +132,14 @@ order to every rule. Transfer instead selects its planner for every CQ stage
 in the same runner, preserving preprocessing and materialization.
 The GPU importer unwraps this shared shell without applying the CPU pipeline.
 Kernel queries also retain their existing candidates:
-- hypergraph: written/atom-at-a-time planning with tree reductions in eligible acyclic
+- hypergraph: source-order/atom-at-a-time planning with tree reductions in eligible acyclic
   scopes and block-aware reductions where applicable; it is not uniformly
   "default plus Yannakakis";
 - generic_smallest: variable-at-a-time planning, canonical projections and
-  smallest intersection driver on H05, H09, H21, D72, D85;
+  min-driven intersection driver on H05, H09, H21, D72, D85;
 - optional zone configurations.
 Full Q6/Q19 retain their separate candidates, including generic-smallest using
-that same VariableAtATime/canonical/smallest pipeline. All 29 registered CASES (27 retail-
+that same VariableAtATime/canonical/min-driven pipeline. All 29 registered CASES (27 retail-
 derived and two full queries) offer default and transfer; this is not canonical
 Q1-Q22 coverage. Transfer does not change input projections or cached schemas.
 All hosts are typed Vecs loaded from the same projections. This is a small
@@ -189,7 +189,7 @@ difference to the provider. Retention is also conditional on an eligible
 semijoin/probe pair; its configuration name does not prove a changed schedule.
 
 The common retail-kernel and Q6/Q19 configuration wrappers additionally offer
-built_hash and built_radix. Both apply checked build_host_reads first, so the
+built_hash and built_radix. Both apply checked materialize_base_relations first, so the
 materialization policy is held fixed; only built_radix applies radix_spline_runs.
 The full --index-comparison includes these pairs automatically. Targeted runs
 can still use --query retail_h09 --config built_hash and then --query

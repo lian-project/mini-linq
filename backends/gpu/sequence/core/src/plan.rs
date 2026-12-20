@@ -170,7 +170,7 @@ pub fn decompose(
         prepared.trace.push(advice);
     }
     let facts = checker.check_shared(&prepared.physical, &prepared.structures, &prepared.program)?;
-    for advice in witness_cuts(&prepared, &facts)? {
+    for advice in exists_parent_materializations(&prepared, &facts)? {
         (prepared.physical, prepared.structures, prepared.program) =
             advice.apply_in(&mut checker, &prepared.physical, &prepared.structures, &prepared.program)?;
         prepared.trace.push(advice);
@@ -182,7 +182,7 @@ pub fn decompose(
 
 /// Only the GPU election needs an addressable parent. Leave witnesses with
 /// checked short extents to the generic serial scheduling pass.
-fn witness_cuts(prepared: &Planned, facts: &Analysis) -> syn::Result<Vec<Advice>> {
+fn exists_parent_materializations(prepared: &Planned, facts: &Analysis) -> syn::Result<Vec<Advice>> {
     use cq_lang_sequence::WitnessSchedule;
     let mut missing = facts.witness_schedules.iter()
         .filter(|(_, schedule)| matches!(schedule, WitnessSchedule::Cooperative { parents: None }))
@@ -196,7 +196,7 @@ fn witness_cuts(prepared: &Planned, facts: &Analysis) -> syn::Result<Vec<Advice>
         let span = prepared.program.sequence.definitions[0].name.span();
         let mut producer = format!("__sequence_witness_{name}");
         while !names.insert(producer.clone()) { producer.push('_'); }
-        advice.push(cq_sequence_plan::Advice::WitnessCut {
+        advice.push(cq_sequence_plan::Advice::ExistsMaterializeParent {
             name: Ident::new(name, span), producer: Ident::new(&producer, span),
         }.into());
     }
@@ -499,7 +499,7 @@ mod tests {
     }
 
     #[test]
-    fn witness_cut_applies_only_to_a_wide_unaddressable_parent() {
+    fn exists_materialize_parent_applies_only_to_a_wide_unaddressable_parent() {
         let build = |parent: TokenStream, store: TokenStream| {
             let stack: Stack = syn::parse2(quote! {
                 physical {
@@ -526,13 +526,13 @@ mod tests {
         };
         let cuts = |p: &Planned| {
             let facts = cq_lang_sequence::contract::check(&p.physical, &p.structures, &p.program).unwrap();
-            witness_cuts(p, &facts).unwrap()
+            exists_parent_materializations(p, &facts).unwrap()
         };
         assert!(cuts(&build(quote!(lx), quote!())).is_empty());
         assert!(cuts(&build(quote!(flatten tile 8 parents), quote!(parents = store lx;))).is_empty());
         let mut planned = build(quote!(choose [len l < 4 => lx, else => lx]), quote!());
         let advice = cuts(&planned);
-        assert_eq!(advice, vec![syn::parse_quote!(witness_cut(w, __sequence_witness_w))]);
+        assert_eq!(advice, vec![syn::parse_quote!(exists_materialize_parent(w, __sequence_witness_w))]);
         let mut applied = planned.clone();
         applied.program = advice[0].apply(&planned.physical, &planned.structures, &planned.program).unwrap().2;
         assert!(cuts(&applied).is_empty());

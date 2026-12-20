@@ -281,13 +281,13 @@ fn constant_occurrences_use_ordinary_storage() {
     }
 }
 
-fn smallest_expand_program() -> Fixture {
+fn min_driven_expand_program() -> Fixture {
     fixture_quote! { physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         l = pipe rename L {a -> a,b -> b};
         r = let rename R {b -> b,c -> c};
         s = let rename S {a -> a,c -> c};
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         checked = let canon semi eager [a,c] candidate,s;
         return checked as answer(a,b,c);
     } structures { providers { directory = ::custom::Directory { reads [exact, range, membership], supports [retain, expand, keys], build inferred }; directory_alias = DirectoryAlias { reads [exact, range, membership], supports [retain, expand, keys], build inferred }; host_scan = ::core::iter::Map<_, _> { reads [], build typed }; vec = ::std::vec::Vec<_> { reads [], build typed, accounting rows }; sort = ::cq_storage::dedup::Sort { reads [distinct, comparator_rows], build inferred, shared }; }
@@ -299,7 +299,7 @@ fn smallest_expand_program() -> Fixture {
         r rows = @vec as ::std::vec::Vec<_>;
         s rows = @vec as ::std::vec::Vec<_>;
         checked rows = @sort as ::cq_storage::dedup::Sort; checked canon = rows;
-        candidate stage = batch 256 expand;
+        candidate vectorize = batch 256 expand;
     } }
 }
 
@@ -315,7 +315,7 @@ fn resident_expand_program() -> Fixture {
         r host scan = @host_scan as ::core::iter::Map<_,_> [];
         r host result(p) = @snapshot as ::custom::Snapshot<_> [x,y] supports [expand];
         p rows = @sort as ::cq_storage::dedup::Sort; p canon = rows;
-        p stage = batch 256 expand;
+        p vectorize = batch 256 expand;
     }}
 }
 
@@ -352,7 +352,7 @@ fn composite_prefix_ranges_support_expansion_and_shared_witnesses() {
             p rows = @sort as ::cq_storage::dedup::Sort; p canon = rows;
             s share = lookup r [x,y] first s force p;
             s repr = tuples witness { r [x,y] at s as ::cq_storage::RunCursor<'_,_> };
-            p stage = batch 256 expand;
+            p vectorize = batch 256 expand;
         }
     };
     let facts = check(&source).unwrap();
@@ -393,7 +393,7 @@ fn expansion_rejects_missing_support_and_wrong_exact_keys() {
         .1
         .structures
         .entries
-        .retain(|entry| !matches!(entry.structure, structures::Structure::Stage { .. }));
+        .retain(|entry| !matches!(entry.structure, structures::Structure::Vectorize { .. }));
     check(&hashed).unwrap();
 
     let mut mismatch = resident_expand_program();
@@ -433,12 +433,12 @@ fn membership_bridge_program() -> Fixture {
 }
 
 #[test]
-fn stages_cross_certified_bitmap_membership_with_recorded_constants() {
+fn vectorization_crosses_certified_bitmap_membership_with_recorded_constants() {
     let mut program = membership_bridge_program();
     program.1.structures.entries.extend([
-        syn::parse_quote!(first stage = batch 256 expand;),
-        syn::parse_quote!(after stage = batch 256 expand;),
-        syn::parse_quote!(last stage = batch 256 expand;),
+        syn::parse_quote!(first vectorize = batch 256 expand;),
+        syn::parse_quote!(after vectorize = batch 256 expand;),
+        syn::parse_quote!(last vectorize = batch 256 expand;),
     ]);
     let facts = check(&program).unwrap();
     assert!(
@@ -454,26 +454,26 @@ fn stages_cross_certified_bitmap_membership_with_recorded_constants() {
         .1
         .structures
         .entries
-        .push(syn::parse_quote!(member stage = batch 256 expand;));
+        .push(syn::parse_quote!(member vectorize = batch 256 expand;));
     assert!(check(&program).is_err());
 }
 
 #[test]
-fn stages_reject_uncertified_payload_probe_bridges() {
+fn vectorization_rejects_uncertified_payload_probe_bridges() {
     let mut program = membership_bridge_program();
     program.1.structures.entries[0] = syn::parse_quote!(
         selected = @hash_index as ::cq_storage::HashIndex<'_,_,_> [b] payload [b] constants {tag = 7};
     );
     check(&program).unwrap();
     program.1.structures.entries.extend([
-        syn::parse_quote!(first stage = batch 256 expand;),
-        syn::parse_quote!(after stage = batch 256 expand;),
+        syn::parse_quote!(first vectorize = batch 256 expand;),
+        syn::parse_quote!(after vectorize = batch 256 expand;),
     ]);
     assert!(check(&program).is_err());
 }
 
 #[test]
-fn stage_membership_bridges_require_proven_constants_and_complete_keys() {
+fn vectorized_membership_bridges_require_proven_constants_and_complete_keys() {
     for entry in [
         syn::parse_quote!(selected = @adaptive_keyset as ::cq_storage::AdaptiveKeySet<_,::cq_storage::I64Codec,64> [b] membership payload [b] constants {tag = 8};),
         syn::parse_quote!(selected = @adaptive_keyset as ::cq_storage::AdaptiveKeySet<_,::cq_storage::I64Codec,64> [b] membership payload [b] constants {};),
@@ -482,15 +482,15 @@ fn stage_membership_bridges_require_proven_constants_and_complete_keys() {
         let mut program = membership_bridge_program();
         program.1.structures.entries[0] = entry;
         program.1.structures.entries.extend([
-            syn::parse_quote!(first stage = batch 256 expand;),
-            syn::parse_quote!(after stage = batch 256 expand;),
+            syn::parse_quote!(first vectorize = batch 256 expand;),
+            syn::parse_quote!(after vectorize = batch 256 expand;),
         ]);
         assert!(check(&program).is_err());
     }
 }
 
-fn smallest_shared_prefixes() -> Fixture {
-    let mut program = smallest_expand_program();
+fn min_driven_shared_prefixes() -> Fixture {
+    let mut program = min_driven_expand_program();
     program
         .0
         .program
@@ -502,7 +502,7 @@ fn smallest_shared_prefixes() -> Fixture {
         .definitions
         .insert(4, syn::parse_quote!(pre_s = pipe semi eager [a] pre_r,s;));
     program.0.program.definitions[5] =
-        syn::parse_quote!(candidate = pipe probe smallest [b] pre_s,r;);
+        syn::parse_quote!(candidate = pipe probe min_driven [b] pre_s,r;);
     program.1.structures.entries.extend([
         syn::parse_quote!(pre_r share = lookup r [b] first pre_r force candidate;),
         syn::parse_quote!(pre_s share = lookup s [a] first pre_s force candidate;),
@@ -513,8 +513,8 @@ fn smallest_shared_prefixes() -> Fixture {
 }
 
 #[test]
-fn smallest_force_consumes_two_independent_directory_witnesses() {
-    let program = smallest_shared_prefixes();
+fn min_driven_force_consumes_two_independent_directory_witnesses() {
+    let program = min_driven_shared_prefixes();
     let facts = check(&program).unwrap();
     assert_eq!(facts.witnesses.len(), 2);
     assert_eq!(facts.shares["pre_r"].force, "candidate");
@@ -526,8 +526,8 @@ fn smallest_force_consumes_two_independent_directory_witnesses() {
 }
 
 #[test]
-fn smallest_prefix_witness_requires_preserving_chain_and_no_escape() {
-    let mut escaped = smallest_shared_prefixes();
+fn min_driven_prefix_witness_requires_preserving_chain_and_no_escape() {
+    let mut escaped = min_driven_shared_prefixes();
     escaped.0.program.definitions[4].canon = Some(Default::default());
     escaped.0.program.definitions[4].mode = syn::parse_quote!(let);
     escaped.1.structures.entries.extend([
@@ -536,19 +536,19 @@ fn smallest_prefix_witness_requires_preserving_chain_and_no_escape() {
     ]);
     assert!(check(&escaped).is_err());
 
-    let mut changed = smallest_shared_prefixes();
+    let mut changed = min_driven_shared_prefixes();
     changed.0.program.definitions[4] = syn::parse_quote!(pre_s = pipe semi eager [a] l,s;);
     assert!(check(&changed).is_err());
 
-    let mut mismatch = smallest_shared_prefixes();
+    let mut mismatch = min_driven_shared_prefixes();
     let entry = mismatch.1.structures.entries.last_mut().unwrap();
     *entry = syn::parse_quote!(pre_s repr = tuples witness { r [b] at pre_s as ::cq_storage::RunCursor<'_, _> };);
     assert!(check(&mismatch).is_err());
 }
 
 #[test]
-fn smallest_expansion_requires_support_on_both_selected_candidates() {
-    let source = smallest_expand_program();
+fn min_driven_expansion_requires_support_on_both_selected_candidates() {
+    let source = min_driven_expand_program();
     let facts = check(&source).unwrap();
     assert_eq!(facts.stages["candidate"], 256);
     assert!(facts.expands.contains("candidate"));
@@ -574,7 +574,7 @@ fn smallest_expansion_requires_support_on_both_selected_candidates() {
 }
 
 #[test]
-fn smallest_expansion_rejects_missing_or_misshaped_candidate_facts() {
+fn min_driven_expansion_rejects_missing_or_misshaped_candidate_facts() {
     for (index, entry) in [
         (
             0,
@@ -589,33 +589,33 @@ fn smallest_expansion_rejects_missing_or_misshaped_candidate_facts() {
             syn::parse_quote!(s = @directory as ::custom::Directory [a] supports [expand];),
         ),
     ] {
-        let mut missing = smallest_expand_program();
+        let mut missing = min_driven_expand_program();
         missing.1.structures.entries[index] = entry;
         assert!(check(&missing).is_err());
     }
-    let mut missing = smallest_expand_program();
+    let mut missing = min_driven_expand_program();
     missing.1.structures.entries.remove(1);
     assert!(check(&missing).is_err());
-    // Without Smallest, the prefix is not a payload cursor over all built levels.
-    let mut ordinary = smallest_expand_program();
+    // Without MinDriven, the prefix is not a payload cursor over all built levels.
+    let mut ordinary = min_driven_expand_program();
     ordinary.0.program.definitions[3] = syn::parse_quote!(candidate = pipe probe first [b] l,r;);
     assert!(check(&ordinary).is_err());
-    let mut force = smallest_expand_program();
+    let mut force = min_driven_expand_program();
     force.0.program.definitions[4] =
         syn::parse_quote!(checked = let canon probe first [a,c] candidate,s;);
     force
         .1
         .structures
         .entries
-        .push(syn::parse_quote!(checked stage = batch 256 expand;));
+        .push(syn::parse_quote!(checked vectorize = batch 256 expand;));
     assert!(check(&force).is_err());
-    let mut second = smallest_expand_program();
+    let mut second = min_driven_expand_program();
     second.1.structures.entries.pop();
     second
         .1
         .structures
         .entries
-        .push(syn::parse_quote!(checked stage = batch 256 expand;));
+        .push(syn::parse_quote!(checked vectorize = batch 256 expand;));
     assert!(check(&second).is_err());
 }
 
@@ -805,15 +805,15 @@ fn payload_probes_must_cover_every_built_key_level() {
 }
 
 #[test]
-fn representation_and_stage_entries_round_trip() {
+fn representation_and_vectorization_entries_round_trip() {
     for text in [
         "r repr = tuples;",
         "r repr = positions { H lineage { a -> c }, J lineage { b -> d } } owned [x, y];",
-        "r stage = batch 128;",
+        "r vectorize = batch 128;",
         "s share = lookup b [x] first s force p;",
         "s repr = tuples witness { b [x] at s as ::cq_storage::RunCursor<'_, _> };",
         "s repr = positions { L lineage { x -> a } } owned [] witness { b [x] at s as Cursor };",
-        "p stage = batch 32 expand;",
+        "p vectorize = batch 32 expand;",
     ] {
         let entry: structures::Entry = syn::parse_str(text).unwrap();
         assert_eq!(
@@ -847,7 +847,7 @@ fn representation_and_staging_are_checked_additive_rewrites() {
     target.1.structures.entries.extend([
         syn::parse_quote!(r repr = tuples;),
         syn::parse_quote!(out repr = positions { R lineage { x -> a, y -> b } } owned [z];),
-        syn::parse_quote!(s stage = batch 128;),
+        syn::parse_quote!(s vectorize = batch 128;),
     ]);
     check_rewrite(&source, &target).unwrap();
     let facts = check(&target).unwrap();
@@ -878,11 +878,11 @@ fn representation_rejects_uncovered_noncomputed_and_forged_columns() {
 }
 
 #[test]
-fn stages_reject_unsupported_adapters_cursor_producers_and_zero_batches() {
+fn vectorization_rejects_unsupported_adapters_cursor_producers_and_zero_batches() {
     for entry in [
-        syn::parse_quote!(b stage = batch 16;),
-        syn::parse_quote!(out stage = batch 16;),
-        syn::parse_quote!(r stage = batch 0;),
+        syn::parse_quote!(b vectorize = batch 16;),
+        syn::parse_quote!(out vectorize = batch 16;),
+        syn::parse_quote!(r vectorize = batch 0;),
     ] {
         let mut program = represented_program();
         program.1.structures.entries.push(entry);
@@ -893,7 +893,7 @@ fn stages_reject_unsupported_adapters_cursor_producers_and_zero_batches() {
         .1
         .structures
         .entries
-        .push(syn::parse_quote!(j stage = batch 16;));
+        .push(syn::parse_quote!(j vectorize = batch 16;));
     assert!(check(&cursor).is_err());
 
     let mut guard = represented_program();
@@ -902,20 +902,20 @@ fn stages_reject_unsupported_adapters_cursor_producers_and_zero_batches() {
         .1
         .structures
         .entries
-        .push(syn::parse_quote!(s stage = batch 16;));
+        .push(syn::parse_quote!(s vectorize = batch 16;));
     assert!(check(&guard).is_err());
 }
 
 #[test]
-fn representation_and_stage_decisions_are_unique_per_result() {
+fn representation_and_vectorization_decisions_are_unique_per_result() {
     for entries in [
         vec![
             syn::parse_quote!(r repr = tuples;),
             syn::parse_quote!(r repr = tuples;),
         ],
         vec![
-            syn::parse_quote!(s stage = batch 16;),
-            syn::parse_quote!(s stage = batch 32;),
+            syn::parse_quote!(s vectorize = batch 16;),
+            syn::parse_quote!(s vectorize = batch 32;),
         ],
     ] {
         let mut program = represented_program();
@@ -936,14 +936,14 @@ fn joined_representations_carry_both_bases_without_relaxing_read_lineage() {
 }
 
 #[test]
-fn stages_accept_relational_constraints_multiple_boundaries_and_retained_producers() {
+fn vectorization_accepts_relational_constraints_multiple_boundaries_and_retained_producers() {
     let mut program = represented_program();
     program.0.program.definitions[1] = syn::parse_quote!(
         s = pipe select r if (x >= 0);
     );
     program.1.structures.entries.extend([
-        syn::parse_quote!(r stage = batch 8;),
-        syn::parse_quote!(s stage = batch 16;),
+        syn::parse_quote!(r vectorize = batch 8;),
+        syn::parse_quote!(s vectorize = batch 16;),
     ]);
     check(&program).unwrap();
 
@@ -951,11 +951,11 @@ fn stages_accept_relational_constraints_multiple_boundaries_and_retained_produce
         .1
         .structures
         .entries
-        .retain(|entry| !matches!(entry.structure, structures::Structure::Stage { .. }));
+        .retain(|entry| !matches!(entry.structure, structures::Structure::Vectorize { .. }));
     program.0.program.definitions[2].mode = syn::parse_quote!(let);
     program.1.structures.entries.extend([
         syn::parse_quote!(b rows = @vec as ::std::vec::Vec<_>;),
-        syn::parse_quote!(out stage = batch 16;),
+        syn::parse_quote!(out vectorize = batch 16;),
     ]);
     check(&program).unwrap();
 }
@@ -1010,7 +1010,7 @@ fn lookup_sharing_witness_and_expansion_are_additive() {
         .1
         .structures
         .entries
-        .push(syn::parse_quote!(p stage = batch 32 expand;));
+        .push(syn::parse_quote!(p vectorize = batch 32 expand;));
     let facts = check(&target).unwrap();
     assert_eq!(facts.shares["s"].force, "p");
     assert!(facts.witnesses.contains_key("s"));
@@ -1041,7 +1041,7 @@ fn retained_snapshot_witness_requires_identical_provider_and_key() {
         p rows = @sort as ::cq_storage::dedup::Sort; p canon = rows;
         s share = lookup b [x] first s force p;
         s repr = tuples witness { b [x] at s as ::cq_storage::RunCursor<'_,_> };
-        p stage = batch 256 expand;
+        p vectorize = batch 256 expand;
     } };
     let facts = check(&program).unwrap();
     assert!(facts.witnesses.contains_key("s"));
@@ -1107,12 +1107,12 @@ fn retain_does_not_imply_expand() {
         syn::parse_quote!(b = @cursor_alias as CursorAlias<_,_> [x] supports [retain];);
     p.1.structures
         .entries
-        .push(syn::parse_quote!(p stage = batch 16 expand;));
+        .push(syn::parse_quote!(p vectorize = batch 16 expand;));
     assert!(check(&p).is_err());
 }
 
 #[test]
-fn expand_cannot_stage_across_bind() {
+fn expand_cannot_vectorize_across_bind() {
     let mut p = shared_program();
     p.0.program
         .definitions
@@ -1120,8 +1120,8 @@ fn expand_cannot_stage_across_bind() {
     p.0.program.returned = syn::parse_quote!(q);
     p.0.program.head = syn::parse_quote!(answer(x, y, z));
     p.1.structures.entries.extend([
-        syn::parse_quote!(p stage = batch 16 expand;),
-        syn::parse_quote!(q stage = batch 16;),
+        syn::parse_quote!(p vectorize = batch 16 expand;),
+        syn::parse_quote!(q vectorize = batch 16;),
     ]);
     assert!(check(&p).is_err());
 }
@@ -1396,7 +1396,7 @@ fn join_filter_uses_declared_keys_and_preserves_scalar_and_totality_proofs() {
 #[test]
 fn candidate_support_is_independent_of_complete_payload_selection() {
     use structures::ProviderCapability::Expand;
-    let mut source = smallest_shared_prefixes();
+    let mut source = min_driven_shared_prefixes();
     source.1.structures.entries.push(syn::parse_quote!(
         r = @payload_alias as PayloadAlias [b];
     ));

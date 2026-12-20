@@ -49,18 +49,18 @@ impl Parse for Advice {
                 }
             }
             "output" => Self::Output(arguments.parse()?),
-            "witness_serial" => {
+            "exists_early_exit" => {
                 let name = arguments.parse()?;
                 arguments.parse::<Token![,]>()?;
-                Self::WitnessSerial {
+                Self::ExistsEarlyExit {
                     name,
                     window: arguments.parse::<LitInt>()?.base10_parse()?,
                 }
             }
-            "witness_cut" => {
+            "exists_materialize_parent" => {
                 let name = arguments.parse()?;
                 arguments.parse::<Token![,]>()?;
-                Self::WitnessCut {
+                Self::ExistsMaterializeParent {
                     name,
                     producer: arguments.parse()?,
                 }
@@ -117,11 +117,13 @@ impl ToTokens for Advice {
                 quote!(#kind(#name, #n #items))
             }
             Self::Output(protocol) => quote!(output(#protocol)),
-            Self::WitnessSerial { name, window } => {
+            Self::ExistsEarlyExit { name, window } => {
                 let window = LitInt::new(&window.to_string(), name.span());
-                quote!(witness_serial(#name, #window))
+                quote!(exists_early_exit(#name, #window))
             }
-            Self::WitnessCut { name, producer } => quote!(witness_cut(#name, #producer)),
+            Self::ExistsMaterializeParent { name, producer } => {
+                quote!(exists_materialize_parent(#name, #producer))
+            }
             Self::Grade {
                 name,
                 level,
@@ -146,8 +148,8 @@ mod tests {
             "partition(result, 256, items 4)",
             "segment(result, 1024, items 4)",
             "output(reserve)",
-            "witness_serial(member, 8)",
-            "witness_cut(member, parents)",
+            "exists_early_exit(member, 8)",
+            "exists_materialize_parent(member, parents)",
             "grade(target, result at host.device)",
             "evidence from authored(\"advice parser fixture\") { count R = 42; }",
             "key_partition(grouped, published, [region, year], 8)",

@@ -14,14 +14,14 @@
 //! Operator ::= Unit | Rename | Select | Point | Bounded | Bind | Guard | Project | Group
 //!            | ("probe" | "merge" | "semi" | "anti") [Choice] "[" Ident,* "]" Ident "," Ident
 //!            | "union" ["any" | "all"] ["fused"] Ident,+ [BlockOrigin]
-//! Choice ::= "first" | "smallest" | "eager" | "lazy"
+//! Choice ::= "first" | "min_driven" | "eager" | "lazy"
 //! ```
 //!
 //! Point ::= "point" Select; Bounded ::= "@" DemandName BoundedJoin
 //! Captures (`cq_syntax::Captures`, A-Capture) are carried unchanged from RA.
 //! Unit, Rename, Select, Bind, Guard, Project and Group are shared syntax.
 //! The parser accepts any Choice on any keyed operator; `contract::check`
-//! requires `probe` first/smallest, `semi`/`anti` eager/lazy, and `merge` no
+//! requires `probe` first/min_driven, `semi`/`anti` eager/lazy, and `merge` no
 //! choice with a nonempty key. Erasure drops probe/merge/semi keys; the keyed
 //! execution equals erasure only under PH-H-Keys (key set = common heading).
 //! Rust expressions are opaque, pure and total by premise. Their unchanged
@@ -34,7 +34,7 @@
 //! `cq-syntax`.
 
 //! Physical records union canon/plain, test witnesses any/all, fused/retained prefix use, and anti eager/lazy.
-//! Defaults preserve written arm order, hoist Rust-free arms, stop test union at a witness, canon binding union, and fuse per-row Rust arms.
+//! Defaults preserve written arm order, decorrelate Rust-free arms, stop test union at a witness, canon binding union, and fuse per-row Rust arms.
 //! Plain union defers dedup to a recorded final boundary.
 //!
 //! Core blocks denote finite sets (`denotation.tex`; a panic violates the totality premise and aborts, it is not a value): `{ B1 } | { B2 }` unions projected
@@ -64,7 +64,7 @@ pub mod kw {
     syn::custom_keyword!(point);
     syn::custom_keyword!(exists);
     syn::custom_keyword!(first);
-    syn::custom_keyword!(smallest);
+    syn::custom_keyword!(min_driven);
     syn::custom_keyword!(eager);
     syn::custom_keyword!(lazy);
     syn::custom_keyword!(any);
@@ -360,8 +360,8 @@ pub struct Keyed {
 pub enum Choice {
     #[parse(peek = kw::first)]
     First(kw::first),
-    #[parse(peek = kw::smallest)]
-    Smallest(kw::smallest),
+    #[parse(peek = kw::min_driven)]
+    MinDriven(kw::min_driven),
     #[parse(peek = kw::eager)]
     Eager(kw::eager),
     #[parse(peek = kw::lazy)]
@@ -370,7 +370,7 @@ pub enum Choice {
 
 fn parse_choice(input: syn::parse::ParseStream<'_>) -> syn::Result<Option<Choice>> {
     if input.peek(kw::first)
-        || input.peek(kw::smallest)
+        || input.peek(kw::min_driven)
         || input.peek(kw::eager)
         || input.peek(kw::lazy)
     {
@@ -804,7 +804,7 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
             | Operator::Anti(_, k) => {
                 let valid = match &definition.operator {
                     Operator::Probe(..) => {
-                        matches!(k.choice, Some(Choice::First(_) | Choice::Smallest(_)))
+                        matches!(k.choice, Some(Choice::First(_) | Choice::MinDriven(_)))
                     }
                     Operator::Semi(..) | Operator::Anti(..) => {
                         matches!(k.choice, Some(Choice::Eager(_) | Choice::Lazy(_)))
@@ -815,7 +815,7 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
                 if !valid {
                     return error(
                         k,
-                        "probe requires first/smallest; semi requires eager/lazy; merge requires a nonempty ordered key",
+                        "probe requires first/min_driven; semi requires eager/lazy; merge requires a nonempty ordered key",
                     );
                 }
                 let left = of(&k.left)?;
@@ -1182,12 +1182,12 @@ fn analyze(module: &Program) -> syn::Result<Analysis> {
         }
     }
     for (position, definition) in program.definitions.iter().enumerate() {
-        if matches!(&definition.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::Smallest(_))))
+        if matches!(&definition.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::MinDriven(_))))
             && intersection(&program.definitions[position..], &analysis).is_none()
         {
             return error(
                 &definition.name,
-                "smallest requires an admissible adjacent intersection of at least two providers",
+                "min_driven requires an admissible adjacent intersection of at least two providers",
             );
         }
         if let Operator::Semi(_, k) | Operator::Anti(_, k) = &definition.operator {
@@ -1306,7 +1306,7 @@ pub fn ordinals(analysis: &Analysis, result: &str, columns: &[String]) -> Vec<us
         .collect()
 }
 
-/// The two-provider instance of the public smallest-intersection law.
+/// The two-provider instance of the public min_driven-intersection law.
 /// One pipe probe introduces one column and the next probe/semi checks it.
 pub fn binary_intersection<'a>(
     first: &'a Definition,
@@ -1335,7 +1335,7 @@ pub fn intersection_extension<'a>(
     intersection_extension_impl(first, previous, next, analysis, false)
 }
 
-/// Formal rule PH-KeyProjection: A smallest membership side may retain its
+/// Formal rule PH-KeyProjection: A min-driven membership side may retain its
 /// exact join-key projection without changing the later full occurrence read.
 pub fn intersection_key_projection(
     first: &Definition,
@@ -1404,7 +1404,7 @@ pub struct Intersection<'a> {
     pub column: String,
 }
 
-/// Formal rule PH-Smallest: Enumerate a minimum-size candidate set and test
+/// Formal rule PH-MinDriven: Enumerate a minimum-size candidate set and test
 /// all remaining providers; every prefix is nonempty and binds the same column.
 pub fn intersection<'a>(
     definitions: &'a [Definition],
@@ -1423,7 +1423,7 @@ pub fn intersection<'a>(
     Some(Intersection { keys, column })
 }
 
-/// Candidate prefixes for a recorded smallest intersection.
+/// Candidate prefixes for a recorded min-driven intersection.
 #[derive(Clone, Debug)]
 pub struct CandidatePrefixes<'a> {
     pub reader: &'a Ident,
@@ -1431,13 +1431,13 @@ pub struct CandidatePrefixes<'a> {
     pub sides: Vec<(String, Vec<String>)>,
 }
 
-/// Read the smallest decisions of a checked Physical program in definition order.
+/// Read the min-driven decisions of a checked Physical program in definition order.
 pub fn candidate_prefixes<'a>(
     program: &'a Program,
     analysis: &Analysis,
 ) -> Vec<CandidatePrefixes<'a>> {
     program.program.definitions.iter().enumerate().filter_map(|(position, first)| {
-        if !matches!(&first.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::Smallest(_)))) {
+        if !matches!(&first.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::MinDriven(_)))) {
             return None;
         }
         let Intersection { keys, column } =
@@ -1692,7 +1692,7 @@ fn combined_key((left, right): (&[String], &[String])) -> Vec<String> {
 /// Definitions may commute in dependency order. Rust expressions retain their
 /// payload and free-variable dependencies, without additional ordering barriers.
 /// PH-KeyProjection additionally permits a private retained key view on a
-/// smallest membership edge; erasing that view restores the exact named graph.
+/// min-driven membership edge; erasing that view restores the exact named graph.
 /// PH-ConstantGuard permits a private literal-column rename/select/project
 /// expansion; erasure restores the original occurrence's literal restrictions.
 pub fn check_rewrite(source: &Program, target: &Program) -> syn::Result<()> {
@@ -1814,7 +1814,7 @@ pub fn check_rewrite(source: &Program, target: &Program) -> syn::Result<()> {
     }
     for (position, definition) in target.program.definitions.iter().enumerate() {
         if !matches!(&definition.operator, Operator::Probe(_, key)
-            if matches!(key.choice, Some(Choice::Smallest(_))))
+            if matches!(key.choice, Some(Choice::MinDriven(_))))
         {
             continue;
         }

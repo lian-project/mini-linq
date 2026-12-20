@@ -32,11 +32,11 @@ pub enum Partition {
     /// Large domains use ordinary root tiles. A nonempty one-tile chain can
     /// distribute the positions of its recorded child level across blocks.
     Fanout { rows: usize },
-    /// GPU-RootSpread: root tiles of `clamp(ceil(domain / resident), 1, max_rows)`
+    /// GPU-DynamicRootTiles: root tiles of `clamp(ceil(domain / resident), 1, max_rows)`
     /// rows, `resident` the recorded launch preparation's block capacity. The
     /// resulting tile count caps the grid except when root sharing is recorded.
     /// `max_rows` is the declared tile, else one block pass of source rows.
-    Spread {
+    DynamicTiles {
         max_rows: usize,
     },
 }
@@ -167,7 +167,7 @@ pub struct KeyFactorization {
 pub struct RootUnits {
     /// GPU-KeyFactorization: one unit per key group instead of one per row.
     pub factor: Option<KeyFactorization>,
-    /// GPU-RootSelect: a select launch first keeps the root positions whose
+    /// GPU-CompactRoots: a compaction launch first keeps the root positions whose
     /// first lookup has a match (of a factored root, each group's first row
     /// only); the dispatch reads those positions.
     pub select: bool,
@@ -224,7 +224,7 @@ pub enum Share {
     ResumePasses { slots: usize, min_chunks: usize, passes: u32 },
 }
 
-/// Pool slots for published expansions under `Spread`.
+/// Pool slots for published expansions under `DynamicTiles`.
 pub const SHARE_SLOTS: usize = 256;
 /// An expansion with more child batches left than this is published, and only
 /// while blocks wait with nothing to steal. A bound of 32 left ranges no block
@@ -381,8 +381,8 @@ pub(crate) fn derive(
                 if chains.len() == 1
                     && Some(name) != final_name.as_ref()
                     && !host_references.contains(name)
-                    // A witness cut publishes flat parent rows (BE-WitnessCut).
-                    && !analysis.witness_cut_publications.contains_key(name)
+                    // A witness parent materialization publishes flat parent rows (BE-ExistsMaterializeParent).
+                    && !analysis.exists_materialize_parent_publications.contains_key(name)
                     && analysis.results.get(name).is_some_and(|result| {
                         !structure_analysis.built.contains_key(result)
                             && !host_results.contains(result)
@@ -433,7 +433,7 @@ pub(crate) fn derive(
                 })
                 .collect();
             let width = dispatch.parts.unwrap_or(machine.block_threads as usize);
-            if (refinement.roots != Roots::Spread || !fold_free(&execution))
+            if (refinement.roots != Roots::DynamicTiles || !fold_free(&execution))
                 && underfilled_expansion(&execution, &chains, analysis, width)
             {
                 execution.partition = Partition::Fanout { rows: width };
@@ -453,8 +453,8 @@ pub(crate) fn derive(
                 execution.partition = Partition::One { max_rows };
             }
         }
-        if let Some(max_rows) = spread_rows(refinement, &execution, dispatch.parts) {
-            execution.partition = Partition::Spread { max_rows };
+        if let Some(max_rows) = dynamic_tile_bound(refinement, &execution, dispatch.parts) {
+            execution.partition = Partition::DynamicTiles { max_rows };
             execution.share = shared_expansions(&execution);
         }
         execution.meta = resident_meta(&execution);
@@ -463,12 +463,12 @@ pub(crate) fn derive(
     Ok(executions)
 }
 
-/// Formal rule GPU-RootSpread: under `roots spread`, a fold-free dispatch with
-/// a publication records `Spread`, bounded by its declared distributed tile or
+/// Formal rule GPU-DynamicRootTiles: under `roots spread`, a fold-free dispatch with
+/// a publication records `DynamicTiles`, bounded by its declared distributed tile or
 /// else one block pass of its widest source strip. Folds keep their declared
 /// partition, because block-local fold scopes depend on the root tile.
-fn spread_rows(refinement: &crate::Program, execution: &Execution, parts: Option<usize>) -> Option<usize> {
-    (refinement.roots == Roots::Spread
+fn dynamic_tile_bound(refinement: &crate::Program, execution: &Execution, parts: Option<usize>) -> Option<usize> {
+    (refinement.roots == Roots::DynamicTiles
         && !execution.chains.is_empty()
         && fold_free(execution))
         .then(|| {
@@ -551,21 +551,21 @@ fn fold_free(execution: &Execution) -> bool {
             .all(|strip| strip.fold.is_none())
 }
 
-fn expanding_spread(execution: &Execution) -> bool {
+fn expands_dynamic_tiles(execution: &Execution) -> bool {
     matches!(
         (&execution.partition, execution.chains.as_slice()),
-        (Partition::Spread { .. }, [chain]) if chain.strips.len() >= 2
+        (Partition::DynamicTiles { .. }, [chain]) if chain.strips.len() >= 2
     )
 }
 
-/// Formal rule GPU-WorkSharing: a spread single-chain dispatch that expands
+/// Formal rule GPU-WorkSharing: a dynamically tiled single-chain dispatch that expands
 /// at least once may hand any expansion's child batches to other blocks. A
 /// block whose expansion holds more than `min_chunks` batches publishes the
 /// expansion's block state (parents, range begins, offsets) to one of `slots`
 /// pool slots; every batch is claimed exactly once, by the owner or by an idle
 /// block that copied the state, so the published multiset is unchanged.
 fn shared_expansions(execution: &Execution) -> Share {
-    if expanding_spread(execution) {
+    if expands_dynamic_tiles(execution) {
         Share::Expansions { slots: SHARE_SLOTS, min_chunks: SHARE_MIN_CHUNKS }
     } else {
         Share::None
@@ -799,15 +799,15 @@ fn resident_raw_terminal<'a>(
 /// a raw terminal append only when no subsequent Sequence operation needs
 /// its length, offsets, or partial folds. Intermediate stores stay private.
 /// Caller-owned output cannot replay an incomplete witness attempt.
-/// A witness cut without a host bound may overflow on the device and replay
-/// the original terminal, which a mutated head cursor cannot (BE-WitnessCut);
+/// A witness parent materialization without a host bound may overflow on the device and replay
+/// the original terminal, which a mutated head cursor cannot (BE-ExistsMaterializeParent);
 /// so may a Dynamic witness's ordinal domain (BE-WitnessSchedule).
 fn admits_caller_owned(analysis: &crate::Analysis, index: usize) -> bool {
     use crate::publication::{Granularity, PackedKeys, PublicationStorage};
     analysis
-        .witness_cut_publications
+        .exists_materialize_parent_publications
         .values()
-        .all(|capacity| matches!(capacity, cq_lang_sequence::WitnessCutCapacity::RootBound { .. }))
+        .all(|capacity| matches!(capacity, cq_lang_sequence::ExistsMaterializeParentCapacity::RootBound { .. }))
         && !analysis.witness_schedules.values().any(dynamic)
         && resident_raw_terminal(analysis, index).is_some_and(|record| {
             matches!(&record.storage,
@@ -834,13 +834,13 @@ pub fn request_caller_owned(program: &Program, analysis: &mut crate::Analysis) -
 }
 
 /// Formal rule GPU-ResumePasses: a resident raw terminal with a single
-/// expanding, fold-free spread chain can publish its unfinished intervals
+/// expanding, fold-free dynamically tiledchain can publish its unfinished intervals
 /// in one launch and resume them before the same arena attempt completes.
 fn admits_resume_passes(analysis: &crate::Analysis, index: usize) -> bool {
     let execution = &analysis.launches[index];
     resident_raw_terminal(analysis, index).is_some()
-        && analysis.refinement.roots == Roots::Spread
-        && expanding_spread(execution)
+        && analysis.refinement.roots == Roots::DynamicTiles
+        && expands_dynamic_tiles(execution)
         && fold_free(execution)
 }
 
@@ -861,7 +861,7 @@ pub fn request_resume_passes(program: &Program, analysis: &mut crate::Analysis, 
     let Some(index) = index else {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
-            "GPU-ResumePasses requires a resident raw arena terminal with a single expanding, fold-free spread chain and the standard expansion pool",
+            "GPU-ResumePasses requires a resident raw arena terminal with a single expanding, fold-free dynamically tiledchain and the standard expansion pool",
         ));
     };
     analysis.launches[index].share =
@@ -870,8 +870,8 @@ pub fn request_resume_passes(program: &Program, analysis: &mut crate::Analysis, 
 }
 
 /// GPU-Launch: what a launch's recorded balance must satisfy whatever
-/// selected it. Root units divide one chain; a select needs the spread
-/// root it resizes; a factored root has disjoint, nonempty keys and payload
+/// selected it. Root units divide one chain; compaction requires
+/// dynamic root tiles; a factored root has disjoint, nonempty keys and payload
 /// and carries its group interval in a payload column. A launch fills at
 /// most one output list: a product root's, or that of one chain's last
 /// expansion. A level balance takes the first of several expansions of a
@@ -885,8 +885,8 @@ fn balance(execution: &Execution) -> Result<(), &'static str> {
         if (factor.is_some() || *select) && execution.chains.len() != 1 {
             return Err("root units divide a single chain");
         }
-        if *select && !matches!(execution.partition, Partition::Spread { .. }) {
-            return Err("GPU-RootSelect requires a spread root");
+        if *select && !matches!(execution.partition, Partition::DynamicTiles { .. }) {
+            return Err("GPU-CompactRoots requires dynamic root tiles");
         }
         if let Some(KeyFactorization { keys, payload, group, balance_output }) = factor {
             let distinct: std::collections::BTreeSet<&String> = keys.iter().chain(payload).collect();
@@ -1027,18 +1027,18 @@ pub fn check(program: &Program, analysis: &crate::Analysis) -> syn::Result<()> {
                 "synchronization contradicts the recorded publication",
             ));
         }
-        // Explicit roots policy fixes spread geometry, independent of estimates.
-        let spreads = analysis.refinement.roots == Roots::Spread
+        // Explicit roots policy fixes dynamic root tile geometry, independent of estimates.
+        let tile_roots_dynamically = analysis.refinement.roots == Roots::DynamicTiles
             && !execution.chains.is_empty()
             && fold_free(execution);
         let partition = match &execution.partition {
-            Partition::Spread { max_rows } =>
-                spreads && *max_rows > 0 && dispatch.parts.is_none_or(|parts| parts == *max_rows),
+            Partition::DynamicTiles { max_rows } =>
+                tile_roots_dynamically && *max_rows > 0 && dispatch.parts.is_none_or(|parts| parts == *max_rows),
             Partition::Fanout { rows } =>
-                !spreads && *rows > 0 && dispatch.parts.is_none_or(|parts| parts == *rows),
-            Partition::Tiles { rows } => !spreads && dispatch.parts.is_none_or(|parts| parts == *rows),
+                !tile_roots_dynamically && *rows > 0 && dispatch.parts.is_none_or(|parts| parts == *rows),
+            Partition::Tiles { rows } => !tile_roots_dynamically && dispatch.parts.is_none_or(|parts| parts == *rows),
             Partition::One { max_rows } =>
-                !spreads && dispatch.parts.is_none() && *max_rows <= execution.block_threads,
+                !tile_roots_dynamically && dispatch.parts.is_none() && *max_rows <= execution.block_threads,
         };
         if !partition {
             return Err(error(
@@ -1047,15 +1047,15 @@ pub fn check(program: &Program, analysis: &crate::Analysis) -> syn::Result<()> {
         }
         balance(execution).map_err(|message| error(message))?;
         // GPU-WorkSharing: sharing is optional; when recorded, the dispatch
-        // is a spread single chain that expands at least once, with between
+        // is a dynamically tiled single chain that expands at least once, with between
         // one and 65,536 pool slots and a u32 batch threshold.
         if let Share::Expansions { slots, min_chunks } = execution.share {
-            if !expanding_spread(execution)
+            if !expands_dynamic_tiles(execution)
                 || !(1..=65_536).contains(&slots)
                 || u32::try_from(min_chunks).is_err()
             {
                 return Err(error(
-                    "expansion sharing requires a spread single-chain dispatch that expands",
+                    "expansion sharing requires a dynamically tiled single-chain dispatch that expands",
                 ));
             }
         }
@@ -1067,7 +1067,7 @@ pub fn check(program: &Program, analysis: &crate::Analysis) -> syn::Result<()> {
                 || passes < 2
             {
                 return Err(error(
-                    "GPU-ResumePasses requires a resident expanding spread arena terminal, a 1024-slot pool, a positive u32 batch threshold and at least two passes",
+                    "GPU-ResumePasses requires a resident expanding dynamically tiledarena terminal, a 1024-slot pool, a positive u32 batch threshold and at least two passes",
                 ));
             }
         }

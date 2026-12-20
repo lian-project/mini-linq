@@ -528,9 +528,9 @@ impl Case {
         self.print_cq()
     }
 
-    /// The written planner consumes the same opaque Rust and explicit
+    /// The source-order planner consumes the same opaque Rust and explicit
     /// relational syntax as every optimized planner.
-    pub fn written_cq(&self) -> String {
+    pub fn source_order_cq(&self) -> String {
         self.print_cq()
     }
 
@@ -3003,7 +3003,7 @@ mod tests {
         for profile in [Profile::quick(), Profile::full(), Profile::gpu()] {
             for seed in 0..256 {
                 let case = generate_with(seed, &profile);
-                assert_eq!(case.written_cq(), case.cq());
+                assert_eq!(case.source_order_cq(), case.cq());
                 let written: cq_lang_cq::Program = syn::parse_str(&case.cq())
                     .unwrap_or_else(|e| panic!("seed {seed}: {e}\n{}", case.cq()));
                 cq_lang_cq::contract::check(&written)

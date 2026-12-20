@@ -23,15 +23,15 @@ pub fn hash(value: i64) -> u64 {
 /// Algorithm 6). Its relative error is about `1.04 / sqrt(M)`; sketches of
 /// one `M` merge by the larger register.
 #[derive(Clone)]
-pub struct Sketch<const M: usize>([u8; M]);
+pub struct HyperLogLog<const M: usize>([u8; M]);
 
-impl<const M: usize> Default for Sketch<M> {
+impl<const M: usize> Default for HyperLogLog<M> {
     fn default() -> Self {
         Self([0; M])
     }
 }
 
-impl<const M: usize> Sketch<M> {
+impl<const M: usize> HyperLogLog<M> {
     const PRECISION: u32 = M.trailing_zeros();
 
     /// Count a value by its hash; whether the sketch changed.
@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn a_sketch_counts_within_its_error() {
         for distinct in [0u64, 1, 7, 100, 5_000, 300_000] {
-            let mut sketch = Sketch::<4096>::default();
+            let mut sketch = HyperLogLog::<4096>::default();
             // Every value three times: repeats do not count.
             for value in (0..distinct).chain(0..distinct).chain(0..distinct) {
                 sketch.insert(hash(value as i64 * 7919 - 13));
@@ -129,9 +129,9 @@ mod tests {
     #[test]
     fn merged_sketches_count_the_union() {
         let (mut left, mut right, mut both) = (
-            Sketch::<256>::default(),
-            Sketch::<256>::default(),
-            Sketch::<256>::default(),
+            HyperLogLog::<256>::default(),
+            HyperLogLog::<256>::default(),
+            HyperLogLog::<256>::default(),
         );
         for value in 0..4_000i64 {
             let target = if value % 2 == 0 {

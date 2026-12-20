@@ -45,7 +45,7 @@ pub fn check_structures(
     _source: &cq_lang_structures::Program,
     analysis: &cq_lang_structures::Analysis,
 ) -> syn::Result<()> {
-    // PH-Smallest is admitted here; GPU-Smallest realization records it or
+    // PH-MinDriven is admitted here; GPU-MinDriven realization records it or
     // rejects it before printing (never as a First probe).
     grouping::check(physical, analysis)?;
     if !analysis.witnesses.is_empty()
@@ -54,7 +54,7 @@ pub fn check_structures(
     {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
-            "T-Gpu: Structures witnesses, staging and join filters are not realized by this target; use supported Sequence scheduling or a native terminal",
+            "T-Gpu: Structures witnesses, vectorization and join filters are not realized by this target; use supported Sequence scheduling or a native terminal",
         ));
     }
     Ok(())

@@ -1,6 +1,6 @@
 //! Runtime laws of the generated radix reads (P4-GPU slice B): formal rules
 //! GPU-RadixEncodedProbe, GPU-RadixCandidates, GPU-RadixSourceBuild and
-//! GPU-Smallest, executed by test kernels that mirror the emitted reads
+//! GPU-MinDriven, executed by test kernels that mirror the emitted reads
 //! (encode once, per-run item intervals, exact distinct counts, first-minimum
 //! choice, membership in every other side). Fixed seeds throughout.
 use std::collections::BTreeSet;
@@ -124,7 +124,7 @@ mod reads {
         }
     }
 
-    /// The emitted smallest probe over `sides <= 3` two-level layouts: exact
+    /// The emitted min-driven probe over `sides <= 3` two-level layouts: exact
     /// distinct candidate counts per side, the first minimum side, then each
     /// of its candidates kept iff every other side holds it.
     #[kernel]
@@ -273,19 +273,19 @@ fn publish_side(pool: &std::sync::Arc<Pool>, side: &SideRows) -> Result<(Side, u
     Ok((Side::publish(&run, packing)?, runs))
 }
 
-struct Smallest {
+struct MinDriven {
     counts: Vec<u64>,
     choices: Vec<u32>,
     found: Vec<u64>,
     output: Vec<i64>,
 }
 
-fn run_smallest(
+fn run_min_driven(
     pool: &std::sync::Arc<Pool>,
     layouts: &[&Side],
     prefixes: &[[i64; 3]],
     stride: usize,
-) -> Result<Smallest> {
+) -> Result<MinDriven> {
     let n = prefixes.len();
     let flat: Vec<i64> = prefixes.iter().flatten().copied().collect();
     let prefixes = Buffer::from_host(pool.clone(), &flat)?;
@@ -317,7 +317,7 @@ fn run_smallest(
         output.ptr(),
         stride as u64,
     )?;
-    Ok(Smallest {
+    Ok(MinDriven {
         counts: counts.to_host()?,
         choices: choices.to_host()?,
         found: found.to_host()?,
@@ -325,12 +325,12 @@ fn run_smallest(
     })
 }
 
-/// Compare one smallest launch with the candidate-set oracle: exact counts
+/// Compare one min-driven launch with the candidate-set oracle: exact counts
 /// per side, first-in-order minimum, chosen side's candidates filtered by
 /// every other side, in the chosen side's enumeration order.
-fn check_smallest(
+fn check_min_driven(
     sides: &[&SideRows],
-    result: &Smallest,
+    result: &MinDriven,
     prefixes: &[[i64; 3]],
     stride: usize,
 ) -> Result {
@@ -372,7 +372,7 @@ fn check_smallest(
         assert_eq!(
             &result.output[probe * stride..probe * stride + expected.len()],
             expected.as_slice(),
-            "smallest answers, probe {probe}"
+            "min-driven answers, probe {probe}"
         );
     }
     Ok(())
@@ -427,8 +427,8 @@ fn distinct_counts_and_enumerates_each_candidate_once_across_runs() -> Result {
     let mut prefixes: Vec<[i64; 3]> = DOMAIN.iter().map(|&p| [p, 0, 0]).collect();
     prefixes.extend(ABSENT.iter().map(|&p| [p, 0, 0]));
     let stride = DOMAIN.len();
-    let result = run_smallest(&pool, &[&layout], &prefixes, stride)?;
-    check_smallest(&[&side], &result, &prefixes, stride)?;
+    let result = run_min_driven(&pool, &[&layout], &prefixes, stride)?;
+    check_min_driven(&[&side], &result, &prefixes, stride)?;
     // Each probe's enumeration is duplicate-free.
     for (probe, &found) in result.found.iter().enumerate() {
         let listed = &result.output[probe * stride..probe * stride + found as usize];
@@ -442,7 +442,7 @@ fn distinct_counts_and_enumerates_each_candidate_once_across_runs() -> Result {
 }
 
 #[test]
-fn random_k_way_smallest_matches_candidate_set_oracle() -> Result {
+fn random_k_way_min_driven_matches_candidate_set_oracle() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     for seed in 0..6_u64 {
         let mut random = Random(0x5eed_1000 + seed);
@@ -457,13 +457,13 @@ fn random_k_way_smallest_matches_candidate_set_oracle() -> Result {
             .collect::<Result<Vec<_>>>()?;
         let prefixes = probe_prefixes(&mut random, 300);
         let stride = DOMAIN.len();
-        let result = run_smallest(
+        let result = run_min_driven(
             &pool,
             &layouts.iter().collect::<Vec<_>>(),
             &prefixes,
             stride,
         )?;
-        check_smallest(
+        check_min_driven(
             &sides.iter().collect::<Vec<_>>(),
             &result,
             &prefixes,
@@ -474,7 +474,7 @@ fn random_k_way_smallest_matches_candidate_set_oracle() -> Result {
 }
 
 #[test]
-fn smallest_counters_cover_ties_empty_and_absent_sides() -> Result {
+fn min_driven_counters_cover_ties_empty_and_absent_sides() -> Result {
     let pool = Pool::new(0, 0, 0)?;
     let tie = SideRows {
         batches: vec![vec![(1, 5), (1, 6), (1, 5), (1, 5)], vec![(1, 6), (2, 9)]],
@@ -494,7 +494,7 @@ fn smallest_counters_cover_ties_empty_and_absent_sides() -> Result {
     let stride = 4;
     // Ties (2 vs 2 distinct candidates despite 5 and 4 occurrences) choose
     // the first side; an absent prefix counts zero and ends the probe.
-    let result = run_smallest(&pool, &[&tie_layout, &same_layout], &prefixes, stride)?;
+    let result = run_min_driven(&pool, &[&tie_layout, &same_layout], &prefixes, stride)?;
     assert_eq!(result.counts[0..2], [2, 2]);
     assert_eq!(result.choices[0], 0);
     assert_eq!(result.found[0], 1);
@@ -502,10 +502,10 @@ fn smallest_counters_cover_ties_empty_and_absent_sides() -> Result {
     assert_eq!(result.counts[3..5], [1, 2]);
     assert_eq!(result.counts[6..8], [0, 0]);
     assert_eq!(result.found[2], 0);
-    check_smallest(&[&tie, &same], &result, &prefixes, stride)?;
+    check_min_driven(&[&tie, &same], &result, &prefixes, stride)?;
     // An empty side is the minimum of every probe (the first, where all
     // three are empty): no answers.
-    let result = run_smallest(
+    let result = run_min_driven(
         &pool,
         &[&tie_layout, &same_layout, &empty_layout],
         &prefixes,
@@ -513,7 +513,7 @@ fn smallest_counters_cover_ties_empty_and_absent_sides() -> Result {
     )?;
     assert_eq!(result.choices, [2, 2, 0, 2]);
     assert!(result.found.iter().all(|&found| found == 0));
-    check_smallest(&[&tie, &same, &empty], &result, &prefixes, stride)?;
+    check_min_driven(&[&tie, &same, &empty], &result, &prefixes, stride)?;
     Ok(())
 }
 

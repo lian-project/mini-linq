@@ -15,9 +15,9 @@ pub mod estimate;
 pub mod inferred;
 pub mod optimizer;
 pub use optimizer::Optimizer;
+pub mod factorized_storage;
 pub mod rank;
 pub mod record;
-pub mod separation;
 pub mod skew;
 pub mod variables;
 

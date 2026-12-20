@@ -114,17 +114,17 @@ fn default_plan_is_output_bounded() {
 }
 
 #[test]
-fn explicit_written_order_rejects_the_disconnected_cross_product() {
-    // Written is exempt from tie-breaking only, not the universal I3 rule:
+fn explicit_source_order_rejects_the_disconnected_cross_product() {
+    // SourceOrder is exempt from tie-breaking only, not the universal I3 rule:
     // the ordering is total and its checkers refuse the schedule.
     let source: cq::Program = syn::parse_str(SOURCE).unwrap();
     let normal = cq::normal::normalize(&source).unwrap();
     let options = cq_order::Options {
-        heuristic: cq_order::Heuristic::Written,
+        heuristic: cq_order::Heuristic::SourceOrder,
         split: cq_order::Split::AtomAtATime,
     };
-    let written = cq_order::compile(&normal, &options).unwrap();
-    assert!(cq_order::check(&normal, &written, &options).is_err());
+    let source_order = cq_order::compile(&normal, &options).unwrap();
+    assert!(cq_order::check(&normal, &source_order, &options).is_err());
     let selectors = [
         syn::parse_quote!(Alloc@0),
         syn::parse_quote!(Alloc@1),

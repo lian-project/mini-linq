@@ -17,7 +17,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 use hashbrown::HashMap;
 
-use super::{Sketch, hash};
+use super::{HyperLogLog, hash};
 
 /// The hash of a key: its cells' hashes in the key's column order, so that
 /// a binder's key and a read's key of the same values hash alike.
@@ -192,8 +192,8 @@ type Paired<K, V> = HashMap<K, V, ahash::RandomState>;
 /// every register change, which answers for any round as well.
 enum Values {
     Exact(Vec<(i64, u32)>),
-    Sketch {
-        registers: Box<Sketch<256>>,
+    HyperLogLog {
+        registers: Box<HyperLogLog<256>>,
         changes: Vec<(u32, u64)>,
     },
 }
@@ -208,16 +208,17 @@ impl Values {
                 values.push((value, round));
                 if values.len() > EXACT {
                     values.sort_unstable_by_key(|held| held.1);
-                    let (mut registers, mut changes) = (Box::<Sketch<256>>::default(), Vec::new());
+                    let (mut registers, mut changes) =
+                        (Box::<HyperLogLog<256>>::default(), Vec::new());
                     for &(value, round) in values.iter() {
                         if registers.insert(hash(value)) {
                             changes.push((round, hash(value)));
                         }
                     }
-                    *self = Self::Sketch { registers, changes };
+                    *self = Self::HyperLogLog { registers, changes };
                 }
             }
-            Self::Sketch { registers, changes } => {
+            Self::HyperLogLog { registers, changes } => {
                 if registers.insert(hash(value)) {
                     changes.push((round, hash(value)));
                 }
@@ -240,9 +241,9 @@ impl Values {
                     push(round, seen as u64 + 1);
                 }
             }
-            Self::Sketch { changes, .. } => {
+            Self::HyperLogLog { changes, .. } => {
                 // Rows arrive in round order, so the changes are in round order.
-                let mut registers = Sketch::<256>::default();
+                let mut registers = HyperLogLog::<256>::default();
                 let mut at = 0;
                 while at < changes.len() {
                     let round = changes[at].0;
@@ -335,7 +336,7 @@ impl Stride {
 
 #[derive(Clone, Copy)]
 enum Role {
-    Sketch {
+    HyperLogLog {
         rows: usize,
         set: usize,
         sketch: usize,
@@ -417,7 +418,7 @@ enum Work {
 /// PS-Admit: the degree statistics of a run, updated by every admitted row.
 pub struct Degrees {
     relations: Vec<Admitted>,
-    sketches: Vec<Sketch<1024>>,
+    sketches: Vec<HyperLogLog<1024>>,
     reads: Vec<Read>,
     counted: Vec<Counted>,
     reached: Vec<Reached>,
@@ -482,8 +483,8 @@ impl Degrees {
                             .entry((relation, selected, set))
                             .or_insert(next);
                         if sketch == next {
-                            plan.sketches.push(Sketch::default());
-                            plan.relations[relation].roles.push(Role::Sketch {
+                            plan.sketches.push(HyperLogLog::default());
+                            plan.relations[relation].roles.push(Role::HyperLogLog {
                                 rows: selected,
                                 set,
                                 sketch,
@@ -707,7 +708,7 @@ impl Degrees {
         );
         for role in &admitted.roles {
             match *role {
-                Role::Sketch { rows, set, sketch } => {
+                Role::HyperLogLog { rows, set, sketch } => {
                     if passed[rows] {
                         sketches[sketch].insert(of_set(cells, &sets[set]));
                     }
@@ -970,7 +971,7 @@ impl Degrees {
 
 struct Plan {
     relations: Vec<Admitted>,
-    sketches: Vec<Sketch<1024>>,
+    sketches: Vec<HyperLogLog<1024>>,
     reads: Vec<Read>,
     counted: Vec<Counted>,
     reached: Vec<Reached>,

@@ -18,9 +18,9 @@ pub struct PlanOptions {
     pub reduce: Vec<(cq_order::OrderAtom, cq_order::OrderAtom)>,
     /// `(target, support)` atom selectors whose PartialReducer reduction is dropped.
     pub skip: Vec<(cq_order::OrderAtom, cq_order::OrderAtom)>,
-    /// `known(Rel@i at k)`: request a ready boundary after positive read k;
-    /// I2 drains the negation earlier when ready (transported by Datalog Fork).
-    pub known: Vec<cq_order::Known>,
+    /// `antijoin(Rel@i at k)`: request a ready boundary after positive read k;
+    /// I2 places the negation earlier when ready (transported by Datalog Fork).
+    pub antijoin: Vec<cq_order::Antijoin>,
     /// `ordering(seed = .., delta = .., driver = .., permutation = [..], shared_demand = ..)`:
     /// upstream ordering inputs recorded unchanged in VO; no ordering choice reads them.
     pub ordering: Option<vo::ordering::OrderingFacts>,
@@ -70,34 +70,34 @@ impl Parse for PlanOptions {
                 } else {
                     options.skip.push((target, support));
                 }
-            } else if option == "known" {
+            } else if option == "antijoin" {
                 let content;
                 syn::parenthesized!(content in input);
-                let known: cq_order::Known = content.parse()?;
+                let antijoin: cq_order::Antijoin = content.parse()?;
                 if !content.is_empty() {
                     return Err(content.error("expected (Relation@clause at level)"));
                 }
-                if known.level == 0 {
+                if antijoin.level == 0 {
                     return Err(syn::Error::new_spanned(
-                        &known.relation,
-                        "known placement names no positive read 0",
+                        &antijoin.relation,
+                        "antijoin placement names no positive read 0",
                     ));
                 }
                 if options
-                    .known
+                    .antijoin
                     .iter()
-                    .any(|other| other.clause == known.clause)
+                    .any(|other| other.clause == antijoin.clause)
                 {
                     return Err(syn::Error::new_spanned(
-                        &known.relation,
-                        "duplicate known placement for one negation",
+                        &antijoin.relation,
+                        "duplicate antijoin placement for one negation",
                     ));
                 }
-                options.known.push(known);
+                options.antijoin.push(antijoin);
             } else {
                 return Err(syn::Error::new_spanned(
                     option,
-                    "expected order(Relation, ...), no_reduce, reduce/skip(Target with Support), known(Relation@clause at level), or ordering(seed = .., delta = .., driver = .., permutation = [..], shared_demand = ..)",
+                    "expected order(Relation, ...), no_reduce, reduce/skip(Target with Support), antijoin(Relation@clause at level), or ordering(seed = .., delta = .., driver = .., permutation = [..], shared_demand = ..)",
                 ));
             }
             if !input.is_empty() {
@@ -123,7 +123,7 @@ fn normalized_advice(
         .flatten()
         .chain(args.reduce.iter().flat_map(|(a, b)| [a, b]))
         .chain(args.skip.iter().flat_map(|(a, b)| [a, b]));
-    if args.known.is_empty()
+    if args.antijoin.is_empty()
         && !selectors
             .into_iter()
             .any(|selector| selector.occurrence.is_some())
@@ -170,14 +170,14 @@ fn normalized_advice(
         .into_iter()
         .zip(negations(normal))
         .collect();
-    let known = args
-        .known
+    let antijoin = args
+        .antijoin
         .iter()
-        .map(|known| {
-            known.negation(source)?;
-            Ok(cq_order::Known {
-                clause: negation_mapping[&known.clause],
-                ..known.clone()
+        .map(|antijoin| {
+            antijoin.negation(source)?;
+            Ok(cq_order::Antijoin {
+                clause: negation_mapping[&antijoin.clause],
+                ..antijoin.clone()
             })
         })
         .collect::<syn::Result<Vec<_>>>()?;
@@ -197,7 +197,7 @@ fn normalized_advice(
         reduce: pairs(&args.reduce)?,
         skip: pairs(&args.skip)?,
         ordering: args.ordering.clone(),
-        known,
+        antijoin,
     }))
 }
 
@@ -233,8 +233,8 @@ pub fn prefix_valuation(
     if args.ordering.is_some() {
         cq_order::access::attach(&normal, &mut plan)?;
     }
-    for known in &args.known {
-        known.place(&normal, &mut plan)?;
+    for antijoin in &args.antijoin {
+        antijoin.place(&normal, &mut plan)?;
     }
     let options = cq_reduce::Options {
         semijoins: if args.no_reduce {
@@ -246,8 +246,8 @@ pub fn prefix_valuation(
     let mut reduced = cq_reduce::compile(&normal, &plan, &options)?;
     cq_reduce::check(&normal, &plan, &reduced, &options)?;
     advise_prefix(&normal, &mut reduced, args)?;
-    for known in &args.known {
-        known.check(&normal, &reduced)?;
+    for antijoin in &args.antijoin {
+        antijoin.check(&normal, &reduced)?;
     }
     Ok((normal, reduced))
 }
@@ -660,7 +660,7 @@ mod tests {
     }
 
     #[test]
-    fn known_records_earliest_ready_negation_despite_late_advice() {
+    fn antijoin_records_earliest_ready_negation_despite_late_advice() {
         let source: cq::Program = syn::parse_quote! {
             struct Q;
             relation R(x:i64,y:i64);
@@ -677,7 +677,7 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(position(&natural), 1);
-        let options: PlanOptions = syn::parse_quote!(no_reduce, known(Old@2 at 2));
+        let options: PlanOptions = syn::parse_quote!(no_reduce, antijoin(Old@2 at 2));
         let (normal, pinned) = prefix_valuation(&source, &options).unwrap();
         assert_eq!(position(&pinned), 1);
         let recorded = syn::parse::Parser::parse2(
@@ -686,28 +686,32 @@ mod tests {
         )
         .unwrap();
         assert_eq!(recorded, pinned);
-        options.known[0].check(&normal, &recorded).unwrap();
+        options.antijoin[0].check(&normal, &recorded).unwrap();
         let mut delayed = pinned.clone();
         let negation = delayed.valuation.steps.remove(position(&delayed));
         delayed.valuation.steps.push(negation);
-        assert!(options.known[0].check(&normal, &delayed).is_err());
+        assert!(options.antijoin[0].check(&normal, &delayed).is_err());
         compile_prefix(&source, &options).unwrap();
-        for bad in ["known(Old@2 at 3)", "known(R@0 at 1)", "known(Old@2 at 0)"] {
+        for bad in [
+            "antijoin(Old@2 at 3)",
+            "antijoin(R@0 at 1)",
+            "antijoin(Old@2 at 0)",
+        ] {
             let parsed = syn::parse_str::<PlanOptions>(bad);
             assert!(parsed.is_err() || prefix_valuation(&source, &parsed.unwrap()).is_err());
         }
     }
 
     #[test]
-    fn known_read_boundary_respects_computed_bindings_and_rejects_missing_inputs() {
+    fn antijoin_read_boundary_respects_computed_bindings_and_rejects_missing_inputs() {
         for variable in ["y", "z"] {
             let source: cq::Program = syn::parse_str(&format!(
-                "struct KnownDependencies;
+                "struct AntijoinDependencies;
                  relation R(x:i64); relation S(y:i64,z:i64); relation Old(v:i64);
                  answer(x) :- R(x), let y:i64 = *x + 1, S(y,z), !Old({variable});"
             ))
             .unwrap();
-            let late: PlanOptions = syn::parse_quote!(no_reduce, known(Old@3 at 2));
+            let late: PlanOptions = syn::parse_quote!(no_reduce, antijoin(Old@3 at 2));
             let (normal, plan) = prefix_valuation(&source, &late).unwrap();
             let position = plan
                 .valuation
@@ -716,17 +720,17 @@ mod tests {
                 .position(|step| matches!(step, vo::Step::Negation(..)))
                 .unwrap();
             assert_eq!(position, if variable == "y" { 2 } else { 3 });
-            let early: PlanOptions = syn::parse_quote!(no_reduce, known(Old@3 at 1));
+            let early: PlanOptions = syn::parse_quote!(no_reduce, antijoin(Old@3 at 1));
             if variable == "y" {
                 let (_, early_plan) = prefix_valuation(&source, &early).unwrap();
                 assert_eq!(early_plan, plan);
             } else {
                 let error = prefix_valuation(&source, &early).unwrap_err().to_string();
                 assert!(
-                    error.contains("KnownDependencies") && error.contains("binding"),
+                    error.contains("AntijoinDependencies") && error.contains("binding"),
                     "{error}"
                 );
-                assert!(early.known[0].check(&normal, &plan).is_err());
+                assert!(early.antijoin[0].check(&normal, &plan).is_err());
             }
         }
     }

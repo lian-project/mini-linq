@@ -53,7 +53,7 @@ planner!(
 );
 planner!(
     plan_hypergraph,
-    cq_order::Heuristic::Written,
+    cq_order::Heuristic::SourceOrder,
     AtomAtATime,
     true
 );
@@ -109,9 +109,9 @@ pub fn canonical_projects(input: TokenStream) -> TokenStream {
     .into()
 }
 #[proc_macro]
-pub fn smallest(input: TokenStream) -> TokenStream {
+pub fn min_driven(input: TokenStream) -> TokenStream {
     cq_stage::rewrite::<physical::Program>(input.into(), |source, _| {
-        cq_testkit::rewrites::smallest(source)
+        cq_testkit::rewrites::min_driven(source)
     })
     .into()
 }

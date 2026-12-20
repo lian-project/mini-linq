@@ -33,16 +33,16 @@ fn cases() -> Vec<(String, cq::Program)> {
     cases
 }
 
-fn check_equivalence(written: &cq_lang_ra::Program, target: &cq_lang_ra::Program) {
-    cq_lang_ra::check_rewrite(written, target).unwrap();
+fn check_equivalence(source_order: &cq_lang_ra::Program, target: &cq_lang_ra::Program) {
+    cq_lang_ra::check_rewrite(source_order, target).unwrap();
 }
 
 fn check(name: &str, source: &cq::Program, bounded: bool) {
     eprintln!("BEGIN {name}");
     let started = Instant::now();
-    let written = cq_planners_plan::compile(source, Planner::WrittenAtomAtATime).unwrap();
+    let source_order = cq_planners_plan::compile(source, Planner::SourceOrderAtomAtATime).unwrap();
     let target = cq_planners_plan::compile(source, Planner::Hypergraph).unwrap();
-    check_equivalence(&written, &target);
+    check_equivalence(&source_order, &target);
     let (normal, vo) = cq_planners_plan::compile_valuation(source, Planner::Hypergraph).unwrap();
     // Hypergraph now absorbs redundant reductions after elaboration. Check
     // elaboration against its own output, then validate the simplified target.
@@ -57,7 +57,7 @@ fn check(name: &str, source: &cq::Program, bounded: bool) {
     let elaborate = elaborate_started.elapsed().as_secs_f64() / f64::from(iterations);
     let rewrite_started = Instant::now();
     for _ in 0..iterations {
-        check_equivalence(&written, &target);
+        check_equivalence(&source_order, &target);
     }
     let rewrite = rewrite_started.elapsed().as_secs_f64() / f64::from(iterations);
     eprintln!("TIMING\t{name}\t{iterations}\t{elaborate:.9}\t{rewrite:.9}");

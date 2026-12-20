@@ -3,10 +3,10 @@ use cq_lang_structures::{self as ir, Structure, symbol_name};
 use proc_macro2::TokenStream;
 use syn::Ident;
 
-mod retain_lookups;
-pub use retain_lookups::retain_lookups;
-mod expand_lookups;
-pub use expand_lookups::expand_lookups;
+mod carry_lookup_cursors;
+pub use carry_lookup_cursors::carry_lookup_cursors;
+mod vectorize_expansions;
+pub use vectorize_expansions::vectorize_expansions;
 
 /// Record the existing full-key existential-storage certificate. The
 /// Structures checker proves that no reader observes a non-key payload and
@@ -135,7 +135,7 @@ pub fn join_filter(
 
 /// Formal rule EXT-SortedRuns:
 /// Retype one-level `hash_index` payload builds with one generic ordered key.
-/// Host fallbacks and smallest-intersection candidates retain their providers.
+/// Host fallbacks and min-driven intersection candidates retain their providers.
 pub fn sorted_runs(
     physical: &ir::physical::Program,
     source: &ir::Program,

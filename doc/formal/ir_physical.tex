@@ -14,13 +14,13 @@ Op  ::= unit | rename R {..} [constants {source = Const, ...}]
       | bind ... | guard ... | project r keep {..} | group ...
       | (probe | merge | semi | anti) [Choice] [K] l, r
       | union [any|all] [fused] r1, r2, ... [BlockOrigin]
-Choice ::= first | smallest | eager | lazy
+Choice ::= first | min_driven | eager | lazy
 \end{lstlisting}
 \code{Captures} is the A-Capture list of the CQ section (Captures paragraph
 there), carried unchanged from RA: host-once values, never heading columns.
 \code{group} is RA's group syntax. The parser accepts any \code{Choice} on
 any keyed operator and any (possibly empty) key list; the contract
-(WF-Physical, PH-H-Heading) then requires exactly: \code{probe first|smallest},
+(WF-Physical, PH-H-Heading) then requires exactly: \code{probe first|min_driven},
 \code{semi eager|lazy}, \code{anti eager|lazy}, and \code{merge} with no
 choice and a nonempty key. In \code{anti [F] l, r} the key list is the
 explicit anti column set $F$.
@@ -161,8 +161,8 @@ $\mathsf{reads}(r)$ the operand and return uses of $r$:
 A reusable host is a noncanonical host rename without literal bindings;
 literal-bearing renames retain their filtered relation. Linear-or-fused means one read,
 or only shared prefix reads inside a checked fused group. \code{exists} needs an
-empty heading. \code{probe smallest} needs an adjacent admissible intersection
-of $k\ge2$ providers, as specified by \textsc{PH-Smallest}.
+empty heading. \code{probe min_driven} needs an adjacent admissible intersection
+of $k\ge2$ providers, as specified by \textsc{PH-MinDriven}.
 Lazy semi/anti needs a reusable host read only lazily on that key. A witness
 union (\code{any}) has an empty interface; a fused union names its prefix and
 every arm depends on it. Redundant canon on a statically disjoint union is
@@ -255,7 +255,7 @@ boundary's key to later operators. A canonical consumer owns only the return.
 The checker analyzes the submitted program, not the producer's choices.
 No Sequence pass may remove a recorded boundary because a group follows it.
 
-\paragraph{Smallest candidate intersection.}
+\paragraph{MinDriven candidate intersection.}
 Let $p$ be the outer valuation and $v$ one new column. An introducing probe
 and its maximal adjacent chain of probe/semijoin membership checks read
 providers $R_1,\ldots,R_k$ with headings $K_i\cup\{v\}$, where
@@ -265,30 +265,30 @@ The introducing key is $K_1$; subsequent keys are $K_i\cup\{v\}$.
 Every intermediate result is a noncanonical pipe, consumed by the next check.
 The final result retains its written mode and canonicalization.
 \begin{mathpar}
-\Rule{PH-Smallest}{k\ge2\quad C_i(p)=\{v\mid(p[K_i],v)\in R_i\}\\
+\Rule{PH-MinDriven}{k\ge2\quad C_i(p)=\{v\mid(p[K_i],v)\in R_i\}\\
  j=\mathop{\mathrm{arg\,min}}_{1\le i\le k}|C_i(p)|}
  {\bigcap_{i=1}^{k}C_i(p)
    =\{v\in C_j(p)\mid\forall i\ne j,\ v\in C_i(p)\}}
 
 \Rule{PH-KeyProjection}{J=K\cup\{v\}\subseteq\mathsf{heading}(R)\quad
  R_J=\pi_J(R)\ \text{retained}\\
- R_J\text{ is private to one smallest membership edge}}
+ R_J\text{ is private to one min-driven membership edge}}
  {p\ltimes_J R=p\ltimes_J R_J}
 \end{mathpar}
-The opt-in \code{smallest_intersections} rewrite records this choice without
+The opt-in \code{min_driven_intersections} rewrite records this choice without
 altering keys or Rust payloads. Explicit site advice may additionally
 retain the exact key projection of a membership provider with extra payload,
 by PH-KeyProjection. Later full reads still use the original provider.
 The correspondence checker permits only these private projections, used once
-by a selected smallest semijoin, and erases them back to the original named
+by a selected min-driven semijoin, and erases them back to the original named
 graph. Ordinary empty/\code{all}/result selections do not introduce key views.
 Independent interposed relational definitions may move before the entire chain in stable dependency order;
 Rust nodes and dependencies on intermediate results block this exposure.
 Empty/\code{all}/result-name advice retains its existing selection meaning.
-Site advice \code{smallest(r_a,r_b,...)} names, by Physical definition name,
+Site advice \code{min_driven(r_a,r_b,...)} names, by Physical definition name,
 the rename of every provider of exactly one complete admissible site, reached
 through unary relational provenance. Authored source advice
-\code{smallest(R@a,S@b,...)} is resolved at the planning front: occurrence
+\code{min_driven(R@a,S@b,...)} is resolved at the planning front: occurrence
 $R@a$ to its first VO read step, then through the relational-lowering side
 table to the rename's result name, which Physical keeps as its definition name.
 Repeated, missing, partial, ambiguous or blocked sites are rejected, not widened.
@@ -305,11 +305,11 @@ without losing payload correlation at later full expansions.
 
 
 \paragraph{Retained streams.}
-The opt-in Physical rewrite \code{cq_rewrites::retain_streams(r,...)} changes
+The opt-in Physical rewrite \code{cq_rewrites::materialize_streams(r,...)} changes
 only the mode of named stream results from \code{pipe} to \code{let}; operators,
 keys and Rust steps are unchanged.
 \begin{mathpar}
-\Rule{EXT-RetainStream}{\mathsf{mode}(r)=pipe\quad r\text{ is not a host rename}}
+\Rule{EXT-MaterializeStream}{\mathsf{mode}(r)=pipe\quad r\text{ is not a host rename}}
  {\mathsf{mode}(r):=let\text{ preserves erasure and the exhaustive bag of }r}
 \end{mathpar}
 Under exhaustive pure-total evaluation the retained rows equal those of the
@@ -349,7 +349,7 @@ lost. Joins combine operand keys; projection preserves a key only when it
 retains every key column. A returned heading retaining the key needs no
 \code{canon}; a projection dropping it still does. The input contract proves
 only full-row uniqueness, never uniqueness on an arbitrary proper subset.
-The current \code{smallest} intersection law denotes Set; bag/K-relation
+The current \code{min_driven} intersection law denotes Set; bag/K-relation
 semantics require a separate contract and are not admitted here.
 
 \paragraph{Meaning.} Erasure restores probe and merge to joins, semi to a
@@ -377,7 +377,7 @@ columns), not the erased join. The certified validator proves this
 (retained, read more than once), \code{exists} (retained witness); \code{canon}
 boundaries, stored in their canonical index (PH-Canon: lowering makes a canon
 result a \code{let} unless it is a host rename whose canonical index is the
-host carrier); \code{probe first|smallest}; \code{merge}; \code{semi/anti
+host carrier); \code{probe first|min_driven}; \code{merge}; \code{semi/anti
 eager|lazy}; \code{union any|all}, \code{fused} prefixes and dedup placement.
 Defaults: written branch order, test unions \code{any}, binding unions
 \code{canon} unless proved disjoint, fused prefixes for per-row arms. A fused

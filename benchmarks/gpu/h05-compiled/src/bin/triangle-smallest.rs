@@ -1,5 +1,5 @@
 #![recursion_limit = "1024"]
-//! Directed u32 triangles: `probe smallest` over authored radix layouts. An
+//! Directed u32 triangles: `probe min_driven` over authored radix layouts. An
 //! authored configuration, not the default: on DBLP it is 1.54× slower than
 //! `triangle-compiled`'s `probe first` Range plan (README, paired timing).
 //!
@@ -7,7 +7,7 @@
 //! and output decoding; full-domain unsigned IDs need no dense directory. The
 //! two candidate sides `r [b][c]` and `s [a][c]` are `RadixLayout`s with
 //! authored advice (u64 words for two u32 key fields, u32 offsets, ratio 4,
-//! 16 directory bits). Per edge, GPU-Smallest counts both sides' distinct `c`
+//! 16 directory bits). Per edge, GPU-MinDriven counts both sides' distinct `c`
 //! exactly, enumerates the first smaller one and keeps candidates the other
 //! side contains. The full-domain `(a,b,c)` heading (96 bits) retains all
 //! three lanes in the ordinary full-row set output.
@@ -52,7 +52,7 @@ fn load(path: &str) -> Result<Vec<(u32, u32)>, Box<dyn Error>> {
     Ok(rows)
 }
 
-// The authored Smallest triangle with unsigned vertex types.
+// The authored MinDriven triangle with unsigned vertex types.
 fn triangles<'a>(edges: &'a DeviceColumns<'_, (u32, u32)>) -> DeviceColumns<'a, (u32, u32, u32)> {
     cq_sequence_rewrites::grade! {
         arguments { gpu, Edges at host, ByB at host, ByA at host, result at device };
@@ -62,7 +62,7 @@ fn triangles<'a>(edges: &'a DeviceColumns<'_, (u32, u32)>) -> DeviceColumns<'a, 
             l = pipe rename E {src -> a,dst -> b};
             r = let rename E {src -> b,dst -> c};
             s = let rename E {src -> a,dst -> c};
-            candidate = pipe probe smallest [b] l,r;
+            candidate = pipe probe min_driven [b] l,r;
             checked = let canon probe first [a,c] candidate,s;
             return checked as answer(a,b,c);
         }

@@ -1,4 +1,4 @@
-//! Physical operators for RoundShared: exact, snapshot-keyed hash ranges and
+//! Physical operators for SharedJoinPrefix: exact, snapshot-keyed hash ranges and
 //! bounded, replayable witness materialization. No host tuple materialization.
 use crate::{Buffer, CandidateArena, CandidateBatch, Packing, Pool, RadixLayout, RadixLayoutView, Result, Word};
 use crate::radix_directory_run::device::{decode_key, run};

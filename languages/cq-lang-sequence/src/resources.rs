@@ -26,7 +26,7 @@ enum Operation {
         payload: Columns,
         membership: bool,
         /// Columns the expansion's children read from their parent besides
-        /// its later uses: every PH-Smallest side's bound prefix, which each
+        /// its later uses: every PH-MinDriven side's bound prefix, which each
         /// candidate's membership tests re-read.
         carried: Columns,
         /// A cooperative PH-Witness: candidates expand as this level and each

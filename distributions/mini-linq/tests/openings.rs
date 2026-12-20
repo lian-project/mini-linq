@@ -86,7 +86,7 @@ mod computed_candidate_keys {
         let Seed = [(1,)];
         let R = [(2, 5), (2, 6)];
         let S = [(2, 6), (3, 8)];
-        let actual: Vec<_> = ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_generic; physical = [::core_pass_fixtures::smallest]; }
+        let actual: Vec<_> = ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_generic; physical = [::core_pass_fixtures::min_driven]; }
             struct Candidates;
             relation Seed(k: i32); relation R(k: i32, x: i32); relation S(k: i32, x: i32);
             relation answer(x: i32);

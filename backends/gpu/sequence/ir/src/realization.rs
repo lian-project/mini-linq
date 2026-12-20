@@ -374,8 +374,8 @@ pub struct Realization {
     pub steps: Vec<(String, Step)>,
     pub output: Option<HostOutput>,
     pub captures: Captures,
-    /// PH-Smallest probes realized by exact candidate counts, by Physical probe.
-    pub smallest: BTreeMap<String, SmallestRealization>,
+    /// PH-MinDriven probes realized by exact candidate counts, by Physical probe.
+    pub min_driven: BTreeMap<String, MinDrivenRealization>,
     /// Present exactly when the realization is not rejected.
     pub auxiliary: Option<Auxiliary>,
     /// One launch preparation per checked dispatch, in dispatch order.
@@ -403,10 +403,10 @@ pub struct StabProbe {
     pub end_inclusive: bool,
 }
 
-/// One PH-Smallest side: a radix provider (rows-provider name) read under
+/// One PH-MinDriven side: a radix provider (rows-provider name) read under
 /// the bound `prefix`, enumerating the realization's candidate column.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SmallestSide {
+pub struct MinDrivenSide {
     pub provider: String,
     pub prefix: Vec<String>,
 }
@@ -448,15 +448,15 @@ impl ChoiceCarrier {
     }
 }
 
-/// Formal rule GPU-Smallest: per bound row, count every side's distinct
+/// Formal rule GPU-MinDriven: per bound row, count every side's distinct
 /// candidates exactly, enumerate the first minimum side's candidates (none
 /// when it is empty) and keep a candidate iff every other side contains it.
 /// The chain's later reads run as authored.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SmallestRealization {
+pub struct MinDrivenRealization {
     pub column: String,
-    /// Every Physical side once, in PH-Smallest order.
-    pub sides: Vec<SmallestSide>,
+    /// Every Physical side once, in PH-MinDriven order.
+    pub sides: Vec<MinDrivenSide>,
     pub count: CandidateCount,
     pub ties: Ties,
     pub carrier: ChoiceCarrier,

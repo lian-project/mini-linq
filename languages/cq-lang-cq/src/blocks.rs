@@ -168,7 +168,7 @@ impl Block {
         result
     }
 
-    /// A hoisted arm without a generator for some free column (or with a
+    /// A decorrelated arm without a generator for some free column (or with a
     /// negation over one) takes its finite domain from the written prefix.
     pub fn needs_domain(&self, facts: &Analysis) -> bool {
         self.branches.iter().any(|branch| {

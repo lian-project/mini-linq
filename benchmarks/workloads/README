@@ -18,7 +18,7 @@ the matched built_hash/built_radix materialization comparison.
 Standalone/staged runners use standalone_configs! and compile the entire authored
 runner for each configuration; the same CQ is not copied between configurations.
 Only advised applies stage-local query! advice. Transfer applies
-cq_planners::order(transfer) independently to each authored CQ stage, retaining
+cq_planners::order(predicate_transfer) independently to each authored CQ stage, retaining
 the same preprocessing, materialization, aggregate heads, and answer contracts.
 Most advice follows applications/tpch/gpu/src/advice.rs; H05 retains its CPU
 cycle-closing order and H09 its connected Part-first written order.

@@ -336,8 +336,8 @@ for two 1,000-tuple samples. H13 validated 150,000 rows in 26.472 ms, then
 they are full-versus-sampled phase observations, not old/new query speedups.
 Worker evidence is under `benchmarks/workloads/target/bench/runs/sf-1/`.
 
-Fixture-cache admission was measured separately: `kernel_written_atom_at_a_time` spent
-0.148373 s in 336 dataset parses; `sequence_conformance_kernel_written_atom_at_a_time`
+Fixture-cache admission was measured separately: `kernel_source_order_atom_at_a_time` spent
+0.148373 s in 336 dataset parses; `sequence_conformance_kernel_source_order_atom_at_a_time`
 spent 0.065304 s in 156 parses. Extrapolating their means to 6,018 avoided
 parses gives **2.617 s of sequential parsing work**, below the approximately
 30 s gate-wall threshold. The OnceLock registry was therefore not implemented;

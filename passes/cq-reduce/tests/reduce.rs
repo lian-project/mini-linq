@@ -286,7 +286,7 @@ fn cyclic_body_keeps_exact_block_cuts_and_reduces_acyclic_branches() {
          relation T(a:i32,c:i32); relation U(a:i32); relation V(a:i32);
          answer(a,b,c) :- R(a,b), S(b,c), T(a,c), {U(a),V(a)} | {U(a)};",
         "R@0(a,b);
-         block @3(a) hoisted {U@3.0.0(a); V@3.0.1(a);} | {U@3.1.0(a);};
+         block @3(a) decorrelated {U@3.0.0(a); V@3.0.1(a);} | {U@3.1.0(a);};
          S@1(b,c); T@2(a,c);",
     );
     assert!(!cq::hypergraph::Analysis::of(&cq).acyclic);
@@ -307,7 +307,7 @@ fn cyclic_body_keeps_exact_block_cuts_and_reduces_acyclic_branches() {
     else {
         unreachable!()
     };
-    assert_eq!(block.placement, valuation::blocks::Placement::Hoisted);
+    assert_eq!(block.placement, valuation::blocks::Placement::Decorrelated);
     // Acyclic does not by itself justify indexing unfiltered supports.
     assert!(direct_reductions(&block.branches[0].steps).is_empty());
     assert!(direct_reductions(&block.branches[1].steps).is_empty());
@@ -334,9 +334,9 @@ fn cyclic_branches_keep_block_cuts_and_plan_descendants_independently() {
         "struct Branch; relation R(a:i32,b:i32); relation S(b:i32,c:i32);
          relation T(a:i32,c:i32); relation U(a:i32); relation V(a:i32);
          answer(a) :- {R(a,b), S(b,c), T(a,c), {U(a),V(a)} | {U(a)}} | {U(a)};",
-        "block @0(a) hoisted {
+        "block @0(a) decorrelated {
             R@0.0.0(a,b);
-            block @0.0.3(a) hoisted {U@0.0.3.0.0(a); V@0.0.3.0.1(a);}
+            block @0.0.3(a) decorrelated {U@0.0.3.0.0(a); V@0.0.3.0.1(a);}
                 | {U@0.0.3.1.0(a);};
             S@0.0.1(b,c); T@0.0.2(a,c);
          } | {U@0.1.0(a);};",
@@ -389,7 +389,7 @@ fn acyclic_body_retains_tree_reductions_and_additional_block_cuts() {
         "struct TreeBlock; relation R(a:i32,b:i32); relation S(b:i32,c:i32);
          relation U(b:i32); relation V(b:i32);
          answer(a,c) :- R(a,b), S(b,c), {U(b)} | {V(b)};",
-        "R@0(a,b); block @2(b) hoisted {U@2.0.0(b);} | {V@2.1.0(b);}; S@1(b,c);",
+        "R@0(a,b); block @2(b) decorrelated {U@2.0.0(b);} | {V@2.1.0(b);}; S@1(b,c);",
     );
     assert!(cq::hypergraph::Analysis::of(&cq).acyclic);
     let target = compile(&cq, &source, &FILTERED_FULL_REDUCER).unwrap();
@@ -805,7 +805,7 @@ fn partial_reducer_never_uses_an_outer_block_as_cut_support() {
         "struct OuterBlock; relation U(a:i32); relation V(a:i32);
          relation R(a:i32,b:i32); relation S(b:i32,k:i32);
          answer(a) :- {U(a)} | {V(a)}, R(a,b), S(b,7);",
-        "block @0(a) hoisted {U@0.0.0(a);} | {V@0.1.0(a);};
+        "block @0(a) decorrelated {U@0.0.0(a);} | {V@0.1.0(a);};
          R@1(a,b); S@2(b);",
     );
     let options = Options {

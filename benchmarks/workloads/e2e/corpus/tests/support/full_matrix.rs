@@ -1,5 +1,5 @@
 // Full supported triangle product, split by planner to bound rustc memory.
-// Push has only probe/first; merge and smallest are public UI rejection cases.
+// Push has only probe/first; merge and min-driven are public UI rejection cases.
 // AtomAtATime/hypergraph/Lookup & Expand merge reads native leading keys, so it needs a BTreeMap.
 // VariableAtATime planners retain ordered structures and allow every host representation.
 // Seven planners have 112 rows; four variable-at-a-time planners have 160: 1,424 total.
@@ -48,13 +48,13 @@ macro_rules! full_matrix {
         mod probe_pull {
             kernel_hosts!(all; $plan, [], {
                 first => [intersection: [];],
-                smallest => [intersection: [cq_rewrites::smallest_intersections,];],
+                smallest => [intersection: [cq_rewrites::min_driven_intersections,];],
             }, { pull => [printer: mini_linq::passes::translate_pull;] });
         }
         mod merge_pull {
             kernel_hosts!($merge_hosts; $plan, [cq_rewrites::merge_joins,], {
                 first => [intersection: [];],
-                smallest => [intersection: [cq_rewrites::smallest_intersections,];],
+                smallest => [intersection: [cq_rewrites::min_driven_intersections,];],
             }, { pull => [printer: mini_linq::passes::translate_pull;] });
         }
         mod probe_push {

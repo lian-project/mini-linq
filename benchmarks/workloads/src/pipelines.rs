@@ -6,8 +6,8 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 
 /// Default selection explicitly refuses conflicting retained candidate layouts.
-pub const SMALLEST_LAYOUT_REJECTION: &str =
-    "smallest requires a two-level candidate structure on each retained side";
+pub const MIN_DRIVEN_LAYOUT_REJECTION: &str =
+    "min_driven requires a two-level candidate structure on each retained side";
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Pipeline {
@@ -42,7 +42,7 @@ impl Pipeline {
                         TokenStream,
                     ) -> syn::Result<cq_lang_physical::Program>,
             ),
-            (self.smallest, cq_rewrite_passes::smallest_intersections),
+            (self.smallest, cq_rewrite_passes::min_driven_intersections),
             (self.lazy, cq_rewrite_passes::lazy_semijoins),
             (self.merge, cq_rewrite_passes::merge_joins),
         ] {
@@ -60,7 +60,7 @@ impl Pipeline {
             physical.push(quote!(::cq_rewrites::eager_distinct));
         }
         if self.smallest {
-            physical.push(quote!(::cq_rewrites::smallest_intersections));
+            physical.push(quote!(::cq_rewrites::min_driven_intersections));
         }
         if self.lazy {
             physical.push(quote!(::cq_rewrites::lazy_semijoins));
@@ -93,7 +93,7 @@ impl Pipeline {
     }
 
     /// A native leading merge requires an ordered host of exactly that prefix.
-    /// Push explicitly refuses merge and smallest, even when pull can print them.
+    /// Push explicitly refuses merge and min-driven, even when pull can print them.
     pub fn rejection(
         self,
         source: &cq_lang_cq::Program,
@@ -115,8 +115,8 @@ impl Pipeline {
         };
         let (physical, structures) = match cq_structure_selection::compile_with(target, advice) {
             Ok(selected) => selected,
-            Err(error) if error.to_string().ends_with(SMALLEST_LAYOUT_REJECTION) => {
-                return Ok(Some(SMALLEST_LAYOUT_REJECTION));
+            Err(error) if error.to_string().ends_with(MIN_DRIVEN_LAYOUT_REJECTION) => {
+                return Ok(Some(MIN_DRIVEN_LAYOUT_REJECTION));
             }
             Err(error) => return Err(error),
         };
@@ -124,11 +124,11 @@ impl Pipeline {
             && target.program.definitions.iter().any(|d| {
                 matches!(d.operator, cq_lang_physical::Operator::Merge(..))
                     || matches!(&d.operator, cq_lang_physical::Operator::Probe(_, k)
-                    if matches!(k.choice, Some(cq_lang_physical::Choice::Smallest(_))))
+                    if matches!(k.choice, Some(cq_lang_physical::Choice::MinDriven(_))))
             })
         {
             return Ok(Some(
-                "push printer refuses ordered merge or smallest intersection",
+                "push printer refuses ordered merge or min-driven intersection",
             ));
         }
         let analysis = cq_lang_structures::contract::check(&physical, &structures)?;

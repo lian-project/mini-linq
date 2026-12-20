@@ -68,7 +68,7 @@ Definition word_table : list (string * token) :=
    ("physical", PHYSICAL tt); ("indexes", INDEXES tt); ("return", RETURN tt); ("const", CONST tt);
    ("stream", STREAM tt); ("pipe", PIPE_KW tt); ("canon", CANON tt); ("exists", EXISTS tt);
    ("probe", PROBE tt); ("merge", MERGE tt); ("semi", SEMI_KW tt); ("point", POINT tt);
-   ("range", RANGE tt); ("first", FIRST tt); ("smallest", SMALLEST tt); ("eager", EAGER tt);
+   ("range", RANGE tt); ("first", FIRST tt); ("min_driven", MIN_DRIVEN tt); ("eager", EAGER tt);
    ("lazy", LAZY tt); ("any", ANY tt); ("all", ALL tt); ("fused", FUSED tt);
    ("consumer", CONSUMER tt); ("canonical", CANONICAL tt); ("dedup", DEDUP tt);
    ("declared_evidence", DECLARED_EVIDENCE tt); ("group", GROUP tt); ("by", BY tt)].
@@ -352,7 +352,7 @@ Definition token_text (t : token) : string :=
                               | CONST _, CONST _ | STREAM _, STREAM _ | PIPE_KW _, PIPE_KW _
                               | CANON _, CANON _ | EXISTS _, EXISTS _ | PROBE _, PROBE _
                               | MERGE _, MERGE _ | SEMI_KW _, SEMI_KW _ | POINT _, POINT _
-                              | RANGE _, RANGE _ | FIRST _, FIRST _ | SMALLEST _, SMALLEST _
+                              | RANGE _, RANGE _ | FIRST _, FIRST _ | MIN_DRIVEN _, MIN_DRIVEN _
                               | EAGER _, EAGER _ | LAZY _, LAZY _ | ANY _, ANY _ | ALL _, ALL _
                               | FUSED _, FUSED _ | CONSUMER _, CONSUMER _
                               | CANONICAL _, CANONICAL _ | DEDUP _, DEDUP _

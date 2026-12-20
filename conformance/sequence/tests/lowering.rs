@@ -139,7 +139,7 @@ fn rewritten_claw_preserves_ordered_stream_providers() {
                     let expected = format!(
                         "{}: {}",
                         unsupported[0].0,
-                        cq_workloads::pipelines::SMALLEST_LAYOUT_REJECTION
+                        cq_workloads::pipelines::MIN_DRIVEN_LAYOUT_REJECTION
                     );
                     assert_eq!(
                         diagnostics,

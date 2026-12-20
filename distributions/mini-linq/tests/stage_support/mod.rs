@@ -29,7 +29,7 @@ impl Route {
         use cq_reduce::Reductions;
         let mut routes = Vec::new();
         for heuristic in [
-            Heuristic::Written,
+            Heuristic::SourceOrder,
             Heuristic::Filtered,
             Heuristic::Prefix(Ranking::Connected),
             Heuristic::Prefix(Ranking::MinArity),

@@ -32,9 +32,9 @@ valuation {
     Orders @ 3 (order_key , customer_key) ;
     // Customer@4 and block@5 connected, tie -> written position
     Customer @ 4 (customer_key , customer_nation) ;
-    // block: O-BlockPlacement hoisted (Rust-free); now a filter (both interface columns bound, a_i=0). Arms:
-    // hoisted, not needsDomain -> P_0={} (WF-VO-Blocks); each arm: O-Restrict head (H-Local order),
+    // block: O-BlockPlacement decorrelated (Rust-free); now a filter (both interface columns bound, a_i=0). Arms:
+    // decorrelated, not needsDomain -> P_0={} (WF-VO-Blocks); each arm: O-Restrict head (H-Local order),
     // Prefix(Connected): both Nation reads disconnected, written order.
     // O-BlockColumns: lexical free columns, followed by lexical interface columns.
-    block @ 5 (customer_nation , supplier_nation) hoisted { Nation @ 5.0 . 0 (supplier_nation) ; Nation @ 5.0 . 1 (customer_nation) ; } | { Nation @ 5.1 . 0 (supplier_nation) ; Nation @ 5.1 . 1 (customer_nation) ; } ;
+    block @ 5 (customer_nation , supplier_nation) decorrelated { Nation @ 5.0 . 0 (supplier_nation) ; Nation @ 5.0 . 1 (customer_nation) ; } | { Nation @ 5.1 . 0 (supplier_nation) ; Nation @ 5.1 . 1 (customer_nation) ; } ;
 }

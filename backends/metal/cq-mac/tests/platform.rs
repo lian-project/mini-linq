@@ -8,7 +8,7 @@ fn unsupported_targets_never_create_a_cpu_fallback() {
         MacContext::new(),
         Err(MacError::UnsupportedPlatform)
     ));
-    for policy in [MaintenancePolicy::Flat, MaintenancePolicy::BinaryCarry] {
+    for policy in [MaintenancePolicy::SingleRun, MaintenancePolicy::Logarithmic] {
         let owner = MaintainedIndex::new(policy);
         let snapshot = owner.snapshot();
         assert!(snapshot.is_empty());

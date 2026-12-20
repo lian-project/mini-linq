@@ -79,7 +79,7 @@ fn check_inverse_dead_expansion(source: &Structure, target: &Program, atoms: &mu
     false
 }
 
-// Formal rule RA-Absorb: Certify linear key-retaining pipes to a current named support witness, independent of serialization order.
+// Formal rule RA-RedundantSemijoin: Certify linear key-retaining pipes to a current named support witness, independent of serialization order.
 fn check_absorption(source: &Program, target: &Program, atoms: &mut Atoms) -> bool {
     if source.plan.output != target.plan.output {
         return false;
@@ -470,7 +470,7 @@ struct Proof<'a> {
 }
 
 impl Proof<'_> {
-    // Formal rule RA-AbsorbDirect: Certify simultaneous bypass of every direct absorbing use of a shared reduction.
+    // Formal rule RA-RedundantSemijoinDirect: Certify simultaneous bypass of every direct absorbing use of a shared reduction.
     fn direct_absorption(&self, reduction: usize, output: usize) -> bool {
         let node = &self.schedule.nodes[reduction];
         if reduction == output || !matches!(node.kind, Kind::Join(true)) {

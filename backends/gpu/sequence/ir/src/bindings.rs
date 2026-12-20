@@ -46,7 +46,7 @@ pub enum RadixRead {
     Group,
     /// A leading key prefix: one encoded inclusive key interval per run.
     Prefix,
-    /// A PH-Smallest side: the distinct next key field under the bound
+    /// A PH-MinDriven side: the distinct next key field under the bound
     /// prefix, counted exactly over the union of all runs.
     Candidates { column: String },
 }

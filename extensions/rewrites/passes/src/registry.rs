@@ -8,10 +8,10 @@ macro_rules! physical_registry {
         $callback! {
             merge_joins => $crate::merge_joins;
             eager_distinct => $crate::eager_distinct;
-            smallest_intersections => $crate::smallest_intersections $(, $stage::planning::resolve_smallest)?;
+            min_driven_intersections => $crate::min_driven_intersections $(, $stage::planning::resolve_min_driven)?;
             lazy_semijoins => $crate::lazy_semijoins;
-            build_host_reads => $crate::build_host_reads;
-            retain_streams => $crate::retain_streams;
+            materialize_base_relations => $crate::materialize_base_relations;
+            materialize_streams => $crate::materialize_streams;
             hoist => $crate::hoist;
         }
     };
@@ -29,8 +29,8 @@ macro_rules! structures_registry {
             radix_spline_runs => $crate::radix_spline_runs;
             normalized_key_distinct => $crate::normalized_key_distinct;
             hashed_runs => $crate::hashed_runs;
-            retain_lookups => $crate::retain_lookups;
-            expand_lookups => $crate::expand_lookups;
+            carry_lookup_cursors => $crate::carry_lookup_cursors;
+            vectorize_expansions => $crate::vectorize_expansions;
         }
     };
 }

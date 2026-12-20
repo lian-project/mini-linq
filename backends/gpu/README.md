@@ -34,7 +34,7 @@ license to substitute another query or plan.
 The translator must decide nothing (T-Gpu, `doc/formal/backend_ir.tex`
 §"Refinement and the emitter"): kernels, barriers and launch shapes come from
 grading and recorded analysis. The former emitter decisions are now checked
-records: `Partition::{One,Tiles,Fanout,Spread}` and kernel occupancy for dispatch
+records: `Partition::{One,Tiles,Fanout,DynamicTiles}` and kernel occupancy for dispatch
 geometry, `Publication::DeferredRange`, `OffsetScan::DeviceExclusive`,
 `FoldCompletion::BlockPartials`, `InitialCapacity` (GPU-DispatchReservation)
 and recorded metadata synchronization. A dispatch without a tile decision is
@@ -445,9 +445,9 @@ Each entry is a pipeline object, for example:
 ```
 
 `plan` uses the CPU `order(...)`, `no_reduce`, `reduce(T with S)` and
-`skip(T with S)` conventions. Physical advice accepts `retain_streams(...)`,
-`hoist(...)`, `build_host_reads(...)`, `eager_distinct(...)` and
-`smallest_intersections(...)`; Structures advice accepts `min_chain_cover_indexes(...)`,
+`skip(T with S)` conventions. Physical advice accepts `materialize_streams(...)`,
+`hoist(...)`, `materialize_base_relations(...)`, `eager_distinct(...)` and
+`min_driven_intersections(...)`; Structures advice accepts `min_chain_cover_indexes(...)`,
 `membership(...)`, and `retype(...)`. Sequence entries parse the planner's
 public `Advice` syntax, including `store`, `store_level`, `tile`, `partition`,
 `segment`, `output`, `grade`, and `evidence from authored("source") { ... }`. CPU workload
@@ -735,7 +735,7 @@ GPU overrides are [`../../applications/tpch/gpu/h05_step_r.json`](../../applicat
 `TPCH_GPU_ADVICE` while compiling only H05 (`CQ_GPU_TPCH_QUERIES=h05`).
 Both use default Sequence decomposition, not an authored Sequence or a second
 `plan(machine)` reorder, so the CQ-advised R traversal is preserved.
-The lookup variant additionally needs `build_host_reads()`; without it,
+The lookup variant additionally needs `materialize_base_relations()`; without it,
 catalog selection rejects `r6: missing retained rows type`.
 
 On RTX 6000 Ada, five interleaved forward/reverse blocks gave the following
@@ -752,7 +752,7 @@ Input loading is excluded; query index/provider builds are included.
 | Existing CPU `advised` (Lineitem-first, **not R**) | 37.851 [35.791, 38.471] | — | — |
 | Step-order R | 387.729 [381.005, 392.901] | 10.005 [9.998, 10.015] | 124.022 [123.751, 124.270] |
 | Step-order R + early cycle lookups | 395.083 [386.620, 402.455] | 14.081 [14.076, 14.094] | 176.169 [175.951, 176.228] |
-| Step-order R + `retain_lookups` | 395.679 [387.584, 397.264] | CPU-only | CPU-only |
+| Step-order R + `carry_lookup_cursors` | 395.679 [387.584, 397.264] | CPU-only | CPU-only |
 | Step-order R + Lineitem `join_filter` | rejected: no covering exact probe/semijoin | CPU-only | CPU-only |
 
 The filter rejection is intentional evidence, not a fallback: R materializes
@@ -871,7 +871,7 @@ signed `i64`, including values outside the 32-bit domain. Their fused gather
 and FOR packing preserves 64-bit extrema and decodes without narrowing.
 `triangle-compiled EDGES --check` uploads native i64 IDs, executes the default
 `probe first` plan over Range providers, and compares actual GPU tuples with
-its CPU reference (`triangle-smallest` is the authored smallest configuration).
+its CPU reference (`triangle-smallest` is the authored min-driven configuration).
 It reports one discarded warmup and five measured resident calls, including
 per-call and median GPU build/kernel/dedup/total timings and query wall time.
 `--check` separately times the CPU tuple reference and checks every GPU call.
@@ -927,8 +927,8 @@ base-build timing boundary. Upload and answer download are excluded.
 
 `triangle-compiled` (default) runs `probe first [b]` over Range providers
 (`r [b]`, `s [a][c]`, full-row set output). `triangle-smallest` is an authored
-configuration that runs `probe smallest [b]` over two radix layouts
-(`r [b][c]`, `s [a][c]`, GPU-Smallest), with the same set output. Historically, with `--check`
+configuration that runs `probe min_driven [b]` over two radix layouts
+(`r [b][c]`, `s [a][c]`, GPU-MinDriven), with the same set output. Historically, with `--check`
 on `/data/dataset/graph/com-dblp.ungraph.txt` (1,049,866 distinct native-i64
 edges) both produce exactly 2,224,385 tuples, equal to the independent CPU
 reference on every call; `triangle-smallest` is also exact on the same graph
@@ -944,14 +944,14 @@ each one warmup plus five resident calls; medians of per-process medians), DBLP:
 | Triangle binary (DBLP) | Build ms | Kernel ms | Dedup ms | GPU total ms | Minor faults |
 |---|---:|---:|---:|---:|---:|
 | `triangle-compiled` (probe first, Range) | 0.485 | 1.347 | 0.303 | 2.129 | 24,712 |
-| `triangle-smallest` (probe smallest, radix) | 0.975 | 1.939 | 0.366 | 3.278 | 22,765 |
+| `triangle-smallest` (probe min_driven, radix) | 0.975 | 1.939 | 0.366 | 3.278 | 22,765 |
 
-In that paired run, smallest was 1.54× slower in GPU total (bootstrap 95% CI
+In that paired run, min-driven was 1.54× slower in GPU total (bootstrap 95% CI
 1.52–1.55×); it remains opt-in. The following profiling figures are retained
 from the `af735660` README account, not from the paired JSON (which contains
 timing samples, medians and ratios): their raw nsys/ncu captures are not cited
 as checked-in evidence and remain unverified by this audit.
-The first smallest kernel reportedly took 3.795 ms (2.42× total): nsys
+The first min-driven kernel reportedly took 3.795 ms (2.42× total): nsys
 attributed 77% of GPU time to the dispatch kernel, whose children recomputed
 every side's counts and choice per candidate. The parent now counts and
 chooses once and passes the choice in the child position tag

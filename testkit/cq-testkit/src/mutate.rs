@@ -346,8 +346,8 @@ fn keyed_variants(k: &physical::Keyed) -> Vec<(Operator, String, physical::Keyed
     std::mem::swap(&mut m.left, &mut m.right);
     out.push((Operator::SwapProvider, "swap operands".into(), m));
     let choice: Option<Choice> = match &k.choice {
-        Some(Choice::First(_)) => Some(parse_quote!(smallest)),
-        Some(Choice::Smallest(_)) => Some(parse_quote!(first)),
+        Some(Choice::First(_)) => Some(parse_quote!(min_driven)),
+        Some(Choice::MinDriven(_)) => Some(parse_quote!(first)),
         Some(Choice::Eager(_)) => Some(parse_quote!(lazy)),
         Some(Choice::Lazy(_)) => Some(parse_quote!(eager)),
         None => None,

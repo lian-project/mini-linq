@@ -407,7 +407,7 @@ mod generic_smallest {
         T: &'a [(i32, i32)],
     ) -> std::collections::HashSet<(&'a i32, &'a i32, &'a i32)> {
         ::core::iter::Iterator::collect(
-            compile_case! { pipeline { plan = ::stacked_ir_test_passes::plan_generic; physical = [::stacked_ir_test_passes::smallest]; }
+            compile_case! { pipeline { plan = ::stacked_ir_test_passes::plan_generic; physical = [::stacked_ir_test_passes::min_driven]; }
                 struct Triangle;
                 relation R(a: i32, b: i32);
                 relation S(b: i32, c: i32);

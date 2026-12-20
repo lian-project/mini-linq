@@ -568,8 +568,8 @@ dependencies = [
  "cq-lang-structures",
  "cq-print",
  "cq-represent",
- "cq-staging",
  "cq-structure-selection",
+ "cq-vectorize",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -904,17 +904,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cq-staging"
-version = "0.1.0"
-dependencies = [
- "cq-lang-structures",
- "cq-structure-selection",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "cq-storage"
 version = "0.1.0"
 dependencies = [
@@ -967,6 +956,17 @@ dependencies = [
  "rayon",
  "syn 2.0.119",
  "tempfile",
+]
+
+[[package]]
+name = "cq-vectorize"
+version = "0.1.0"
+dependencies = [
+ "cq-lang-structures",
+ "cq-structure-selection",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1444,10 +1444,10 @@ dependencies = [
  "cq-represent",
  "cq-sequence-lowering",
  "cq-sequence-pull",
- "cq-staging",
  "cq-storage",
  "cq-structure-selection",
  "cq-testkit",
+ "cq-vectorize",
  "cq-workload-macros",
  "mini-linq-macros",
  "proc-macro2",
@@ -1509,8 +1509,8 @@ dependencies = [
  "cq-sequence-plan",
  "cq-sequence-pull",
  "cq-stage",
- "cq-staging",
  "cq-structure-selection",
+ "cq-vectorize",
  "proc-macro2",
  "quote",
  "syn 2.0.119",

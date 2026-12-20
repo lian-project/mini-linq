@@ -74,13 +74,13 @@ fn generated_profile_handle_does_not_capture_rust_names() {
 }
 
 #[test]
-fn fused_smallest_results_share_the_combined_operator_span() {
+fn fused_min_driven_results_share_the_combined_operator_span() {
     let r = [(1_i32, 2_i32), (1, 3), (4, 5)];
     let s = [(2_i32, 6_i32), (2, 7), (3, 6), (5, 8)];
     let t = [(1_i32, 6_i32), (4, 8), (4, 9)];
     counters::reset();
     let rows:std::collections::BTreeSet<_>=mini_linq::compile! {
-        pipeline {plan = core_pass_fixtures::plan_generic; physical = [core_pass_fixtures::canonical_projects, core_pass_fixtures::smallest];}
+        pipeline {plan = core_pass_fixtures::plan_generic; physical = [core_pass_fixtures::canonical_projects, core_pass_fixtures::min_driven];}
         struct FusedProfile;
         relation R(a:i32,b:i32)=(r); relation S(b:i32,c:i32)=(s); relation T(a:i32,c:i32)=(t);
         answer(a,b,c) :- R(a,b), S(b,c), T(a,c);

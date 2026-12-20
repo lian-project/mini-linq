@@ -32,7 +32,7 @@ fn main() {
     };
     let planned = boundaries(&directory, "planned", &source, true);
     assert_eq!(planned.normal, source);
-    let written = boundaries(&directory, "written", &source, false);
+    let source_order = boundaries(&directory, "source_order", &source, false);
     // The GYO join tree: R under S under the root T.
     assert_eq!(
         cq::hypergraph::Analysis::of(&planned.normal).join_tree,
@@ -74,7 +74,7 @@ fn main() {
         output r10 as answer(x, y);
     };
     assert_eq!(planned.relational.plan, expected_ra);
-    let expected_written: ra::Plan = syn::parse_quote! {
+    let expected_source_order: ra::Plan = syn::parse_quote! {
         #(#declarations)*
         r0 = rename R { a -> x, b -> k, c -> tag, d -> unused };
         r1 = rename S { a -> k, b -> tag, c -> z };
@@ -85,7 +85,7 @@ fn main() {
         r6 = project r5 keep { x, y };
         output r6 as answer(x, y);
     };
-    assert_eq!(written.relational.plan, expected_written);
+    assert_eq!(source_order.relational.plan, expected_source_order);
     let descriptors = |ix: &cq_lang_ix::Program| {
         ix.indexes
             .iter()
@@ -113,7 +113,7 @@ fn main() {
         ]
     );
     assert_eq!(
-        descriptors(&written.indexes),
+        descriptors(&source_order.indexes),
         vec![
             ("r1".into(), vec![0, 1]),
             ("r3".into(), vec![0]),

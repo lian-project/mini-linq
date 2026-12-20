@@ -17,7 +17,7 @@
       columns ([CNeg]).
 
     Normal forms are the meeting point of [Symbolic.v] (RA′ to NF),
-    [Written.v] (CQ_NF to RA′) and [Validate.v] (NF comparison).  Every
+    [SourceOrder.v] (CQ_NF to RA′) and [Validate.v] (NF comparison).  Every
     semantic statement is up to row equivalence [req] (same [lookup]): RA′
     rows are association lists whose order is not observable. *)
 

@@ -111,7 +111,7 @@ pub enum Capability {
     /// enumerate each distinct `v` under a bound prefix exactly once, with the
     /// exact distinct count across every publication (union, not a sum of
     /// per-run counts) and membership of `(prefix, v)`. `Range` alone never
-    /// discharges this obligation of a PH-Smallest candidate side.
+    /// discharges this obligation of a PH-MinDriven candidate side.
     Candidates,
     /// Immutable base-occurrence selection: construct with `from_positions`,
     /// narrow by a positional predicate, and expose survivor positions and rows.

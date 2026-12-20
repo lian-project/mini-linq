@@ -151,9 +151,9 @@ runner!($; par, {
     print = ::cq_sequence_tasks_macros::translate_tasks;
 }, []);
 runner!($; no_reduce, { plan = ::mini_linq::passes::plan(no_reduce); }, []);
-runner!($; transfer, { plan = ::cq_planners::order(transfer); }, []);
+runner!($; transfer, { plan = ::cq_planners::order(predicate_transfer); }, []);
 runner!($; le, { plan = ::cq_planners::order(lookup_expand); }, []);
-runner!($; le_runs, { plan = ::cq_planners::order(lookup_expand); }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups]);
+runner!($; le_runs, { plan = ::cq_planners::order(lookup_expand); }, [::cq_rewrites::sorted_runs, ::cq_rewrites::carry_lookup_cursors]);
 runner!($; tuned, { plan = ::cq_planners::order(hypergraph); }, []);
 runner!($; advised, { plan = ::mini_linq::passes::plan(no_reduce, order(Nation@6, Customer, Orders, Lineitem, Supplier, Nation@5)); }, []);
 

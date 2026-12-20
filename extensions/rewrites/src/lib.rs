@@ -11,7 +11,7 @@
 //! `sorted_run`).
 //! Shared membership reads keep using the same exact payload provider. Host
 //! fallbacks, membership-only annotations, multi-level tries, and providers
-//! used as smallest-intersection candidates are unchanged. The replacement
+//! used as min-driven intersection candidates are unchanged. The replacement
 //! requires Ord + Copy keys and Copy items (Leibniz admissibility is a premise);
 //! rustc checks Build, IndexRead and ExactMembership at the existing guards.
 //! A single stored column is eligible and records `I64Codec`; rustc checks its
@@ -28,14 +28,14 @@
 //! membership can use a lazy exact presence bitmap (at most 128 KiB and one
 //! byte per distinct key); payload-only reads do not allocate it. Unsupported
 //! provider layouts stay unchanged.
-//! Compose with `retain_lookups` to reuse exact ranges, and optionally
-//! `expand_lookups(N)` for checked segmented execution. Neither sorted storage
+//! Compose with `carry_lookup_cursors` to reuse exact ranges, and optionally
+//! `vectorize_expansions(N)` for checked segmented execution. Neither sorted storage
 //! nor range capability alone selects a merge join or GPU execution.
 //! Each selected run also records its payload layout, `items rows` or
 //! `items columns` (SEL-ItemLayout): column-wise (`TupleColumns<_>`) only when
 //! the payload has 2..=12 fields and some reader of the index carries part of
 //! it, otherwise contiguous rows (`Vec<_>`).
-//! Use `pipeline { structures = [cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups]; }`.
+//! Use `pipeline { structures = [cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors]; }`.
 //!
 //! `normalized_key_distinct` takes no arguments and retypes every canonical rows record
 //! of token `sort` (`::cq_storage::dedup::Sort`) to token `packed`
@@ -44,7 +44,7 @@
 //! the author's premise that every such column has an `OrderKey` (rustc
 //! checks `PackedRow`); answers and their order are unchanged.
 //!
-//! `retain_lookups` takes no arguments and records a `share` decision and a
+//! `carry_lookup_cursors` takes no arguments and records a `share` decision and a
 //! `repr` witness for each eligible eager semijoin followed by a probe of the
 //! same provider with declared `supports [retain]` and preserved keys. `expand`
 //! support implies `retain`; provider names and column type spellings do not
@@ -55,7 +55,7 @@
 //! canonicalization, opaque steps or other unsupported boundaries. Providers
 //! without declared support and probes preceding the semijoin are unchanged.
 //! Compose explicitly with
-//! `pipeline { structures = [cq_rewrites::sorted_runs, cq_rewrites::retain_lookups]; }`.
+//! `pipeline { structures = [cq_rewrites::sorted_runs, cq_rewrites::carry_lookup_cursors]; }`.
 //! Neither rewrite is enabled by default.
 //! Sorted/radix selection records `supports [retain, expand, keys]`. Native
 //! payload selection records `supports [keys]` where distinct-key enumeration is
@@ -63,7 +63,7 @@
 //! membership], supports [expand, keys], build typed }; } r => @my_provider as
 //! MyProvider<_, _> supports [expand, keys])` replaces a provider token, its
 //! spelling and its declarations together; bare `retype` clears declarations.
-//! Retyping a live retained/staged plan must preserve its required support.
+//! Retyping a live retained/vectorized plan must preserve its required support.
 //!
 //! ```rust
 //! let rows = [(1, 10), (1, 11), (2, 20)];
@@ -85,9 +85,9 @@
 //! inadmissible. Reapplying a rewrite is idempotent. A projection already known
 //! to preserve a key needs no additional canonical boundary.
 //!
-//! `smallest_intersections(smallest(r0, r1, r2))` instead selects one
+//! `min_driven_intersections(min_driven(r0, r1, r2))` instead selects one
 //! complete intersection site by Physical rename definition name; two or more
-//! distinct names are required. Multiple sites are comma-separated `smallest(...)`
+//! distinct names are required. Multiple sites are comma-separated `min_driven(...)`
 //! clauses. Their list order is immaterial; each must match exactly one admissible
 //! site, including every candidate provider. Missing, duplicate, ambiguous,
 //! partial, or blocked selections are errors. Authored CQ selectors such as
@@ -97,22 +97,22 @@
 //! For an explicit site, a semijoin side with extra payload receives a retained
 //! projection of exactly its membership keys. This private candidate view does
 //! not replace the complete occurrence used by later expansions; Physical
-//! correspondence checks its input, columns and unique smallest consumer.
+//! correspondence checks its input, columns and unique min-driven consumer.
 //! No advice means no change to default planning or generated code.
 //!
 //! | Pass | Decision written | Admissibility |
 //! |---|---|---|
 //! | `merge_joins` | `probe` becomes `merge` | Nonempty Ord key; each side is retained, a reusable host, or a merge stream ordered on that same key. Native ordered host reads still require `OrderedRead` from rustc. |
 //! | `eager_distinct` | Adds `canon` on a projection | Drops columns without retaining an inferred uniqueness key; retained columns satisfy the language's Leibniz checks. Existing canonical boundaries remain. |
-//! | `smallest_intersections` | Hoists independent relational definitions and records `probe smallest` | The public Physical `intersection` law accepts a maximal k-way probe/check chain, k >= 2, and every interposed definition can move before the chain without moving Rust or breaking dependencies. |
+//! | `min_driven_intersections` | Hoists independent relational definitions and records `probe min_driven` | The public Physical `intersection` law accepts a maximal k-way probe/check chain, k >= 2, and every interposed definition can move before the chain without moving Rust or breaking dependencies. |
 //! | `lazy_semijoins` | `semi eager` becomes `semi lazy` | The right input is a reusable host and all readers sharing its key are lazy membership reads after the rewrite. Named selections must include every eager peer. |
-//! | `build_host_reads` | Reusable host rename becomes retained `let` | Has keyed stream reads, including an empty Cartesian key, and no lazy membership reader. Keys and predicates are unchanged; selection records providers afterwards and rustc checks key capabilities. Const-only point/range scans remain host scans. |
+//! | `materialize_base_relations` | Reusable host rename becomes retained `let` | Has keyed stream reads, including an empty Cartesian key, and no lazy membership reader. Keys and predicates are unchanged; selection records providers afterwards and rustc checks key capabilities. Const-only point/range scans remain host scans. |
 //! | `hoist(r, ...)` | Moves selected relational producers and their dependency closure before other definitions | Explicit names only; stable dependency order; opaque Rust dependencies reject; Physical correspondence checks branch scope and Before obligations. |
 //!
-//! Except for `build_host_reads`/`retain_streams` retention and explicit
-//! `smallest(...)` private membership-key views, these passes preserve the
+//! Except for `materialize_base_relations`/`materialize_streams` retention and explicit
+//! `min_driven(...)` private membership-key views, these passes preserve the
 //! operator graph, declarations, keys, modes, return head, and opaque Rust
-//! expressions. `smallest_intersections` moves interposed
+//! expressions. `min_driven_intersections` moves interposed
 //! relational definitions earlier, preserving their dependency order, to make
 //! the candidate probe and all its membership checks adjacent. This includes reusable host
 //! renames and retained relational chains. Bind/guard nodes stay at their original
@@ -121,7 +121,7 @@
 //! inadmissible result. `hoist` moves only the selected relational dependency
 //! closure; the remaining definitions retain their relative order. Other passes
 //! preserve definition order.
-//! `smallest_intersections` has Set semantics under the unconditional input-set
+//! `min_driven_intersections` has Set semantics under the unconditional input-set
 //! contract. Future bag/K-relation inputs require a separate multiplicity law
 //! and are not admitted by this contract.
 //! Every provider binds the same one new column from a nonempty prefix. Retained
@@ -132,7 +132,7 @@
 //! stack-local scalar choices and iterator chains, not a per-row allocation.
 //!
 //! The generated generic variable-at-a-time triangle and the corpus `variable_at_a_time_triangle` both get
-//! an active smallest choice. For example:
+//! an active min-driven choice. For example:
 //!
 //! ```rust
 //! let r = [(1, 10), (1, 11)];
@@ -140,8 +140,8 @@
 //! let t = [(1, 100)];
 //! let answer: Vec<_> = mini_linq::compile! {
 //!     pipeline {
-//!         plan = cq_planners::order(written, variable_at_a_time);
-//!         physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
+//!         plan = cq_planners::order(source_order, variable_at_a_time);
+//!         physical = [cq_rewrites::eager_distinct, cq_rewrites::min_driven_intersections];
 //!     }
 //!     struct Triangle;
 //!     relation r(a:i32,b:i32) = (r);
@@ -244,7 +244,7 @@
 //! Tests use `cq-testkit`'s embedded corpus, mutation harness, independent Set
 //! oracles, and executable written-order refinement. Sixty generated tests enter
 //! at corpus IX or Physical and use the default lower/select/print macros. Other
-//! tests exercise active merge and smallest choices, custom runtime traits,
+//! tests exercise active merge and min-driven choices, custom runtime traits,
 //! representation obligations, exact IR fixtures, set inputs, and empty inputs.
 //!
 //! The authored adjacent triangle's finite 48-wide fan test resets runtime counters after fixture/oracle
@@ -254,18 +254,18 @@
 //! |---|---:|---:|---:|---:|
 //! | Baseline | 112,944 | 117,601 | 230,549 | 3 |
 //! | Canonical prefixes | 2,353 | 4,801 | 7,158 | 3 |
-//! | Smallest intersections | 9,264 | 9,313 | 11,670 | 4 |
+//! | MinDriven intersections | 9,264 | 9,313 | 11,670 | 4 |
 //! | Both | 193 | 4,801 | 4,855 | 4 |
 //!
-//! All four answers equal the independent CQ oracle. Smallest selection adds a
+//! All four answers equal the independent CQ oracle. MinDriven selection adds a
 //! membership build, so some counters increase. This experiment establishes
 //! work reduction on this instance, not a general complexity bound.
 //! Counts are outside the denotation: rewrites retain Kleisli bottom + Set,
 //! written-order refinement, opaque Rust steps, and Leibniz equality.
 //!
-//! The mandatory `generated` regression uses `cq_planners::order(written, variable_at_a_time)`
+//! The mandatory `generated` regression uses `cq_planners::order(source_order, variable_at_a_time)`
 //! through the public macro pipeline, captures its selected Physical program,
-//! and checks its active smallest intersection, both contracts, and public
+//! and checks its active min-driven intersection, both contracts, and public
 //! correspondence. Executed triangle and fan answers, set inputs, and empty inputs
 //! agree with cq-testkit's CQ oracle. A generated query with opaque guards and a
 //! partial division bind retains the exact Rust definitions and positions after

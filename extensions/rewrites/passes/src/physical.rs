@@ -110,20 +110,20 @@ pub fn eager_distinct(source: &ir::Program, arguments: TokenStream) -> syn::Resu
 
 /// Expose k-way intersections by hoisting independent relational definitions
 /// before their candidate probe. Empty/all/result advice retains its existing
-/// meaning; `smallest(r0, r1, ...)` selects one exact definition-name site.
+/// meaning; `min_driven(r0, r1, ...)` selects one exact definition-name site.
 /// Admissibility and correspondence belong to the public Physical Set law.
-pub fn smallest_intersections(
+pub fn min_driven_intersections(
     source: &ir::Program,
     arguments: TokenStream,
 ) -> syn::Result<ir::Program> {
     let facts = ir::contract::check(source)?;
-    let selection: SmallestSelection = syn::parse2(arguments)?;
+    let selection: MinDrivenSelection = syn::parse2(arguments)?;
     let definitions = &source.program.definitions;
     let mut plans = Vec::new();
     let mut matched = BTreeSet::new();
     let mut site_matches = match &selection {
-        SmallestSelection::Sites(sites) => vec![0; sites.len()],
-        SmallestSelection::Results(_) => Vec::new(),
+        MinDrivenSelection::Sites(sites) => vec![0; sites.len()],
+        MinDrivenSelection::Results(_) => Vec::new(),
     };
     for (position, first) in definitions.iter().enumerate() {
         if !matches!(first.operator, Operator::Probe(..)) {
@@ -140,7 +140,7 @@ pub fn smallest_intersections(
                     &facts,
                 )
                 .is_some()
-                    || matches!(selection, SmallestSelection::Sites(_))
+                    || matches!(selection, MinDrivenSelection::Sites(_))
                         && ir::intersection_key_projection(
                             first,
                             &definitions[previous],
@@ -166,8 +166,8 @@ pub fn smallest_intersections(
             continue;
         }
         let selected = match &selection {
-            SmallestSelection::Results(results) => results.includes(&first.name),
-            SmallestSelection::Sites(sites) => {
+            MinDrivenSelection::Results(results) => results.includes(&first.name),
+            MinDrivenSelection::Sites(sites) => {
                 let origins: Option<BTreeSet<_>> = chain
                     .iter()
                     .map(|&index| {
@@ -195,14 +195,14 @@ pub fn smallest_intersections(
         }
     }
     match &selection {
-        SmallestSelection::Results(results) => results.require_matches(&matched)?,
-        SmallestSelection::Sites(sites) => {
+        MinDrivenSelection::Results(results) => results.require_matches(&matched)?,
+        MinDrivenSelection::Sites(sites) => {
             for (site, count) in sites.iter().zip(site_matches) {
                 if count != 1 {
                     return Err(syn::Error::new(
                         proc_macro2::Span::call_site(),
                         format!(
-                            "smallest({}) must identify exactly one admissible complete intersection site; matched {count}",
+                            "min_driven({}) must identify exactly one admissible complete intersection site; matched {count}",
                             site.iter()
                                 .map(String::as_str)
                                 .collect::<Vec<_>>()
@@ -234,7 +234,7 @@ pub fn smallest_intersections(
             let mut suffix = 0;
             let view = loop {
                 let name = syn::Ident::new(
-                    &format!("__cq_smallest_{}_{}", member.name, suffix),
+                    &format!("__cq_min_driven_{}_{}", member.name, suffix),
                     member.name.span(),
                 );
                 if !target.program.definitions.iter().any(|d| d.name == name) {
@@ -282,7 +282,7 @@ pub fn smallest_intersections(
             .find(|d| &d.name == first_name)
             .unwrap();
         if let Operator::Probe(_, key) = &mut first.operator {
-            key.choice = Some(Choice::Smallest(Default::default()));
+            key.choice = Some(Choice::MinDriven(Default::default()));
         }
     }
     ir::check_rewrite(source, &target)?;
@@ -291,12 +291,12 @@ pub fn smallest_intersections(
 
 type DefinitionSite = BTreeSet<String>;
 
-enum SmallestSelection {
+enum MinDrivenSelection {
     Results(Results),
     Sites(Vec<DefinitionSite>),
 }
 
-impl syn::parse::Parse for SmallestSelection {
+impl syn::parse::Parse for MinDrivenSelection {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
         use syn::{Ident, Token};
         let fork = input.fork();
@@ -307,10 +307,10 @@ impl syn::parse::Parse for SmallestSelection {
         let mut sites = Vec::new();
         while !input.is_empty() {
             let name: Ident = input.parse()?;
-            if name != "smallest" {
+            if name != "min_driven" {
                 return Err(syn::Error::new_spanned(
                     name,
-                    "expected smallest(r0, r1, ...)",
+                    "expected min_driven(r0, r1, ...)",
                 ));
             }
             let content;
@@ -321,7 +321,7 @@ impl syn::parse::Parse for SmallestSelection {
                 if !site.insert(symbol_name(&definition)) {
                     return Err(syn::Error::new_spanned(
                         definition,
-                        "duplicate smallest definition",
+                        "duplicate min_driven definition",
                     ));
                 }
                 if !content.is_empty() {
@@ -331,11 +331,11 @@ impl syn::parse::Parse for SmallestSelection {
             if site.len() < 2 {
                 return Err(syn::Error::new_spanned(
                     name,
-                    "smallest requires at least two distinct definitions",
+                    "min_driven requires at least two distinct definitions",
                 ));
             }
             if sites.contains(&site) {
-                return Err(syn::Error::new_spanned(name, "duplicate smallest site"));
+                return Err(syn::Error::new_spanned(name, "duplicate min_driven site"));
             }
             sites.push(site);
             if !input.is_empty() {
@@ -433,21 +433,24 @@ pub fn lazy_semijoins(source: &ir::Program, arguments: TokenStream) -> syn::Resu
     Ok(target)
 }
 
-/// Retain selected stream results (`pipe` → `let`): their rows are
+/// Materialize selected stream results (`pipe` → `let`): their rows are
 /// materialized once, and their consumer streams from the retained rows.
 ///
 /// This records only a Physical mode decision, a kernel or task boundary at a
-/// retained result (formal rule EXT-RetainStream). Operators, keys and Rust
+/// retained result (formal rule EXT-MaterializeStream). Operators, keys and Rust
 /// steps are unchanged; under exhaustive evaluation the retained rows and any
 /// panic are those of the stream. A host rename is a reusable host read, not a
 /// stream, and is rejected.
-pub fn retain_streams(source: &ir::Program, arguments: TokenStream) -> syn::Result<ir::Program> {
+pub fn materialize_streams(
+    source: &ir::Program,
+    arguments: TokenStream,
+) -> syn::Result<ir::Program> {
     ir::contract::check(source)?;
     let selected = Results::parse(arguments)?;
     if matches!(selected, Results::All) {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
-            "retain_streams requires the names of the stream results to retain",
+            "materialize_streams requires the names of the stream results to materialize",
         ));
     }
     let mut target = source.clone();
@@ -461,7 +464,7 @@ pub fn retain_streams(source: &ir::Program, arguments: TokenStream) -> syn::Resu
         {
             return Err(syn::Error::new_spanned(
                 &definition.name,
-                "retain_streams selects a pipe result that is not a host rename",
+                "materialize_streams selects a pipe result that is not a host rename",
             ));
         }
         definition.mode = ir::Mode::Let(Default::default());

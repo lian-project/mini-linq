@@ -403,7 +403,7 @@ mod generic_smallest {
         T: &'a [(i32, i32)],
     ) -> std::collections::HashSet<(&'a i32, &'a i32, &'a i32)> {
         ::core::iter::Iterator::collect(
-            ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_generic; physical = [::core_pass_fixtures::smallest]; }
+            ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_generic; physical = [::core_pass_fixtures::min_driven]; }
                 struct Triangle;
                 relation R(a: i32, b: i32);
                 relation S(b: i32, c: i32);
@@ -491,13 +491,13 @@ mod wcoj {
         }
     }
 
-    mod smallest {
+    mod min_driven {
         use super::{Answer, V};
 
         #[allow(non_snake_case)]
         pub(super) fn run<'a>(R: &'a [(V, V)], S: &'a [(V, V)], T: &'a [(V, V)]) -> Answer<'a> {
             ::core::iter::Iterator::collect(
-                ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_generic; physical = [::core_pass_fixtures::canonical_projects, ::core_pass_fixtures::smallest]; }
+                ::mini_linq::compile! { pipeline { plan = ::core_pass_fixtures::plan_generic; physical = [::core_pass_fixtures::canonical_projects, ::core_pass_fixtures::min_driven]; }
                     struct Triangle;
                     relation R(a: V, b: V);
                     relation S(b: V, c: V);
@@ -529,7 +529,7 @@ mod wcoj {
         cq_load::canonicalize(&mut t);
         let expected = oracle(&r, &s, &t);
         assert!(!expected.is_empty());
-        for run in [binary::run, first::run, smallest::run] {
+        for run in [binary::run, first::run, min_driven::run] {
             assert_eq!(run(&r, &s, &t), expected);
         }
     }

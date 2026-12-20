@@ -1,6 +1,6 @@
 mod common;
 use common::Stack;
-use cq_lang_sequence::{WitnessCutCapacity, WitnessParents, WitnessSchedule};
+use cq_lang_sequence::{ExistsMaterializeParentCapacity, WitnessParents, WitnessSchedule};
 use quote::quote;
 
 /// `w` accepts each `lx` row once iff one `s` row with its key `a` has `y < x`.
@@ -220,7 +220,7 @@ fn a_store_produced_by_a_dynamic_witness_is_never_a_cut() {
             parents: Some(WitnessParents::Stored("cut".into()))
         }
     );
-    assert!(analysis.witness_cut_publications.is_empty());
+    assert!(analysis.exists_materialize_parent_publications.is_empty());
 }
 
 #[test]
@@ -324,8 +324,10 @@ fn a_target_requiring_parent_identity_rejects_a_witness_without_one() {
     .unwrap();
 }
 
-fn cuts(stack: &Stack) -> std::collections::BTreeMap<String, WitnessCutCapacity> {
-    common::check(stack).unwrap().witness_cut_publications
+fn cuts(stack: &Stack) -> std::collections::BTreeMap<String, ExistsMaterializeParentCapacity> {
+    common::check(stack)
+        .unwrap()
+        .exists_materialize_parent_publications
 }
 
 #[test]
@@ -336,7 +338,7 @@ fn a_dedicated_filter_only_cut_is_bounded_by_its_host_root() {
         cuts(&cut),
         [(
             "cut".to_owned(),
-            WitnessCutCapacity::RootBound { root: "l".into() }
+            ExistsMaterializeParentCapacity::RootBound { root: "l".into() }
         )]
         .into()
     );
@@ -351,7 +353,7 @@ fn a_dedicated_filter_only_cut_is_bounded_by_its_host_root() {
         assert!(
             analysis
                 .as_ref()
-                .is_ok_and(|analysis| analysis.witness_cut_publications.is_empty()),
+                .is_ok_and(|analysis| analysis.exists_materialize_parent_publications.is_empty()),
             "{extra}: {:?}",
             analysis.err()
         );
@@ -391,13 +393,17 @@ fn expanded(cut: proc_macro2::TokenStream) -> Stack {
 fn an_expanded_cut_has_only_a_device_count_or_a_capacity_hint() {
     assert_eq!(
         cuts(&expanded(quote!(cut = store flatten lookup r [a] l;))),
-        [("cut".to_owned(), WitnessCutCapacity::Device)].into(),
+        [("cut".to_owned(), ExistsMaterializeParentCapacity::Device)].into(),
     );
     // A declared capacity is a reservation hint, never a bound.
     assert_eq!(
         cuts(&expanded(
             quote!(cut = store capacity 64 flatten lookup r [a] l;)
         )),
-        [("cut".to_owned(), WitnessCutCapacity::Capacity(64))].into(),
+        [(
+            "cut".to_owned(),
+            ExistsMaterializeParentCapacity::Capacity(64)
+        )]
+        .into(),
     );
 }

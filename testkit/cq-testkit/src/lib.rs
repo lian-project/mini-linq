@@ -43,7 +43,7 @@
 //!   It is the one encoder shared by the corpus and planner exporters and by
 //!   `cargo xtask certify`; programs outside certify's fragment are refused
 //!   with a reason.
-//! * `rewrites` supplies authored merge, canonical projection, smallest-branch,
+//! * `rewrites` supplies authored merge, canonical projection, min-driven intersection,
 //!   and ordered deduplication candidates. Callers still check correspondence
 //!   and execution; the helpers use language contracts, never compiler passes.
 //! * `harness` takes closures supplied by the caller. It checks compilation against

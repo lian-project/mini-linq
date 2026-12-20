@@ -12,7 +12,7 @@
 //! A Rust-free block is one hyperedge over its free/interface heading at its CQ clause index.
 //! A Rust block requires its free variables and provides its interface after all arms.
 //! A Rust-free block that takes a finite prefix domain also requires its free variables,
-//! provided by the scope's seed or its earlier clauses: a hoisted arm without a finite
+//! provided by the scope's seed or its earlier clauses: a decorrelated arm without a finite
 //! domain sees its free columns but no seed provides them.
 //!
 //! Core blocks denote finite sets (`denotation.tex`; a panic violates the totality premise and aborts, it is not a value): `{ B1 } | { B2 }` unions projected
@@ -32,12 +32,12 @@ use proc_macro2::Span;
 use syn::LitInt;
 
 pub mod access;
+pub mod antijoin;
 pub mod evidence;
-pub mod known;
 pub mod lookup_expand;
 mod restrict;
 
-pub use known::Known;
+pub use antijoin::Antijoin;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -51,9 +51,9 @@ pub enum Heuristic {
     /// Connected growth from the strongest static relational filter.
     Filtered,
     #[default]
-    Written,
-    /// Formal rule S-WrittenConnected: Retain ready written clause preference, drain I2 checks, and replace only a disconnected introducing choice by the first ready connected atom.
-    WrittenConnected,
+    SourceOrder,
+    /// Formal rule S-SourceOrderConnected: Retain ready written clause preference, place I2 checks eagerly, and replace only a disconnected introducing choice by the first ready connected atom.
+    SourceOrderConnected,
     Prefix(Ranking),
     Elimination,
 }
@@ -163,7 +163,7 @@ fn clauses<'a>(body: &'a cq::CommaList<BodyItem>, context: &BTreeSet<String>) ->
                             .cloned()
                             .collect()
                     };
-                    // A correlated block, or a hoisted block taking a finite
+                    // A correlated block, or a decorrelated block taking a finite
                     // prefix domain, waits for its free columns.
                     let seeded = correlated(block, &facts) || block.needs_domain(&facts);
                     let requires = facts
@@ -259,8 +259,8 @@ fn ready(clauses: &[Clause<'_>], bound: &BTreeSet<String>, clause: usize) -> boo
 
 /// Ordinary ordering correlates a block containing Rust steps, and a
 /// Rust-free block that takes no finite prefix domain while some arm cannot
-/// place all its clauses from no seed; it hoists every other block.
-/// Formal rule O-BlockPlacement: Correlate b iff Rust(b), or b takes no finite prefix domain and some arm is not Placeable from the empty seed; hoist otherwise.
+/// place all its clauses from no seed; it decorrelates every other block.
+/// Formal rule O-BlockPlacement: Correlate b iff Rust(b), or b takes no finite prefix domain and some arm is not Placeable from the empty seed; decorrelate otherwise.
 fn correlated(block: &cq::blocks::Block, facts: &cq::blocks::Analysis) -> bool {
     facts.rust
         || !block.needs_domain(facts) && {
@@ -284,12 +284,12 @@ fn placeable(clauses: &[Clause<'_>], seed: &BTreeSet<String>) -> bool {
     pending.is_empty()
 }
 
-/// Structural rank for heuristics whose ready checks are drained afterwards.
+/// Structural rank for heuristics whose ready checks are placed eagerly afterwards.
 type Rank = (bool, u8, usize, usize);
 
-/// Choose introducing order by structural rank, then drain ready checks once.
+/// Choose introducing order by structural rank, then place checks eagerly once.
 /// Readiness and connectivity see only what the seed and earlier clauses
-/// supply, not visible-but-unsupplied names in a seedless hoisted arm.
+/// supply, not visible-but-unsupplied names in a seedless decorrelated arm.
 /// CQ scoping (CQ-Where, CQ-Neg, IF-Environment, CQ-Bind, CQ-For) and
 /// O-BlockPlacement keep some pending clause ready at every step
 /// (design-notes/m2c-total-report.md, C1), so the ready loop places every clause.
@@ -297,7 +297,7 @@ fn schedule<R: Ord>(
     clauses: &[Clause<'_>],
     seed: &BTreeSet<String>,
     rank: impl Fn(usize, &BTreeSet<String>) -> R,
-    connect_written: bool,
+    connect_source_order: bool,
 ) -> Vec<usize> {
     let mut provided = seed.clone();
     let mut pending: Vec<usize> = (0..clauses.len()).collect();
@@ -308,7 +308,7 @@ fn schedule<R: Ord>(
         .filter(|&c| ready(clauses, &provided, c))
         .min_by_key(|&c| rank(c, &provided))
     {
-        if connect_written
+        if connect_source_order
             && clauses[choice].is_atom()
             && !clauses[choice].provides.is_empty()
             && !clauses[choice].connected(&provided)
@@ -374,7 +374,7 @@ fn prefix_rank<'a>(
     }
 }
 
-/// Formal rule S-Filtered: Drain ready checks before any introduction, then rank atoms by connectivity, local filter strength, and written position.
+/// Formal rule S-Filtered: Place ready checks before any introduction, then rank atoms by connectivity, local filter strength, and written position.
 fn filtered_rank<'a>(
     clauses: &'a [Clause<'a>],
     filters: &'a BTreeMap<usize, u8>,
@@ -722,9 +722,9 @@ fn variable_at_a_time(
     plan.steps
 }
 
-/// Split Written atoms in place; the assembled schedule subsequently drains checks.
-/// Formal rule O-WrittenVariableAtATime: Split each chosen occurrence in retained source-column order.
-fn written_variable_at_a_time(
+/// Split SourceOrder atoms in place; the assembled schedule subsequently places checks eagerly.
+/// Formal rule O-SourceOrderVariableAtATime: Split each chosen occurrence in retained source-column order.
+fn source_order_variable_at_a_time(
     clauses: &[Clause<'_>],
     sequence: &[usize],
     context: &BTreeSet<String>,
@@ -781,7 +781,7 @@ pub fn compile(source: &cq::Program, options: &Options) -> syn::Result<valuation
 /// Order the normal-form query under `options` and record its occurrence
 /// restrictions (O-Restrict). Total; the pipeline checks the result once
 /// (WF-VO, VO-Order, CK-Order).
-/// Formal rule S-Written: Written retains introducing body order and drains ready checks; VO-Order, not the producer, refuses an I1/I3 violation.
+/// Formal rule S-SourceOrder: SourceOrder retains introducing body order and places checks eagerly; VO-Order, not the producer, refuses an I1/I3 violation.
 pub fn order(source: Normal<'_>, options: &Options) -> valuation::Program {
     let mut program = assemble(source, options);
     drain(source.0, &mut program);
@@ -807,7 +807,7 @@ pub fn order_unrestricted(source: Normal<'_>, options: &Options) -> valuation::P
     program
 }
 
-/// Assemble an intermediate schedule before I2 drainage.
+/// Assemble an intermediate schedule before I2 eager predicate placement.
 fn assemble(source: Normal<'_>, options: &Options) -> valuation::Program {
     let source = source.0;
     let steps = compile_body(source, options, &BTreeSet::new(), &BTreeSet::new(), None);
@@ -823,17 +823,20 @@ fn assemble(source: Normal<'_>, options: &Options) -> valuation::Program {
 }
 
 /// Front: establish the WF-VO binding facts of `program` (`order::analyze`,
-/// which omits VO-Order), then drain (total).
-pub fn drain_ready_checks(cq: &cq::Program, program: &mut valuation::Program) -> syn::Result<()> {
+/// which omits VO-Order), then place predicates eagerly (total).
+pub fn place_predicates_eagerly(
+    cq: &cq::Program,
+    program: &mut valuation::Program,
+) -> syn::Result<()> {
     let analysis = valuation::order::analyze(cq, program)?;
     drain_with(program, &analysis);
     access::attach(cq, program)
 }
 
-/// Drain a schedule this crate assembled. Drainage is defined on schedules
+/// Place predicates eagerly in a schedule this crate assembled. Eager predicate placement is defined on schedules
 /// with WF-VO binding facts; a schedule from a WF-NF CQ has them (C5), and
 /// one built from resolved advice may not (an authored read before its Rust
-/// binder). Such a schedule is returned undrained: the pipeline's WF-VO
+/// binder). Such a schedule is returned unchanged: the pipeline's WF-VO
 /// check, which contains the same analysis, judges it.
 fn drain(cq: &cq::Program, program: &mut valuation::Program) {
     if let Ok(analysis) = valuation::order::analyze(cq, program) {
@@ -841,7 +844,7 @@ fn drain(cq: &cq::Program, program: &mut valuation::Program) {
     }
 }
 
-/// Drain ready nonintroducing steps before every introduction, preserving
+/// Place ready nonintroducing steps before every introduction, preserving
 /// introducing choices and exact projected subatoms. This is producer logic;
 /// the independent VO-Order checker validates the resulting schedule.
 fn drain_with(program: &mut valuation::Program, analysis: &valuation::Analysis) {
@@ -904,15 +907,15 @@ pub fn restrict(cq: &cq::Program, program: &mut valuation::Program) -> syn::Resu
     access::attach(cq, program)
 }
 
-/// Front: check WF-NF, then [`order_written`] (total).
-pub fn compile_written(source: &cq::Program) -> syn::Result<valuation::Program> {
-    Ok(order_written(Normal::check(source)?))
+/// Front: check WF-NF, then [`order_by_source`] (total).
+pub fn compile_source_order(source: &cq::Program) -> syn::Result<valuation::Program> {
+    Ok(order_by_source(Normal::check(source)?))
 }
 
-/// Record Written/AtomAtATime with per-prefix block arms and earliest-ready checks.
+/// Record SourceOrder/AtomAtATime with per-prefix block arms and earliest-ready checks.
 /// It records no restriction: every predicate stays a prefix step.
-/// Formal rule O-WrittenBlocks: Written-reference construction records Correlated on every block recursively.
-pub fn order_written(source: Normal<'_>) -> valuation::Program {
+/// Formal rule O-SourceOrderBlocks: SourceOrder-reference construction records Correlated on every block recursively.
+pub fn order_by_source(source: Normal<'_>) -> valuation::Program {
     fn correlate(steps: &mut [valuation::Step]) {
         for step in steps {
             if let valuation::Step::Block(block, _) = step {
@@ -1107,7 +1110,7 @@ pub fn resolve(source: Normal<'_>, selectors: &[OrderAtom]) -> syn::Result<Advic
 /// atom named R at normal-body clause i, including non-atom clauses in the
 /// numbering. `block@i` selects a block as a unit. Unnamed introducing atoms
 /// retain written priority after named atoms/blocks. Ready nonintroducing
-/// checks drain first. `R@i(cols)` retains exactly those columns: a
+/// checks go first. `R@i(cols)` retains exactly those columns: a
 /// bound-only partial read is a lookup, otherwise a partial read may
 /// introduce one variable (VariableAtATime). Named partial occurrences must be
 /// explicitly completed by a full read; [`check_advice`] refuses schedules
@@ -1122,7 +1125,7 @@ pub fn compile_explicit(
     Ok(order_advised(normal, &resolve(normal, relations)?))
 }
 
-/// Formal rule O-StepAdvice: Preserve authored introductions and unnamed written priority, then drain ready checks; total on resolved advice.
+/// Formal rule O-StepAdvice: Preserve authored introductions and unnamed written priority, then place checks eagerly; total on resolved advice.
 pub fn order_advised(source: Normal<'_>, advice: &Advice) -> valuation::Program {
     let context = BTreeSet::new();
     let clauses = clauses(&source.0.query.body, &context);
@@ -1290,7 +1293,7 @@ fn place_ready_advice(
 
 /// Order one scope; blocks are placed by O-BlockPlacement ([`correlated`]).
 /// `context` is the scope's visible lexical context; `seed` the columns its
-/// seed provides (all of `context`, except in a hoisted arm without a finite
+/// seed provides (all of `context`, except in a decorrelated arm without a finite
 /// domain, which starts from none).
 fn compile_body(
     source: &cq::Program,
@@ -1352,12 +1355,12 @@ fn compile_body(
             let variables = binding_order(&clauses, &sequence);
             (sequence, variables)
         }
-        Heuristic::Written => {
+        Heuristic::SourceOrder => {
             let sequence: Vec<usize> = (0..clauses.len()).collect();
             let variables = binding_order(&clauses, &sequence);
             (sequence, variables)
         }
-        Heuristic::WrittenConnected => {
+        Heuristic::SourceOrderConnected => {
             let sequence = schedule(&clauses, seed, |clause, _| (false, false, 0, clause), true);
             let variables = binding_order(&clauses, &sequence);
             (sequence, variables)
@@ -1392,11 +1395,11 @@ fn compile_body(
     if options.heuristic == Heuristic::Elimination && options.split == Split::VariableAtATime {
         variables.reverse();
     }
-    let written_preference = matches!(
+    let source_order_preference = matches!(
         options.heuristic,
-        Heuristic::Written | Heuristic::WrittenConnected
+        Heuristic::SourceOrder | Heuristic::SourceOrderConnected
     );
-    if options.split == Split::VariableAtATime && !written_preference {
+    if options.split == Split::VariableAtATime && !source_order_preference {
         // Enumerate every alias of a relational variable before the next
         // variable class. Normalization must not erase generic-join checks
         // against the other atoms holding that logical variable.
@@ -1424,8 +1427,8 @@ fn compile_body(
     }
     let steps = match options.split {
         Split::AtomAtATime => atom_at_a_time(&clauses, &sequence),
-        Split::VariableAtATime if written_preference => {
-            written_variable_at_a_time(&clauses, &sequence, context)
+        Split::VariableAtATime if source_order_preference => {
+            source_order_variable_at_a_time(&clauses, &sequence, context)
         }
         Split::VariableAtATime => {
             variable_at_a_time(&clauses, &sequence, &variables, context, seed)
@@ -1478,7 +1481,7 @@ fn compile_body(
                     placement: if correlated {
                         valuation::blocks::Placement::Correlated
                     } else {
-                        valuation::blocks::Placement::Hoisted
+                        valuation::blocks::Placement::Decorrelated
                     },
                     kind: block.kind,
                     branches,
@@ -1494,7 +1497,7 @@ fn compile_body(
 
 /// Check normal form, split granularity and explicit order.
 /// Structural rankings are producer choices, not replayed checker obligations.
-/// Formal rule CK-Order: Validate CQ correspondence, split, coverage, VO-Order, and Written introducing order.
+/// Formal rule CK-Order: Validate CQ correspondence, split, coverage, VO-Order, and SourceOrder introducing order.
 pub fn check(
     source: &cq::Program,
     target: &valuation::Program,
@@ -1511,7 +1514,7 @@ pub fn check(
     )
 }
 
-/// Formal rule CK-OrderObligations: Per scope, no reductions, every atom read, AtomAtATime/VariableAtATime split and Written introducing order, then CK-Restrict.
+/// Formal rule CK-OrderObligations: Per scope, no reductions, every atom read, AtomAtATime/VariableAtATime split and SourceOrder introducing order, then CK-Restrict.
 fn check_steps(
     source: &cq::Program,
     body: &cq::CommaList<BodyItem>,
@@ -1569,11 +1572,11 @@ fn check_steps(
                         "VariableAtATime permits at most one new variable per subatom",
                     ));
                 }
-                // Written constrains introductions; I2 may move checks earlier.
-                if options.heuristic == Heuristic::Written && !introduced.is_empty() {
+                // SourceOrder constrains introductions; I2 may move checks earlier.
+                if options.heuristic == Heuristic::SourceOrder && !introduced.is_empty() {
                     if previous.is_some_and(|p| p > clause) {
                         return Err(fail(
-                            "Written requires introducing subatoms in normal-body order",
+                            "SourceOrder requires introducing subatoms in normal-body order",
                         ));
                     }
                     previous = Some(clause);

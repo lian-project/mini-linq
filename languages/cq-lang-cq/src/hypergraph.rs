@@ -361,10 +361,10 @@ impl Analysis {
 
     /// GYO reduction on the residual edges; fills `gyo_steps`, `acyclic`
     /// and `join_tree`.
-    /// Formal rule G-Private: Delete the least residual variable occurring in one edge.
-    /// Formal rule G-Absorb: Delete the least contained residual edge and record its parent.
+    /// Formal rule GYO-Vertex: Delete the least residual variable occurring in one edge.
+    /// Formal rule GYO-Edge: Delete the least contained residual edge and record its parent.
     /// Formal rule G-Accept: Accept a terminal residual with at most one edge, all empty.
-    /// Formal rule G-Reject: Reject every other terminal residual.
+    /// Formal rule GYO-Stuck: Reject every other terminal residual.
     /// Formal rule H-JoinTree: Return the constructed GYO parent map exactly when acyclic.
     fn reduce(&mut self, mut residual: BTreeMap<usize, BTreeSet<String>>) {
         let edges = residual.clone();

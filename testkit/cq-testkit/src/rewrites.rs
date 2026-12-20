@@ -52,7 +52,7 @@ pub fn canonical_projects(source: &physical::Program) -> syn::Result<physical::P
 }
 
 /// Select the smallest branch for recognized binary intersections.
-pub fn smallest(source: &physical::Program) -> syn::Result<physical::Program> {
+pub fn min_driven(source: &physical::Program) -> syn::Result<physical::Program> {
     let mut target = source.clone();
     let facts = physical::contract::check(source)?;
     for i in 0..source.program.definitions.len().saturating_sub(1) {
@@ -64,7 +64,7 @@ pub fn smallest(source: &physical::Program) -> syn::Result<physical::Program> {
         .is_some()
         {
             if let Operator::Probe(_, k) = &mut target.program.definitions[i].operator {
-                k.choice = Some(Choice::Smallest(Default::default()));
+                k.choice = Some(Choice::MinDriven(Default::default()));
             }
         }
     }

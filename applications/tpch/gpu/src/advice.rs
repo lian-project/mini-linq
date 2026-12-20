@@ -179,7 +179,7 @@ impl Pipeline {
         Self {
             storage: "tpch_dictionary".into(),
             plan: "no_reduce, order(Region, Nation, Customer, Orders, Lineitem, Supplier)".into(),
-            physical: vec!["build_host_reads()".into()],
+            physical: vec!["materialize_base_relations()".into()],
             structures: Vec::new(),
             sequence: Vec::new(),
             complete: false,
@@ -284,7 +284,7 @@ impl Pipeline {
             physical: if matches!(query, "h01" | "h06" | "h19" | "h04") {
                 Vec::new()
             } else {
-                vec!["build_host_reads()".into()]
+                vec!["materialize_base_relations()".into()]
             },
             recipe: catalog_recipe(query),
             ..Self::baseline()
@@ -553,7 +553,7 @@ pub fn hand_physical(
         let prefix = joined_prefix(program, relation)?;
         pipeline
             .physical
-            .insert(0, quote!(retain_streams(#prefix)).to_string());
+            .insert(0, quote!(materialize_streams(#prefix)).to_string());
     }
     if let Some((relation, column)) = &recipe.retained_probe {
         let prefix = program
@@ -576,7 +576,7 @@ pub fn hand_physical(
             })?;
         pipeline
             .physical
-            .insert(0, quote!(retain_streams(#prefix)).to_string());
+            .insert(0, quote!(materialize_streams(#prefix)).to_string());
     }
     Ok(())
 }

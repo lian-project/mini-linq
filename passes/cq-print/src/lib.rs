@@ -507,7 +507,7 @@ impl<'a> Context<'a> {
             candidate_reads,
             intersect: physical.program.definitions.iter().any(|d| {
                 matches!(&d.operator,
-                Operator::Probe(_, k) if matches!(k.choice, Some(physical::Choice::Smallest(_))))
+                Operator::Probe(_, k) if matches!(k.choice, Some(physical::Choice::MinDriven(_))))
             }),
         };
         context.prepare_blocked_sources();
@@ -1449,7 +1449,7 @@ impl<'a> Context<'a> {
             if read == columns {
                 match &self.physical[reader].operator {
                     Operator::Probe(_, keyed)
-                        if matches!(keyed.choice, Some(physical::Choice::Smallest(_))) =>
+                        if matches!(keyed.choice, Some(physical::Choice::MinDriven(_))) =>
                     {
                         require("candidates");
                     }

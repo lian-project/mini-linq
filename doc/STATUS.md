@@ -76,7 +76,7 @@ are historical, not a replacement for that plan.
   4.85 s, kotlin 7.79 s. UnionProject is at parity with the hand-written join
   (srd soot +0.6%, scala -0.3%), accepted for generality.
 - `ddisasm-gpu` (new): cvc5 and z3 exact against CPU on all 11 outputs,
-  fixpoint 1.39 / 1.11 s; RootSelect fires on 14 source rules; sort/unique of
+  fixpoint 1.39 / 1.11 s; CompactRoots fires on 14 source rules; sort/unique of
   duplicate candidates dominates (845 ms vs 181 ms hottest join on cvc5).
 - Rejected with measured reasons: a general frontier default (frontier
   profitability is data-dependent: rule 132 has the same shape as winning
@@ -103,7 +103,7 @@ membership, and a root-sized share cohort (CHANGELOG).
 **DOOP joins, join lab (2026-11-23, on `668187e7` plus this change):** machine
 caps, real-round captures and per-class kernel labs in
 [`experiments/join-lab`](../experiments/join-lab/DESIGN.md) drove five
-engine changes (CHANGELOG): GPU-RootSelect, the capacity hint, admission
+engine changes (CHANGELOG): GPU-CompactRoots, the capacity hint, admission
 maintenance (membership cache, zero-copy sort input, no final trim), 12
 authored rule-version orders, and a grouped-union `VPT_Assign` hole.
 - `doop-gpu --features manual-joins` fixpoint, two runs each, counts
@@ -478,9 +478,9 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
 ## Where we are
 
 - Structural planner step 1 implements I1–I3 checking on every executable
-  VO and I2 drainage in shared ordering and the separate Lookup & Expand producer.
-  Elimination is connected-first; Transfer retains its declared written-binding
-  preference through `WrittenConnected`. The final census matches all original
+  VO and I2 eager predicate placement in shared ordering and the separate Lookup & Expand producer.
+  Elimination is connected-first; PredicateTransfer retains its declared written-binding
+  preference through `SourceOrderConnected`. The final census matches all original
   124 I2 repairs plus 22 elimination repairs, and the complete authored-route
   supplement has zero unpredicted changes. Root, five-package, planners, quick,
   formal, API and all-29 compile-TPC-H gates pass. All 66 changed CPU routes
@@ -566,12 +566,12 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
 - Back end (`doc/formal/backend.tex`): three recorded layers over one
   Physical program. R, representation: `r repr = tuples | positions {..}
   owned [..]` (data refinement, α fetches columns by lineage). E, evaluation
-  unit: `r stage = batch N` (a representable indexable segment runs at most
+  unit: `r vectorize = batch N` (a representable indexable segment runs at most
   N rows ahead; unsupported batch operators end a stage, not a Rust-totality
   category). C, control: pull (unfold) or push (fold) of the same stream algebra,
-  an emitter choice. Default passes `represent` and `stage` record today's
-  decisions only (the probe lookahead is now `stage = batch 128` in text);
-  `represent(positions)` and `stage(batch(N))` opt in. Printers bind only
+  an emitter choice. Default passes `represent` and `vectorize` record today's
+  decisions only (the probe lookahead is now `vectorize = batch 128` in text);
+  `represent(positions)` and `vectorize(batch(N))` opt in. Printers bind only
   the columns an operator reads (`cq-print` column environment). Positions
   stop at probes: carrying a `RowId` through an index payload is deferred.
 - General provider optimization contracts are recorded as
@@ -583,8 +583,8 @@ The DOOP pod also lacks both the live SRD toolchain and the prepared corpus for
   facts, not autoref tiers, `build!`, or `AutoDense`. Declared native trait
   mismatches are rustc errors; undeclared reads use recorded lazy fallbacks.
   Captures are plain owned values cloned per consuming move closure, not
-  compiler-generated `Arc` handles. The written reference belongs to
-  `cq_order::compile_written`, not `cq-relational-lowering`.
+  compiler-generated `Arc` handles. The source-order reference belongs to
+  `cq_order::compile_source_order`, not `cq-relational-lowering`.
 - Mac: standalone Metal build/merge experiments are integrated with the optimized
   native RadixSplineRun tree. The [Mac implementation plan](MAC-IMPLEMENTATION.md)
   includes flat and LSM-like maintenance, snapshot/publication obligations and
@@ -622,13 +622,13 @@ probes unreduced builds. D72's one reduction (Lineitem ⋉ PartSupp on a
 non-selective `ps_availqty > 0`) costs 32 ms of composite probes into the
 800k-row PartSupp index and filters nothing.
 
-## Predicate transfer route (`cq_planners::order(transfer)`)
+## Predicate transfer route (`cq_planners::order(predicate_transfer)`)
 
 Exact-semijoin adaptation of RPT (SIGMOD'25), through the same public pipeline:
 connected growth within written atom runs, PartialReducer forward pass plus the stream's
 reductions, then the backward pass from filtered sides, before the join phase.
 Predicate, binding and block boundaries stay fixed. A top-level VO `Guard`,
-`Let` or `For` makes `transfer` return the PartialReducer plan unchanged because the RA
+`Let` or `For` makes `predicate_transfer` return the PartialReducer plan unchanged because the RA
 correspondence checker rejects some otherwise sound transfer schedules; inner
 block scopes also retain PartialReducer reductions. This is not the paper's vectorized
 Bloom pipeline or RPT+'s adaptive execution.
@@ -691,7 +691,7 @@ It independently checks the non-introducing lookup before that expansion and
 written column ownership; WF-VO checks first uses, complete rows and free-variable
 bindings, PartialReducer checks reductions, and the CQ-to-RA correspondence remains active.
 No RA′, VO, Physical grammar, runtime feature, or core compiler dependency is
-added. `physical = [cq_rewrites::smallest_intersections]` remains the public
+added. `physical = [cq_rewrites::min_driven_intersections]` remains the public
 intersection hook; this atom-at-a-time planner does not manufacture VariableAtATime ranges or
 claim a worst-case-optimal join bound.
 
@@ -842,10 +842,10 @@ Part/Orders prefix, using local SF1 cardinalities and an index-width comparison.
 The Part substring guard remains first. Earlier H09 timings below and in the
 GPU report are historical, not timings for this revised CPU order.
 
-Cursor retention uses `share` / `repr … witness` / `stage … expand`
-(ST-Share, STR-Witness, ST-Expand; `cq_rewrites::retain_lookups`), the R/E
+Cursor retention uses `share` / `repr … witness` / `vectorize = batch N expand`
+(ST-Share, STR-Witness, ST-Expand; `cq_rewrites::carry_lookup_cursors`), the R/E
 encoding of the [back-end rules](formal/backend.tex). `le_runs` =
-`order(lookup_expand)` + `sorted_runs` + `retain_lookups`. Historical SF1 uninstrumented
+`order(lookup_expand)` + `sorted_runs` + `carry_lookup_cursors`. Historical SF1 uninstrumented
 medians (`cargo xtask bench --tpch --sf 1 --runs 5 --config le_runs`,
 2026-10-18, all 13 exact vs DuckDB):
 
@@ -1045,7 +1045,7 @@ work is lower on H09 and D72.
    Bloom size) until plan control is designed.
 4. **Pass ownership.** Expose the default plan chain as a library fn so
    planners/fixtures stop restating it. (The checked RA rewrites
-   `simplify_reductions`/`simplify_expansions` now live in `cq-ra-rewrites`.)
+   `eliminate_redundant_semijoins`/`eliminate_implied_joins_and_semijoins` now live in `cq-ra-rewrites`.)
 5. **Artifacts.** Regenerate `benchmarks/workloads/data` (26.7k CSV lines) at test
    time unless handouts need browsable CSV; stop committing feature
    `Cargo.lock`s (ignored by `check_external.py`); drop or narrow API snapshots

@@ -1,4 +1,4 @@
-//! Device residence of the W31B word codec (`cq_word`).
+//! Device residence of the PatchedWindow32 word codec (`cq_word`).
 //!
 //! [`DeviceDictionary`] uploads a host [`cq_word::Dictionary`] (both bands and
 //! event counters) once per evaluation; [`DeviceWords`] is its `Copy` handle,

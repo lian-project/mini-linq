@@ -13,10 +13,10 @@ fn main() {
         relation answer(a:i32,b:i32);
         answer(x,*y+1) :- R(x,k), let next:i32 = *k+1, S(next,y), where y > 0;
     };
-    let written = boundaries(&directory, "written", &source, false);
+    let source_order = boundaries(&directory, "source_order", &source, false);
     boundaries(&directory, "planned", &source, true);
     // The computed key `next` is bound once `k` is, before S is matched on it.
-    let normal = &written.normal;
+    let normal = &source_order.normal;
     let expected_vo = syn::parse::Parser::parse2(
         |input: syn::parse::ParseStream<'_>| valuation::Program::parse(input, normal),
         quote::quote! {
@@ -27,7 +27,7 @@ fn main() {
         },
     )
     .unwrap();
-    assert_eq!(written.valuation, expected_vo);
+    assert_eq!(source_order.valuation, expected_vo);
     let r = [(1, 6), (2, 6), (3, 8)];
     let s = [(7, 10), (7, -2), (9, 4)];
     let mut answer = BTreeSet::new();

@@ -23,14 +23,14 @@ macro_rules! configuration {
     (default, $d:tt, { $($stages:tt)* }, [$($extra:path),*], { $($body:tt)* }) => {
         crate::tpch_runtime::configuration!(@named default, $d, { $($stages)* }, [$($extra),*], { $($body)* });
         crate::tpch_runtime::configuration!(@named radix, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_spline_runs], { $($body)* });
-        crate::tpch_runtime::configuration!(@named radix_retained, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups], { $($body)* });
+        crate::tpch_runtime::configuration!(@named radix_retained, $d, { $($stages)* }, [$($extra,)* ::cq_rewrites::radix_spline_runs, ::cq_rewrites::carry_lookup_cursors], { $($body)* });
         crate::tpch_runtime::configuration!(@named built_hash, $d, {
             $($stages)*
-            physical = [::cq_rewrites::build_host_reads];
+            physical = [::cq_rewrites::materialize_base_relations];
         }, [$($extra),*], { $($body)* });
         crate::tpch_runtime::configuration!(@named built_radix, $d, {
             $($stages)*
-            physical = [::cq_rewrites::build_host_reads];
+            physical = [::cq_rewrites::materialize_base_relations];
         }, [$($extra,)* ::cq_rewrites::radix_spline_runs], { $($body)* });
     };
     ($module:ident, $d:tt, { $($stages:tt)* }, { $($body:tt)* }) => {
@@ -77,7 +77,7 @@ macro_rules! standalone_configs {
         pub const CONFIGS: &[&str] = crate::tpch_runtime::cpu_routes::cpu_route_names!("advised");
         crate::tpch_runtime::standalone_configuration!(default, $d, {}, [], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(radix, $d, {}, [::cq_rewrites::radix_spline_runs], { $($body)* });
-        crate::tpch_runtime::standalone_configuration!(radix_retained, $d, {}, [::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups], { $($body)* });
+        crate::tpch_runtime::standalone_configuration!(radix_retained, $d, {}, [::cq_rewrites::radix_spline_runs, ::cq_rewrites::carry_lookup_cursors], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(par, $d, {
             decompose = [::cq_sequence_tasks_macros::plan];
             grade = ::cq_sequence_tasks_macros::tasks;
@@ -87,14 +87,14 @@ macro_rules! standalone_configs {
             plan = ::mini_linq::passes::plan(no_reduce);
         }, [], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(transfer, $d, {
-            plan = ::cq_planners::order(transfer);
+            plan = ::cq_planners::order(predicate_transfer);
         }, [], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(le, $d, {
             plan = ::cq_planners::order(lookup_expand);
         }, [], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(le_runs, $d, {
             plan = ::cq_planners::order(lookup_expand);
-        }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], { $($body)* });
+        }, [::cq_rewrites::sorted_runs, ::cq_rewrites::carry_lookup_cursors], { $($body)* });
         crate::tpch_runtime::standalone_configuration!(advised, $d, {}, [], { $($body)* });
         pub fn run(data: &Data, config: &str) -> Vec<Answer> {
             match config {
@@ -224,9 +224,9 @@ macro_rules! candidate {
     };
     (generic_smallest; $d:tt; positional($($host:ident),*); $($body:tt)*) => {
         crate::tpch_runtime::configuration!(tuned, $d, {
-            plan = ::cq_planners::order(written, variable_at_a_time);
+            plan = ::cq_planners::order(source_order, variable_at_a_time);
             select = ::mini_linq::passes::select(positional($($host),*));
-            physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::smallest_intersections];
+            physical = [::cq_rewrites::eager_distinct, ::cq_rewrites::min_driven_intersections];
         }, { $($body)* });
     };
 }
@@ -289,7 +289,7 @@ macro_rules! retail_kernel {
         // Predicate transfer uses the same authored query and Structures,
         // connecting atom runs before forward/backward semijoin transfer.
         crate::tpch_runtime::configuration!(transfer, $d, {
-            plan = ::cq_planners::order(transfer);
+            plan = ::cq_planners::order(predicate_transfer);
             select = ::mini_linq::passes::select(positional($($relation),*));
         }, {
             #[allow(non_snake_case)]
@@ -326,7 +326,7 @@ macro_rules! retail_kernel {
         crate::tpch_runtime::configuration!(le_runs, $d, {
             plan = ::cq_planners::order(lookup_expand);
             select = ::mini_linq::passes::select(positional($($relation),*));
-        }, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], {
+        }, [::cq_rewrites::sorted_runs, ::cq_rewrites::carry_lookup_cursors], {
             #[allow(non_snake_case)]
             pub(super) fn run(data: &Data) -> Vec<Answer> {
                 $(let $relation = data.$table.as_slice();)*

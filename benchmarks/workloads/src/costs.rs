@@ -130,7 +130,7 @@ configuration!(keep, {
 configuration!(canon, {
     pub(super) fn triangle(r: &[Edge], s: &[Edge], t: &[Edge]) -> Answers {
         ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(written, variable_at_a_time); physical = [cq_rewrites::eager_distinct]; }
+            pipeline { plan = cq_planners::order(source_order, variable_at_a_time); physical = [cq_rewrites::eager_distinct]; }
             struct Triangle;
             relation r(a:i32,b:i32); relation s(b:i32,c:i32); relation t(a:i32,c:i32);
             answer(a,b,c) :- r(a,b),s(b,c),t(a,c);
@@ -155,7 +155,7 @@ configuration!(canon, {
 configuration!(smallest, {
     pub(super) fn triangle(r: &[Edge], s: &[Edge], t: &[Edge]) -> Answers {
         ::mini_linq::compile! {
-            pipeline { plan = cq_planners::order(written, variable_at_a_time); physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections]; }
+            pipeline { plan = cq_planners::order(source_order, variable_at_a_time); physical = [cq_rewrites::eager_distinct, cq_rewrites::min_driven_intersections]; }
             struct Triangle;
             relation r(a:i32,b:i32); relation s(b:i32,c:i32); relation t(a:i32,c:i32);
             answer(a,b,c) :- r(a,b),s(b,c),t(a,c);

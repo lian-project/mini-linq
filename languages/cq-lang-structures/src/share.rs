@@ -113,7 +113,7 @@ pub(crate) fn check(
     let candidates = physical::candidate_prefixes(physical, &facts.physical);
     let mut result = BTreeMap::new();
     // ST-Share: Immutable payload lookups preserve their keys until the force.
-    // A recorded Smallest probe can force any candidate's directory prefix.
+    // A recorded MinDriven probe can force any candidate's directory prefix.
     for entry in &program.structures.entries {
         let Structure::Share {
             build,

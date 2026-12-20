@@ -332,7 +332,7 @@ macro_rules! record_enum {
 
 record_enum! {
     cq_syntax::OrderFamily { unit Identity; }
-    Partition { named One { max_rows }; named Tiles { rows }; named Fanout { rows }; named Spread { max_rows }; }
+    Partition { named One { max_rows }; named Tiles { rows }; named Fanout { rows }; named DynamicTiles { max_rows }; }
     Publication { unit Rows; named DeferredRange { provider, keys }; }
     OffsetScan { unit None; unit DeviceExclusive; }
     FoldCompletion { unit Local; named BlockPartials { monoids }; }
@@ -407,11 +407,11 @@ record_struct! {
     HostOutput { source, pack }
     Captures { query, captures, uses, device, code_copies, host }
     Auxiliary { selection, offsets, range, canon, group, group_reduce, bounds }
-    Realization { rejection, sources, whole_lookups, range_probes, stab_probes, steps, output, captures, smallest, auxiliary, launches }
+    Realization { rejection, sources, whole_lookups, range_probes, stab_probes, steps, output, captures, min_driven, auxiliary, launches }
     RangeCut { provider, field, parent, side, inclusive }
     StabProbe { provider, point, start_predicate, end_predicate, end_field, start_inclusive, end_inclusive }
-    SmallestSide { provider, prefix }
-    SmallestRealization { column, sides, count, ties, carrier }
+    MinDrivenSide { provider, prefix }
+    MinDrivenRealization { column, sides, count, ties, carrier }
     KeyField { column, bounds }
     PackedKeys { codec, granularity }
     FlatRows { columns, width }

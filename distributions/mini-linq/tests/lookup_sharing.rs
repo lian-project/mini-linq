@@ -25,7 +25,7 @@ fn shared_lookup_expands_ranges_in_scalar_order() {
             r = @sorted_run as ::cq_storage::SortedRun<_,_> [k] supports [expand];
             s share = lookup r [k] first s force p;
             s repr = tuples witness { r [k] at s as ::cq_storage::RunCursor<'_, _> };
-            p stage = batch 2 expand;
+            p vectorize = batch 2 expand;
             out rows = @sort as ::cq_storage::dedup::Sort; out canon = rows;
         }
     }

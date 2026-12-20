@@ -105,7 +105,7 @@
 //! The feature-owned `tests/reference.rs` and `tests/stacked.rs` reproduce every
 //! current facade `physical_query` scenario: hosted reads, built indexes, a custom
 //! index, merge, reductions, ordered ranges, computed columns, canonical generic
-//! prefixes, generic multi-key reads and smallest intersections. The baseline
+//! prefixes, generic multi-key reads and min-driven intersections. The baseline
 //! uses each authored scenario's original chain; the stacked target inserts
 //! Trace into that same chain. `test-passes/` implements the required planners and
 //! rewrites through public core APIs, recording their decisions in target IR.

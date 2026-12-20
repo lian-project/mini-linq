@@ -8,7 +8,7 @@ use super::checked_in;
 /// Record `witness name serial window N`; the checker admits it only with
 /// evidence bounding the witness's candidate extent by `window`.
 /// Formal rule EXT-SeqWitness: Recording a serial witness schedule or cutting a witness's parent stream into a stored, non-canonical definition leaves the construction and its support unchanged.
-pub fn witness_serial_in(
+pub fn exists_early_exit_in(
     checker: &mut cq_lang_sequence::contract::Checker,
     physical: &cq_lang_sequence::structures::physical::Program,
     structures: &cq_lang_sequence::structures::Program,
@@ -27,7 +27,7 @@ pub fn witness_serial_in(
 /// Store the parent stream of the witness compact `name` as `producer`,
 /// keeping only its tiles and flattens at the witness, so a cooperative
 /// witness reduces per stable parent position. The store is never canonical.
-pub fn witness_cut_in(
+pub fn exists_materialize_parent_in(
     checker: &mut cq_lang_sequence::contract::Checker,
     physical: &cq_lang_sequence::structures::physical::Program,
     structures: &cq_lang_sequence::structures::Program,
@@ -43,7 +43,7 @@ pub fn witness_cut_in(
     {
         return Err(syn::Error::new_spanned(
             producer,
-            "witness cut producer name already exists",
+            "witness parent materialization producer name already exists",
         ));
     }
     let mut target = source.clone();
@@ -56,7 +56,7 @@ pub fn witness_cut_in(
     let [(index, parents)] = <[_; 1]>::try_from(cuts).map_err(|_| {
         syn::Error::new_spanned(
             name,
-            "witness cut requires exactly one compact of this PH-Witness",
+            "witness parent materialization requires exactly one compact of this PH-Witness",
         )
     })?;
     target.sequence.definitions.insert(

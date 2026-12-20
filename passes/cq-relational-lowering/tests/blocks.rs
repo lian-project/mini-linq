@@ -96,9 +96,9 @@ fn every_ordering_preserves_pure_and_rust_block_interfaces() {
     ] {
         let source: cq::Program = syn::parse_str(text).unwrap();
         let normal = cq::normal::normalize(&source).unwrap();
-        let written = cq_order::compile(&normal, &Default::default()).unwrap();
+        let source_order = cq_order::compile(&normal, &Default::default()).unwrap();
         for heuristic in [
-            cq_order::Heuristic::Written,
+            cq_order::Heuristic::SourceOrder,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
             cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,
@@ -115,8 +115,8 @@ fn every_ordering_preserves_pure_and_rust_block_interfaces() {
                 let ra = compile(&normal, &ordered).unwrap_or_else(|e| panic!("{options:?}: {e}"));
                 check(&normal, &ordered, &ra)
                     .unwrap_or_else(|e| panic!("supplied {options:?}: {e}"));
-                refines(&normal, &written, &ra)
-                    .unwrap_or_else(|e| panic!("written {options:?}: {e}"));
+                refines(&normal, &source_order, &ra)
+                    .unwrap_or_else(|e| panic!("source_order {options:?}: {e}"));
             }
         }
     }
@@ -239,13 +239,13 @@ fn cq_rewrite_is_identity_but_vo_can_swap_independent_rust_with_a_rust_block() {
     target.query.body = items.into_iter().collect();
     assert!(cq::check_rewrite(&source, &target).is_err());
 
-    let written = cq_order::compile(&source, &Default::default()).unwrap();
-    let mut reordered = written.clone();
+    let source_order = cq_order::compile(&source, &Default::default()).unwrap();
+    let mut reordered = source_order.clone();
     reordered.valuation.steps.swap(1, 2);
     cq_lang_vo::contract::check(&source, &reordered).unwrap();
     let target = compile(&source, &reordered).unwrap();
     check(&source, &reordered, &target).unwrap();
-    refines(&source, &written, &target).unwrap();
+    refines(&source, &source_order, &target).unwrap();
 }
 
 #[test]
@@ -427,9 +427,9 @@ fn nested_and_sibling_scopes_keep_their_own_relational_predicates() {
                 target.to_token_stream()
             );
         }
-        let written = cq_order::compile_written(&cq).unwrap();
-        let reference = compile(&cq, &written).unwrap();
-        check(&cq, &written, &reference).unwrap();
+        let source_order = cq_order::compile_source_order(&cq).unwrap();
+        let reference = compile(&cq, &source_order).unwrap();
+        check(&cq, &source_order, &reference).unwrap();
         for seed in 0..8 {
             let database = cq_testkit::databases::binary_database(&cq, seed);
             assert_eq!(
@@ -537,7 +537,7 @@ fn branch_literal_constants_are_local_filters_not_disjoint_interface_values() {
 }
 
 #[test]
-fn negation_in_hoisted_arms_has_its_free_prefix_domain_before_early_checks() {
+fn negation_in_decorrelated_arms_has_its_free_prefix_domain_before_early_checks() {
     use cq_testkit::{cq_semantics, databases, semantics};
     for operator in ["|", "else"] {
         let source: cq::Program = syn::parse_str(&format!(
@@ -610,24 +610,24 @@ fn block_placement_round_trips_and_controls_both_elaboration_entry_points() {
             }
         }
     }
-    let (cq, hoisted, target) = plan(
+    let (cq, decorrelated, target) = plan(
         "struct Q; relation R(x:i32); relation S(x:i32,y:i32); relation T(x:i32,y:i32);
          answer(x,y) :- R(x), { S(x,y), { R(x) } | { R(x) } } else { T(x,y) };",
     );
-    placements(&hoisted.valuation.steps, Placement::Hoisted);
-    let written = cq_order::compile_written(&cq).unwrap();
-    placements(&written.valuation.steps, Placement::Correlated);
-    for vo in [&hoisted, &written] {
+    placements(&decorrelated.valuation.steps, Placement::Decorrelated);
+    let source_order = cq_order::compile_source_order(&cq).unwrap();
+    placements(&source_order.valuation.steps, Placement::Correlated);
+    for vo in [&decorrelated, &source_order] {
         let reparsed: cq_lang_vo::Program = parse_vo(&cq, vo.to_token_stream());
         assert_eq!(*vo, reparsed);
         cq_lang_vo::contract::check(&cq, &reparsed).unwrap();
     }
-    let reference = compile(&cq, &written).unwrap();
-    check(&cq, &written, &reference).unwrap();
-    let correlated = compile(&cq, &written).unwrap();
-    check(&cq, &written, &correlated).unwrap();
-    assert!(check(&cq, &hoisted, &correlated).is_err());
-    assert!(check(&cq, &written, &target).is_err());
+    let reference = compile(&cq, &source_order).unwrap();
+    check(&cq, &source_order, &reference).unwrap();
+    let correlated = compile(&cq, &source_order).unwrap();
+    check(&cq, &source_order, &correlated).unwrap();
+    assert!(check(&cq, &decorrelated, &correlated).is_err());
+    assert!(check(&cq, &source_order, &target).is_err());
     for (ra, correlated) in [(&target, false), (&reference, true), (&correlated, true)] {
         for definition in &ra.plan.definitions {
             if let cq_lang_ra::Operator::Union(union) = &definition.operator {
@@ -659,21 +659,21 @@ fn block_placement_is_required_and_checked_before_elaboration() {
         panic!("expected block");
     };
     assert_eq!(block.placement, Placement::Correlated);
-    block.placement = Placement::Hoisted;
+    block.placement = Placement::Decorrelated;
     assert!(cq_lang_vo::contract::check(&rust_cq, &rust).is_err());
 
     let (pure_cq, _, _) = plan(
         "struct Q; relation R(x:i32); relation S(x:i32,y:i32);
          answer(x,y) :- R(x), {S(x,y)} | {S(x,y)};",
     );
-    let mut missing_prefix = cq_order::compile_written(&pure_cq).unwrap();
+    let mut missing_prefix = cq_order::compile_source_order(&pure_cq).unwrap();
     missing_prefix.valuation.steps.swap(0, 1);
     assert!(cq_lang_vo::contract::check(&pure_cq, &missing_prefix).is_err());
 
     let mut split = cq_order::compile(
         &pure_cq,
         &cq_order::Options {
-            heuristic: cq_order::Heuristic::Written,
+            heuristic: cq_order::Heuristic::SourceOrder,
             split: cq_order::Split::VariableAtATime,
         },
     )

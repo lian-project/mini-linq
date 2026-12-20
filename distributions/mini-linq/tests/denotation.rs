@@ -22,7 +22,7 @@ fn every_planner_preserves_total_rust_and_relational_selection() {
     for (query, bindings) in queries {
         let source = cq_lang_cq::normal::normalize(&syn::parse_str(query).unwrap()).unwrap();
         for heuristic in [
-            cq_order::Heuristic::Written,
+            cq_order::Heuristic::SourceOrder,
             cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
             cq_order::Heuristic::Prefix(cq_order::Ranking::MinArity),
             cq_order::Heuristic::Elimination,

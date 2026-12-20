@@ -86,13 +86,13 @@ impl Parse for Selector {
     }
 }
 
-/// Formal rule Smallest-Resolve: Resolve only this invocation's authored selectors through carried first-read and Steps tables; refuse unresolved or ambiguous selectors.
-pub fn resolve_smallest(
+/// Formal rule MinDriven-Resolve: Resolve only this invocation's authored selectors through carried first-read and Steps tables; refuse unresolved or ambiguous selectors.
+pub fn resolve_min_driven(
     arguments: TokenStream,
     planning: Option<&Planning>,
 ) -> syn::Result<TokenStream> {
-    resolve_sites(arguments, planning, "smallest")
-        .map_err(|error| syn::Error::new(error.span(), format!("Smallest-Resolve: {error}")))
+    resolve_sites(arguments, planning, "min_driven")
+        .map_err(|error| syn::Error::new(error.span(), format!("MinDriven-Resolve: {error}")))
 }
 
 /// Resolve a pass's `site(R, S@2.1, ...)` groups to definition names. The
@@ -177,35 +177,35 @@ mod tests {
             steps { "r0" [1]; "r7" [3, 1, 2]; }
         });
         let planning: Planning = syn::parse2(planning.to_token_stream()).unwrap();
-        let resolved = resolve_smallest(quote!(smallest(R, S@2.1.0)), Some(&planning)).unwrap();
-        assert_eq!(resolved.to_string(), quote!(smallest(r0, r7)).to_string());
+        let resolved = resolve_min_driven(quote!(min_driven(R, S@2.1.0)), Some(&planning)).unwrap();
+        assert_eq!(resolved.to_string(), quote!(min_driven(r0, r7)).to_string());
         let sites =
             resolve_sites(quote!(align(S@2.1.0), align(R)), Some(&planning), "align").unwrap();
         assert_eq!(sites.to_string(), quote!(align(r7), align(r0)).to_string());
-        assert!(resolve_sites(quote!(smallest(R)), Some(&planning), "align").is_err());
-        let raw = resolve_smallest(quote!(smallest(r#R, r#S@2.1.0)), Some(&planning)).unwrap();
+        assert!(resolve_sites(quote!(min_driven(R)), Some(&planning), "align").is_err());
+        let raw = resolve_min_driven(quote!(min_driven(r#R, r#S@2.1.0)), Some(&planning)).unwrap();
         assert_eq!(raw.to_string(), resolved.to_string());
-        let raw_definition = resolve_smallest(quote!(smallest(r#r0)), Some(&planning)).unwrap();
+        let raw_definition = resolve_min_driven(quote!(min_driven(r#r0)), Some(&planning)).unwrap();
         assert_eq!(
             raw_definition.to_string(),
-            quote!(smallest(r#r0)).to_string()
+            quote!(min_driven(r#r0)).to_string()
         );
         for arguments in [
-            quote!(smallest(Missing)),
-            quote!(smallest(R @ 1)),
-            quote!(smallest(S)),
-            quote!(smallest(S@2.0.0)),
-            quote!(smallest(S @ 2.1)),
-            quote!(smallest(S@2.1.0(x))),
+            quote!(min_driven(Missing)),
+            quote!(min_driven(R @ 1)),
+            quote!(min_driven(S)),
+            quote!(min_driven(S@2.0.0)),
+            quote!(min_driven(S @ 2.1)),
+            quote!(min_driven(S@2.1.0(x))),
         ] {
-            assert!(resolve_smallest(arguments, Some(&planning)).is_err());
+            assert!(resolve_min_driven(arguments, Some(&planning)).is_err());
         }
-        assert!(resolve_smallest(quote!(smallest(R @ 0)), None).is_err());
+        assert!(resolve_min_driven(quote!(min_driven(R @ 0)), None).is_err());
         assert_eq!(
-            resolve_smallest(quote!(smallest(r0, r7)), None)
+            resolve_min_driven(quote!(min_driven(r0, r7)), None)
                 .unwrap()
                 .to_string(),
-            quote!(smallest(r0, r7)).to_string()
+            quote!(min_driven(r0, r7)).to_string()
         );
     }
 
@@ -213,9 +213,9 @@ mod tests {
     fn missing_or_ambiguous_inverse_steps_refuse() {
         let mut planning = Planning::default();
         planning.reads.insert("R@0".into(), vec![1]);
-        assert!(resolve_smallest(quote!(smallest(R @ 0)), Some(&planning)).is_err());
+        assert!(resolve_min_driven(quote!(min_driven(R @ 0)), Some(&planning)).is_err());
         planning.steps.insert("r0".into(), vec![1]);
         planning.steps.insert("r1".into(), vec![1]);
-        assert!(resolve_smallest(quote!(smallest(R @ 0)), Some(&planning)).is_err());
+        assert!(resolve_min_driven(quote!(min_driven(R @ 0)), Some(&planning)).is_err());
     }
 }

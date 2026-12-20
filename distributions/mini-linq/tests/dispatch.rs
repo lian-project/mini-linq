@@ -1088,7 +1088,7 @@ fn compiled_retained_column_cursor_expands_once_in_source_chronology() {
             r native result(p) = exact [k] supports [expand];
             s share = lookup r [k] first s force p;
             s repr = tuples witness { r [k] at s as _ };
-            p stage = batch 2 expand;
+            p vectorize = batch 2 expand;
             out rows = @sort as ::cq_storage::dedup::Sort; out canon = rows;
         }
     }

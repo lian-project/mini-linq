@@ -144,9 +144,9 @@ Lemma validate_reason_captures q p :
   validate_reason H reqb q p = None -> RA.p_captures p = CQ.captures (CQ.query_of q).
 Proof.
   unfold validate_reason. intros E.
-  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)); cbn -[nf_equiv Written.written sym_plan] in E; [|discriminate].
+  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)); cbn -[nf_equiv SourceOrder.source_order sym_plan] in E; [|discriminate].
   destruct (list_eqb (capture_eqb reqb) (RA.p_captures p) (CQ.captures (CQ.query_of q))) eqn:Ec;
-    cbn -[nf_equiv Written.written sym_plan] in E; [|discriminate].
+    cbn -[nf_equiv SourceOrder.source_order sym_plan] in E; [|discriminate].
   apply (list_eqb_sound _ (capture_eqb_sound reqb Hreqb)) in Ec. exact Ec.
 Qed.
 
@@ -154,7 +154,7 @@ Lemma validate_reason_decls q p :
   validate_reason H reqb q p = None -> RA.p_decls p = CQ.decls q.
 Proof.
   unfold validate_reason. intros E.
-  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)) eqn:Ed; cbn -[nf_equiv Written.written sym_plan] in E; [|discriminate].
+  destruct (list_eqb decl_eqb (RA.p_decls p) (CQ.decls q)) eqn:Ed; cbn -[nf_equiv SourceOrder.source_order sym_plan] in E; [|discriminate].
   apply (list_eqb_sound _ decl_eqb_sound) in Ed. exact Ed.
 Qed.
 

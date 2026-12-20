@@ -9,15 +9,15 @@ fn captured(rewritten: bool) -> (physical::Program, structures::Program) {
     let text = if rewritten {
         triangle! {
             r,s,t;
-            plan = cq_planners::order(written, variable_at_a_time);
-            physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
+            plan = cq_planners::order(source_order, variable_at_a_time);
+            physical = [cq_rewrites::eager_distinct, cq_rewrites::min_driven_intersections];
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }
     } else {
         triangle! {
             r,s,t;
-            plan = cq_planners::order(written, variable_at_a_time);
+            plan = cq_planners::order(source_order, variable_at_a_time);
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }
@@ -26,30 +26,30 @@ fn captured(rewritten: bool) -> (physical::Program, structures::Program) {
 }
 
 #[test]
-fn generated_variable_at_a_time_triangle_and_fan_have_active_smallest_intersections() {
+fn generated_variable_at_a_time_triangle_and_fan_have_active_min_driven_intersections() {
     let source = captured(false);
     let target = captured(true);
     physical::contract::check(&source.0).unwrap();
     physical::contract::check(&target.0).unwrap();
     physical::check_rewrite(&source.0, &target.0).unwrap();
     structures::contract::check(&target.0, &target.1).unwrap();
-    let smallest: Vec<_> = target
+    let min_driven: Vec<_> = target
         .0
         .program
         .definitions
         .windows(2)
         .filter(|pair| {
             matches!(&pair[0].operator, Operator::Probe(_, key)
-                if matches!(key.choice, Some(Choice::Smallest(_))))
+                if matches!(key.choice, Some(Choice::MinDriven(_))))
         })
         .collect();
     assert_eq!(
-        smallest.len(),
+        min_driven.len(),
         1,
         "generated variable_at_a_time plan needs an active choice"
     );
     let facts = physical::contract::check(&target.0).unwrap();
-    for pair in smallest {
+    for pair in min_driven {
         assert!(physical::binary_intersection(&pair[0], &pair[1], &facts).is_some());
     }
     // The fan is data for the same generated triangle query. Verify it uses
@@ -105,7 +105,7 @@ macro_rules! three_way_query {
 }
 
 #[test]
-fn step_order_and_occurrence_smallest_advice_reach_three_provider_execution() {
+fn step_order_and_occurrence_min_driven_advice_reach_three_provider_execution() {
     let source = cq_testkit::corpus::parse_structures_capture(three_way_query! {
         seed,r,s,t;
         print_input = structures;
@@ -114,7 +114,7 @@ fn step_order_and_occurrence_smallest_advice_reach_three_provider_execution() {
     .unwrap();
     let target = cq_testkit::corpus::parse_structures_capture(three_way_query! {
         seed,r,s,t;
-        physical = [cq_rewrites::smallest_intersections(smallest(R@1,S@2,T@3))];
+        physical = [cq_rewrites::min_driven_intersections(min_driven(R@1,S@2,T@3))];
         print_input = structures;
         print = cq_rewrite_test_driver::capture_structures_stack;
     })
@@ -142,7 +142,7 @@ fn step_order_and_occurrence_smallest_advice_reach_three_provider_execution() {
         .collect();
     let advised: Rows = three_way_query! {
         seed,r,s,t;
-        physical = [cq_rewrites::smallest_intersections(smallest(R@1,S@2,T@3))];
+        physical = [cq_rewrites::min_driven_intersections(min_driven(R@1,S@2,T@3))];
     }
     .map(|(a, x, y, z, w)| vec![*a, *x, *y, *z, *w])
     .collect();
@@ -175,7 +175,7 @@ macro_rules! partial_triangle {
 fn partial_reference(inputs: &Inputs) -> Rows {
     partial_triangle! {
         inputs;
-        plan = cq_planners::order(written, atom_at_a_time);
+        plan = cq_planners::order(source_order, atom_at_a_time);
     }
     .map(|(a, b, c, quotient)| vec![*a, *b, *c, quotient])
     .collect()
@@ -184,8 +184,8 @@ fn partial_reference(inputs: &Inputs) -> Rows {
 fn partial_target(inputs: &Inputs) -> Rows {
     partial_triangle! {
         inputs;
-        plan = cq_planners::order(written, variable_at_a_time);
-        physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
+        plan = cq_planners::order(source_order, variable_at_a_time);
+        physical = [cq_rewrites::eager_distinct, cq_rewrites::min_driven_intersections];
     }
     .map(|(a, b, c, quotient)| vec![*a, *b, *c, quotient])
     .collect()
@@ -195,15 +195,15 @@ fn captured_partial(rewritten: bool) -> (physical::Program, structures::Program)
     let text = if rewritten {
         partial_triangle! {
             inputs;
-            plan = cq_planners::order(written, variable_at_a_time);
-            physical = [cq_rewrites::eager_distinct, cq_rewrites::smallest_intersections];
+            plan = cq_planners::order(source_order, variable_at_a_time);
+            physical = [cq_rewrites::eager_distinct, cq_rewrites::min_driven_intersections];
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }
     } else {
         partial_triangle! {
             inputs;
-            plan = cq_planners::order(written, variable_at_a_time);
+            plan = cq_planners::order(source_order, variable_at_a_time);
             print_input = structures;
             print = cq_rewrite_test_driver::capture_structures_stack;
         }
@@ -231,7 +231,7 @@ fn generated_hoist_pins_opaque_rust_and_refines_written_execution() {
     physical::check_rewrite(&source.0, &target.0).unwrap();
     structures::contract::check(&target.0, &target.1).unwrap();
     assert_eq!(target.0.program.definitions.iter().filter(|d| {
-        matches!(&d.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::Smallest(_))))
+        matches!(&d.operator, Operator::Probe(_, k) if matches!(k.choice, Some(Choice::MinDriven(_))))
     }).count(), 1);
 
     let triangle: Inputs = [

@@ -70,7 +70,7 @@ fn scopes<'a>(
         let prefix = cq::blocks::bound_before(body, clause, &context);
         let facts = written.analyze(&prefix);
         let free: BTreeSet<_> = facts.free.keys().cloned().collect();
-        let hoisted = block.placement == vo::blocks::Placement::Hoisted;
+        let decorrelated = block.placement == vo::blocks::Placement::Decorrelated;
         for (j, (arm, branch)) in block.branches.iter().zip(&written.branches).enumerate() {
             let arm_position = position.iter().copied().chain([index, j]).collect();
             scopes(
@@ -78,7 +78,7 @@ fn scopes<'a>(
                 &arm.steps,
                 &analysis.branches[&clause][j],
                 &branch.body,
-                if hoisted {
+                if decorrelated {
                     free.clone()
                 } else {
                     prefix.clone()

@@ -131,7 +131,7 @@ pub(super) fn compile(cq: &cq::Program, source: &vo::Program) -> syn::Result<vo:
             .cloned()
             .collect();
         let graph = cq::hypergraph::Analysis::of_body(body, &context);
-        // A drained zero-column guard may precede the stream, but does not
+        // An eagerly placed zero-column guard may precede the stream, but does not
         // replace the written outer occurrence or own an expansion phase.
         let outer = body.iter().position(|item| {
             matches!(item, cq::BodyItem::Positive { .. } | cq::BodyItem::Block(_))
@@ -279,9 +279,9 @@ pub(super) fn compile(cq: &cq::Program, source: &vo::Program) -> syn::Result<vo:
     }
     let mut target = source.clone();
     target.valuation.steps = scope(&cq.query.body, &source.valuation.steps, &analysis);
-    // Drain retained checks; empty preliminary probes of later introducers
+    // Place retained checks eagerly; empty preliminary probes of later introducers
     // are omitted by the phase producer, not interpreted as root streams.
-    cq_order::drain_ready_checks(cq, &mut target)?;
+    cq_order::place_predicates_eagerly(cq, &mut target)?;
     check(cq, &target)?;
     Ok(target)
 }

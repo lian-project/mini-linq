@@ -203,7 +203,7 @@ fn head_dispatches_share_count_and_keys_but_not_claim_cursors() -> Result {
     let edge = relation::<(i32, u32), u64>(
         pool.clone(), packing.clone(), runs(&pool, &packing, &rows)?,
     )?;
-    // RootSelect must retain the first root and discard the second. The single
+    // CompactRoots must retain the first root and discard the second. The single
     // hot key leaves enough child batches for idle blocks to steal.
     let dp = Packing::with_columns(&[Column::I32, Column::I32])?;
     let delta_rows = vec![vec![vec![-7, -7], vec![8, 9]]];
@@ -246,7 +246,7 @@ fn head_dispatches_share_count_and_keys_but_not_claim_cursors() -> Result {
     // No active head: a closed gate must not acquire a target or a lease.
     assert!(append(&mut arena, false).is_none());
 
-    // The same spread join keeps private completion under ordinary reserve.
+    // The same dynamically tiledjoin keeps private completion under ordinary reserve.
     let publish = true;
     let fallback = cq_gpu_sequence_test_macros::planned_head_hole!(reserve gated_native_linear).unwrap();
     assert_eq!(bag(fallback.buffer(), fallback.len(), fallback.packing())?, rows[0]);

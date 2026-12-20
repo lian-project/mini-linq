@@ -17,10 +17,10 @@ pub type QueryResult<'a> = Result<DeviceColumns<'a, Answer>, Box<dyn std::error:
 // B traversal: Customer(customer,nation), Nation(nation,region), Region(region,2),
 // Orders(order,customer,date), 8766 <= date < 9131, Lineitem(order,supplier),
 // Supplier(supplier,nation).
-// Advice mapping: sorted_runs/prefix_runs/retain_lookups -> recorded RangeProvider
+// Advice mapping: sorted_runs/prefix_runs/carry_lookup_cursors -> recorded RangeProvider
 // stores; r1/r2 membership remains explicit; dedup builds an ordinary full-row set.
 // B's Supplier prefix [supplier] then exact nation lookup remains two levels;
-// expand_lookups(256, depth 3) -> store_level at that flatten + tile(256,items 4).
+// vectorize_expansions(256, depth 3) -> store_level at that flatten + tile(256,items 4).
 // capacity(Lineitem) -> recorded store capacity + output(bounded), not an inferred
 // bound. frontier(8)/directory(rank) have no Sequence rewrite equivalent; do not
 // silently manufacture those choices. No old printer is used as a fallback.
@@ -178,7 +178,7 @@ macro_rules! lookup_expand_b {
 
 /// The reference R-N-C-O-L-S traversal, retaining the ASIA customer prefix.
 /// min_chain_cover_indexes/prefix_runs become explicit RangeProvider key levels;
-/// retain_streams(r4) becomes the C store. Expansion is the three written tile
+/// materialize_streams(r4) becomes the C store. Expansion is the three written tile
 /// boundaries, with 4 items at the Orders/Lineitem boundaries. Full-row sets
 /// replace DeviceSet<For>; count publication replaces the unbounded old output.
 /// No dynamic choose is recorded: this plan had no size-guarded alternative.

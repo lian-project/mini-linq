@@ -64,8 +64,8 @@ fn prefix_let_domains_execute_once_and_preserve_all_planners() {
             assert_eq!(rows,std::collections::BTreeSet::from([1,2]));
         }};
     }
-    run!(written, atom_at_a_time);
-    run!(written, variable_at_a_time);
+    run!(source_order, atom_at_a_time);
+    run!(source_order, variable_at_a_time);
     run!(hypergraph);
     run!(prefix connected,atom_at_a_time);
     run!(prefix connected,variable_at_a_time);

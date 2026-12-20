@@ -519,7 +519,7 @@ Provider choices are recorded upstream, never by type name.
   results reach main-stream consumers after join readiness, and owners
   outlive every stream user. The runtime never relaunches a read on the
   snapshot's own stream.
-- **CQ built indices and smallest (P4-GPU slice B).** The GPU catalog
+- **CQ built indices and min-driven (P4-GPU slice B).** The GPU catalog
   declares `radix_layout = ::gpu_datalog_runtime::RadixLayout<_,_,_,_,_>
   { reads [exact, range, membership, candidates], build typed, abi radix }`,
   registered after the existing tokens so unadvised catalog choices are
@@ -528,7 +528,7 @@ Provider choices are recorded upstream, never by type name.
   chooses these. GPU binding records `ProviderAbi::Radix` with the key and
   value-lane carriers taken from recorded column types (dictionary codes as
   `u32`), the advice and the read form of each lookup it serves: whole key
-  (Group), leading prefix (Prefix) or PH-Smallest side (Candidates)
+  (Group), leading prefix (Prefix) or PH-MinDriven side (Candidates)
   (GPU-RadixProvider). The build is `RadixLayout::from_sources` over the
   resident columns (GPU-RadixSourceBuild: key packing and lane-filling
   kernels, optional recorded selection, the ordinary grouped build). Reads
@@ -538,7 +538,7 @@ Provider choices are recorded upstream, never by type name.
   `device::distinct` counts the distinct keys of an interval over the union
   of all runs (each key once, in its oldest run; never a per-run sum) and
   `device::distinct_at` enumerates the same keys (GPU-RadixCandidates).
-  GPU-Smallest records, per PH-Smallest probe, the candidate column, every
+  GPU-MinDriven records, per PH-MinDriven probe, the candidate column, every
   side in order, exact union counts and first-in-order ties; a side that is
   not a two-level radix layout with a Candidates read rejects the program
   (never a First probe). Per bound row the parent counts every side once and
@@ -548,10 +548,10 @@ Provider choices are recorded upstream, never by type name.
   distinct ordinal otherwise; builds over `2^(31 - choice_bits)` occurrences
   are rejected at runtime). Each candidate is kept iff every other side
   contains it. Only the authored `triangle-smallest` configuration uses it;
-  radix smallest is no default anywhere (1.54× slower than the Range
+  radix min-driven is no default anywhere (1.54× slower than the Range
   `probe first` triangle on DBLP).
 - **Not yet.** Retain/Expand supports are not declared: the GPU target
-  rejects witnesses and staging, so retained smallest witnesses (Lookup & Expand) wait
+  rejects witnesses and vectorization, so retained min-driven witnesses (Lookup & Expand) wait
   for that target feature. The generic occurrence provider does not claim
   Distinct; the constrained full-key set construction does. Arity
   above 12 item columns has no `DeviceItemColumns` implementation; builds
@@ -603,7 +603,7 @@ duplicate-heavy multi-run lookups through `encode_prefix`/`interval_items`
 equal `cq_storage::RadixSplineRun` stable groups; `from_sources` over Plain columns,
 with and without a reversed selection, equals the CPU build; `distinct`/
 `distinct_at` over four unmerged runs with repeated keys count and enumerate
-each candidate once; random 2- and 3-way smallest over full-domain signed
+each candidate once; random 2- and 3-way min-driven over full-domain signed
 `i64` prefixes and candidates (absent prefixes included) matches a
 candidate-set oracle in counts, first-minimum choice and answers; and fixed
 cases cover ties, all-empty probes and an empty side.

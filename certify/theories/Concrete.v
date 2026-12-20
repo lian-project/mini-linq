@@ -104,7 +104,7 @@ Qed.
     head-projected normal forms of W(q) and of p. *)
 Definition debug_nfs (q : CQ.program value payload) (p : RA.plan value payload)
   : option (list (NF.disj value payload) * list (NF.disj value payload)) :=
-  match Written.written q with
+  match SourceOrder.source_order q with
   | Some w =>
       match Symbolic.sym_plan concrete_host w, Symbolic.sym_plan concrete_host p with
       | Some N1, Some N2 =>

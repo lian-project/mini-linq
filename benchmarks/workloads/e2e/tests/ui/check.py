@@ -36,12 +36,12 @@ fixtures = [(name, Path(__file__).parent / f"{name}.rs", executes)
                 ("lookup_expand_runs_ordered", True),
                 ("leading_prefix", True),
                 ("push_merge", False),
-                ("push_smallest", False),
+                ("push_min_driven", False),
                 ("extension", False),
                 ("provider", False),
                 ("comparison_ord", False),
                 ("comparison_literal_eq", False),
-                ("smallest_layout", False),
+                ("min_driven_layout", False),
             ]]
 for name, path, _ in fixtures:
     manifest += f'[[bin]]\nname = "{name}"\npath = {json.dumps(str(path))}\n'

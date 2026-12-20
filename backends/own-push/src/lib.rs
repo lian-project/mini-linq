@@ -17,8 +17,8 @@
 //! requires Clone for retained scans and Copy for payload fan-out, as checked by the emitted Rust. Equality is Leibniz identity.
 //! Mutation, I/O and evaluation counts are outside this meaning.
 //!
-//! Merge, smallest-candidate traversal, and positions representations are refused.
-//! A recorded `stage = batch N` bounds lookahead from above (formal rule ST-Stage:
+//! Merge, min-driven intersection traversal, and positions representations are refused.
+//! A recorded `vectorize = batch N` bounds lookahead from above (formal rule ST-Vectorize:
 //! at most N rows ahead). Plain host selection chains run chunked at N; probe
 //! outers keep the shared prepared lookahead; every other stage shape runs at
 //! the admissible scalar bound rather than being refused.
@@ -100,7 +100,7 @@ struct Push<'a> {
     context: Context<'a>,
     consumed: BTreeSet<String>,
     positions: BTreeMap<String, Tokens>,
-    /// Staged results realized chunk by chunk; other stages run at the scalar bound.
+    /// Vectorized results realized chunk by chunk; other stages run at the scalar bound.
     chunked: BTreeSet<String>,
 }
 impl<'a> std::ops::Deref for Push<'a> {
@@ -123,9 +123,12 @@ fn compile(
                 return error(&definition.name, "own_push: merge is unsupported");
             }
             Operator::Probe(_, keyed)
-                if matches!(keyed.choice, Some(physical::Choice::Smallest(_))) =>
+                if matches!(keyed.choice, Some(physical::Choice::MinDriven(_))) =>
             {
-                return error(&definition.name, "own_push: probe smallest is unsupported");
+                return error(
+                    &definition.name,
+                    "own_push: probe min_driven is unsupported",
+                );
             }
             _ => {}
         }
@@ -140,12 +143,15 @@ fn compile(
                     format!("own_push: `{} repr witness` is unsupported", entry.name),
                 );
             }
-            structures::Structure::Stage {
+            structures::Structure::Vectorize {
                 expand: Some(_), ..
             } => {
                 return error(
                     entry,
-                    format!("own_push: `{} stage expand` is unsupported", entry.name),
+                    format!(
+                        "own_push: `{} vectorize = batch N expand` is unsupported",
+                        entry.name
+                    ),
                 );
             }
             _ => {}
@@ -463,7 +469,7 @@ impl Push<'_> {
     fn operator(&mut self, result: &str, sink: Tokens) -> syn::Result<Tokens> {
         let definition = self.context.physical[result];
         if self.chunked.contains(result) {
-            return self.staged(result, self.analysis.stages[result], sink);
+            return self.vectorized(result, self.analysis.stages[result], sink);
         }
         match &definition.operator {
             Operator::Group(_) => error(
@@ -653,7 +659,7 @@ impl Push<'_> {
             Operator::Merge(..) => error(&definition.name, "own_push: merge is unsupported"),
         }
     }
-    fn staged(&self, result: &str, size: usize, sink: Tokens) -> syn::Result<Tokens> {
+    fn vectorized(&self, result: &str, size: usize, sink: Tokens) -> syn::Result<Tokens> {
         let mut chain = Vec::new();
         let mut current = result.to_owned();
         loop {
@@ -691,7 +697,7 @@ impl Push<'_> {
         }
         let pattern = self.positional_pattern(result);
         Ok(quote! {
-            for mut #chunk in ::cq_storage::stage::for_chunks::<#size, _>(#host) {
+            for mut #chunk in ::cq_storage::vectorize::for_chunks::<#size, _>(#host) {
                 #(#predicates)*
                 for #id in #chunk.survivors() {
                     #[allow(unused_variables)]

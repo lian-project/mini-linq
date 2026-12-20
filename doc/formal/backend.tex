@@ -169,7 +169,7 @@ and relational kernels are total under the premises. Only explicit
 The checked batch vocabulary below is a representation capability, not a
 totality classification. A Rust operation outside that vocabulary may end a
 stage without acquiring a different meaning or a fixed written position.
-For the checked stage rule, let
+For the checked vectorization rule, let
 $\mathcal T_{\rm stage}=\{\mathsf{unit},\mathsf{rename},\mathsf{project},
 \mathsf{select},\mathsf{point},\mathsf{range},\mathsf{semi},\mathsf{anti}\}$:
 \begin{mathpar}
@@ -179,9 +179,9 @@ $\mathcal T_{\rm stage}=\{\mathsf{unit},\mathsf{rename},\mathsf{project},
 }{\mathsf{total}(S)}
 \end{mathpar}
 Materialized inputs are values; new producers obey the same totality premises.
-The stage checker records supported producer and consumption representations.
+The vectorization checker records supported producer and consumption representations.
 
-Structures records its evaluation unit by \code{r stage = batch N;} with
+Structures records its evaluation unit by \code{r vectorize = batch N;} with
 $N>0$: the chain from the preceding boundary (or producer) through $r$ runs
 at most $N$ rows ahead. Absence means scalar demand, $N=1$. A \emph{for}
 producer has a known finite length and indexable positions: a host scan,
@@ -193,16 +193,16 @@ Semi and anti are total filtering steps and may lie inside a segment.
 An explicit \code{expand} flag admits a probe whose selected provider declares
 exact finite cursor expansion; unannotated probes still end the segment.
 This distinction follows the producer representation of
-Kiselyov et al.~\cite{paper-stream-fusion}; staging here specifies evaluation
+Kiselyov et al.~\cite{paper-stream-fusion}; vectorization here specifies evaluation
 strictness, not an additional relational rewrite.
 \begin{mathpar}
-\Rule{ST-Stage}{
+\Rule{ST-Vectorize}{
  \mathsf{total}(S)\quad \mathsf{producer}(S):\mathsf{for}\quad N>0\\
  \mathsf{representedSegment}(S)\quad \mathsf{preserveDemand}(S)
-}{r\;\mathsf{stage}=\mathsf{batch}\ N\text{ is admissible}}
+}{r\;\mathsf{vectorize}=\mathsf{batch}\ N\text{ is admissible}}
 \end{mathpar}
-The staging pass records the previous fixed probe optimization as
-\code{stage = batch 128}: a total rename/select/point/range/project host-scan
+The vectorization pass records the previous fixed probe optimization as
+\code{vectorize = batch 128}: a total rename/select/point/range/project host-scan
 spine feeding a built probe. Unannotated authored Structures remain scalar;
 the default pipeline preserves its earlier decisions by recording them.
 
@@ -243,22 +243,22 @@ expression placement.
  r=\mathsf{probe}[K](l,b)\quad \mathsf{declaresExpand}(b,K)\\
  \mathsf{totalSegment}(l,r)\quad \mathsf{producer}(l):\mathsf{for}
  \quad N>0\quad\mathsf{representedSegment}(l,r)
-}{r\;\mathsf{stage}=\mathsf{batch}\ N\ \mathsf{expand}\text{ is admissible}}
+}{r\;\mathsf{vectorize}=\mathsf{batch}\ N\ \mathsf{expand}\text{ is admissible}}
 \end{mathpar}
 The declared expansion contract supplies a Copy exact-size cursor, checked by
 the realizing backend. It does not require a sorted implementation or establish
 the single contiguous item-array contract of Sequence's Range capability.
-Smallest uses its selected two-level candidate directory, not an ordinary
+MinDriven uses its selected two-level candidate directory, not an ordinary
 complete-key payload index on the same prefix. A target must realize the
 recorded decision and its cursor obligations or reject the unsupported access
 shape; it may not silently erase the decision when switching terminals.
-The native terminal currently rejects retained/expanded Smallest and retained
+The native terminal currently rejects retained/expanded MinDriven and retained
 prefix shapes it cannot realize. The CUDA Sequence terminal rejects native
-Structures witnesses, staging and join filters rather than treating them as
+Structures witnesses, vectorization and join filters rather than treating them as
 ordinary device lookups. Legacy provider names grant no exception.
-A Smallest intersection records expansion only at its introducing probe.
+A MinDriven intersection records expansion only at its introducing probe.
 Its membership checks are part of that same total intersection, not independent
-cursors; subsequent staged probes may cross them without adding a force-stage.
+cursors; subsequent vectorized probes may cross them without adding a force-stage.
 \begin{lemma}[Segmented flatten]
 Flattening $N$ finite ranges is total and length-known: with exclusive
 offsets $o_i=\sum_{j<i}|R_j|$, its length is $M=\sum_i|R_i|$.

@@ -1,5 +1,5 @@
 use cq_lang_structures::{self as ir, ProviderCapability, Structure};
-use cq_rewrite_passes::{expand_lookups, join_filter, retain_lookups, sorted_runs};
+use cq_rewrite_passes::{carry_lookup_cursors, join_filter, sorted_runs, vectorize_expansions};
 use cq_structure_selection::retype;
 use quote::quote;
 use std::{
@@ -104,16 +104,16 @@ fn explicit_support_composes_and_retyping_cannot_leave_stale_promises() {
     .unwrap();
     let facts = ir::contract::check(&physical, &custom).unwrap();
     assert!(facts.provider_support("r", &["x".into()], None, ProviderCapability::Retain));
-    let retained = retain_lookups(&physical, &custom, quote!()).unwrap();
-    let staged = expand_lookups(&physical, &custom, quote!(2)).unwrap();
-    let combined = expand_lookups(&physical, &retained, quote!(2)).unwrap();
-    let reordered = retain_lookups(&physical, &staged, quote!()).unwrap();
+    let retained = carry_lookup_cursors(&physical, &custom, quote!()).unwrap();
+    let vectorized = vectorize_expansions(&physical, &custom, quote!(2)).unwrap();
+    let combined = vectorize_expansions(&physical, &retained, quote!(2)).unwrap();
+    let reordered = carry_lookup_cursors(&physical, &vectorized, quote!()).unwrap();
     let combined_facts = ir::contract::check(&physical, &combined).unwrap();
     let reordered_facts = ir::contract::check(&physical, &reordered).unwrap();
     assert_eq!(combined_facts.shares, reordered_facts.shares);
     assert_eq!(combined_facts.witnesses, reordered_facts.witnesses);
     assert_eq!(combined_facts.expands, reordered_facts.expands);
-    for plan in [&retained, &staged, &combined] {
+    for plan in [&retained, &vectorized, &combined] {
         assert!(
             retype(
                 &physical,
@@ -136,11 +136,11 @@ fn explicit_support_composes_and_retyping_cannot_leave_stale_promises() {
     )
     .unwrap();
     assert_eq!(
-        retain_lookups(&physical, &cleared, quote!()).unwrap(),
+        carry_lookup_cursors(&physical, &cleared, quote!()).unwrap(),
         cleared
     );
     assert_eq!(
-        expand_lookups(&physical, &cleared, quote!(2)).unwrap(),
+        vectorize_expansions(&physical, &cleared, quote!(2)).unwrap(),
         cleared
     );
     assert!(cleared.structures.entries.iter().all(|entry| !matches!(
@@ -161,13 +161,13 @@ fn explicit_support_composes_and_retyping_cannot_leave_stale_promises() {
     )
     .unwrap();
     assert_eq!(
-        expand_lookups(&physical, &retained_only, quote!(2)).unwrap(),
+        vectorize_expansions(&physical, &retained_only, quote!(2)).unwrap(),
         retained_only
     );
     assert!(
         ir::contract::check(
             &physical,
-            &retain_lookups(&physical, &retained_only, quote!()).unwrap()
+            &carry_lookup_cursors(&physical, &retained_only, quote!()).unwrap()
         )
         .unwrap()
         .witnesses
@@ -265,11 +265,11 @@ fn builtin_spelling_without_support_does_not_enable_advice() {
     )
     .unwrap();
     assert_eq!(
-        retain_lookups(&physical, &unrecorded, quote!()).unwrap(),
+        carry_lookup_cursors(&physical, &unrecorded, quote!()).unwrap(),
         unrecorded
     );
     assert_eq!(
-        expand_lookups(&physical, &unrecorded, quote!(2)).unwrap(),
+        vectorize_expansions(&physical, &unrecorded, quote!(2)).unwrap(),
         unrecorded
     );
     assert!(join_filter(&physical, &unrecorded, quote!(l)).is_err());
@@ -352,13 +352,13 @@ macro_rules! execution_case {
 }
 
 execution_case!(custom_immediate, CustomProvider;);
-execution_case!(custom_retained, CustomProvider; cq_rewrites::retain_lookups,);
-execution_case!(custom_staged, CustomProvider; cq_rewrites::expand_lookups(2),);
-execution_case!(custom_combined, CustomProvider; cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(2),);
+execution_case!(custom_retained, CustomProvider; cq_rewrites::carry_lookup_cursors,);
+execution_case!(custom_vectorized, CustomProvider; cq_rewrites::vectorize_expansions(2),);
+execution_case!(custom_combined, CustomProvider; cq_rewrites::carry_lookup_cursors, cq_rewrites::vectorize_expansions(2),);
 execution_case!(alias_immediate, ProviderAlias;);
-execution_case!(alias_retained, ProviderAlias; cq_rewrites::retain_lookups,);
-execution_case!(alias_staged, ProviderAlias; cq_rewrites::expand_lookups(2),);
-execution_case!(alias_combined, ProviderAlias; cq_rewrites::expand_lookups(2), cq_rewrites::retain_lookups,);
+execution_case!(alias_retained, ProviderAlias; cq_rewrites::carry_lookup_cursors,);
+execution_case!(alias_vectorized, ProviderAlias; cq_rewrites::vectorize_expansions(2),);
+execution_case!(alias_combined, ProviderAlias; cq_rewrites::vectorize_expansions(2), cq_rewrites::carry_lookup_cursors,);
 
 #[test]
 fn whole_relation_reads_preserve_cartesian_occurrences() {

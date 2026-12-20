@@ -8,22 +8,22 @@ use quote::{ToTokens, quote};
 use syn::{Token, token};
 
 mod kw {
-    syn::custom_keyword!(hoisted);
+    syn::custom_keyword!(decorrelated);
     syn::custom_keyword!(correlated);
 }
 
 /// Whether arms form an independent relation or consume the current prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placement {
-    Hoisted,
+    Decorrelated,
     Correlated,
 }
 
 impl syn::parse::Parse for Placement {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
-        if input.peek(kw::hoisted) {
-            input.parse::<kw::hoisted>()?;
-            Ok(Self::Hoisted)
+        if input.peek(kw::decorrelated) {
+            input.parse::<kw::decorrelated>()?;
+            Ok(Self::Decorrelated)
         } else {
             input.parse::<kw::correlated>()?;
             Ok(Self::Correlated)
@@ -34,7 +34,7 @@ impl syn::parse::Parse for Placement {
 impl ToTokens for Placement {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
         tokens.extend(match self {
-            Self::Hoisted => quote!(hoisted),
+            Self::Decorrelated => quote!(decorrelated),
             Self::Correlated => quote!(correlated),
         });
     }

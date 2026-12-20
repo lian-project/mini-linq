@@ -17,7 +17,7 @@ For device attribution use `OUTPUT_PREFIX.dispatch.tsv` (or `analyze.py TRACE.sq
 stream, correlation ID and device timestamps; `in_window_ns` excludes time outside
 the selected windows. Durations of overlapping kernels are **not additive wall
 time**. Match a Sequence symbol's fingerprint and expansion ordinal to its
-generated module. A RoundShared prefix is one shared kernel, not independent
+generated module. A SharedJoinPrefix group is one shared kernel, not independent
 time in each consumer.
 
 `GPU_DATALOG_PROFILE=1` instead reports **host wall intervals**
@@ -448,9 +448,9 @@ canonicalization remains a separate boundary after projection.
 Evidence is under
 `/data/artifacts/mini-linq-gpu-profiles/2026-10-19-fused-admission/`;
 `variant22-{Compacting,Fused}.structures.txt` and `.generated.rs` are actual
-checked dumps, including the default `cq_staging` pass. The earlier
-cyclic-plan dumps stopped before staging: the actual final decision is
-`r0 stage = batch 128`, not an unstaged serial stream. The diagnostic dump
+checked dumps, including the default `cq_vectorize` pass. The earlier
+cyclic-plan dumps stopped before vectorization: the actual final decision is
+`r0 vectorize = batch 128`, not an unvectorized serial stream. The diagnostic dump
 uses module number zero; the baseline consumer's corresponding kernel is
 `cq_gpu_stream_28_r11`. The historical emitted LLVM and executable are
 preserved beside the baseline trace as `gpu-datalog-ddisasm-baseline.ll`
@@ -659,7 +659,7 @@ relaunches). Nsys discarded-kernel time is 23.426 ms and 30.928 ms respectively.
 The unchanged Fused override separately makes 48 attempts for 42 calls.
 The complete per-SCC, top-kernel and Fused-retry tables are in the comparison JSON.
 
-`expand_lookups(N, depth D)` records at most D nested expansions (default two).
+`vectorize_expansions(N, depth D)` records at most D nested expansions (default two).
 The printer honors omitted deeper boundaries with collective-safe lane-local
 cursors, rather than implicitly adding another descriptor. Module-34 payload
 frames are 12,304, 36,880 and 45,072 bytes; retaining only the first two reduces

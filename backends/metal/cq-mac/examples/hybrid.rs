@@ -82,7 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let batches = batches?;
     println!("append_batch_ingestion_ms={batch_ingestion_ms:.3}");
-    for policy in [MaintenancePolicy::Flat, MaintenancePolicy::BinaryCarry] {
+    for policy in [MaintenancePolicy::SingleRun, MaintenancePolicy::Logarithmic] {
         let mut owner = MaintainedIndex::new(policy);
         let mut prefix = Vec::new();
         let pinned;

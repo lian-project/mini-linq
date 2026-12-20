@@ -329,15 +329,15 @@ pub(crate) fn advise(
         // BE-Length permits a growing publication at host, not at a separated
         // level. In particular, equal-support choice arms may have different
         // lengths; do not invent a capacity to make their split dispatch fit.
-        // A witness cut is the exception: its count stays on the device for
-        // its only reader, the witness (BE-WitnessCut).
+        // A witness parent materialization is the exception: its count stays on the device for
+        // its only reader, the witness (BE-ExistsMaterializeParent).
         let growing_store = matches!(d.term, Term::Store { capacity: None, .. })
             && matches!(
                 facts.lengths.get(&symbol_name(&d.name)),
                 Some(Len::Unknown(None))
             )
             && !facts
-                .witness_cut_publications
+                .exists_materialize_parent_publications
                 .contains_key(&symbol_name(&d.name));
         let at_host = matches!(d.term, Term::Rows(_))
             || requires_host(&d.term, &opaque)

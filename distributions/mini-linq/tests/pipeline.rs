@@ -281,7 +281,7 @@ fn default_omits_unfiltered_reductions_and_opt_out_preserves_relational_plan() {
     .unwrap();
     let (expected, steps) = cq_relational_lowering::compile(&normal, &reduced).unwrap();
     cq_relational_lowering::check(&normal, &reduced, &expected, &steps).unwrap();
-    let expected = cq_ra_rewrites::simplify_reductions(&expected).unwrap();
+    let expected = cq_ra_rewrites::eliminate_redundant_semijoins(&expected).unwrap();
     let default: cq_lang_ra::Program = syn::parse_str(default).unwrap();
     let opted_out: cq_lang_ra::Program = syn::parse_str(opted_out).unwrap();
     assert_eq!(
@@ -414,7 +414,7 @@ fn default_reduces_cyclic_block_scopes_and_preserves_answers() {
             let source: cq_lang_cq::Program = syn::parse_quote! { $($query)* };
             let normal = cq_lang_cq::normal::normalize(&source).unwrap();
             let ordered = cq_order::compile(&normal, &cq_order::Options {
-                heuristic: cq_order::Heuristic::Written,
+                heuristic: cq_order::Heuristic::SourceOrder,
                 split: cq_order::Split::AtomAtATime,
             }).unwrap();
             let options = cq_reduce::Options {

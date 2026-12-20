@@ -98,20 +98,20 @@ Findings:
   reserves the group, lanes write at their rank) measures 1.94 ms (34.6 G
   rows/s, bound 1.30 ms), oracle pass on counts and row checksums.
 
-### Round 1 in the engine: GPU-RootSelect (`sequence/core/src/emit.rs`)
+### Round 1 in the engine: GPU-CompactRoots (`sequence/core/src/emit.rs`)
 
-A spread single-chain dispatch whose first step expands a radix/run lookup
-keyed by root columns first runs a generated select kernel: per root row it
+A dynamically tiled single-chain dispatch whose first step expands a radix/run lookup
+keyed by root columns first runs a generated compaction kernel: per root row it
 decodes only the key columns, tests membership in that provider (all runs),
 and appends kept positions with warp-aggregated atomics. The dispatch reads
-its root through the position list; its domain and spread tile come from the
-device count (no readback). 66 dispatches in `doop-gpu` get a select kernel.
+its root through the position list; its domain and dynamic root tile come from the
+device count (no readback). 66 dispatches in `doop-gpu` get a compaction kernel.
 
 `doop-gpu --features manual-joins`, with the capacity-hint change
 (`/data/design-notes/join-lab/idle-readbacks.md`), single runs, counts digests
 unchanged on all four, xalan exact:
 
-| dataset | before (manual5, median of 3) | capacity hint only (scala, median 3) | + RootSelect |
+| dataset | before (manual5, median of 3) | capacity hint only (scala, median 3) | + CompactRoots |
 |---|---:|---:|---:|
 | scala | 8.66 s | 8.12 s | 6.42 s |
 | soot | 8.17 s | | 7.03 s |
@@ -122,7 +122,7 @@ SRDatalog's own DOOP program (`srd-doop-gpu`, field-flow, prepared datasets),
 same emitter change, counts identical, single runs; SRDatalog live is its own
 engine on the same machine:
 
-| dataset | srd-ff before | srd-ff + RootSelect | SRDatalog live |
+| dataset | srd-ff before | srd-ff + CompactRoots | SRDatalog live |
 |---|---:|---:|---:|
 | scala | 10.86 s | 9.69 s | 9.44 s |
 | soot | 7.30 s | 6.59 s | 9.93 s |
@@ -615,7 +615,7 @@ done
 
 ## Scala maintenance on `doop-gpu-select2`: index committed membership, not candidate capacity
 
-The baseline here is **select2**, RootSelect + capacity hint + trim, not the archived device-count experiment above. `share/run.sh … maint2 profile scala`: fixpoint **6.639534 s**, peak pool **20.826 GB**, counts digest **75b7003b**. Independent Nsight Systems run: **6.898946 s** fixpoint, **5.685067 s** summed GPU kernels. The current subtract operates on **1.436 B live unique rows**, not the earlier 3.176 B allocated rows.
+The baseline here is **select2**, CompactRoots + capacity hint + trim, not the archived device-count experiment above. `share/run.sh … maint2 profile scala`: fixpoint **6.639534 s**, peak pool **20.826 GB**, counts digest **75b7003b**. Independent Nsight Systems run: **6.898946 s** fixpoint, **5.685067 s** summed GPU kernels. The current subtract operates on **1.436 B live unique rows**, not the earlier 3.176 B allocated rows.
 
 | Fixpoint maintenance | Rows (B) | Profile ms | G rows/s | Nsight kernel ms | Caps target ms (G rows/s) | Profile minus target ms |
 |---|---:|---:|---:|---:|---:|---:|
@@ -823,7 +823,7 @@ lab's measured kernels on captured rounds or the caps model named.
 
 | class | rule versions | before | now | bound / best lab | what closed the gap |
 |---|---|---:|---:|---|---|
-| A: delta probe, nearly all miss | 136, 143, 145 (virtual dispatch) | 0.80 + 0.46 + 0.46 s | 0.21 + 0.16 + 0.16 s | replay of 136: 0.46-0.64 ms/round vs now 0.51 ms/round (0.209 s / 407) | GPU-RootSelect (no cooperative scans for rows with no match) |
+| A: delta probe, nearly all miss | 136, 143, 145 (virtual dispatch) | 0.80 + 0.46 + 0.46 s | 0.21 + 0.16 + 0.16 s | replay of 136: 0.46-0.64 ms/round vs now 0.51 ms/round (0.209 s / 407) | GPU-CompactRoots (no cooperative scans for rows with no match) |
 | A, plan order | 123 cast `@4`, 122 cast `@0` | 0.70 + 0.46 s | 0.17 + 0.03 s | 123: >=10.45 G of 10.93 G children avoidable; 122: zero output | authored orders (`plan-advice.md`) |
 | B: multi-level expansion | 129 VPT_LoadArray@3, 128 @2, 125/126 AIPT_Store | 0.11 + 0.39 + 0.38 + 0.45 s | 0.12 + 0.06 + 0.17 + 0.24 s | 129: 0.36 G probes at the L2 search cap (~16 G/s) + 1.4 GB writes = ~25 ms | orders for 128/125/126; 129 unchanged |
 | C: duplicates, field load | 132 VPT_LoadField@3 | 0.44 s (jython 2.94 s) | 0.23 s (jython 0.25 s) | bitset-union replay 0.6-0.9 ms/round | static load relation first (order) |
@@ -861,14 +861,14 @@ assumption chain is checked (each operation it assumes, the step that provides
 it, that step's measured cost, whether it held). Most earlier rejections were
 losses of a supporting step: WCOJ/key-first orders were run without a set
 intersection operator or a distinct-key read; Bloom/SIP was added on top of
-RootSelect, rebuilt per call and never placed by the planner; the dense VPT
+CompactRoots, rebuilt per call and never placed by the planner; the dense VPT
 directory was rebuilt per call.
 
 |idea|status|numbers (S/J/So/K ms unless noted)|branch / report|
 |---|---|---|---|
 |content-ID dedup on #131+#132 (growable)|measured, unmerged|−89.8 / −410.1 / −1008.5 / −145.1 fixpoint; more D2H, Kotlin +60 MB|`lab/r6-DenseKernel`, round6/Finisher.md|
 |writer lanes ×4 + sink kernel on the arena stream|measured, unmerged|−166 / −89 / −165 / −113|`lab/r6-TaskParallel`, round6/TaskParallel.md|
-|RoundShared first-range split|measured, unmerged|−35.3 / −35.7 / −53.0 / −11.6|`lab/r7-lbdesign`, round7/|
+|SharedJoinPrefix first-range split|measured, unmerged|−35.3 / −35.7 / −53.0 / −11.6|`lab/r7-lbdesign`, round7/|
 |empty-input skip|measured, unmerged|−27.7 / −9.3 / −80.4 / +5.4|`lab/r6-tailcritical`, round6/|
 |always delta-first #132, subtract k16/merge/MLP, early committed filter, multi-round graph loop, background merge|refuted with mechanism|round6/Ledger.md|`lab/r6-subtract`|
 |level-wise GJ with runtime smaller-side intersection, theory order (#123)|measured on replay|1.75 ms (trie) / 2.12 ms (k16) vs native 6.82 ms; same order without intersection 10.34 ms|`r9/intersect-kernel`, round9/IntersectKernel.md|

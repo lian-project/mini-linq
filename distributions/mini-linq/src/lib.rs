@@ -24,8 +24,8 @@
 //! The default order is `plan, ix, lower, select, represent, stage, sequence, grade, print`.
 //! Physical rewrites run before `select`; Structures rewrites run before
 //! `represent`. Representations remain tuples unless `represent(positions)` is
-//! requested. Staging preserves built-probe lookahead by default;
-//! `stage(batch(64))` also batches total scan predicates before partial Rust.
+//! requested. The `stage` slot defaults to `vectorize`, which preserves built-probe lookahead;
+//! `vectorize(batch(64))` also batches total scan predicates before partial Rust.
 //! Sequence lowering runs after `stage`, followed by robust Lookup/Expand
 //! planning, `sequential` grading, and `translate_pull`. Authored `decompose`
 //! advice replaces that default; this host-only path returns a pull iterator.
@@ -49,7 +49,7 @@
 //! `plan(target::plan)` remains available in either Sequence planning position.
 //! Sequence planning preserves authored relational order; performance plans
 //! are authored through checked advice. Explicit ordering, selection,
-//! Physical/Structures, realization and staging decisions remain recorded.
+//! Physical/Structures, realization and vectorization decisions remain recorded.
 //! Target adapters use `cq_sequence_plan::decompose` to preserve authored order.
 //! `plan(preserve_order)` and `plan_sequential(preserve_order)` retain the explicit
 //! authored policy; it is also the default.
@@ -74,7 +74,7 @@
 //! select the first nonempty arm. Two nonempty branches are required; nesting
 //! handles mixed operators. Common interface names escape; other binders stay
 //! local. Join distributes over union, and fallback is `B1 union (B2 anti_F B1)`.
-//! The complete IR records hoisting or per-row fusion, canon/witness decisions,
+//! The complete IR records decorrelation or per-row fusion, canon/witness decisions,
 //! negative references and Rust source paths with inherited Before facts.
 //!
 //! Source loading is provided separately by `cq_load::relation_loaders!` and
@@ -93,7 +93,7 @@ pub use cq_planning as planning;
 pub mod passes {
     pub use mini_linq_macros::{
         index_demands, lower, observe_cq, plan, plan_sequential, prefix_valuation, represent,
-        select, sequence, sequential, stage, translate_pull,
+        select, sequence, sequential, translate_pull, vectorize,
     };
 }
 

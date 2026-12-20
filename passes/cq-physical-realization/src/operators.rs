@@ -198,7 +198,7 @@ impl<'a> Printer<'a> {
             });
         }
         let rows = chain.expect("contracted union");
-        // A hoisted relation over F must retain all distinct F tuples. The
+        // A decorrelated relation over F must retain all distinct F tuples. The
         // witness stop applies to a unit heading, or inside a correlated arm.
         Ok(
             if matches!(union.witness, Some(physical::Witness::Any(_)))
@@ -380,10 +380,10 @@ impl<'a> Printer<'a> {
         let analysis = self.context.analysis;
         if let Some(witness) = analysis.bounded_witnesses.get(name) {
             let rows = self.bounded_witness(name, witness)?;
-            return Ok(self.buffer_stage(name, rows));
+            return Ok(self.buffer_batch(name, rows));
         }
         if !self.partitioned
-            && let Some(rows) = self.staged_rows(name)
+            && let Some(rows) = self.vectorized_rows(name)
         {
             return Ok(rows);
         }
@@ -392,7 +392,7 @@ impl<'a> Printer<'a> {
             && self.carried_witnesses[name].is_empty()
         {
             let ids = self.read_ids(name)?;
-            return Ok(self.buffer_stage(name, self.positional_rows(name, ids)));
+            return Ok(self.buffer_batch(name, self.positional_rows(name, ids)));
         }
         if let Some(select) = structures::executable::selection(&definition.operator) {
             let select = &*select;
@@ -447,7 +447,7 @@ impl<'a> Printer<'a> {
             && self.analysis.witnesses.contains_key(name)
         {
             let rows = self.retained_semi(name, keyed)?;
-            return Ok(self.buffer_stage(name, rows));
+            return Ok(self.buffer_batch(name, rows));
         }
         let rows = match &definition.operator {
             Operator::Union(union) => self.union(name, union),
@@ -618,7 +618,7 @@ impl<'a> Printer<'a> {
             Some(input) => self.forward(name, &symbol_name(input), rows),
             None => rows,
         };
-        Ok(self.buffer_stage(name, rows))
+        Ok(self.buffer_batch(name, rows))
     }
 
     /// PH-Witness on host rows: for each parent, enumerate its keyed candidates
@@ -827,7 +827,7 @@ impl<'a> Printer<'a> {
             let cursor_pattern = self.bind_columns(&left, cursor_columns, false);
             return Ok(quote! {
                 ::core::iter::Iterator::map(
-                    ::cq_storage::stage::segmented::<#batch, _, _, _>(
+                    ::cq_storage::vectorize::segmented::<#batch, _, _, _>(
                         #outer, move |&#cursor_pattern| #lookup
                     ),
                     move |(#outer_pattern, __cq_v)| #row

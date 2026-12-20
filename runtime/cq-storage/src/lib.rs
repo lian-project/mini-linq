@@ -45,7 +45,7 @@
 //!   retain the block. Reads preserve base order and exact predicate results.
 //!   [`Fetch`] reconstructs a named column from the same live occurrence.
 //!   Chunked reads AND exact predicate masks and preserve scalar-read order;
-//!   [`stage`] selections expose survivors before downstream row operations.
+//!   [`vectorize`] selections expose survivors before downstream row operations.
 //! - `α(selection)` is the selected occurrence bag. Narrowing is intersection;
 //!   immutable snapshots and their projected builds preserve source order and
 //!   multiplicity. Selection does not confer OrderedRead.
@@ -353,8 +353,8 @@ mod counters_memory;
 pub mod fetch;
 pub mod positional;
 pub mod selection;
-pub mod stage;
 pub mod statistics;
+pub mod vectorize;
 pub use adaptive::{
     AdaptiveKeySet, AdaptiveMembership, AdaptiveMembershipBuilder, AttachedDenseMembership,
     AttachedDenseMembershipBuilder, DenseMembership,
@@ -365,7 +365,7 @@ pub use positional::{
     PositionalRows, ReadPredicate, RowId, RowPredicate, Window, read_with_filter, test_position,
 };
 pub use selection::{Selection, SelectionRows, SelectionSummary};
-pub use stage::{Chunk, for_chunks};
+pub use vectorize::{Chunk, for_chunks};
 pub mod filter;
 pub use filter::Filter;
 

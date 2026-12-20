@@ -15,7 +15,7 @@ The direct-call cutover (`60622956`, 2026-11-01; `0c031b1d`, 2026-11-02)
 removed autoref tiers, `build!` dispatch and `AutoDense`. Host read declarations
 and per-reader Structures facts now select direct calls. Capture ownership is
 plain value cloning per consuming move closure (`434b2d14`, 2026-11-02), not
-`Arc` handles. `cq_order::compile_written` owns the written reference;
+`Arc` handles. `cq_order::compile_source_order` owns the source-order reference;
 `cq_relational_lowering::compile` lowers it. Datalog negative provider/hash choices live
 in Storage (`f7511375`, 2026-11-02), not a `hasher_round` rewrite.
 P4-GPU slice D replaces the baseline's `DeviceRuns`/packed `DeviceLayout`
@@ -38,10 +38,10 @@ the dated acceptance below records exact gates and matched paired measurements.
    not a full Yannakakis reduction or a general output-bound guarantee.
    Every executable VO independently checks readiness (I1), earliest ready
    nonintroducing checks (I2), and connectivity (I3), including authored orders.
-   I2 drains checks before any introduction, including a let; simultaneous
-   filters may retain their relative order. Written and `plan(order(..))`
+   I2 places checks eagerly before any introduction, including a let; simultaneous
+   filters may retain their relative order. SourceOrder and `plan(order(..))`
    constrain introducing atoms, not late checks, and reject illegal I1/I3
-   orders. Written is exempt only from I4's heuristic tie-break obligation.
+   orders. SourceOrder is exempt only from I4's heuristic tie-break obligation.
 3. **Superseded by contract 7.** (Was: a closed Rust expression takes part
    in constraint recognition. Contract 7 forbids that recognition; remaining
    implementation violations are tracked below, not claimed eliminated.)
@@ -162,9 +162,9 @@ the dated acceptance below records exact gates and matched paired measurements.
 | Layer | Decision made there today | Disposition |
 |---|---|---|
 | `cq-syntax guard::term` (retired) | Rust recognition and field-path parameters | replaced by explicit `where` and query-closed `Term::Closed(syn::Expr)` (contract 7) |
-| `cq-order Written` | identity sequence, cross products kept | explicit reference retained; Connected/AtomAtATime facade default done (contract 2) |
+| `cq-order SourceOrder` | identity sequence, cross products kept | explicit reference retained; Connected/AtomAtATime facade default done (contract 2) |
 | `cq-reduce PartialReducer` | reduce only filter-ranked subtrees, never the root | retained default policy (contract 2/6); P8 measured the full-reducer cost below: unconditional FullReducer loses overall; an evidence-only selective proposal remains unimplemented |
-| `cq-relational-lowering` (was `cq-elaborate`) | predicate binder choice (branch join topology deleted) | done: predicate placement recorded in VO as `restrict R@i where P;` by `cq-order` (O-Restrict, order-independent H-Local shared with H-FilterRank); reducers rank by recorded restrictions; lowering (RL-*) applies only recorded decisions; a hoisted block's finite domain is the VO prefix binding its free columns; RA rewrites live in `cq-ra-rewrites` |
+| `cq-relational-lowering` (was `cq-elaborate`) | predicate binder choice (branch join topology deleted) | done: predicate placement recorded in VO as `restrict R@i where P;` by `cq-order` (O-Restrict, order-independent H-Local shared with H-FilterRank); reducers rank by recorded restrictions; lowering (RL-*) applies only recorded decisions; a decorrelated block's finite domain is the VO prefix binding its free columns; RA rewrites live in `cq-ra-rewrites` |
 | CQ `normalize` | computed head becomes `Bind` | retain original Rust; placement uses free variables, not expression classification (contract 7) |
 | `cq-physical-lowering` | probe first / eager / Let vs Pipe | representation choices only; point and ordered demands and join keys are consumed from matched, checked IX requirements |
 | Sequence decomposition | preserves recorded relational construction | P3.3-lite removes automatic replanning; ordering belongs to VO |
@@ -864,7 +864,7 @@ permutation of a body plans to the same order and the same reads.
   cardinality estimate, not necessarily the same index or partition costs.
   Broader search can change planning time, generated code and runtime.
   For positive full reads, `Problem::full_order` skips consumed suggestions
-  and drains ready checks after each introduction and at the root. With
+  and places checks eagerly after each introduction and at the root. With
   no work estimator, simultaneous checks use shape order, not just source
   position. An unready connected atom cannot block an otherwise legal
   cross product. The SRDatalog `Replay.v` proof assumes every atom can be
@@ -1758,7 +1758,7 @@ use `plan(Label, delta(R@k), order(...))` (without `delta` for seeds).
 Core CQ uses `plan(order(...))`. Provenance comments escape newlines; they
 cannot inject unchecked advice.
 Changed variants hold the recorded admission owner fixed with an explicit
-checked `known(admit)` or `known(at(...))` constraint. Existing authored hints
+checked `difference(at_merge)` or `difference(at(...))` constraint. Existing authored hints
 are preserved; automatic InPlan receives a checked ready boundary. The report
 records that ownership was held fixed and does not select a potentially cheaper
 different owner. Adoption rejects a changed constraint or a directive set
@@ -2042,7 +2042,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   and lives where match sets are values: reuse of the lookup's match set for
   the expand (Structures ST-Share/STR-Witness; Sequence buckets, BE-Bind),
   iterators stored in builds (Fig. 4), and per-tuple smallest-side
-  intersection (Physical `probe smallest`, generalized; Expand3).
+  intersection (Physical `probe min_driven`, generalized; Expand3).
   DOOP evidence (offline, final relations; `local://doop-skew-*`): 6–12% of
   rules are α-cyclic; keys are heavily skewed; smallest-side intersection
   saves 4.8×/15.4× on generic AIPT_Store and 3.4×/2.4× on array load only if
@@ -2050,7 +2050,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   - **P3.1 Checked advice for every Lookup & Expand decision** at its owner layer:
     step-level VO order advice (`R@k(b̄)` lookup, `R@k` expand, adjacent
     variable-at-a-time subatoms as intersection points; WF-VO + CK-LookupExpand), k-way
-    `smallest(...)` Physical advice, existing `retain_lookups`/`join_filter`
+    `min_driven(...)` Physical advice, existing `carry_lookup_cursors`/`join_filter`
     Structures advice. Plus counters at each fused expansion (GPU
     `emit.rs` fused expansion, CPU pull printer) per rule/delta/stage.
   - **P3.2 Hand-advised experiments** measured with counters and paired
@@ -2070,7 +2070,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
       re-planned authored CQ orders. On DOOP, decomposition-only beat the
       default by 1.070x [1.064, 1.124] (xalan) and 1.234x [1.231, 1.238]
       (batik), all 40/40 exact.
-    - GPU `probe smallest` was silently emitted as sequential range
+    - GPU `probe min_driven` was silently emitted as sequential range
       enumeration + membership; it is now rejected (T-Gpu) until P4 ranges.
     - DOOP AIPT_Store is 2.6% of the traced batik fixpoint: skew-heavy rules
       are not where fixpoint time goes; per-hole time from the counters must
@@ -2078,7 +2078,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     Diagnosis (2026-10-30): answers are exact in every variant; the
     semantics (VO/RA meaning, Lookup & Expand as subatom phases) hold. The losses are
     implementation: the retired `lookup_first` was an exact-semijoin adaptation of
-    RPT (doc/formal/passes.tex, order(transfer)), not RPT's cheap Bloom
+    RPT (doc/formal/passes.tex, order(predicate_transfer)), not RPT's cheap Bloom
     pipeline. It materializes stored transfers, probes again, replicates
     adaptive alternatives and runs on cyclic queries and per-iteration
     Datalog deltas, outside RPT's acyclic guarantee. RPT's robustness is
@@ -2112,7 +2112,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     only compares counts, whose order is scale-invariant). Only `retail_h04`
     changes plan (expanded gate); `default` 0.565 [0.543, 0.598], `par`
     0.229 [0.213, 0.248] vs `c395fe83`. Datalog records per-read fan-out
-    (DL-Fanout) from optional source keys (WF-DL-Evidence); FK-Known puts an
+    (DL-Fanout) from optional source keys (WF-DL-Evidence); FK-Difference puts an
     unadvised hole of a planned queue in plan iff a later read is `multiply`.
     DOOP sources record keys checked functional on xalan/batik; no DOOP hole
     is in plan by default (CPU engines expand byte-identical), so DOOP was
@@ -2207,7 +2207,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
     O discharges ▷O exactly once; index selection = O's indices like any
     relation's; publication = ⊕ per index. Printers print recorded facts only.
   - **Advice** (pinned choices, planner fills the rest):
-    `plan(L, …, known(at(level k)))`, `plan(L, known(admit))`,
+    `plan(L, …, difference(at(level k)))`, `plan(L, difference(at_merge))`,
     `admit(O, granularity(batch(n)), partial(per_task))`; index advice as for
     any read.
   - **GPU printers print recorded providers** (P3d C1, CUDA audit
@@ -2370,11 +2370,11 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   (GPU-RadixAdvice), the `ProviderAbi::Radix` binding record
   (GPU-RadixProvider), resident-source builds (GPU-RadixSourceBuild),
   once-encoded whole-word probes (GPU-RadixEncodedProbe), exact union
-  candidate counts (GPU-RadixCandidates) and the PH-Smallest realization
-  record (GPU-Smallest; other side shapes are rejected, never First);
-  the authored `triangle-smallest` configuration runs `probe smallest` over
+  candidate counts (GPU-RadixCandidates) and the PH-MinDriven realization
+  record (GPU-MinDriven; other side shapes are rejected, never First);
+  the authored `triangle-min_driven` configuration runs `probe min_driven` over
   two radix sides, exact on dblp and on dblp with full-domain signed i64 IDs.
-  **Radix smallest is not a default anywhere**: after computing the choice
+  **Radix min-driven is not a default anywhere**: after computing the choice
   once per outer row, it remains 1.54× slower than the default
   `triangle-compiled` `probe first` Range plan on DBLP (paired, both locks).
   The remaining kernel is a latency-bound chain of u128 binary searches.
@@ -2388,7 +2388,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   claim is made. The unused policy, runtime cache and tests were removed;
   neither triangle plan changed. Raw samples:
   [`p4gpu-cached-smallest.results.json`](../benchmarks/gpu/compare/p4gpu-cached-smallest.results.json).
-  Remaining: a faster smallest
+  Remaining: a faster min-driven
   read (e.g. dense or cached candidate directories, measured) before any
   default use, Retain/Expand (retained Lookup & Expand witnesses need the GPU target's
   witness support), and encoded FOR key packing (two P4 DECODE V sites).
@@ -2630,13 +2630,13 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   counts identical in every paired run):
   (1) `roots spread` Sequence statement (EXT-SeqRoots, rewrite
   `cq_sequence_rewrites::roots(spread)` in the DOOP GPU pipelines) recording
-  `Partition::Spread` for fold-free dispatches (GPU-RootSpread): root tiles sized
+  `Partition::DynamicTiles` for fold-free dispatches (GPU-DynamicRootTiles): root tiles sized
   at launch from the occupancy query; batik 0.562× / xalan 0.858× of main.
   (2) GPU-ReservePrevious per Round hole (arena hint selected by the recorded hole)
   and keys-only attempts use the leased slot's capacity: 0.854× / 0.904× of (1).
   (3) Releasing pool storage once per program instead of per component measured
   0.996× / 0.989× (CIs include 1) and was reverted.
-  (4) GPU-RootShare (`Execution.share`): spread single-chain dispatches share their
+  (4) GPU-RootShare (`Execution.share`): dynamically tiled single-chain dispatches share their
   first expansion's child batches through per-tile cursors; owners list hot tiles
   and idle blocks replay and help them (VPT_Cast leaves the top kernels): batik
   0.948× [0.856, 0.981], xalan 0.966× [0.894, 1.022] of (2).
@@ -2645,7 +2645,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   Cassandra (host round-trip bound, joins 0.45 s of an 8 s profiled fixpoint) it
   measured 1.032× [1.021, 1.045] of main; without it the remaining changes measure
   0.992× [0.966, 1.013]. Revisit after the Cassandra host-transfer track. Making
-  `Spread` a default from size evidence is a later decision.
+  `DynamicTiles` a default from size evidence is a later decision.
   (5) Op reduction (P6c): GPU-ResidentMeta (`Execution.meta`, arena-resident
   count/failure/cursor words re-zeroed by the last block; no per-attempt
   allocation, memset or partials buffer) and `DeviceLayout::republish`
@@ -2674,7 +2674,7 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   per-hole cost.
   doop-gpu (relational heads, c1b75718) records `roots(spread)` again:
   0.953× [0.923, 0.960] (7 pairs) and, rebased, 0.962× [0.825, 1.049] (5
-  locked pairs) of no spread; and `lanes(streams = 4)`: Cassandra fixpoint
+  locked pairs) of the time without dynamic root tiling; and `lanes(streams = 4)`: Cassandra fixpoint
   1.668 → 1.205 s, 0.723× [0.702, 0.765] of one stream (5 locked pairs);
   26/26 outputs exact.
   Sort/unique (~0.23 s) stays with P4-GPU.
@@ -3141,8 +3141,8 @@ DOOP GPU xalan/batik counts and time, and `doc/formal/check.py`.
   streaming tests stay ignored. (4) `compiler.tex` does not build
   (`backend_ir.tex` `\inferrule*` error). (5) Datalog outputs are sets in
   layout order, no longer insertion order. (6) ADM-InPlan is implemented for
-  CPU Datalog (P3.3 slice C: FK-Known, DL-AdmitOnce, `known(admit)` /
-  `known(at(level k))` advice). **CPU default decided by recorded evidence
+  CPU Datalog (P3.3 slice C: FK-Difference, DL-AdmitOnce, `difference(at_merge)` /
+  `difference(at(level k))` advice). **CPU default decided by recorded evidence
   (P3.3e):** an unadvised hole of a planned queue is in plan iff a later read
   is recorded `multiply` (DL-Fanout over source keys); DOOP records keys and
   no hole is in plan there (identical code). Still open: GPU Datalog records
@@ -3177,8 +3177,8 @@ This is the historical review of `17a14b93`, not a current open-issue inventory.
 Paths and lines refer to that tree; later cutovers below supersede resolved items.
 
 1. **Checker owners — checker reruns producer for plan decisions.**
-   Staging compares recorded additions with `decisions(source, ...)`
-   (`passes/cq-staging/src/lib.rs:177-181`); CK-Transfer recompiles reductions
+   Vectorization compares recorded additions with `decisions(source, ...)`
+   (`passes/cq-vectorize/src/lib.rs:177-181`); CK-PredicateTransfer recompiles reductions
    and transfers them (`planning/planners/plan/src/lib.rs:425-435`);
    CK-EvidenceLookupExpand calls `dominating`, which calls the ranked read planner
    (`passes/cq-order/src/evidence.rs:285,199,130-167`); GPU Datalog
@@ -3195,7 +3195,7 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
    trees are deleted and predicate attachment targets are recorded in VO by
    `cq-order` (`passes/cq-order/src/restrict.rs`, O-Restrict) under the
    order-independent H-Local rule; `cq-relational-lowering` (RL-* rules)
-   applies only recorded restrictions. A hoisted block's finite domain is the
+   applies only recorded restrictions. A decorrelated block's finite domain is the
    VO prefix that binds its free columns (WF-BlockPlacement), not a
    written-order join, and the checked RA rewrites live in `cq-ra-rewrites`.
 4. **GPU runtime owners — historical unrecorded runtime work.** The reviewed
@@ -3208,7 +3208,7 @@ Paths and lines refer to that tree; later cutovers below supersede resolved item
    independently closed by that geometry change.
 5. **Datalog fork/round owners — plan-argument correspondence.** Authored
    order forwarding is implemented, but fork synthesizes `no_reduce`,
-   `order`, `smallest` and `known` argument tokens
+   `order`, `min_driven` and `antijoin` argument tokens
    (`frontends/datalog/passes/fork/src/lib.rs:643-671,779-795`). The pipeline
    and planning ordinal are stored in each hole (`:797-805`); the missing
    item is independently checked structured correspondence for those
@@ -3509,7 +3509,7 @@ P6 slice C, P7.3 design and P8 `delta=k`; these are not additional merged result
   `--check` all six engines ok; GPU `cq-gpu-datalog-core` tests and
   `srd-doop-gpu` exactness pass.
 - P3.3e CPU evidence and Datalog fan-out (R-TpchEvidence, DL-Fanout,
-  WF-DL-Evidence, FK-Known), 2026-11-01. CPU TPC-H `default`/`par` record
+  WF-DL-Evidence, FK-Difference), 2026-11-01. CPU TPC-H `default`/`par` record
   dbgen SF1 counts and TPC-H primary keys; only `retail_h04` changes plan.
   Paired timing (5 locked AB/BA pairs vs `c395fe83`, median of 3, bootstrap
   CI, SF1 exact):

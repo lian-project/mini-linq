@@ -157,12 +157,12 @@ macro_rules! h16_configuration {
 
 h16_configuration!(default, $, {}, [], { query_body!(); });
 h16_configuration!(radix, $, {}, [::cq_rewrites::radix_spline_runs], { query_body!(); });
-h16_configuration!(radix_retained, $, {}, [::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups], { query_body!(); });
+h16_configuration!(radix_retained, $, {}, [::cq_rewrites::radix_spline_runs, ::cq_rewrites::carry_lookup_cursors], { query_body!(); });
 h16_configuration!(built_hash, $, {
-    physical = [::cq_rewrites::build_host_reads];
+    physical = [::cq_rewrites::materialize_base_relations];
 }, [], { query_body!(); });
 h16_configuration!(built_radix, $, {
-    physical = [::cq_rewrites::build_host_reads];
+    physical = [::cq_rewrites::materialize_base_relations];
 }, [::cq_rewrites::radix_spline_runs], { query_body!(); });
 h16_configuration!(par, $, {
     decompose = [::cq_sequence_tasks_macros::plan];
@@ -173,14 +173,14 @@ h16_configuration!(no_reduce, $, {
     plan = ::mini_linq::passes::plan(no_reduce);
 }, [], { query_body!(); });
 h16_configuration!(transfer, $, {
-    plan = ::cq_planners::order(transfer);
+    plan = ::cq_planners::order(predicate_transfer);
 }, [], { query_body!(); });
 h16_configuration!(le, $, {
     plan = ::cq_planners::order(lookup_expand);
 }, [], { query_body!(); });
 h16_configuration!(le_runs, $, {
     plan = ::cq_planners::order(lookup_expand);
-}, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], { query_body!(); });
+}, [::cq_rewrites::sorted_runs, ::cq_rewrites::carry_lookup_cursors], { query_body!(); });
 h16_configuration!(tuned, $, {
     plan = ::cq_planners::order(hypergraph);
 }, [], { query_body!(); });

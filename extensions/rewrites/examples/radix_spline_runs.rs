@@ -55,15 +55,15 @@ fn main() {
         ),
         (
             "RadixSplineRun retained",
-            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups),
+            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors),
         ),
         (
             "RadixSplineRun staged32",
-            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::expand_lookups(32)),
+            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::vectorize_expansions(32)),
         ),
         (
             "RadixSplineRun retained+staged32",
-            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(32)),
+            execute!(&left, &right; cq_rewrites::radix_spline_runs, cq_rewrites::carry_lookup_cursors, cq_rewrites::vectorize_expansions(32)),
         ),
     ];
     for (mode, actual) in results {

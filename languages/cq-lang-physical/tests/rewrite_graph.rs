@@ -13,21 +13,21 @@ const HOIST_SOURCE: &str = "physical {
     return checked as answer(a,b,c);
 }";
 
-fn hoisted_smallest(source: &physical::Program) -> physical::Program {
+fn hoisted_min_driven(source: &physical::Program) -> physical::Program {
     let mut target = source.clone();
     let renamed = target.program.definitions.remove(3);
     target.program.definitions.insert(2, renamed);
     let physical::Operator::Probe(_, key) = &mut target.program.definitions[3].operator else {
         panic!("candidate is a probe");
     };
-    key.choice = Some(physical::Choice::Smallest(Default::default()));
+    key.choice = Some(physical::Choice::MinDriven(Default::default()));
     target
 }
 
 #[test]
-fn independent_rename_hoist_enables_smallest_through_public_rewrite() {
+fn independent_rename_hoist_enables_min_driven_through_public_rewrite() {
     let source: physical::Program = syn::parse_str(HOIST_SOURCE).unwrap();
-    let target = hoisted_smallest(&source);
+    let target = hoisted_min_driven(&source);
     physical::contract::check(&source).unwrap();
     physical::contract::check(&target).unwrap();
     physical::check_rewrite(&source, &target).unwrap();
@@ -36,7 +36,7 @@ fn independent_rename_hoist_enables_smallest_through_public_rewrite() {
 
     let continued = cq_stage::rewrite::<physical::Program>(
         quote!(pipeline { finish }; #source),
-        |parsed, _| Ok(hoisted_smallest(parsed)),
+        |parsed, _| Ok(hoisted_min_driven(parsed)),
     );
     assert_eq!(
         continued.to_string(),
@@ -155,7 +155,7 @@ fn named_graph_comparison_rejects_changed_relational_and_opaque_payloads() {
 
     // Join keys are operator payload too, even when both orders are admissible.
     let source: physical::Program = syn::parse_str(HOIST_SOURCE).unwrap();
-    let mut target = hoisted_smallest(&source);
+    let mut target = hoisted_min_driven(&source);
     target.program.definitions[4].operator = syn::parse_quote!(probe first [c,a] candidate,s);
     reject_changed_graph(&source, &target);
 }
@@ -209,11 +209,11 @@ fn declarations_head_and_returned_result_are_preserved() {
 }
 
 #[test]
-fn hoisting_does_not_bypass_either_contract_or_smallest_read_mode_premises() {
+fn hoisting_does_not_bypass_either_contract_or_min_driven_read_mode_premises() {
     let source: physical::Program = syn::parse_str(HOIST_SOURCE).unwrap();
-    let target = hoisted_smallest(&source);
+    let target = hoisted_min_driven(&source);
     let mut nonadjacent = source.clone();
-    nonadjacent.program.definitions[2].operator = syn::parse_quote!(probe smallest [b] l,r);
+    nonadjacent.program.definitions[2].operator = syn::parse_quote!(probe min_driven [b] l,r);
     assert!(physical::check_rewrite(&nonadjacent, &target).is_err());
     assert!(physical::check_rewrite(&target, &nonadjacent).is_err());
 

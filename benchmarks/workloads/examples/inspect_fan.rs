@@ -1,4 +1,4 @@
-//! Inspect the smallest-candidate rewrite on one triangle query.
+//! Inspect the min-driven intersection rewrite on one triangle query.
 //! From benchmarks/workloads: cargo run -p cq-workloads --example inspect_fan
 
 use cq_workloads::pipelines::{
@@ -15,10 +15,10 @@ fn main() -> syn::Result<()> {
         relation t(a: i32, c: i32);
         answer(a, b, c) :- r(a, b), s(b, c), t(a, c);
     };
-    // Written/variable-at-a-time planning exposes candidate probes. Canonicalize their
+    // SourceOrder/variable-at-a-time planning exposes candidate probes. Canonicalize their
     // prefixes before recording which candidate can drive each intersection.
     let pipeline = Pipeline {
-        plan: 1, // written, variable_at_a_time
+        plan: 1, // source_order, variable_at_a_time
         canon: true,
         smallest: true,
         ..Default::default()
@@ -27,15 +27,15 @@ fn main() -> syn::Result<()> {
     println!("{}", physical.to_token_stream());
 
     // Inspect the recorded decision, rather than inferring it from timing.
-    let smallest_choices = physical
+    let min_driven_choices = physical
         .program
         .definitions
         .iter()
         .filter(|definition| match &definition.operator {
-            Operator::Probe(_, probe) => matches!(probe.choice, Some(Choice::Smallest(_))),
+            Operator::Probe(_, probe) => matches!(probe.choice, Some(Choice::MinDriven(_))),
             _ => false,
         })
         .count();
-    println!("active smallest choices: {smallest_choices}");
+    println!("active min-driven choices: {min_driven_choices}");
     Ok(())
 }

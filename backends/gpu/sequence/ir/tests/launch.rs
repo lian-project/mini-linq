@@ -512,7 +512,7 @@ fn reserve_previous_refines_only_a_reserve_output() {
     analysis.refinement.previous = false;
     reject_launch(&p, &analysis);
     p.sequence.output = Some(OutputProtocol::Count);
-    assert!(cq_lang_gpu::Program { previous: true, roots: Roots::Declared }.check_base(&p).is_err());
+    assert!(cq_lang_gpu::Program { previous: true, roots: Roots::DeclaredPartition }.check_base(&p).is_err());
 }
 
 #[test]
@@ -545,7 +545,7 @@ fn caller_owned_refines_only_the_checked_raw_terminal() {
             parents: Some(cq_lang_sequence::WitnessParents::Dynamic { site: 0 }),
         });
     });
-    refused(|a| { a.witness_cut_publications.insert("cut".into(), cq_lang_sequence::WitnessCutCapacity::Device); });
+    refused(|a| { a.exists_materialize_parent_publications.insert("cut".into(), cq_lang_sequence::ExistsMaterializeParentCapacity::Device); });
     refused(|a| {
         a.gpu_publications.get_mut("a").unwrap().storage =
             publication::PublicationStorage::FlatRows(publication::FlatRows { columns: vec!["a".into(), "b".into()], width: 2 })
@@ -661,9 +661,9 @@ fn gpu_refinement_rejects_an_unaddressable_witness() {
 #[test]
 fn resume_passes_refine_only_the_checked_expanding_arena_terminal() {
     let (p, mut analysis) = arena_fixture();
-    analysis.refinement.roots = Roots::Spread;
+    analysis.refinement.roots = Roots::DynamicTiles;
     let execution = &mut analysis.launches[0];
-    execution.partition = cq_lang_gpu::Partition::Spread { max_rows: 5 };
+    execution.partition = cq_lang_gpu::Partition::DynamicTiles { max_rows: 5 };
     execution.share = cq_lang_gpu::Share::Expansions { slots: 256, min_chunks: 32 };
     cq_lang_gpu::check(&p, &analysis).unwrap();
 
@@ -709,13 +709,13 @@ fn launch_checker_rejects_zero_partition_rows() {
 }
 
 #[test]
-fn launch_checker_accepts_any_legal_spread_share_and_meta() {
+fn launch_checker_accepts_any_legal_dynamic_tiles_share_and_meta() {
     let (p, mut analysis) = launch_fixture(false);
-    analysis.refinement.roots = Roots::Spread;
+    analysis.refinement.roots = Roots::DynamicTiles;
     let execution = &mut analysis.launches[0];
     // Any positive bound, slot count and batch threshold is sound; none is
     // the producer's default.
-    execution.partition = cq_lang_gpu::Partition::Spread { max_rows: 5 };
+    execution.partition = cq_lang_gpu::Partition::DynamicTiles { max_rows: 5 };
     execution.share = cq_lang_gpu::Share::Expansions { slots: 7, min_chunks: 0 };
     cq_lang_gpu::check(&p, &analysis).unwrap();
     // Sharing and resident words are optional.
@@ -724,7 +724,7 @@ fn launch_checker_accepts_any_legal_spread_share_and_meta() {
 }
 
 #[test]
-fn launch_checker_rejects_illegal_spread_share_and_meta() {
+fn launch_checker_rejects_illegal_dynamic_tiles_share_and_meta() {
     let (p, analysis) = launch_fixture(false);
     let mutated = |roots: Roots, mutate: &dyn Fn(&mut cq_lang_gpu::Execution)| {
         let mut analysis = analysis.clone();
@@ -732,18 +732,18 @@ fn launch_checker_rejects_illegal_spread_share_and_meta() {
         mutate(&mut analysis.launches[0]);
         cq_lang_gpu::check(&p, &analysis).is_err()
     };
-    // Without `roots spread` a dispatch neither spreads nor shares.
-    assert!(mutated(Roots::Declared, &|execution| execution.partition = cq_lang_gpu::Partition::Spread { max_rows: 5 }));
-    assert!(mutated(Roots::Declared, &|execution| {
+    // Without `roots spread` a dispatch neither tiles roots dynamically nor shares expansions.
+    assert!(mutated(Roots::DeclaredPartition, &|execution| execution.partition = cq_lang_gpu::Partition::DynamicTiles { max_rows: 5 }));
+    assert!(mutated(Roots::DeclaredPartition, &|execution| {
         execution.share = cq_lang_gpu::Share::Expansions { slots: 7, min_chunks: 2 }
     }));
     // Resident words need the arena terminal protocol.
-    assert!(mutated(Roots::Declared, &|execution| execution.meta = cq_lang_gpu::Meta::Resident));
-    // Under `roots spread` a fold-free dispatch spreads with a positive bound.
-    assert!(mutated(Roots::Spread, &|_| {}));
-    assert!(mutated(Roots::Spread, &|execution| execution.partition = cq_lang_gpu::Partition::Spread { max_rows: 0 }));
-    assert!(mutated(Roots::Spread, &|execution| {
-        execution.partition = cq_lang_gpu::Partition::Spread { max_rows: 5 };
+    assert!(mutated(Roots::DeclaredPartition, &|execution| execution.meta = cq_lang_gpu::Meta::Resident));
+    // Under `roots spread` a fold-free dispatch tiles roots dynamically with a positive bound.
+    assert!(mutated(Roots::DynamicTiles, &|_| {}));
+    assert!(mutated(Roots::DynamicTiles, &|execution| execution.partition = cq_lang_gpu::Partition::DynamicTiles { max_rows: 0 }));
+    assert!(mutated(Roots::DynamicTiles, &|execution| {
+        execution.partition = cq_lang_gpu::Partition::DynamicTiles { max_rows: 5 };
         execution.share = cq_lang_gpu::Share::Expansions { slots: 0, min_chunks: 2 };
     }));
 }
@@ -751,8 +751,8 @@ fn launch_checker_rejects_illegal_spread_share_and_meta() {
 #[test]
 fn balance_is_selected_into_a_checked_launch_record() {
     let (p, mut analysis) = launch_fixture(false);
-    analysis.refinement.roots = Roots::Spread;
-    analysis.launches[0].partition = cq_lang_gpu::Partition::Spread { max_rows: 5 };
+    analysis.refinement.roots = Roots::DynamicTiles;
+    analysis.launches[0].partition = cq_lang_gpu::Partition::DynamicTiles { max_rows: 5 };
     analysis.launches[0].share = cq_lang_gpu::Share::Expansions { slots: 7, min_chunks: 2 };
     let execution = analysis.launches[0].clone();
     let list = cq_lang_gpu::BalanceList { tiny: 32, entries: 1 << 18 };
@@ -829,7 +829,7 @@ fn balance_is_selected_into_a_checked_launch_record() {
     let mut resume_passes = execution.clone();
     resume_passes.share = cq_lang_gpu::Share::ResumePasses { slots: 1024, min_chunks: 2, passes: 3 };
     assert!(cq_lang_gpu::select_balance(&resume_passes, units(None, false), false).is_err());
-    // A select resizes a spread root only.
+    // Root compaction resizes only dynamic root tiles.
     let (p, mut tiled) = launch_fixture(false);
     tiled.launches[0].chains[0].roots.select = true;
     reject_launch(&p, &tiled);
@@ -839,9 +839,9 @@ fn balance_is_selected_into_a_checked_launch_record() {
 fn refinement_program_round_trips_and_defaults_to_empty() {
     for (tokens, program) in [
         (quote!(gpu {}), cq_lang_gpu::Program::default()),
-        (quote!(gpu { output reserve_previous; }), cq_lang_gpu::Program { previous: true, roots: Roots::Declared }),
-        (quote!(gpu { roots spread; }), cq_lang_gpu::Program { previous: false, roots: Roots::Spread }),
-        (quote!(gpu { output reserve_previous; roots spread; }), cq_lang_gpu::Program { previous: true, roots: Roots::Spread }),
+        (quote!(gpu { output reserve_previous; }), cq_lang_gpu::Program { previous: true, roots: Roots::DeclaredPartition }),
+        (quote!(gpu { roots spread; }), cq_lang_gpu::Program { previous: false, roots: Roots::DynamicTiles }),
+        (quote!(gpu { output reserve_previous; roots spread; }), cq_lang_gpu::Program { previous: true, roots: Roots::DynamicTiles }),
     ] {
         let parsed: cq_lang_gpu::Program = syn::parse2(tokens.clone()).unwrap();
         assert_eq!(parsed, program);

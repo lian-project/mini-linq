@@ -7,8 +7,8 @@ use cq_lang_gpu::bindings::ProviderAbi;
 use cq_lang_gpu::realization::{
     Auxiliary, BaseBounds, BlockGeometry, BoundSource, CandidateCount, Captures, ChoiceCarrier,
     DescriptorBounds, Granularity, GroupCompletion, GroupInput, HostEvaluation, HostOutput,
-    HostUnion, Interval, Phase, ProviderBuild, RangeCut, Realization, Side, SmallestRealization,
-    SmallestSide, SourceAccess, SourceOrigin, SourceRealization, Step, TerminalGroup, Ties,
+    HostUnion, Interval, Phase, ProviderBuild, RangeCut, Realization, Side, MinDrivenRealization,
+    MinDrivenSide, SourceAccess, SourceOrigin, SourceRealization, Step, TerminalGroup, Ties,
     Transfer, TransferSource, UnionArm, Launch, TileRead, TileScan, TileTest,
     StabProbe,
 };
@@ -132,7 +132,7 @@ pub(crate) fn select(
             }
         }
         select_tiles(&facts, &captures, &steps, &mut sources)?;
-        let smallest = smallest(&facts)?;
+        let min_driven = min_driven(&facts)?;
         let mut range_probes = BTreeMap::new();
         for (name, definition) in &facts.definitions {
             eligible_cuts(&facts, &sources, definition, |cut| {
@@ -150,7 +150,7 @@ pub(crate) fn select(
             steps,
             output,
             captures,
-            smallest,
+            min_driven,
             range_probes,
             stab_probes,
             auxiliary: Some(auxiliary()),
@@ -314,10 +314,10 @@ fn candidate_layout<'a>(
         })
 }
 
-/// Formal rule GPU-Smallest: a PH-Smallest probe is realized only when every
+/// Formal rule GPU-MinDriven: a PH-MinDriven probe is realized only when every
 /// side is a two-level radix layout with exact candidate reads; otherwise the
 /// target rejects it (never a First probe).
-fn smallest(facts: &Facts) -> syn::Result<BTreeMap<String, SmallestRealization>> {
+fn min_driven(facts: &Facts) -> syn::Result<BTreeMap<String, MinDrivenRealization>> {
     use cq_lang_structures::physical::{Choice, Operator};
     let physical = facts.physical;
     let candidates = cq_lang_structures::physical::candidate_prefixes(
@@ -327,14 +327,14 @@ fn smallest(facts: &Facts) -> syn::Result<BTreeMap<String, SmallestRealization>>
     let mut realized = BTreeMap::new();
     for definition in &physical.program.definitions {
         if !matches!(&definition.operator,
-            Operator::Probe(_, keyed) if matches!(keyed.choice, Some(Choice::Smallest(_))))
+            Operator::Probe(_, keyed) if matches!(keyed.choice, Some(Choice::MinDriven(_))))
         {
             continue;
         }
         let reader = symbol_name(&definition.name);
         let rejection = || {
             error(
-                "T-Gpu: probe smallest is realized only over two-level radix layouts `[prefix][v]` with candidates reads on every side",
+                "T-Gpu: probe min_driven is realized only over two-level radix layouts `[prefix][v]` with candidates reads on every side",
             )
         };
         let candidate = candidates
@@ -345,14 +345,14 @@ fn smallest(facts: &Facts) -> syn::Result<BTreeMap<String, SmallestRealization>>
         for (side, prefix) in &candidate.sides {
             candidate_layout(facts.structure_analysis, facts.analysis, side, prefix, &candidate.column)
                 .ok_or_else(rejection)?;
-            sides.push(SmallestSide {
+            sides.push(MinDrivenSide {
                 provider: side.clone(),
                 prefix: prefix.clone(),
             });
         }
         realized.insert(
             reader,
-            SmallestRealization {
+            MinDrivenRealization {
                 column: candidate.column.clone(),
                 carrier: ChoiceCarrier::for_sides(sides.len()),
                 sides,
@@ -364,12 +364,12 @@ fn smallest(facts: &Facts) -> syn::Result<BTreeMap<String, SmallestRealization>>
     Ok(realized)
 }
 
-/// GPU-Smallest checker: one record per PH-Smallest probe, over the same
+/// GPU-MinDriven checker: one record per PH-MinDriven probe, over the same
 /// candidate column, every Physical side once in order, each a two-level
 /// radix layout with a recorded Candidates read. Selection is not invoked.
-fn check_smallest(
+fn check_min_driven(
     facts: &Facts,
-    records: &BTreeMap<String, SmallestRealization>,
+    records: &BTreeMap<String, MinDrivenRealization>,
 ) -> syn::Result<()> {
     use cq_lang_structures::physical::{Choice, Operator};
     let physical = facts.physical;
@@ -383,21 +383,21 @@ fn check_smallest(
         .iter()
         .filter(|definition| {
             matches!(&definition.operator,
-            Operator::Probe(_, keyed) if matches!(keyed.choice, Some(Choice::Smallest(_))))
+            Operator::Probe(_, keyed) if matches!(keyed.choice, Some(Choice::MinDriven(_))))
         })
         .map(|definition| symbol_name(&definition.name))
         .collect();
     if records.keys().cloned().collect::<BTreeSet<_>>() != probes {
         return Err(error(
-            "GPU-Smallest: every smallest probe needs exactly one realization",
+            "GPU-MinDriven: every min-driven probe needs exactly one realization",
         ));
     }
     for (reader, record) in records {
         let candidate = candidates
             .iter()
             .find(|candidate| symbol_name(candidate.reader) == *reader)
-            .ok_or_else(|| error("GPU-Smallest: realization of a probe without an intersection"))?;
-        let SmallestRealization {
+            .ok_or_else(|| error("GPU-MinDriven: realization of a probe without an intersection"))?;
+        let MinDrivenRealization {
             column,
             sides,
             count: CandidateCount::ExactUnion,
@@ -406,7 +406,7 @@ fn check_smallest(
         } = record;
         if *carrier != ChoiceCarrier::for_sides(sides.len()) {
             return Err(error(
-                "GPU-Smallest: choice carrier does not name every side",
+                "GPU-MinDriven: choice carrier does not name every side",
             ));
         }
         if *column != candidate.column
@@ -421,7 +421,7 @@ fn check_smallest(
                 })
         {
             return Err(error(
-                "GPU-Smallest: sides must be every Physical side once, each a candidates radix layout",
+                "GPU-MinDriven: sides must be every Physical side once, each a candidates radix layout",
             ));
         }
     }
@@ -1934,7 +1934,7 @@ pub(crate) fn check(
             return Err(error("GPU-ProgramLaunch: one-block preparation requires the one-part partition"));
         }
     }
-    check_smallest(&facts, &records.smallest)?;
+    check_min_driven(&facts, &records.min_driven)?;
     // Other realizations may leave a bound residual. Every supplied cut,
     // however, needs its own positive witness on the declared read/column.
     for (name, cuts) in &records.range_probes {

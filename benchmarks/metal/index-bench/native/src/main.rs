@@ -236,7 +236,7 @@ where
     let ms = measure(reps, data.expected, || {
         let mut answer = Answer::default();
         for (_, value) in
-            cq_storage::stage::segmented::<32, _, _, _>(data.queries.iter().copied(), |key| {
+            cq_storage::vectorize::segmented::<32, _, _, _>(data.queries.iter().copied(), |key| {
                 index.lookup(key)
             })
         {

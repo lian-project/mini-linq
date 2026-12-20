@@ -4,8 +4,10 @@
 //! Relational steps may move earlier across opaque Rust, which keeps its
 //! payload, relative order, free-variable binders and written Before sets.
 //! Column equality assumes Leibniz identity. No execution counts are preserved.
-//! All heuristics plan blocks recursively: Written retains position, Prefix ranks a block by connectivity and heading arity, Elimination/GYO use its hyperedge, and VariableAtATime plans reuse derived prefix indices.
+//! All heuristics plan blocks recursively: SourceOrder retains position, Prefix ranks a block by connectivity and heading arity, Elimination/GYO use its hyperedge, and VariableAtATime plans reuse derived prefix indices.
 //! Hypergraph semijoins retain negative originals.
+//! PredicateTransfer runs forward then backward before the join phase,
+//! using exact semijoins rather than Bloom filters.
 //!
 //! Core blocks denote `bottom + Set`: `{ B1 } | { B2 }` unions projected
 //! answers; `{ B1 } else { B2 }` selects the first nonempty arm. F is the free
@@ -37,13 +39,13 @@ pub use cq_planning::{PlanOptions, compile_prefix, prefix_valuation};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Planner {
     #[default]
-    WrittenAtomAtATime,
-    WrittenVariableAtATime,
+    SourceOrderAtomAtATime,
+    SourceOrderVariableAtATime,
     Hypergraph,
     /// Predicate transfer with connected growth within each written atom run.
     /// Predicate, binding and block boundaries stay fixed. Forward then
     /// backward semijoins precede the join phase.
-    Transfer,
+    PredicateTransfer,
     /// Lookup early, expand full correlated rows at first demand, with PartialReducer.
     LookupExpand,
     PrefixConnectedAtomAtATime,
@@ -56,10 +58,10 @@ pub enum Planner {
 
 impl Planner {
     pub const ALL: [Self; 11] = [
-        Self::WrittenAtomAtATime,
-        Self::WrittenVariableAtATime,
+        Self::SourceOrderAtomAtATime,
+        Self::SourceOrderVariableAtATime,
         Self::Hypergraph,
-        Self::Transfer,
+        Self::PredicateTransfer,
         Self::LookupExpand,
         Self::PrefixConnectedAtomAtATime,
         Self::PrefixConnectedVariableAtATime,
@@ -71,10 +73,10 @@ impl Planner {
 
     pub const fn name(self) -> &'static str {
         match self {
-            Self::WrittenAtomAtATime => "written_atom_at_a_time",
-            Self::WrittenVariableAtATime => "written_variable_at_a_time",
+            Self::SourceOrderAtomAtATime => "source_order_atom_at_a_time",
+            Self::SourceOrderVariableAtATime => "source_order_variable_at_a_time",
             Self::Hypergraph => "hypergraph",
-            Self::Transfer => "transfer",
+            Self::PredicateTransfer => "predicate_transfer",
             Self::LookupExpand => "lookup_expand",
             Self::PrefixConnectedAtomAtATime => "prefix_connected_atom_at_a_time",
             Self::PrefixConnectedVariableAtATime => "prefix_connected_variable_at_a_time",
@@ -86,15 +88,15 @@ impl Planner {
     }
 
     fn ordering(self) -> Options {
-        // Formal rule Plan-Generic: Written/VariableAtATime records variable-at-a-time valuation steps.
+        // Formal rule Plan-Generic: SourceOrder/VariableAtATime records variable-at-a-time valuation steps.
         let (heuristic, split) = match self {
-            Self::WrittenAtomAtATime | Self::Hypergraph | Self::LookupExpand => {
-                (Heuristic::Written, Split::AtomAtATime)
+            Self::SourceOrderAtomAtATime | Self::Hypergraph | Self::LookupExpand => {
+                (Heuristic::SourceOrder, Split::AtomAtATime)
             }
-            Self::WrittenVariableAtATime => (Heuristic::Written, Split::VariableAtATime),
+            Self::SourceOrderVariableAtATime => (Heuristic::SourceOrder, Split::VariableAtATime),
             // Preserve introducing-binding boundaries and same-boundary filter
             // preference; shared cq-order still enforces I1/I2/I3.
-            Self::Transfer => (Heuristic::WrittenConnected, Split::AtomAtATime),
+            Self::PredicateTransfer => (Heuristic::SourceOrderConnected, Split::AtomAtATime),
             Self::PrefixConnectedAtomAtATime => {
                 (Heuristic::Prefix(Ranking::Connected), Split::AtomAtATime)
             }
@@ -127,9 +129,9 @@ impl Planner {
                 cq_reduce::Reductions::FilteredFullReducer
             } else if self == Self::Hypergraph && cq::hypergraph::Analysis::of(source).acyclic {
                 cq_reduce::Reductions::FullReducer
-            } else if matches!(self, Self::Transfer | Self::LookupExpand) {
+            } else if matches!(self, Self::PredicateTransfer | Self::LookupExpand) {
                 // The forward pass into the stream and the backward pass are
-                // added to the stream scope by `transfer`.
+                // added to the stream scope by `predicate_transfer`.
                 cq_reduce::Reductions::PartialReducer
             } else {
                 cq_reduce::Reductions::None
@@ -147,8 +149,8 @@ impl Parse for Planner {
         if kind == "hypergraph" {
             return Ok(Self::Hypergraph);
         }
-        if kind == "transfer" {
-            return Ok(Self::Transfer);
+        if kind == "predicate_transfer" {
+            return Ok(Self::PredicateTransfer);
         }
         if kind == "lookup_expand" {
             return Ok(Self::LookupExpand);
@@ -165,12 +167,12 @@ impl Parse for Planner {
                     ));
                 }
             }
-        } else if kind == "written" || kind == "elimination" {
+        } else if kind == "source_order" || kind == "elimination" {
             None
         } else {
             return Err(syn::Error::new_spanned(
                 kind,
-                "expected written, hypergraph, transfer, lookup_expand, prefix, or elimination",
+                "expected source_order, hypergraph, predicate_transfer, lookup_expand, prefix, or elimination",
             ));
         };
         input.parse::<Token![,]>()?;
@@ -187,8 +189,8 @@ impl Parse for Planner {
         };
         Ok(
             match (kind.to_string().as_str(), ranking, variable_at_a_time) {
-                ("written", _, false) => Self::WrittenAtomAtATime,
-                ("written", _, true) => Self::WrittenVariableAtATime,
+                ("source_order", _, false) => Self::SourceOrderAtomAtATime,
+                ("source_order", _, true) => Self::SourceOrderVariableAtATime,
                 ("elimination", _, false) => Self::EliminationAtomAtATime,
                 ("elimination", _, true) => Self::EliminationVariableAtATime,
                 ("prefix", Some(false), false) => Self::PrefixConnectedAtomAtATime,
@@ -204,10 +206,10 @@ impl Parse for Planner {
 impl ToTokens for Planner {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         tokens.extend(match self {
-            Self::WrittenAtomAtATime => quote!(written, atom_at_a_time),
-            Self::WrittenVariableAtATime => quote!(written, variable_at_a_time),
+            Self::SourceOrderAtomAtATime => quote!(source_order, atom_at_a_time),
+            Self::SourceOrderVariableAtATime => quote!(source_order, variable_at_a_time),
             Self::Hypergraph => quote!(hypergraph),
-            Self::Transfer => quote!(transfer),
+            Self::PredicateTransfer => quote!(predicate_transfer),
             Self::LookupExpand => quote!(lookup_expand),
             Self::PrefixConnectedAtomAtATime => quote!(prefix connected, atom_at_a_time),
             Self::PrefixConnectedVariableAtATime => quote!(prefix connected, variable_at_a_time),
@@ -243,8 +245,8 @@ pub fn compile_valuation(
     let reductions = planner.reductions(&normal);
     let reduced = cq_reduce::compile(&normal, &ordered, &reductions)?;
     cq_reduce::check(&normal, &ordered, &reduced, &reductions)?;
-    let valuation = if planner == Planner::Transfer {
-        transfer(&normal, &reduced)?
+    let valuation = if planner == Planner::PredicateTransfer {
+        predicate_transfer(&normal, &reduced)?
     } else {
         reduced
     };
@@ -259,8 +261,8 @@ pub fn compile_valuation(
 /// child atom, parents first, by its parent when a filter lies outside the
 /// child's subtree. As in RPT, no transfer starts from a side without filters.
 /// Inner block scopes keep their PartialReducer reductions.
-/// Formal rule Plan-Transfer: PartialReducer forward pass, then the stream's forward edges, then the backward pass, all before the stream.
-fn transfer(source: &cq::Program, reduced: &vo::Program) -> syn::Result<vo::Program> {
+/// Formal rule Plan-PredicateTransfer: PartialReducer forward pass, then the stream's forward edges, then the backward pass, all before the stream.
+fn predicate_transfer(source: &cq::Program, reduced: &vo::Program) -> syn::Result<vo::Program> {
     let analysis = vo::contract::check(source, reduced)?;
     let graph = cq::hypergraph::Analysis::of(source);
     let body = &source.query.body;
@@ -344,15 +346,17 @@ fn transfer(source: &cq::Program, reduced: &vo::Program) -> syn::Result<vo::Prog
 /// CQ→RA′ through the public order, reduce and elaborate APIs. Relational
 /// predicate placement is recorded by ordering (O-Restrict) and applied by
 /// elaboration; opaque Rust always stays in its chain.
-/// Hypergraph and Transfer then apply the checked redundant-support absorption
+/// Hypergraph and PredicateTransfer then apply the checked redundant-support absorption
 /// and Lookup & Expand the dead-expansion elimination of `cq-ra-rewrites`.
 pub fn compile(source: &cq::Program, planner: Planner) -> syn::Result<ra::Program> {
     let (normal, valuation) = compile_valuation(source, planner)?;
     let (target, steps) = cq_relational_lowering::compile(&normal, &valuation)?;
     cq_relational_lowering::check(&normal, &valuation, &target, &steps)?;
     let target = match planner {
-        Planner::Hypergraph | Planner::Transfer => cq_ra_rewrites::simplify_reductions(&target)?,
-        Planner::LookupExpand => cq_ra_rewrites::simplify_expansions(&target)?,
+        Planner::Hypergraph | Planner::PredicateTransfer => {
+            cq_ra_rewrites::eliminate_redundant_semijoins(&target)?
+        }
+        Planner::LookupExpand => cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&target)?,
         _ => target,
     };
     check(source, &target)?;
@@ -375,8 +379,10 @@ pub fn compile_with_steps(
     let (lowered, steps) = cq_relational_lowering::compile(&normal, &valuation)?;
     cq_relational_lowering::check(&normal, &valuation, &lowered, &steps)?;
     let target = match planner {
-        Planner::Hypergraph | Planner::Transfer => cq_ra_rewrites::simplify_reductions(&lowered)?,
-        Planner::LookupExpand => cq_ra_rewrites::simplify_expansions(&lowered)?,
+        Planner::Hypergraph | Planner::PredicateTransfer => {
+            cq_ra_rewrites::eliminate_redundant_semijoins(&lowered)?
+        }
+        Planner::LookupExpand => cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&lowered)?,
         _ => lowered.clone(),
     };
     check(source, &target)?;
@@ -411,10 +417,11 @@ pub fn check_valuation(
     } else {
         cq_order::check(&normal, &erased, &planner.ordering())?;
     }
-    if planner == Planner::Transfer {
-        // Formal rule CK-Transfer: The transfer schedule equals the one recomputed from the erased plan.
+    if planner == Planner::PredicateTransfer {
+        // Formal rule CK-PredicateTransfer: The transfer schedule equals the one recomputed from the erased plan.
         let reductions = planner.reductions(&normal);
-        let expected = transfer(&normal, &cq_reduce::compile(&normal, &erased, &reductions)?)?;
+        let expected =
+            predicate_transfer(&normal, &cq_reduce::compile(&normal, &erased, &reductions)?)?;
         if expected != *target {
             return Err(syn::Error::new_spanned(
                 &target.valuation,
@@ -432,12 +439,12 @@ pub fn check_valuation(
 pub fn check(source: &cq::Program, target: &ra::Program) -> syn::Result<()> {
     cq::contract::check(source)?;
     let normal = cq::normal::normalize(source)?;
-    let steps = written_steps(&normal.query.body, &std::collections::BTreeSet::new(), None);
+    let steps = source_order_steps(&normal.query.body, &std::collections::BTreeSet::new(), None);
     let analysis = vo::order::analyze_reference(&normal, &steps)?;
     cq_relational_lowering::check_reference(&normal, &steps, &analysis, target)
 }
 
-fn written_steps(
+fn source_order_steps(
     body: &cq::CommaList<cq::BodyItem>,
     context: &std::collections::BTreeSet<String>,
     parent: Option<(vo::Occurrence, usize)>,
@@ -481,7 +488,7 @@ fn written_steps(
                     .enumerate()
                     .map(|(j, branch)| vo::blocks::Branch {
                         brace: branch.brace,
-                        steps: written_steps(&branch.body, &context, Some((path.clone(), j))),
+                        steps: source_order_steps(&branch.body, &context, Some((path.clone(), j))),
                     })
                     .collect();
                 bound.extend(facts.interface.keys().cloned());
@@ -505,7 +512,7 @@ fn written_steps(
                         placement: if facts.rust {
                             vo::blocks::Placement::Correlated
                         } else {
-                            vo::blocks::Placement::Hoisted
+                            vo::blocks::Placement::Decorrelated
                         },
                         branches,
                     },

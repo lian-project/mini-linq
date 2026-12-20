@@ -275,12 +275,12 @@ pub fn require_witness_parents(
     )
 }
 
-/// Formal rule BE-WitnessCut: a cooperative witness's parent store is a dedicated cut iff it is a fresh flat bag store (no Canon, one row level) whose only reader, by reference, length guard, statistic or output, is that witness's parent slot, and whose producer reads no Dynamic witness in its own dispatch; its capacity is RootBound when its term reaches host rows through filters, non-expanding maps and length-preserving tiles only, else its declared capacity hint, else Device. Host rows and shared stores are aliases without an entry.
+/// Formal rule BE-ExistsMaterializeParent: a cooperative witness's parent store is a dedicated cut iff it is a fresh flat bag store (no Canon, one row level) whose only reader, by reference, length guard, statistic or output, is that witness's parent slot, and whose producer reads no Dynamic witness in its own dispatch; its capacity is RootBound when its term reaches host rows through filters, non-expanding maps and length-preserving tiles only, else its declared capacity hint, else Device. Host rows and shared stores are aliases without an entry.
 pub(crate) fn cut_publications(
     program: &Program,
     physical: &crate::structures::physical::Program,
     analysis: &crate::Analysis,
-) -> BTreeMap<String, crate::WitnessCutCapacity> {
+) -> BTreeMap<String, crate::ExistsMaterializeParentCapacity> {
     let mut readers = BTreeMap::<String, usize>::new();
     for definition in &program.sequence.definitions {
         count_readers(&definition.term, &mut readers);
@@ -321,9 +321,11 @@ pub(crate) fn cut_publications(
                 && !matches!(inner.as_ref(), Term::Canon(_)))
             .then(|| {
                 let capacity = match (bounds.root(inner), capacity) {
-                    (Some(root), _) => crate::WitnessCutCapacity::RootBound { root },
-                    (None, Some(capacity)) => crate::WitnessCutCapacity::Capacity(*capacity),
-                    (None, None) => crate::WitnessCutCapacity::Device,
+                    (Some(root), _) => crate::ExistsMaterializeParentCapacity::RootBound { root },
+                    (None, Some(capacity)) => {
+                        crate::ExistsMaterializeParentCapacity::Capacity(*capacity)
+                    }
+                    (None, None) => crate::ExistsMaterializeParentCapacity::Device,
                 };
                 (parents.clone(), capacity)
             })

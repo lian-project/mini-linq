@@ -56,14 +56,14 @@ fn triangle_retains_i64_payloads_and_its_recorded_plan() {
     );
     assert_eq!(analysis.results["result"], "checked");
 
-    // An authored smallest probe is not permission to emit a first-probe
+    // An authored min-driven probe is not permission to emit a first-probe
     // fallback: a non-radix side (here a Range provider) has no exact
-    // candidate reads, so GPU-Smallest rejects the program.
-    let mut smallest_physical = physical.clone();
-    let mut smallest_structures = structures.clone();
-    smallest_physical.program.definitions[3].operator =
-        syn::parse_quote!(probe smallest [b] l,r);
-    let provider = smallest_structures.structures
+    // candidate reads, so GPU-MinDriven rejects the program.
+    let mut min_driven_physical = physical.clone();
+    let mut min_driven_structures = structures.clone();
+    min_driven_physical.program.definitions[3].operator =
+        syn::parse_quote!(probe min_driven [b] l,r);
+    let provider = min_driven_structures.structures
         .entries
         .iter_mut()
         .find(|entry| {
@@ -76,15 +76,15 @@ fn triangle_retains_i64_payloads_and_its_recorded_plan() {
         .unwrap();
     *provider =
         syn::parse_quote!(r = @range_provider as ::cq_gpu_sequence_runtime::RangeProvider [b][c];);
-    smallest_structures.structures
+    min_driven_structures.structures
         .declare(&cq_gpu_sequence::providers::declarations())
         .unwrap();
-    let analysis = cq_gpu_sequence::check_grading(&smallest_physical, &smallest_structures, &program, &Default::default()).unwrap();
-    let error = cq_gpu_sequence::translate(&smallest_physical, &smallest_structures, &program, &analysis).unwrap_err();
+    let analysis = cq_gpu_sequence::check_grading(&min_driven_physical, &min_driven_structures, &program, &Default::default()).unwrap();
+    let error = cq_gpu_sequence::translate(&min_driven_physical, &min_driven_structures, &program, &analysis).unwrap_err();
     assert!(
         error
             .to_string()
-            .contains("T-Gpu: probe smallest is realized only over two-level radix layouts")
+            .contains("T-Gpu: probe min_driven is realized only over two-level radix layouts")
     );
 }
 

@@ -11,7 +11,7 @@ physical {
     return j as answer(a,b,c);
 }"#;
 
-const SMALLEST: &str = r#"
+const MIN_DRIVEN: &str = r#"
 physical {
     relation R(a: i32, b: i32);
     relation S(a: i32, c: i32);
@@ -19,7 +19,7 @@ physical {
     l = pipe rename R { a -> a, b -> b };
     r = pipe rename S { a -> a, c -> c };
     t = pipe rename T { b -> b, c -> c };
-    j = pipe probe smallest[a] l,r;
+    j = pipe probe min_driven[a] l,r;
     k = pipe semi eager[b,c] j,t;
     out = let canon project k keep { a,b,c };
     return out as answer(a,b,c);
@@ -127,7 +127,7 @@ fn failure(output: Output) {
 #[test]
 fn unsupported_written_choices_are_refused_after_core_contracts() {
     let compiler = Compiler::new();
-    for (name, physical) in [("merge", MERGE), ("smallest", SMALLEST)] {
+    for (name, physical) in [("merge", MERGE), ("min_driven", MIN_DRIVEN)] {
         let scenario = cq_testkit::Scenario {
             physical,
             ..cq_testkit::SCENARIOS[0]
@@ -259,7 +259,7 @@ fn lookup_witness_and_expansion_are_refused() {
             "lookup_witness",
             "s share = lookup r [k] first s force p; s repr = tuples witness { r [k] at s as ::cq_storage::RunCursor<'_, _> };",
         ),
-        ("lookup_expand", "p stage = batch 4 expand;"),
+        ("lookup_expand", "p vectorize = batch 4 expand;"),
     ] {
         let source = format!(
             r#"own_push::push! {{

@@ -184,7 +184,7 @@ fn retained_lookup_is_a_pruned_non_column_cursor() {
             r = @foreign_index as ForeignIndex<_,_> [k] supports [expand, keys];
             s share = lookup r [k] first s force p;
             s repr = tuples witness { r [k] at s as AuthoredBookmark<'_, _> };
-            p stage = batch 4 expand;
+            p vectorize = batch 4 expand;
             out rows = @sort as ::cq_storage::dedup::Sort; out canon = rows;
         }
     });
@@ -205,7 +205,10 @@ fn retained_lookup_is_a_pruned_non_column_cursor() {
         "{printed}"
     );
     assert!(!printed.contains("IndexRead :: probe"), "{printed}");
-    assert!(printed.contains("stage :: segmented :: < 4"), "{printed}");
+    assert!(
+        printed.contains("vectorize :: segmented :: < 4"),
+        "{printed}"
+    );
     assert!(printed.contains("__cq_witness_s"), "{printed}");
     assert!(printed.contains("AuthoredBookmark < '_ , _ >"), "{printed}");
     assert!(
@@ -217,10 +220,12 @@ fn retained_lookup_is_a_pruned_non_column_cursor() {
         "{printed}"
     );
     let mut scalar = program.clone();
-    scalar
-        .structures
-        .entries
-        .retain(|entry| !matches!(entry.structure, cq_lang_structures::Structure::Stage { .. }));
+    scalar.structures.entries.retain(|entry| {
+        !matches!(
+            entry.structure,
+            cq_lang_structures::Structure::Vectorize { .. }
+        )
+    });
     let printed = source_tokens(&physical, &scalar)
         .unwrap()
         .to_token_stream()
@@ -230,7 +235,7 @@ fn retained_lookup_is_a_pruned_non_column_cursor() {
         1,
         "{printed}"
     );
-    assert!(!printed.contains("stage :: segmented"), "{printed}");
+    assert!(!printed.contains("vectorize :: segmented"), "{printed}");
     let witness = scalar
         .structures
         .entries
@@ -243,7 +248,7 @@ fn retained_lookup_is_a_pruned_non_column_cursor() {
 }
 
 #[test]
-fn smallest_witness_selection_is_exact_and_native_prefix_retention_is_rejected() {
+fn min_driven_witness_selection_is_exact_and_native_prefix_retention_is_rejected() {
     let (physical, program) = parse_fixture(quote::quote! {
         physical {
             relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
@@ -252,7 +257,7 @@ fn smallest_witness_selection_is_exact_and_native_prefix_retention_is_rejected()
             s = let rename S {a -> a,c -> c};
             pre_r = pipe semi eager [b] l,r;
             pre_s = pipe semi eager [a] pre_r,s;
-            candidate = pipe probe smallest [b] pre_s,r;
+            candidate = pipe probe min_driven [b] pre_s,r;
             checked = let canon semi eager [a,c] candidate,s;
             return checked as answer(a,b,c);
         } structures { providers { host_scan = ::core::iter::Map<_, _> { reads [], build typed }; foreign_directory = ForeignDirectory { reads [exact, range, membership], supports [retain, expand], build inferred }; vec = ::std::vec::Vec<_> { reads [], build typed, accounting rows }; sort = ::cq_storage::dedup::Sort { reads [distinct, comparator_rows], build inferred, shared }; }
@@ -295,19 +300,19 @@ fn smallest_witness_selection_is_exact_and_native_prefix_retention_is_rejected()
             .is_none()
     );
     assert!(source_tokens(&physical, &program).is_err());
-    let mut staged = program;
-    staged.structures.entries.retain(|entry| {
+    let mut vectorized = program;
+    vectorized.structures.entries.retain(|entry| {
         !matches!(
             entry.structure,
             cq_lang_structures::Structure::Repr { .. }
                 | cq_lang_structures::Structure::Share { .. }
         )
     });
-    staged
+    vectorized
         .structures
         .entries
-        .push(syn::parse_quote!(candidate stage = batch 4 expand;));
-    assert!(source_tokens(&physical, &staged).is_err());
+        .push(syn::parse_quote!(candidate vectorize = batch 4 expand;));
+    assert!(source_tokens(&physical, &vectorized).is_err());
 }
 
 #[test]
@@ -327,7 +332,7 @@ fn retained_host_fallback_is_shared_and_consumes_the_same_cursor() {
             r host result(p) = @snapshot_alias as SnapshotAlias<_,_> [x] supports [expand, keys];
             s share = lookup r [x] first s force p;
             s repr = tuples witness { r [x] at s as _ };
-            p stage = batch 4 expand;
+            p vectorize = batch 4 expand;
             p rows = @sort as ::cq_storage::dedup::Sort; p canon = rows;
         }
     });
@@ -343,5 +348,5 @@ fn retained_host_fallback_is_shared_and_consumes_the_same_cursor() {
     );
     assert!(printed.contains("require_expand"), "{printed}");
     assert!(printed.contains("require_keys"), "{printed}");
-    assert!(printed.contains("stage :: segmented"), "{printed}");
+    assert!(printed.contains("vectorize :: segmented"), "{printed}");
 }

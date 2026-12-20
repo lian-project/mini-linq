@@ -77,7 +77,7 @@ crate::tpch_runtime::configuration!(default, $, {
     select = ::mini_linq::passes::select(positional(Customer, Orders));
 }, { query_body!(); });
 crate::tpch_runtime::configuration!(transfer, $, {
-    plan = ::cq_planners::order(transfer);
+    plan = ::cq_planners::order(predicate_transfer);
     select = ::mini_linq::passes::select(positional(Customer, Orders));
 }, { query_body!(); });
 crate::tpch_runtime::configuration!(le, $, {
@@ -87,7 +87,7 @@ crate::tpch_runtime::configuration!(le, $, {
 crate::tpch_runtime::configuration!(le_runs, $, {
     plan = ::cq_planners::order(lookup_expand);
     select = ::mini_linq::passes::select(positional(Customer, Orders));
-}, [::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups], { query_body!(); });
+}, [::cq_rewrites::sorted_runs, ::cq_rewrites::carry_lookup_cursors], { query_body!(); });
 crate::tpch_runtime::candidate!(hypergraph; $; positional(Customer, Orders); query_body!(););
 crate::tpch_runtime::advised_config!([no_reduce, order(Customer)]; $;
     positional(Customer, Orders); query_body!(););

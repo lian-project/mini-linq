@@ -132,7 +132,7 @@ fn shared_run_matches_native_providers_and_preserves_occurrences() {
 
 #[test]
 fn online_histories_preserve_old_cursors_and_chronological_bags() {
-    for policy in [MaintenancePolicy::Flat, MaintenancePolicy::BinaryCarry] {
+    for policy in [MaintenancePolicy::SingleRun, MaintenancePolicy::Logarithmic] {
         let context = MacContext::new().unwrap();
         let mut owner = MaintainedIndex::new(policy);
         let empty_source = context.relation_u32::<2>(0, |_| unreachable!()).unwrap();
@@ -152,8 +152,8 @@ fn online_histories_preserve_old_cursors_and_chronological_bags() {
             let snapshot = owner.append(&context, &source, PAIRS).unwrap();
             assert_eq!(snapshot.epoch(), i as u64 + 1);
             let count = match policy {
-                MaintenancePolicy::Flat => 1,
-                MaintenancePolicy::BinaryCarry => (i + 1).count_ones() as usize,
+                MaintenancePolicy::SingleRun => 1,
+                MaintenancePolicy::Logarithmic => (i + 1).count_ones() as usize,
             };
             assert_eq!(snapshot.run_count(), count);
             check(&snapshot, &all);
@@ -282,7 +282,7 @@ fn context_mismatch_rejects_merge_and_append_without_publication() {
     assert_eq!(local.lookup(&17).collect::<Vec<_>>(), [4, 1]);
     assert_eq!(other.lookup(&17).collect::<Vec<_>>(), [0]);
 
-    for policy in [MaintenancePolicy::Flat, MaintenancePolicy::BinaryCarry] {
+    for policy in [MaintenancePolicy::SingleRun, MaintenancePolicy::Logarithmic] {
         let mut owner = MaintainedIndex::new(policy);
         let first = context.relation_u32(1, |_| [17, 9]).unwrap();
         let second = context.relation_u32(1, |_| [17, 8]).unwrap();

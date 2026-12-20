@@ -1003,12 +1003,12 @@ impl Rows {
                         )?;
                         #memory_report
                     });
-                    // GPU-Smallest ChoiceCarrier::PositionTag: a side's key
+                    // GPU-MinDriven ChoiceCarrier::PositionTag: a side's key
                     // slots and candidate ordinals fit the tag's low bits.
                     let tag_bits = analysis
                         .gpu_bindings
                         .realization
-                        .smallest
+                        .min_driven
                         .values()
                         .filter(|record| record.sides.iter().any(|side| side.provider == *name))
                         .map(|record| {
@@ -1021,7 +1021,7 @@ impl Rows {
                     if let Some(bits) = tag_bits {
                         build.extend(quote! {
                             if #owner.len() >= 1usize << #bits {
-                                return Err("GPU-Smallest: a candidate side exceeds its position tag".into());
+                                return Err("GPU-MinDriven: a candidate side exceeds its position tag".into());
                             }
                         });
                     }

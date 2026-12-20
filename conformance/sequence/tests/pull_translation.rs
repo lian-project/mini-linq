@@ -122,7 +122,7 @@ fn computed_branch_merges_use_the_retained_ordered_index() {
     let pipeline = cq_workloads::pipelines::Pipeline {
         plan: cq_workloads::pipelines::Planner::ALL
             .iter()
-            .position(|p| p.name() == "transfer")
+            .position(|p| p.name() == "predicate_transfer")
             .unwrap(),
         merge: true,
         canon: true,

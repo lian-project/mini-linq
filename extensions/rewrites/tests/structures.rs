@@ -88,13 +88,13 @@ fn membership_advice_cannot_discard_a_demanded_payload() {
     assert!(cq_rewrite_passes::membership(&physical, &source, quote!(r)).is_err());
 }
 
-fn smallest_expand_source() -> Fixture {
+fn min_driven_expand_source() -> Fixture {
     fixture_quote! { physical {
         relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
         l = pipe rename L {a -> a,b -> b};
         r = let rename R {b -> b,c -> c};
         s = let rename S {a -> a,c -> c};
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         checked = let canon probe first [a,c] candidate,s;
         return checked as answer(a,b,c);
     } structures { providers { custom_directory = CustomDirectory { reads [exact, range, membership], supports [retain, expand, keys], build inferred }; host_scan = ::core::iter::Map<_, _> { reads [], build typed }; vec = ::std::vec::Vec<_> { reads [], build typed, accounting rows }; sort = ::cq_storage::dedup::Sort { reads [distinct, comparator_rows], build inferred, shared }; }
@@ -111,7 +111,7 @@ fn smallest_expand_source() -> Fixture {
 
 #[test]
 fn entry_retype_changes_only_one_provider_and_checks_the_result() {
-    let (physical, source) = smallest_expand_source();
+    let (physical, source) = min_driven_expand_source();
     let device_columns = custom("device_columns", quote!(DeviceColumns), "inferred");
     let target = retype(
         &physical,
@@ -141,14 +141,14 @@ fn entry_retype_changes_only_one_provider_and_checks_the_result() {
 }
 
 #[test]
-fn expand_lookups_records_only_the_first_supported_smallest_probe() {
-    let (physical, source) = smallest_expand_source();
-    let target = cq_rewrite_passes::expand_lookups(&physical, &source, quote!(256)).unwrap();
+fn vectorize_expansions_records_only_the_first_supported_min_driven_probe() {
+    let (physical, source) = min_driven_expand_source();
+    let target = cq_rewrite_passes::vectorize_expansions(&physical, &source, quote!(256)).unwrap();
     let mut expected = source.clone();
     expected
         .structures
         .entries
-        .push(syn::parse_quote!(candidate stage = batch 256 expand;));
+        .push(syn::parse_quote!(candidate vectorize = batch 256 expand;));
     assert_eq!(target, expected);
     ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
     assert_eq!(
@@ -156,7 +156,7 @@ fn expand_lookups_records_only_the_first_supported_smallest_probe() {
         target
     );
     assert_eq!(
-        cq_rewrite_passes::expand_lookups(&physical, &target, quote!(256)).unwrap(),
+        cq_rewrite_passes::vectorize_expansions(&physical, &target, quote!(256)).unwrap(),
         target
     );
     let facts = ir::contract::check(&physical, &target).unwrap();
@@ -165,7 +165,7 @@ fn expand_lookups_records_only_the_first_supported_smallest_probe() {
 }
 
 #[test]
-fn expand_lookups_skips_unrecorded_range_capabilities_without_retyping() {
+fn vectorize_expansions_skips_unrecorded_range_capabilities_without_retyping() {
     let declared = [
         custom("other_trie", quote!(OtherTrie), "inferred"),
         cq_lang_structures::provider::base::declaration("sorted_run"),
@@ -178,16 +178,16 @@ fn expand_lookups_skips_unrecorded_range_capabilities_without_retyping() {
             syn::parse_quote!(r = @sorted_run as ::cq_storage::SortedRun<_, _> [b][c];),
         ),
     ] {
-        let (physical, mut source) = smallest_expand_source();
+        let (physical, mut source) = min_driven_expand_source();
         source.structures.entries[index] = entry;
         source.structures.declare(&declared).unwrap();
         ir::contract::check(&physical, &source).unwrap();
         assert_eq!(
-            cq_rewrite_passes::expand_lookups(&physical, &source, quote!(256)).unwrap(),
+            cq_rewrite_passes::vectorize_expansions(&physical, &source, quote!(256)).unwrap(),
             source
         );
     }
-    let (physical, mut mixed) = smallest_expand_source();
+    let (physical, mut mixed) = min_driven_expand_source();
     mixed.structures.entries[1] = syn::parse_quote!(s = @other_trie as OtherTrie [a][c];);
     mixed
         .structures
@@ -196,14 +196,14 @@ fn expand_lookups_skips_unrecorded_range_capabilities_without_retyping() {
     mixed.structures.declare(&declared).unwrap();
     ir::contract::check(&physical, &mixed).unwrap();
     assert_eq!(
-        cq_rewrite_passes::expand_lookups(&physical, &mixed, quote!(256)).unwrap(),
+        cq_rewrite_passes::vectorize_expansions(&physical, &mixed, quote!(256)).unwrap(),
         mixed
     );
-    let (physical, mut missing) = smallest_expand_source();
+    let (physical, mut missing) = min_driven_expand_source();
     missing.structures.entries.remove(1);
-    assert!(cq_rewrite_passes::expand_lookups(&physical, &missing, quote!(256)).is_err());
-    let (physical, source) = smallest_expand_source();
-    assert!(cq_rewrite_passes::expand_lookups(&physical, &source, quote!(0)).is_err());
+    assert!(cq_rewrite_passes::vectorize_expansions(&physical, &missing, quote!(256)).is_err());
+    let (physical, source) = min_driven_expand_source();
+    assert!(cq_rewrite_passes::vectorize_expansions(&physical, &source, quote!(0)).is_err());
 }
 
 fn membership_bridge_source() -> Fixture {
@@ -238,20 +238,20 @@ fn membership_bridge_source() -> Fixture {
 }
 
 #[test]
-fn expand_lookups_crosses_certified_bitmap_membership_bridges() {
+fn vectorize_expansions_crosses_certified_bitmap_membership_bridges() {
     let (physical, source) = membership_bridge_source();
     let target =
-        cq_rewrite_passes::expand_lookups(&physical, &source, quote!(256, depth 3)).unwrap();
+        cq_rewrite_passes::vectorize_expansions(&physical, &source, quote!(256, depth 3)).unwrap();
     let mut expected = source.clone();
     expected.structures.entries.extend([
-        syn::parse_quote!(first stage = batch 256 expand;),
-        syn::parse_quote!(after stage = batch 256 expand;),
-        syn::parse_quote!(last stage = batch 256 expand;),
+        syn::parse_quote!(first vectorize = batch 256 expand;),
+        syn::parse_quote!(after vectorize = batch 256 expand;),
+        syn::parse_quote!(last vectorize = batch 256 expand;),
     ]);
     assert_eq!(target, expected);
     ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
     assert_eq!(
-        cq_rewrite_passes::expand_lookups(&physical, &target, quote!(256, depth 3)).unwrap(),
+        cq_rewrite_passes::vectorize_expansions(&physical, &target, quote!(256, depth 3)).unwrap(),
         target
     );
     let facts = ir::contract::check(&physical, &target).unwrap();
@@ -260,7 +260,7 @@ fn expand_lookups_crosses_certified_bitmap_membership_bridges() {
 }
 
 #[test]
-fn expand_lookups_limits_nested_frames_without_retyping_deeper_probes() {
+fn vectorize_expansions_limits_nested_frames_without_retyping_deeper_probes() {
     let (physical, source) = membership_bridge_source();
     for (arguments, expected) in [
         (quote!(256), vec!["after", "first"]),
@@ -268,7 +268,7 @@ fn expand_lookups_limits_nested_frames_without_retyping_deeper_probes() {
         (quote!(256, depth 3), vec!["after", "first", "last"]),
     ] {
         let target =
-            cq_rewrite_passes::expand_lookups(&physical, &source, arguments.clone()).unwrap();
+            cq_rewrite_passes::vectorize_expansions(&physical, &source, arguments.clone()).unwrap();
         let facts = ir::contract::check(&physical, &target).unwrap();
         assert_eq!(
             facts.expands.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -280,7 +280,7 @@ fn expand_lookups_limits_nested_frames_without_retyping_deeper_probes() {
             ir::contract::check(&physical, &source).unwrap().built
         );
         assert_eq!(
-            cq_rewrite_passes::expand_lookups(&physical, &target, arguments).unwrap(),
+            cq_rewrite_passes::vectorize_expansions(&physical, &target, arguments).unwrap(),
             target
         );
     }
@@ -289,12 +289,12 @@ fn expand_lookups_limits_nested_frames_without_retyping_deeper_probes() {
         quote!(256, frames 2),
         quote!(256, depth 2,),
     ] {
-        assert!(cq_rewrite_passes::expand_lookups(&physical, &source, arguments).is_err());
+        assert!(cq_rewrite_passes::vectorize_expansions(&physical, &source, arguments).is_err());
     }
 }
 
 #[test]
-fn expand_lookups_stops_at_uncertified_payload_probe_bridges() {
+fn vectorize_expansions_stops_at_uncertified_payload_probe_bridges() {
     let (physical, mut source) = membership_bridge_source();
     source.structures.entries[0] = syn::parse_quote!(
         selected = @hash_index as ::cq_storage::HashIndex<'_,_,_> [b] payload [b] constants {tag = 7};
@@ -304,12 +304,12 @@ fn expand_lookups_stops_at_uncertified_payload_probe_bridges() {
         .declare(&cq_lang_structures::provider::base::declarations())
         .unwrap();
     ir::contract::check(&physical, &source).unwrap();
-    let target = cq_rewrite_passes::expand_lookups(&physical, &source, quote!(256)).unwrap();
+    let target = cq_rewrite_passes::vectorize_expansions(&physical, &source, quote!(256)).unwrap();
     let mut expected = source.clone();
     expected
         .structures
         .entries
-        .push(syn::parse_quote!(first stage = batch 256 expand;));
+        .push(syn::parse_quote!(first vectorize = batch 256 expand;));
     assert_eq!(target, expected);
     ir::check_rewrite(&physical, &source, &physical, &target).unwrap();
 }

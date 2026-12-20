@@ -13,11 +13,11 @@
 //!
 //! * `prefix`: the default Plan-Prefix (`cq_planning::compile_prefix_with_steps`
 //!   with `PlanOptions::default()`: cq-order, cq-reduce, cq-relational-lowering);
-//! * every `cq_planners::Planner` (written/hypergraph/transfer/lookup_expand/prefix*/
+//! * every `cq_planners::Planner` (source_order/hypergraph/predicate_transfer/lookup_expand/prefix*/
 //!   elimination × atom-at-a-time/variable-at-a-time) through `compile_with_steps`;
 //! * `<planner>.lowered`: for the planners whose pipeline applies
-//!   `cq-ra-rewrites` (hypergraph and transfer: `simplify_reductions`; lookup_expand:
-//!   `simplify_expansions`), the relational-lowering output before the rewrite.
+//!   `cq-ra-rewrites` (hypergraph and predicate_transfer: `eliminate_redundant_semijoins`; lookup_expand:
+//!   `eliminate_implied_joins_and_semijoins`), the relational-lowering output before the rewrite.
 //!   The planner's own entry is then the rewrite output.
 //!
 //! The Rust verdict is `cq_planners::check(source, target)`: the written-order
@@ -178,7 +178,7 @@ impl Export {
                 Ok((target, _, _, lowered, _)) => {
                     if matches!(
                         planner,
-                        Planner::Hypergraph | Planner::Transfer | Planner::LookupExpand
+                        Planner::Hypergraph | Planner::PredicateTransfer | Planner::LookupExpand
                     ) {
                         plans.push((format!("{}.lowered", planner.name()), Ok(lowered)));
                     }

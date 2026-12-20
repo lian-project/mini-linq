@@ -4,23 +4,23 @@ Each subsection gives the pass's signature, its construction rules on the
 checked domain, its check, and the refinement it supports. Every
 constructor checks its target contract. A check $\mathsf{check}_f(s,t,\chi)$
 requires both local contracts and compares the ASTs the code compares.
-Independent checking is the target; CK-Transfer and the functional-root test
+Independent checking is the target; CK-PredicateTransfer and the functional-root test
 in CK-EvidenceLookupExpand currently reuse producer logic, as qualified below.
 Checks are sufficient structural conditions under the
 premises of Section~\ref{sec:premises}: they reject some equal plans and decide
 no equivalence.
 
 \begin{mathpar}
-\Rule{Smallest-Resolve}
+\Rule{MinDriven-Resolve}
  {a\text{ selects one positive CQ occurrence }i\quad
   p=\mathit{Reads}(a)\quad
   \{r\mid Steps(r)=p\land RA(r)\text{ is Rename}\}=\{r_i\}}
- {\code{smallest}(\ldots,a,\ldots)\leadsto
-  \code{smallest}(\ldots,r_i,\ldots)}
+ {\code{min_driven}(\ldots,a,\ldots)\leadsto
+  \code{min_driven}(\ldots,r_i,\ldots)}
 \end{mathpar}
 Planning produces $\mathit{Reads}$, the occurrence-to-first-VO-read table, and
 $Steps$ once from its actual compilation. The stage protocol carries both
-beside the program, not in any IR. Each Smallest invocation (including the
+beside the program, not in any IR. Each MinDriven invocation (including the
 Datalog wrapper) resolves only its own arguments when it executes. Planning
 does not inspect or rewrite any pending invocation. Missing or ambiguous table
 entries refuse the selector; downstream code never reconstructs CQ occurrences
@@ -160,13 +160,13 @@ equals for equals in relational positions only, so meanings are equal.
 For a recorded scope $S=[s_0,\ldots,s_{n-1}]$, let $B_k$ be its recorded
 incoming supplied bindings plus the outputs of $s_0,\ldots,s_{k-1}$, $U_k$ its
 remaining steps, and $R(s),O(s)$ its declared requirements and outputs.
-Visible but unsupplied free columns of a hoisted arm are not in $B_k$.
+Visible but unsupplied free columns of a decorrelated arm are not in $B_k$.
 These are binding facts, not deductions from Rust syntax or types.
 Write $\mathsf{ready}(s,B)$ for $R(s)\subseteq B$ and
 $\mathsf{filter}(s,B)$ for $\mathsf{ready}(s,B)\land O(s)\subseteq B$.
 An atom's connectivity is sharing a declared output with $B$.
 ``Earliest'' means before the next variable introduction: several ready
-filters cannot occupy the same sequence position, so they drain as a group;
+filters cannot occupy the same sequence position, so they are placed as a group;
 no ordering between such filters is imposed by I2.
 \begin{mathpar}
 \Rule{I1}{\forall k<n.\ R(s_k)\subseteq B_k}
@@ -197,14 +197,14 @@ no ordering between such filters is imposed by I2.
  s_k\in\mathsf{allowed}(C_k,E_k,T_k)}
  {\mathsf{checkOrder}(S)\Downarrow\ok}
 \end{mathpar}
-I4 records structural choices, or cited evidence when present; Written is
+I4 records structural choices, or cited evidence when present; SourceOrder is
 exempt from I4 only. In step 1 there is no cost stage. I5 transports optional
 shared demand but does not rank candidates yet, and records no reuse claim.
 The eventual I5 preference applies only within candidates tied under I1--I3.
 VO-Order checks each scope independently, including nested scopes, from
 recorded binding and choice facts; it neither calls the scheduler nor proves
 optimality. Advice constrains introducing atoms only: ready fully-bound
-checks drain independently of advised position. An authored violation of I1
+checks are placed eagerly regardless of advised position. An authored violation of I1
 or I3 is rejected with its rule identity, never repaired by reordering atoms.
 A let introducing a fresh variable is not an I2 filter merely because it is
 a let. A fully-bound positive atom is an I2 filter even though syntactically
@@ -247,21 +247,21 @@ only names actually shared after normalization, $s_i=|O_i\cap B|$: an unsolved
 equality class (A-Alias declined) is not a realizable join key.
 Let $a_i=[O_i\not\subseteq B]$. The scheduler first minimizes $a_i$,
 then the structural rank below, so ready nonintroducing work precedes
-introducing lets as well as introducing atoms. A final stable drainage
+introducing lets as well as introducing atoms. A final pass for stable, eager predicate placement
 applies the same I2 obligation to assembled VariableAtATime and authored schedules
 without changing projected subatoms or introducing choices.
 
 \emph{Totality.} Ordering is a total function of a WF-NF query and resolved
 advice; it never checks its output. User-authored inputs are resolved at the
-front (O-AdviceResolve, O-KnownResolve and checked declared-evidence correspondence), and the pipeline checks
+front (O-AdviceResolve, O-AntijoinResolve and checked declared-evidence correspondence), and the pipeline checks
 the produced schedule once (CK-Order, CK-StepAdvice or CK-EvidenceLookupExpand, each
 including WF-VO and VO-Order). The ready set is never empty while clauses
 remain. In a seeded scope, the written-earliest pending clause $c$ is ready:
 CQ-Where, CQ-Neg and IF-Environment bound every predicate, negation and Rust
 input of $c$ by its written prefix, CQ-Bind and CQ-For make every Rust binder
 fresh for its prefix (so a let-bound atom column is bound by an earlier
-clause), and every earlier clause is placed. A hoisted arm without a finite
-domain starts from no seed, and O-BlockPlacement hoists such a block only when
+clause), and every earlier clause is placed. A decorrelated arm without a finite
+domain starts from no seed, and O-BlockPlacement decorrelates such a block only when
 every arm is $\mathsf{Placeable}_\varnothing$. Placeability is the least
 fixpoint of C-Ready, $P_{n+1}=\{i\mid R_i\subseteq S\cup\bigcup_{j\in P_n}O_j\}$,
 which no ranking changes, so every ranked schedule places every clause. VariableAtATime
@@ -270,12 +270,12 @@ exists by the eligibility filter. Elimination ranks an atom by the numbered
 variables it provides (S-Elimination); a free column of a nested block that
 the scope analysis does not number contributes nothing, so the rank is total.
 \begin{mathpar}
-\Rule{S-Written}{}{\mathsf{sequence}_{Written}(q)=\mathsf{drain}_{I2}([0,\ldots,m-1])}
+\Rule{S-SourceOrder}{}{\mathsf{sequence}_{SourceOrder}(q)=\mathsf{placePredicatesEagerly}_{I2}([0,\ldots,m-1])}
 
-\Rule{S-WrittenConnected}{
+\Rule{S-SourceOrderConnected}{
  C=\{i\in U\mid R_i\subseteq B\}\quad j=\arg\min_{i\in C}(a_i,i)\\
  K=\{i\in C\mid c_i\text{ is an atom},\ |O_i\cap B|>0\}}
- {\mathsf{next}_{WrittenConnected}=
+ {\mathsf{next}_{SourceOrderConnected}=
  \begin{cases}
  \min K & a_j=1,\ c_j\text{ atom},\ |O_j\cap B|=0,\ K\ne\varnothing\\
  j & \text{otherwise}
@@ -344,7 +344,7 @@ the scope analysis does not number contributes nothing, so the rank is total.
  {\mathsf{binder}(x)=\arg\min_{i\in H_x}
    ([O_i\cap P=\emptyset],\operatorname{pos}_\sigma(i))}
 
-\Rule{O-WrittenVariableAtATime}{i\in\sigma\quad\mathsf{isOccurrence}(c_i)\quad
+\Rule{O-SourceOrderVariableAtATime}{i\in\sigma\quad\mathsf{isOccurrence}(c_i)\quad
  [x_1,\ldots,x_l]=[x\in\bar O_i\mid x\notin B]\quad l>0}
  {\mathsf{splitInPlace}(i,B)=
    [\mathsf{subatom}(i,B\cup\{x_1,\ldots,x_j\})]_{j=1}^{l}}
@@ -359,10 +359,10 @@ the scope analysis does not number contributes nothing, so the rank is total.
 \Rule{O-BlockPlacement}{b\text{ a block in ordinary ordering, free heading }F,\ \text{arms }b_1,\ldots,b_m}
  {b.placement={\begin{cases}\mathsf{correlated}&\mathsf{Rust}(b)\lor
  (\neg\mathsf{domain}(b)\land\exists j.\ \neg\mathsf{Placeable}_{\varnothing}(\mathsf{clauses}_F(b_j)))\\
- \mathsf{hoisted}&\text{otherwise}\end{cases}}}
+ \mathsf{decorrelated}&\text{otherwise}\end{cases}}}
 
-\Rule{O-WrittenBlocks}{t=\mathsf{WrittenAtomAtATime}(s)}
- {\mathsf{compileWritten}_{order}(s)=
+\Rule{O-SourceOrderBlocks}{t=\mathsf{SourceOrderAtomAtATime}(s)}
+ {\mathsf{compileSourceOrder}_{order}(s)=
  t[\forall b\text{ recursively}.\ b.placement:=\mathsf{correlated}]}
 
 \Rule{O-AdviceResolve}{\forall a\in\bar a.\ c_a=\mathsf{resolve}(a)\text{ names one top-level positive atom or block of }n\\
@@ -372,7 +372,7 @@ the scope analysis does not number contributes nothing, so the rank is total.
 
 \Rule{O-StepAdvice}{n=N(q)\quad A=\mathsf{resolve}(n,\bar a)\quad
  t=\mathsf{authorSteps}(n,A)}
- {\mathsf{orderAdvice}(q,A)=\mathsf{restrict}(\mathsf{drain}_{I2}(t))}
+ {\mathsf{orderAdvice}(q,A)=\mathsf{restrict}(\mathsf{placePredicatesEagerly}_{I2}(t))}
 
 \Rule{CK-StepAdvice}{A=\mathsf{resolve}(n,\bar a)\quad\mathsf{WF}_{VO}(t)\quad\mathsf{VOOrder}(t)\\
  L=\{c\mid (c,K)\text{ the first partial read of }c\text{ in }A,\
@@ -413,15 +413,15 @@ the scope analysis does not number contributes nothing, so the rank is total.
  n.\mathit{declared\_evidence}=(\mathcal E,\mathsf{explicitBindings}(q))}
  {\mathsf{plan}(q)=\mathsf{order}^{\mathcal{E}}(q)}
 
-\Rule{O-KnownResolve}{\mathsf{WFBindings}(t)\quad \neg R(\bar x)\text{ at top-level clause }i\text{ of }t.cq\quad
+\Rule{O-AntijoinResolve}{\mathsf{WFBindings}(t)\quad \neg R(\bar x)\text{ at top-level clause }i\text{ of }t.cq\quad
  1\le k\le|\{j\mid s_j\text{ a top-level positive read}\}|\\
  p=\mathsf{boundary}_k(t\setminus\neg R(\bar x))\quad
  \mathsf{logical}(\bar x)\subseteq B_p}
  {\mathsf{resolve}(R@i\ \mathsf{at}\ k,t)=p}
 
-\Rule{O-KnownAt}{p=\mathsf{resolve}(R@i\ \mathsf{at}\ k,t)\quad
+\Rule{O-AntijoinAt}{p=\mathsf{resolve}(R@i\ \mathsf{at}\ k,t)\quad
  t'=t\text{ with }\neg R(\bar x)\text{ moved to position }p}
- {\mathsf{known}(R@i\ \mathsf{at}\ k)(t)=\mathsf{drain}_{I2}(t')}
+ {\mathsf{antijoin}(R@i\ \mathsf{at}\ k)(t)=\mathsf{placePredicatesEagerly}_{I2}(t')}
 \end{mathpar}
 Here the sole evidence source is the checked dataset document attached to the
 CQ input, not a VO annotation or planner option. For an occurrence's explicitly
@@ -462,9 +462,9 @@ first reads and filtered lookups directly; it does not require equality with
 the producer's complete read schedule. Thus this root-feasibility check is
 producer replay, not an independent proof of functional reachability.
 Evidence chooses only: every result is a plan WF-VO and CK-LookupExpand accept on their own,
-so a false count or key changes speed, never answers. O-KnownAt validates the
+so a false count or key changes speed, never answers. O-AntijoinAt validates the
 requested admission level and its binding prerequisites, then applies I2:
-a requested late anti-join drains to its earliest ready boundary. It is
+a requested late anti-join moves to its earliest ready boundary. It is
 applied before PartialReducer and re-checked afterward; no requested level exempts a
 filter from VO-Order.
 
@@ -474,7 +474,7 @@ next advised step reads one of its bindings, or the end. Pure totality makes any
 position after its free variables and before its first use equivalent (WF-VO),
 and this keeps advised steps adjacent, e.g. an intersection site.
 For Prefix, Filtered and Elimination, ready constraints rank
-$(a_i,0,0,0,i)$ and other nonatoms $(a_i,0,0,1,i)$. WrittenConnected instead
+$(a_i,0,0,0,i)$ and other nonatoms $(a_i,0,0,1,i)$. SourceOrderConnected instead
 uses written clause preference for all ready work after the I2 partition,
 substituting the first ready connected atom only when I3 forbids its chosen
 disconnected introduction. This declared I4 policy preserves legal
@@ -486,8 +486,8 @@ and every score tie use the first written occurrence (column order, then
 lexical equality aliases at that occurrence). VariableAtATime reverses the elimination
 order back to MCS order, then groups aliases by earliest scheduled supplier
 (O-VariableAtATimeVariables).
-Written/VariableAtATime and WrittenConnected/VariableAtATime split each chosen atom in column order
-(O-WrittenVariableAtATime), then drain ready checks. $\mathsf{flush}$ emits ready waiting
+SourceOrder/VariableAtATime and SourceOrderConnected/VariableAtATime split each chosen atom in column order
+(O-SourceOrderVariableAtATime), then place checks eagerly. $\mathsf{flush}$ emits ready waiting
 steps (constraints and negations first). In O-VariableAtATimeChoice, $B$ is the visible
 bound set, $P$ the supplied set and $T$ the Rust-supplied names. Eligible
 variables with a connected ready holder precede the others; ties use $V$.
@@ -499,7 +499,7 @@ For Prefix/VariableAtATime, O-VariableAtATimeHoldingOrder constructs this auxili
 sequence without the whole-occurrence introduction component $a_i$.
 It is a tie-break for the split reads, not the executable atom-at-a-time schedule:
 membership of each split read is derived at its own boundary. S-Connected
-and S-MinArity retain $a_i$ for atom-at-a-time scheduling; VariableAtATime still drains ready
+and S-MinArity retain $a_i$ for atom-at-a-time scheduling; VariableAtATime still prioritizes ready
 nonintroducing reads under I2, preserving their holding-sequence ties.
 Every atom's full correlated row must eventually be checked.
 Literal-only occurrences have an empty variable heading and
@@ -507,9 +507,9 @@ are placed as complete zero-column reads before the variable-at-a-time variable 
 The production facade uses Prefix(Connected)/AtomAtATime: the written root, then
 at each step a ready atom sharing a bound name before a disconnected
 one (earliest clause first), with ready relational predicates placed where
-their variables are bound. Written/AtomAtATime with O-WrittenBlocks retains
-introducing-atom order and correlated blocks, but drains I2 checks and rejects
-I1/I3 violations; it is not an exemption from VO-Order. Ordinary Written/AtomAtATime
+their variables are bound. SourceOrder/AtomAtATime with O-SourceOrderBlocks retains
+introducing-atom order and correlated blocks, but places I2 checks eagerly and rejects
+I1/I3 violations; it is not an exemption from VO-Order. Ordinary SourceOrder/AtomAtATime
 retains O-BlockPlacement and is the `plan(order(..))` fallback. Filtered/AtomAtATime serves external planners
 and R-PartialReducer' sibling order. Under H-FilterRank, $f_i$ is
 $0$ for an occurrence containing a literal or a local constant equality, $1$ for a local constant range,
@@ -517,11 +517,11 @@ $2$ for a derived domain, relational predicate or finite relational block,
 and $3$ otherwise. Ordering ranks through H-Local, the same targets O-Restrict
 records; the reducers and their checkers rank through the VO scope's recorded
 restrictions, so a filtered rank always names a restriction the lowering
-applies and a VO without restrictions (the written reference) ranks nothing as
+applies and a VO without restrictions (the source-order reference) ranks nothing as
 filtered by a predicate.
 Rust guards never
 improve a rank, regardless of their syntax or types. This is a syntax-only priority, not a cardinality
-estimate. Written remains available to explicit planner clients.
+estimate. SourceOrder remains available to explicit planner clients.
 
 Step advice extends the occurrence selectors with \code{R@i(cols)}: the listed
 query variables are the exact retained columns, including every already-bound
@@ -545,7 +545,7 @@ and the default planner remain unchanged.
  {\mathsf{targets}(P)=\{i\mid c_i=R(\bar x)\text{ positive},\ \vars(P)\subseteq\bar x\}}
 \]
 H-Local is independent of where $P$ is written: an atom written after $P$
-is a target exactly like one written before it. A hoisted block that takes a
+is a target exactly like one written before it. A decorrelated block that takes a
 finite prefix domain imposes no positional premise either: its domain is the
 VO prefix that binds its free columns (WF-BlockPlacement), which already
 carries every restriction of that prefix and still contains the free values of
@@ -592,7 +592,7 @@ determines written provenance.
  \chi.split=\mathsf{AtomAtATime}\Rightarrow\forall\sigma,i.\
   |\{k\mid\mathsf{clause}(\sigma_k)=i\}|=1\land\forall k.\ \mathsf{clause}(\sigma_k)=i\Rightarrow\mathsf{cols}(\sigma_k)=\vars(c_i)\\
  \chi.split=\mathsf{VariableAtATime}\Rightarrow\forall\sigma,k.\ |\mathsf{intro}(\sigma_k)|\le1\\
- \chi.order=\mathsf{Written}\Rightarrow\forall\sigma.\ \forall k<l.\
+ \chi.order=\mathsf{SourceOrder}\Rightarrow\forall\sigma.\ \forall k<l.\
   \mathsf{intro}(\sigma_k)\ne\emptyset\ne\mathsf{intro}(\sigma_l)\Rightarrow\mathsf{clause}(\sigma_k)\le\mathsf{clause}(\sigma_l)\\
  \mathsf{restrictionsConsistent}(s,t)}
  {\mathsf{OrderObligations}(s,t,\chi)}
@@ -605,10 +605,10 @@ becomes a restriction \code{restrict R@i where P;} at the head of its scope,
 in H-Local order; implied domains exist only as restrictions. A written
 predicate keeps its prefix \code{where} step unless every written instance of
 it has a target. Every ordering producer (plain, advised, evidence, Lookup \& Expand and the
-planners' transfer route) records restrictions this way; a rescheduling
+planners' \code{predicate_transfer} route) records restrictions this way; a rescheduling
 producer (Lookup \& Expand, advised lookups) restricts its own schedule, so prefix
 predicates still constrain its choices. The written
-reference (\code{compile_written}) records none, but still obeys VO-Order.
+reference (\code{compile_source_order}) records none, but still obeys VO-Order.
 Within each source clause, H-Local lists the written predicate first, then
 its implied domains in the order below; each predicate's targets are in
 written occurrence order.
@@ -647,16 +647,16 @@ relational equality classes; opaque Rust adds none.
 \Rule{H-Adjacency}{i<j\quad S_{ij}=\widehat X_i\cap\widehat X_j\ne\emptyset}
  {i\xleftrightarrow{S_{ij}}j}
 
-\Rule{G-Private}{i\in\dom Z\quad x\in Z(i)\quad\forall j\in\dom Z\setminus\{i\}.\ x\notin Z(j)}
+\Rule{GYO-Vertex}{i\in\dom Z\quad x\in Z(i)\quad\forall j\in\dom Z\setminus\{i\}.\ x\notin Z(j)}
  {(Z,\pi)\longrightarrow(Z[i\mapsto Z(i)\setminus\{x\}],\pi)}
 
-\Rule{G-Absorb}{i,j\in\dom Z\quad i\ne j\quad Z(i)\subseteq Z(j)}
+\Rule{GYO-Edge}{i,j\in\dom Z\quad i\ne j\quad Z(i)\subseteq Z(j)}
  {(Z,\pi)\longrightarrow(Z\setminus\{i\},\pi[i\mapsto j])}
 
 \Rule{G-Accept}{Z\text{ terminal}\quad |\dom Z|\le1\quad\forall i\in\dom Z.\ Z(i)=\emptyset}
  {(Z,\pi)\Downarrow\mathsf{acyclic}=true}
 
-\Rule{G-Reject}{Z\text{ terminal}\quad\neg(|\dom Z|\le1\land\forall i\in\dom Z.\ Z(i)=\emptyset)}
+\Rule{GYO-Stuck}{Z\text{ terminal}\quad\neg(|\dom Z|\le1\land\forall i\in\dom Z.\ Z(i)=\emptyset)}
  {(Z,\pi)\Downarrow\mathsf{acyclic}=false}
 
 \Rule{H-JoinTree}{\mathsf{acyclic}=true}
@@ -692,7 +692,7 @@ and $\mathsf{red}(i,j)$ the reduction of $i$ by $j$ on their shared classes:
 \Rule{R-FullReducer}{J=\mathsf{analysis}(q).\mathsf{join\_tree}\ne\mathsf{None}}
  {\mathsf{FullReducer}(VO)=\mathsf{insertAtReadyPrefix}(VO,\mathsf{up}(J)\concat\mathsf{down}(J))}
 \end{mathpar}
-The insertion point is the first atom/block, or, when a hoisted block takes a
+The insertion point is the first atom/block, or, when a decorrelated block takes a
 finite prefix domain, the earliest prefix binding its free columns. \code{FilteredFullReducer} uses the
 filtered reducer only on acyclic scopes, but exact atom-to-block cuts on any
 scope: each atom sharing columns with a finite Rust-free block is semijoined
@@ -780,7 +780,7 @@ local filter or a target of a cut in $C$. Each edge of $C\cup M$ occurs once
 and no other edge occurs. Cuts precede tree edges; every reduction of a
 support precedes its use; tree siblings run by subtree filter rank then
 written clause. Independent subtrees may interleave. Reductions precede the
-first stream step, or, when a hoisted block takes a finite prefix domain,
+first stream step, or, when a decorrelated block takes a finite prefix domain,
 the first source boundary binding all its free columns (VO checks
 readiness). The outer exclusion includes a block used as the outer.
 \begin{mathpar}
@@ -940,7 +940,7 @@ conversion: a nested \code{Or} conjunct contributes no atomic domain.
  \theta\text{ central and Eq/Ord-admissible}}
  {\sigma_\theta:\operatorname{Set}(V)\longrightarrow\operatorname{Set}(V)}
 
-\Rule{RL-Block}{b.placement=\mathsf{hoisted}\quad H=F_b\cup I_b
+\Rule{RL-Block}{b.placement=\mathsf{decorrelated}\quad H=F_b\cup I_b
  \quad\text{or}\quad b.placement=\mathsf{correlated}\quad H=B\cup F_b\cup I_b}
  {\mathsf{elaborateBlock}(b,p)=
  \mathsf{arms}(b,H,\mathsf{over}=
@@ -996,12 +996,12 @@ result records every source test at its original placement, the exact/lossy
 marks, and the VO residual and protocol. RL-Seam's bijections are separate:
 a rename and a bounded read may both name the same first-subatom position.
 Lowering never renames variables: aliases are solved in CQ$_{\rm NF}$.
-Recorded hoisted blocks form a derived relation over $F\cup I$, using the
+Recorded decorrelated blocks form a derived relation over $F\cup I$, using the
 current prefix projected to $F$ as the finite domain for missing generators
 (VO binds $F$ before the block and before every reduction reading it; there
 is no written-order domain); recorded correlated blocks run
 per row over the prefix. Lowering never chooses this alternative. The
-written-reference ordering entry \code{cq_order::compile_written} records
+source-order reference ordering entry \code{cq_order::compile_source_order} records
 correlated placement recursively and no restriction, so
 \code{cq_relational_lowering::compile} lowers it with every predicate at its written
 position.
@@ -1051,13 +1051,13 @@ scope of $s$; $\mathsf{Neg}(s)$ positions name their negated relation's rename.
 In RL-SeamReduce, $\equiv$ is the scope's CQ equality closure and
 $\mathsf{eqs}(\theta)$ the unordered variable pairs of $\theta$'s equalities.
 The structural check \code{check_reference} needs no side table and also
-relates a target to a VO it was not lowered from (a written reference).
+relates a target to a VO it was not lowered from (a source-order reference).
 \emph{Refinement:} renames, constraints, Rust expressions and their recorded
 placements are those of the source; totality and the representation laws
 establish equal answers.
 
 
-For pure positive targets produced by \code{cq_ra_rewrites::simplify_expansions},
+For pure positive targets produced by \code{cq_ra_rewrites::eliminate_implied_joins_and_semijoins},
 the RA rewrite check's inverse dead-expansion certificate applies: starting
 only from the supplied RA target, it tentatively replaces a semijoin by a
 natural join, and independent demand analysis of that \emph{expanded source}
@@ -1205,7 +1205,7 @@ The default constructor copies Physical and records default types for every
 built level, host reader fallback and retained collection, including support
 for the selected keyed layouts; dedup and computed-head boundaries record
 the Sort strategy rather than a provider type;
-compatible membership prefixes may share a curried structure; a smallest
+compatible membership prefixes may share a curried structure; a min-driven
 intersection records two candidate levels per retained side; const/range
 supplies never justify a build. Empty-key probes read the whole relation by rows
 or scan; they never justify a built index. The Structures contract rejects every
@@ -1279,16 +1279,16 @@ new positional decisions have positional predecessors.
  {\mathsf{lower}_{represent}(s,a,t)}
 \end{mathpar}
 
-\subsubsection{Stage recording: Structures $\to$ Structures}
-For \code{cq_staging}, $s+e$ appends one entry without changing any other field.
+\subsubsection{Vectorization: Structures $\to$ Structures}
+For \code{cq_vectorize}, $s+e$ appends one entry without changing any other field.
 Let $B_s$ be the set of left inputs of probes with a non-host, single-level
 built right index on exactly the probe columns, no matching membership entry,
 no filtered right constant on those columns, no computed left columns, and a
 left scan spine of select/point/range/project ending at a constant-free rename.
-Only individually admissible, previously unstaged boundaries belong to $V_N$:
+Only individually admissible, previously unvectorized boundaries belong to $V_N$:
 \[
  V_N\triangleq\{r\mid r\notin\operatorname{dom}(s.stages)\land
-                   \mathsf{WF}_{Structures}(s+(r\ \mathsf{stage}=\mathsf{batch}\ N))\}.
+                   \mathsf{WF}_{Structures}(s+(r\ \mathsf{vectorize}=\mathsf{batch}\ N))\}.
 \]
 The policy sets $N=128$ for empty arguments and reads positive $N$ from
 \code{batch(N)} otherwise. Let $J=\varnothing$ for empty arguments and
@@ -1302,14 +1302,14 @@ Here $\mathsf{input}_s$ is the Physical operator's single-input accessor
  \qquad B=B_s\cap V_{128}.
 \]
 \begin{mathpar}
-\Rule{STR-Staging}{\mathsf{WF}_{Structures}(s)\quad\mathsf{WF}_{Structures}(t)\quad N>0\\
+\Rule{STR-Vectorize}{\mathsf{WF}_{Structures}(s)\quad\mathsf{WF}_{Structures}(t)\quad N>0\\
  D=\{r\mapsto128\mid r\in B\}\cup
    \{r\mapsto N\mid r\in J\setminus(C\cup B)\}\\
- \Delta=[\,r\ \mathsf{stage}=\mathsf{batch}\ D(r)\mid
+ \Delta=[\,r\ \mathsf{vectorize}=\mathsf{batch}\ D(r)\mid
           r\in\mathsf{definitions}(s.physical),\ r\in\operatorname{dom}(D)\,]\\
  t=s[\mathit{entries}:=s.entries\mathbin{+\!\!+}\Delta]\quad
  t.physical=s.physical}
- {\mathsf{lower}_{staging}(s,a,t)}
+ {\mathsf{lower}_{vectorize}(s,a,t)}
 \end{mathpar}
 Thus default probe boundaries keep size 128 even under explicit batch advice;
 additional maximal pipe boundaries use the requested size. Checking the whole
@@ -1484,7 +1484,7 @@ and records the representation. Without advice the existing representation is
 retained. Both printers enforce the Structures contract and emitted
 \code{PositionalRows}/\code{BlockRead} guards. Neither infers positional
 capabilities from a Rust host type. Push continues to reject written merge and
-smallest choices, including unused results.
+min-driven choices, including unused results.
 
 Native keyed reads come from host declarations and are recorded in Structures,
 with a recorded fallback otherwise. Merge readers record an ordered fallback,
@@ -1532,7 +1532,7 @@ from these connections; preparing a witness evaluates neither the original
 expression nor its pattern-extractor closure.
 Absent the token, the scalar printer remains a one-row extension and must not
 call \code{IntoIterator}. Generator iteration is pure and total by premise;
-stage eligibility depends on its representation. Rust checks iterator/item
+vectorization eligibility depends on its representation. Rust checks iterator/item
 and lifetime obligations; the checker preserves the tag, original expression
 and free-variable bindings; finite pure total iteration remains a host premise.
 
@@ -1558,9 +1558,9 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  v_0={\begin{cases}O_{explicit(p.order),AtomAtATime}(n)&p.order\text{ present}\\
  \mathsf{order}^{n.declared\_evidence}(n)\ \text{checked by CK-EvidenceLookupExpand}&n.declared\_evidence\text{ present}\\
  O_{Prefix(Connected),AtomAtATime}(n)&\text{otherwise}\end{cases}}\\
- v=\mathsf{known}(p.known)(v_0[ordering:=p.ordering])\quad
+ v=\mathsf{antijoin}(p.antijoin)(v_0[ordering:=p.ordering])\quad
  r=\text{None if }p.no\_reduce,\text{ otherwise PartialReducer}\\
- w=\mathsf{advise}(R_{None,r}(v),p)\quad \mathsf{known}(p.known)\text{ re-checked on }w\quad a=E(w)}
+ w=\mathsf{advise}(R_{None,r}(v),p)\quad \mathsf{antijoin}(p.antijoin)\text{ re-checked on }w\quad a=E(w)}
  {\code{compile_prefix}(q,p)=\code{mini_linq::passes::plan}(q,args)=a}
 
 \Rule{R-Advice}{\mathsf{skip}(T,S)\Rightarrow\mathsf{red}(T,S)\in w\quad
@@ -1569,25 +1569,25 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  {\mathsf{advise}(w)=w\setminus\{\mathsf{red}(T,S)\mid\mathsf{skip}\}
   \ ;\ \{\mathsf{red}(T,S)\mid\mathsf{reduce}\}\ \text{before the stream}}
 
-\Rule{Plan-Generic}{n=N(q)\quad v=O_{Written,VariableAtATime}(n)\quad a=E(v)}
- {\code{cq_planners::order(written, variable_at_a_time)}(q)=a}
+\Rule{Plan-Generic}{n=N(q)\quad v=O_{SourceOrder,VariableAtATime}(n)\quad a=E(v)}
+ {\code{cq_planners::order(source_order, variable_at_a_time)}(q)=a}
 
-\Rule{Plan-Graph}{n=N(q)\quad v=O_{Written,AtomAtATime}(n)\\
+\Rule{Plan-Graph}{n=N(q)\quad v=O_{SourceOrder,AtomAtATime}(n)\\
  r=\text{FilteredFullReducer if blocks; otherwise FullReducer if acyclic, else None}\\
  w=R_{None,r}(v)\quad a=S(E(w))}
  {\code{cq_planners::order(hypergraph)}(q)=a}
 
-\Rule{Plan-Transfer}{n=N(q)\quad v=O_{WrittenConnected,AtomAtATime}(n)\quad w=R_{None,PartialReducer}(v)\\
+\Rule{Plan-PredicateTransfer}{n=N(q)\quad v=O_{SourceOrderConnected,AtomAtATime}(n)\quad w=R_{None,PartialReducer}(v)\\
  r=\mathsf{outer}(w)\quad T=\mathsf{reductionTree}(q)\ \text{rooted at}\ r\\
  F=\{\mathsf{red}(r,c)\mid c\in\mathsf{children}(r),\ \mathsf{filteredSubtree}(c)\}\\
  B=\{\mathsf{red}(c,p)\mid p=\mathsf{parent}(c),\ \exists\ \text{filter outside}\ \mathsf{subtree}(c)\}\ \text{parents first}}
- {\code{cq_planners::order(transfer)}(q)=S(E(w;F;B))}
+ {\code{cq_planners::order(predicate_transfer)}(q)=S(E(w;F;B))}
 
-\Rule{CK-Transfer}{\mathsf{erase}(t)=v\quad t=\mathsf{transfer}(R_{None,PartialReducer}(v))}
- {\mathsf{check}^{Transfer}(q,t)\Downarrow\ok}
-% CK-Transfer currently specifies producer replay, not independent checking.
+\Rule{CK-PredicateTransfer}{\mathsf{erase}(t)=v\quad t=\mathsf{predicateTransfer}(R_{None,PartialReducer}(v))}
+ {\mathsf{check}^{PredicateTransfer}(q,t)\Downarrow\ok}
+% CK-PredicateTransfer currently specifies producer replay, not independent checking.
 
-\Rule{Plan-LookupExpand}{n=N(q)\quad v=O^{unrestricted}_{Written,AtomAtATime}(n)\\
+\Rule{Plan-LookupExpand}{n=N(q)\quad v=O^{unrestricted}_{SourceOrder,AtomAtATime}(n)\\
  \text{for each inner occurrence }R\text{ in O-LookupExpandEarOrder:}\\
  \mathsf{lookup}(R)=R(\bar b,\_)\ \text{at the first point its bound key }\bar b\text{ is available}\\
  \mathsf{expand}(R)=R(\bar b,\bar y)\ \text{before first use or scope exit,}\\
@@ -1600,7 +1600,7 @@ passing them to the normal-IR ordering API; unqualified selectors are unchanged.
  {\mathsf{earOrder}=\mathsf{firstOccurrences}(G)\concat
        \mathsf{sort}_{written}(A\setminus\set(G))}
 
-\Rule{O-LookupExpandDemand}{v=O^{unrestricted}_{Written,AtomAtATime}(n)\quad
+\Rule{O-LookupExpandDemand}{v=O^{unrestricted}_{SourceOrder,AtomAtATime}(n)\quad
  Y_i=\mathsf{intro}_v(i)\quad K_i=\vars(i)\cap B^v_i\\
  D(s)=\begin{cases}
  K_i&s\text{ reads inner atom }i\\
@@ -1633,7 +1633,7 @@ first read, which is expanded once, and WF-VO alone fixes which columns each
 expansion introduces; lookups still introduce nothing. A zero-column lookup
 of an occurrence later introducing columns is omitted (O-EmptyCheck); the
 expansion itself establishes nonemptiness. Other residual root checks are
-guards over Unit, never unit-projected enumerations. Final I2 drainage moves
+guards over Unit, never unit-projected enumerations. Final I2 eager predicate placement moves
 ready nonintroducing steps without adding any role or history annotation.
 Membership is exactly $\mathsf{intro}(k)=\emptyset$; a stationary read
 following a moved read receives no special treatment. In particular there is
@@ -1654,14 +1654,14 @@ PartialReducer schedule. A \code{skip(T with S)} still requires an existing Part
 reduction; under \code{no_reduce} it fails the R-Advice premise rather than
 silently becoming a no-op.
 
-\code{order(transfer)} is an exact-semijoin adaptation of robust predicate
+\code{order(predicate_transfer)} is an exact-semijoin adaptation of robust predicate
 transfer (Zhao et al., SIGMOD'25), not the paper's vectorized Bloom pipeline or
-RPT+'s adaptive execution. Transfer uses the shared CQ scheduler's declared
-WrittenConnected I4 preference (S-WrittenConnected): preserve legal written
+RPT+'s adaptive execution. PredicateTransfer uses the shared CQ scheduler's declared
+SourceOrderConnected I4 preference (S-SourceOrderConnected): preserve legal written
 introductions, including introducing-binding boundaries and same-boundary
-filter order, with readiness, I2 drainage and I3 connectivity enforced first.
+filter order, with readiness, I2 eager predicate placement and I3 connectivity enforced first.
 It has no separate boundary-limited atom scheduler and constructs no illegal
-Written intermediate. Genuinely disconnected components are permitted only
+SourceOrder intermediate. Genuinely disconnected components are permitted only
 when no connected atom is ready.
 The reduction tree is rooted at the stream;
 when that is the largest relation the root coincides with LargestRoot.
@@ -1675,7 +1675,7 @@ exact semijoins, not Bloom filters. Checked absorption removes redundant support
 versions before Physical chooses which remaining results to retain. Scopes containing
 opaque Rust keep only their PartialReducer reductions: there the structural RA
 correspondence check rejects some sound transfer schedules.
-CK-Transfer currently erases the recorded reductions, checks the remaining
+CK-PredicateTransfer currently erases the recorded reductions, checks the remaining
 ordering, reruns PartialReducer construction and the transfer producer, and requires
 exact equality with the target. The rule above describes that implementation;
 it is not an independent check of the transfer premises.
@@ -1705,7 +1705,7 @@ reduction: every scope, acyclic or cyclic, reduces its inner clauses along the
 outer-rooted reduction tree (R-PartialReducer) and by exact atom-to-block cuts; every
 branch is its own scope. Reduction compilation is independently checked before
 elaboration, and elaboration is checked against the reduced VO schedule. The
-external Hypergraph and Transfer planners additionally apply a checked RA
+external Hypergraph and PredicateTransfer planners additionally apply a checked RA
 realization rewrite. Its policy absorbs only at a \emph{direct consumer},
 iterating on the current named RA DAG, never on an earlier VO position.
 Write $H(r)$ for a result heading and $u(r)$ for its number of operand uses,
@@ -1723,7 +1723,7 @@ The endpoint $J$ is a natural join, or a semijoin, using $x_n$ on either
 side; its other operand $q$ must satisfy $W_K(q,L)$. No changed definition
 may be in negative ancestry, and $d$ has no opaque/group ancestry.
 \begin{mathpar}
-\Rule{RA-Absorb}{
+\Rule{RA-RedundantSemijoin}{
  d=P\ltimes L \quad K=H(P)\cap H(L) \quad
  \mathsf{Pipe}_K(d,J) \quad W_K(q,L)
 }{
@@ -1745,7 +1745,7 @@ use is bypassed together. Let $U(d)$ list all operand uses, including output
 and metadata uses, and let $\mathsf{Other}(J,d)$ name the opposite operand
 of that particular use. With the same negative/opaque ancestry exclusions:
 \begin{mathpar}
-\Rule{RA-AbsorbDirect}{
+\Rule{RA-RedundantSemijoinDirect}{
  d=P\ltimes L \quad K=H(P)\cap H(L) \quad U(d)\ne\varnothing \\
  \forall u\in U(d).\ u=(J,\mathsf{side})\ \land\
  \mathsf{op}(J)\in\{\bowtie,\ltimes\}\ \land\ W_K(\mathsf{Other}(J,d),L)
@@ -1753,12 +1753,12 @@ of that particular use. With the same negative/opaque ancestry exclusions:
  G\equiv G[d:=P]\setminus\mathsf{Dead}
 }
 \end{mathpar}
-Define $G\longrightarrow_{\mathrm{direct}}G'$ by RA-AbsorbDirect: all direct
+Define $G\longrightarrow_{\mathrm{direct}}G'$ by RA-RedundantSemijoinDirect: all direct
 consumers witness the same support, all uses are replaced together, and no
-intermediate definition is crossed. The checker also retains RA-Absorb's
+intermediate definition is crossed. The checker also retains RA-RedundantSemijoin's
 general linear-path legality above; the producer selects only the direct rule.
 \begin{mathpar}
-\Rule{RA-AbsorbPolicy}{
+\Rule{RA-RedundantSemijoinPolicy}{
  G\mathrel{\longrightarrow_{\mathrm{direct}}^{*}}G'
  \quad \nexists G''.\ G'\longrightarrow_{\mathrm{direct}}G''
 }{
@@ -1766,7 +1766,7 @@ general linear-path legality above; the producer selects only the direct rule.
 }
 \end{mathpar}
 
-For Lookup \& Expand's checked RA \code{cq_ra_rewrites::simplify_expansions} pass, let $H_L,H_R$ be the
+For Lookup \& Expand's checked RA \code{cq_ra_rewrites::eliminate_implied_joins_and_semijoins} pass, let $H_L,H_R$ be the
 source operand headings, $K=H_L\cap H_R$, and $D_s(r)$ the demanded columns of source result
 $r$. Under set canonicalization the additional local laws are
 \[

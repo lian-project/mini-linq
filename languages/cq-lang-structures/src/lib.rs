@@ -16,7 +16,7 @@
 //! contiguous access. Checks use the selected layout and the token's declared
 //! facts, never the provider's spelling; generated Rust must discharge every declared capability and
 //! ordinary read trait obligation. Missing metadata grants no optimization.
-//! Smallest intersections require two candidate levels on every retained side,
+//! MinDriven intersections require two candidate levels on every retained side,
 //! alongside any structures needed by other reads of the same result.
 //! Candidate reads select that exact two-level directory independently of an
 //! ordinary complete payload provider on the same prefix.
@@ -38,7 +38,7 @@
 //!                    "}" "owned" "[" Ident,* "]")
 //!                    ["witness" "{" Ident "[" Ident,* "]" "at" Ident "as" RustType "}"]
 //!                | "share" "=" "lookup" Ident "[" Ident,* "]" "first" Ident "force" Ident
-//!                | "stage" "=" "batch" Integer ["expand"]) ";"
+//!                | "vectorize" "=" "batch" Integer ["expand"]) ";"
 //! Support ::= "supports" "[" ("retain" | "expand" | "keys"),* "]"
 //! Items ::= "items" ("rows" | "columns")
 //! Origin ::= "base" Ident "lineage" "{" (Ident "->" Ident),* "}"
@@ -119,7 +119,7 @@ pub mod kw {
     syn::custom_keyword!(repr);
     syn::custom_keyword!(positions);
     syn::custom_keyword!(tuples);
-    syn::custom_keyword!(stage);
+    syn::custom_keyword!(vectorize);
     syn::custom_keyword!(batch);
     syn::custom_keyword!(share);
     syn::custom_keyword!(lookup);
@@ -319,9 +319,9 @@ pub enum Structure {
         #[parse(repr::parse_witness)]
         witness: Option<Witness>,
     },
-    #[parse(peek = kw::stage)]
-    Stage {
-        stage_token: kw::stage,
+    #[parse(peek = kw::vectorize)]
+    Vectorize {
+        vectorize_token: kw::vectorize,
         eq_token: Token![=],
         batch_token: kw::batch,
         size: syn::LitInt,
@@ -624,7 +624,7 @@ impl Structure {
             Structure::JoinFilter { filter, .. } => Some((&filter.provider, None)),
             Structure::Share { .. }
             | Structure::Repr { .. }
-            | Structure::Stage { .. }
+            | Structure::Vectorize { .. }
             | Structure::Read { .. }
             | Structure::Native { .. }
             | Structure::Dedup { .. } => None,
@@ -645,7 +645,7 @@ impl Structure {
             Structure::JoinFilter { filter, .. } => Some(&mut filter.provider),
             Structure::Share { .. }
             | Structure::Repr { .. }
-            | Structure::Stage { .. }
+            | Structure::Vectorize { .. }
             | Structure::Read { .. }
             | Structure::Native { .. }
             | Structure::Dedup { .. } => None,
@@ -972,7 +972,7 @@ impl Analysis {
             .map(|(_, provider)| provider)
     }
 
-    /// Declared support of the directory selected by a Smallest candidate read.
+    /// Declared support of the directory selected by a MinDriven candidate read.
     pub fn candidate_support(
         &self,
         result: &str,
@@ -1102,7 +1102,9 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
             continue;
         }
         let keyed = match &entry.structure {
-            Structure::Repr { .. } | Structure::Stage { .. } | Structure::Share { .. } => continue,
+            Structure::Repr { .. } | Structure::Vectorize { .. } | Structure::Share { .. } => {
+                continue;
+            }
             Structure::JoinFilter { .. }
             | Structure::Selection { .. }
             | Structure::KeySet { .. }
@@ -1425,7 +1427,7 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
     analysis.shares = share::check(physical, program, &analysis)?;
     analysis.witnesses = repr::check_witnesses(physical, program, &analysis)?;
     analysis.repr = repr::check(physical, program, &analysis)?;
-    analysis.stages = stage::check(physical, program, &analysis)?;
+    analysis.stages = vectorize::check(physical, program, &analysis)?;
     analysis.expands = program
         .structures
         .entries
@@ -1433,7 +1435,7 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
         .filter(|entry| {
             matches!(
                 entry.structure,
-                Structure::Stage {
+                Structure::Vectorize {
                     expand: Some(_),
                     ..
                 }
@@ -1491,7 +1493,7 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
                 if !valid {
                     return error(
                         candidate.reader,
-                        "smallest requires a two-level candidate structure on each retained side",
+                        "min_driven requires a two-level candidate structure on each retained side",
                     );
                 }
             }
@@ -1545,7 +1547,7 @@ fn analyze(physical: &crate::physical::Program, program: &Program) -> syn::Resul
                     let ((levels, _), _) = analysis
                         .selected_built(result, columns)
                         .expect("selected build");
-                    if depth != levels.len() && !physical.program.definitions.iter().any(|d| symbol_name(&d.name) == *reader && matches!(&d.operator, Operator::Probe(_,k) if matches!(k.choice, Some(physical::Choice::Smallest(_))))) {
+                    if depth != levels.len() && !physical.program.definitions.iter().any(|d| symbol_name(&d.name) == *reader && matches!(&d.operator, Operator::Probe(_,k) if matches!(k.choice, Some(physical::Choice::MinDriven(_))))) {
                         return error(ty, "a payload probe must read all built levels");
                     }
                 }
@@ -2046,7 +2048,7 @@ pub use repr::Witness;
 pub use repr::{Repr, ReprBase, representation_bases};
 mod share;
 pub use share::{RetainedHost, Share, retained_host_read};
-mod stage;
+mod vectorize;
 
 mod filtered;
 pub use filtered::{reconstructible_constants, required_columns, selection_constants};

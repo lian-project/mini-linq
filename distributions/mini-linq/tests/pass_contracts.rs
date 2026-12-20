@@ -454,13 +454,13 @@ fn hypergraph_reduced_prefix_tuple_survives_elaboration_checks() {
         heuristic: cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
         split: cq_order::Split::AtomAtATime,
     };
-    let written = cq_order::compile(&normal, &order).unwrap();
-    cq_order::check(&normal, &written, &order).unwrap();
+    let source_order = cq_order::compile(&normal, &order).unwrap();
+    cq_order::check(&normal, &source_order, &order).unwrap();
     let options = cq_reduce::Options {
         semijoins: cq_reduce::Reductions::FilteredFullReducer,
     };
-    let reduced = cq_reduce::compile(&normal, &written, &options).unwrap();
-    cq_reduce::check(&normal, &written, &reduced, &options).unwrap();
+    let reduced = cq_reduce::compile(&normal, &source_order, &options).unwrap();
+    cq_reduce::check(&normal, &source_order, &reduced, &options).unwrap();
     assert!(
         reduced
             .valuation
@@ -699,11 +699,11 @@ fn partial_reducer_reduces_only_by_supports_its_restrictions_filter() {
     assert!(supports.iter().all(|support| restricted.contains(support)));
     let (target, steps) = cq_relational_lowering::compile(&normal, &reduced).unwrap();
     cq_relational_lowering::check(&normal, &reduced, &target, &steps).unwrap();
-    // Ranks read the recorded restrictions: the written reference keeps the
+    // Ranks read the recorded restrictions: the source-order reference keeps the
     // predicate as a prefix step, so no support ranks as filtered.
-    let written = cq_order::compile_written(&normal).unwrap();
-    let unrestricted = cq_reduce::compile(&normal, &written, &options).unwrap();
-    cq_reduce::check(&normal, &written, &unrestricted, &options).unwrap();
+    let source_order = cq_order::compile_source_order(&normal).unwrap();
+    let unrestricted = cq_reduce::compile(&normal, &source_order, &options).unwrap();
+    cq_reduce::check(&normal, &source_order, &unrestricted, &options).unwrap();
     assert!(
         !unrestricted
             .valuation
@@ -751,7 +751,7 @@ fn restrictions_do_not_depend_on_the_predicate_written_position() {
 }
 
 #[test]
-fn a_hoisted_block_domain_is_read_only_after_vo_binds_its_free_columns() {
+fn a_decorrelated_block_domain_is_read_only_after_vo_binds_its_free_columns() {
     use cq_lang_vo::Step;
     // The arm `where x == 1` generates no `x`: the block takes its finite
     // domain from the prefix, so neither the block nor a reduction reading
@@ -822,8 +822,8 @@ fn a_hoisted_block_domain_is_read_only_after_vo_binds_its_free_columns() {
 }
 
 #[test]
-fn a_nested_domain_block_in_an_unseeded_hoisted_arm_follows_its_generator() {
-    // DriftWatch5 #1. The outer arm `{ S(x), ... }` is hoisted without a
+fn a_nested_domain_block_in_an_unseeded_decorrelated_arm_follows_its_generator() {
+    // DriftWatch5 #1. The outer arm `{ S(x), ... }` is decorrelated without a
     // finite domain, so `x` is visible in its scope but no seed provides it.
     // The nested block's arm `where x == 1` takes its domain from the arm's
     // own prefix, which must therefore read `S(x)` first, never Unit.
@@ -833,13 +833,13 @@ fn a_nested_domain_block_in_an_unseeded_hoisted_arm_follows_its_generator() {
         answer(x) :- R(x), { S(x), { where x == 1 } | { T(x) } } | { U(x) };
     };
     let normal = cq::normal::normalize(&source).unwrap();
-    let written = cq_order::compile_written(&normal).unwrap();
-    let (reference, _) = cq_relational_lowering::compile(&normal, &written).unwrap();
+    let source_order = cq_order::compile_source_order(&normal).unwrap();
+    let (reference, _) = cq_relational_lowering::compile(&normal, &source_order).unwrap();
     for heuristic in [
         cq_order::Heuristic::Filtered,
         cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
         cq_order::Heuristic::Elimination,
-        cq_order::Heuristic::Written,
+        cq_order::Heuristic::SourceOrder,
     ] {
         for split in [
             cq_order::Split::AtomAtATime,
@@ -885,13 +885,13 @@ fn a_nested_domain_block_waits_for_both_unseeded_columns() {
         answer(x,y) :- R(x,y), { S(x), V(y), { where x == 1, where y == 2 } | { T(x,y) } } | { U(x,y) };
     };
     let normal = cq::normal::normalize(&source).unwrap();
-    let written = cq_order::compile_written(&normal).unwrap();
-    let (reference, _) = cq_relational_lowering::compile(&normal, &written).unwrap();
+    let source_order = cq_order::compile_source_order(&normal).unwrap();
+    let (reference, _) = cq_relational_lowering::compile(&normal, &source_order).unwrap();
     for heuristic in [
         cq_order::Heuristic::Filtered,
         cq_order::Heuristic::Prefix(cq_order::Ranking::Connected),
         cq_order::Heuristic::Elimination,
-        cq_order::Heuristic::Written,
+        cq_order::Heuristic::SourceOrder,
     ] {
         for split in [
             cq_order::Split::AtomAtATime,
@@ -929,7 +929,7 @@ fn a_nested_domain_block_waits_for_both_unseeded_columns() {
 #[test]
 fn a_predicate_after_a_domain_needing_block_restricts_earlier_atoms() {
     use cq_lang_vo::Step;
-    // `where x < 5` is written after a hoisted block whose arm `where x == 1`
+    // `where x < 5` is written after a decorrelated block whose arm `where x == 1`
     // generates no `x`; it still restricts `R@0`, written before the block,
     // and the block's domain is then the restricted prefix.
     for choice in ["|", "else"] {
@@ -953,8 +953,8 @@ fn a_predicate_after_a_domain_needing_block_restricts_earlier_atoms() {
         let (target, steps) = cq_relational_lowering::compile(&planned_cq, &planned).unwrap();
         cq_relational_lowering::check(&planned_cq, &planned, &target, &steps).unwrap();
         let normal = cq::normal::normalize(&source).unwrap();
-        let written = cq_order::compile_written(&normal).unwrap();
-        let (reference, _) = cq_relational_lowering::compile(&normal, &written).unwrap();
+        let source_order = cq_order::compile_source_order(&normal).unwrap();
+        let (reference, _) = cq_relational_lowering::compile(&normal, &source_order).unwrap();
         for seed in 0..32 {
             let database = cq_testkit::databases::binary_database(&source, seed);
             assert_eq!(

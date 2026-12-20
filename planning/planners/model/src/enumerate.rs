@@ -983,7 +983,7 @@ impl Problem {
         let mut placed = false;
         loop {
             // I2 is global, including nonintroducing atoms beyond a barrier.
-            // This deterministic drainage removes factorial filter equivalents.
+            // This deterministic eager predicate placement removes factorial filter equivalents.
             let ready: Vec<usize> = self
                 .specs
                 .iter()
@@ -1049,7 +1049,7 @@ impl Problem {
     fn complete(&self, state: &State) -> bool {
         state.pending.iter().all(|pending| !pending)
     }
-    // VO-Order I3 for the equality-key fragment. After drainage every
+    // VO-Order I3 for the equality-key fragment. After eager predicate placement every
     // remaining ready atom introduces at least one variable.
     fn has_connected(&self, state: &State) -> bool {
         self.specs.iter().enumerate().any(|(clause, spec)| {

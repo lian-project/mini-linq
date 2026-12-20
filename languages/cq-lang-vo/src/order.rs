@@ -41,7 +41,7 @@ pub fn analyze_reference(cq: &crate::cq::Program, steps: &[Step]) -> syn::Result
 }
 
 /// Formal rule VO-Order: Independently check I1–I3 in every recorded scope.
-/// Written and authored plans have no exemption from these legality rules.
+/// SourceOrder and authored plans have no exemption from these legality rules.
 /// Only binding facts decide readiness, introductions and connectivity; neither
 /// Rust syntax/types nor a producer's ranking or scheduler are consulted.
 pub fn check(program: &Program, analysis: &Analysis) -> syn::Result<()> {

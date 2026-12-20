@@ -176,7 +176,7 @@ pub fn output(input: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Record the root partition policy (GPU-RootSpread): `roots(spread)` sizes
+/// Record the root partition policy (GPU-DynamicRootTiles): `roots(spread)` sizes
 /// every fold-free dispatch's root tiles at launch from the resident block
 /// count, never above the declared tile. Rows, their order within a part and
 /// support are unchanged.
@@ -189,7 +189,7 @@ pub fn roots(input: TokenStream) -> TokenStream {
             return Err(syn::Error::new_spanned(policy, "expected roots(spread)"));
         }
         let base = cq_lang_gpu::Base::new(base.physical.clone(), base.structures.clone(), base.sequence.clone());
-        Ok((base, cq_lang_gpu::Program { roots: cq_lang_gpu::Roots::Spread, ..refinement.clone() }))
+        Ok((base, cq_lang_gpu::Program { roots: cq_lang_gpu::Roots::DynamicTiles, ..refinement.clone() }))
     })
     .into()
 }

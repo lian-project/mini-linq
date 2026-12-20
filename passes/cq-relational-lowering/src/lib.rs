@@ -15,7 +15,7 @@
 //! `cq-syntax`.
 
 //! Lowering projects arms to their common heading, emits explicit union/anti equations and names negative originals.
-//! Recorded hoisted blocks use free/interface columns and a finite prefix domain for missing branch generators.
+//! Recorded decorrelated blocks use free/interface columns and a finite prefix domain for missing branch generators.
 //! Recorded correlated arms retain their free prefix and relational anti dependencies.
 //! Rust occurrence scopes record only free-variable dependencies, not the written prefix.
 //!
@@ -75,7 +75,7 @@ pub fn compile(
 
 /// Lower a checked valuation plan into named RA and the seam
 /// table. Recorded restrictions select their occurrence; every other
-/// predicate is a prefix step. A written reference is a VO without
+/// predicate is a prefix step. A source-order reference is a VO without
 /// restrictions or reductions.
 /// Formal rule RL-Guard: Append an opaque guard to the prefix, seeding Unit if absent.
 pub fn lower(checked: &Checked<'_>) -> (ra::Program, Steps) {
@@ -306,7 +306,7 @@ impl<'a> State<'a> {
         }
     }
 
-    /// Formal rule RL-Block: Elaborate the recorded Hoisted or Correlated alternative, never a compiler-mode choice.
+    /// Formal rule RL-Block: Elaborate the recorded Decorrelated or Correlated alternative, never a compiler-mode choice.
     fn block_relation(&mut self, clause: usize) -> Ident {
         let valuation::cq::BodyItem::Block(written) = &self.body[clause] else {
             unreachable!("block clause")
@@ -324,8 +324,8 @@ impl<'a> State<'a> {
         let position: Vec<usize> = self.scope.iter().copied().chain([index]).collect();
         let written_prefix = valuation::cq::blocks::bound_before(self.body, clause, &self.context);
         let facts = written.analyze(&written_prefix);
-        let hoisted = planned.placement == valuation::blocks::Placement::Hoisted;
-        let correlated_prefix = (!hoisted).then(|| self.prefix_or_unit());
+        let decorrelated = planned.placement == valuation::blocks::Placement::Decorrelated;
+        let correlated_prefix = (!decorrelated).then(|| self.prefix_or_unit());
         let common: BTreeSet<_> = facts
             .free
             .keys()
@@ -335,7 +335,7 @@ impl<'a> State<'a> {
         // If an arm has no generator for an F column, its finite domain is the
         // current prefix projected to F: WF-BlockPlacement and the reduction
         // premises place every request after VO binds F.
-        let domain = (hoisted && written.needs_domain(&facts)).then(|| {
+        let domain = (decorrelated && written.needs_domain(&facts)).then(|| {
             let prefix = self.prefix_or_unit();
             self.project(prefix, facts.free.values().cloned().collect())
         });
@@ -368,12 +368,12 @@ impl<'a> State<'a> {
             );
             self.steps = &branch.steps;
             self.scope = position.iter().copied().chain([j]).collect();
-            self.context = if hoisted {
+            self.context = if decorrelated {
                 facts.free.keys().cloned().collect()
             } else {
                 written_prefix.clone()
             };
-            self.heading = if hoisted {
+            self.heading = if decorrelated {
                 if domain.is_some() {
                     facts.free.keys().cloned().collect()
                 } else {
@@ -387,7 +387,7 @@ impl<'a> State<'a> {
             self.fused.clear();
             self.placed_rust.clear();
             self.read_clauses.clear();
-            if !hoisted && written.kind == valuation::cq::blocks::Kind::Fallback {
+            if !decorrelated && written.kind == valuation::cq::blocks::Kind::Fallback {
                 for previous in &originals {
                     let left = self.prefix_or_unit();
                     self.prefix = Some(self.anti(
@@ -399,7 +399,7 @@ impl<'a> State<'a> {
             }
             self.scope_restrictions();
             self.run_steps(&branch.steps);
-            let keep: BTreeSet<_> = if hoisted {
+            let keep: BTreeSet<_> = if decorrelated {
                 common.clone()
             } else {
                 parent_heading.union(&common).cloned().collect()
@@ -412,7 +412,7 @@ impl<'a> State<'a> {
             let original = self.project(input, attributes);
             originals.push(original.clone());
             let mut positive = original;
-            if hoisted && written.kind == valuation::cq::blocks::Kind::Fallback {
+            if decorrelated && written.kind == valuation::cq::blocks::Kind::Fallback {
                 for previous in originals.iter().take(j) {
                     positive = self.anti(
                         positive,
@@ -462,7 +462,7 @@ impl<'a> State<'a> {
             }),
         })));
         self.table.insert(symbol_name(&result), position);
-        if !hoisted {
+        if !decorrelated {
             self.fused.insert(clause);
         }
         self.relations.insert(clause, result.clone());

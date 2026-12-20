@@ -365,12 +365,12 @@ instead intersect the two stored groups on `c`.
 
 **Qualifications to the diagnosis:** (i) these RA fixtures have two logical
 accesses per target, but do not prove two physical hash searches in every backend;
-`retain_lookups` can reuse eligible references; (ii) PartialReducer is configured, but both
+`carry_lookup_cursors` can reuse eligible references; (ii) PartialReducer is configured, but both
 fixtures have **no extra PartialReducer reductions** because there are no filters;
-(iii) Plan-LookupExpand invokes `simplify_expansions`, not the distinct generic
-`simplify_reductions` producer. H05 does visibly have extra PartialReducer reductions
+(iii) Plan-LookupExpand invokes `eliminate_implied_joins_and_semijoins`, not the distinct generic
+`eliminate_redundant_semijoins` producer. H05 does visibly have extra PartialReducer reductions
 `Nation←Region`, `Customer←Nation`, `Orders←Customer`.
-[`extensions/rewrites/passes/src/structures/retain_lookups.rs:4-10,21-115`;
+[`extensions/rewrites/passes/src/structures/carry_lookup_cursors.rs:4-10,21-115`;
 `planning/planners/tests/fixtures/lookup_expand_chain.vo.expected:9`, `lookup_expand_triangle.vo.expected:9`;
 `planning/planners/plan/src/lib.rs:123-126,226-228,327-340`;
 `planning/planners/tests/fixtures/lookup_expand_retail_h05.vo:1`.]
@@ -384,9 +384,9 @@ fixtures have **no extra PartialReducer reductions** because there are no filter
 | GYO parent→ear tree / two-phase proof (§3.4) | O-LookupExpandEarOrder extracts children; code ignores `parent` via `Absorb { child, .. }`: `doc/formal/passes.tex:1520-1523`; `planning/planners/plan/src/lookup_expand.rs:171-189`. | Ear order is not the lookup tree. Automatic outer/written ownership is fixed: `doc/formal/passes.tex:1552-1569`. Chain refutes prose `1605-1613`. |
 | Global two-phase property | CK-LookupExpand counts each occurrence's lookup/expansion and checks ownership/WF: `doc/formal/passes.tex:1542-1550`; `passes/cq-order/src/lookup_expand.rs:99-137,165-180`. | Local “lookup before its expansion” does not imply all relevant lookups precede growth; checker certifies neither reference flow nor GYO tree/no dangling tuples. |
 | Boundary / minimized-state search / earlyExpand (§4) | Written-chain keys and recursive demand: `planning/planners/plan/src/lookup_expand.rs:63-108,159-164,191-199,262-275`. | First need exists only within fixed written ownership; no tree-of-sets memo or cost-based earlyExpand in this producer. |
-| Build records retaining child iterators (Fig. 4) | Structures has `share`/`repr witness`: `doc/formal/ir_structures.tex:34-36`; rewrite finds eager Semi and later Probe: `extensions/rewrites/passes/src/structures/retain_lookups.rs:21-95`. | Optional representation repair, not semantic producer/consumer identity or a new nested lookup tree. |
+| Build records retaining child iterators (Fig. 4) | Structures has `share`/`repr witness`: `doc/formal/ir_structures.tex:34-36`; rewrite finds eager Semi and later Probe: `extensions/rewrites/passes/src/structures/carry_lookup_cursors.rs:21-95`. | Optional representation repair, not semantic producer/consumer identity or a new nested lookup tree. |
 | Retained lookup validity (§3.2) | Same build/key/provider, earlier build, eager semi, later probe, key-preserving forwarding path: `languages/cq-lang-structures/src/share.rs:150-221`. | Forwarding excludes Probe/Merge: `share.rs:12-22`; an intervening payload join blocks ordinary reuse. It cannot generally carry a nested lookup through a Fig. 4 build by rearranging the plan. |
-| Expand3 (§§3.5.3, 4.2) | Physical `smallest` discovers an adjacent one-new-column probe/check intersection: `doc/formal/ir_physical.tex:159-205`. | Useful adaptive intersection, but not a named pair of Lookup & Expand iterators or general subplan ternary expansion; no Expand3 operator in current RA/Physical grammar (`ir_ra.tex:6-16`; `ir_physical.tex:6-16`). |
+| Expand3 (§§3.5.3, 4.2) | Physical `min_driven` discovers an adjacent one-new-column probe/check intersection: `doc/formal/ir_physical.tex:159-205`. | Useful adaptive intersection, but not a named pair of Lookup & Expand iterators or general subplan ternary expansion; no Expand3 operator in current RA/Physical grammar (`ir_ra.tex:6-16`; `ir_physical.tex:6-16`). |
 | Optional Bloom SIP (§4.1) vs exact filtering | Plan-LookupExpand adds PartialReducer: `doc/formal/passes.tex:1512-1518`; Structures has separate `join_filter`: `doc/formal/ir_structures.tex:32-33`. | PartialReducer is an additional exact reducer, not the paper's iterator mechanism or SIP build-order policy. |
 | Outer produce-all/null (§3.7) | VO/RA/Physical grammars: `doc/formal/ir_vo.tex:6-18`, `ir_ra.tex:6-16`, `ir_physical.tex:6-16`. | No corresponding Lookup modes/match-marker semantics. Ordered fallback/anti is not SQL outer Lookup. |
 | Eq. (5) state minimization vs deletion (§4) | RA absorption and Lookup & Expand dead-expansion laws: `doc/formal/passes.tex:1648-1718`. | These are flat-result rewrites, not normalization of reference-bearing memo state. Their semantic validity does not supply the missing paper plan. |
@@ -418,7 +418,7 @@ q  = pipe { scan R1; lookup i2 into B2; expand i2; expand i3; };
 
 **Required shape:** RA must name a join result as a right/build-side subplan: `R1⋈(R2⋈R3)`, not only `(R1⋈R2)⋈R3`. A star uses `(...(F⋈D1)⋈D2)...`; a snowflake needs interior `D⋈L` and `E⋈M` right operands. **RA already expresses all these**; its names promise no eager materialization and it owns association. [`doc/formal/ir_ra.tex:4-16,40-44,163-170`; P Figs. 3–4.]
 
-**Current production:** flat VO atom steps feed one prefix; ordinary lowering does **not** construct the required bushy chain. VO's hoisted blocks are tied to source occurrences/arms, not arbitrary generated build subplans. Plan-LookupExpand fixes the written outer and emits §3.1's flat shape.
+**Current production:** flat VO atom steps feed one prefix; ordinary lowering does **not** construct the required bushy chain. VO's decorrelated blocks are tied to source occurrences/arms, not arbitrary generated build subplans. Plan-LookupExpand fixes the written outer and emits §3.1's flat shape.
 “RA can express it” is true; “current Plan-LookupExpand/VO lowering supplies it” is false.
 [`doc/formal/ir_vo.tex:11-18,155-180`; `passes/cq-relational-lowering/src/lib.rs:577-608`; `doc/formal/passes.tex:1552-1569`; `planning/planners/tests/fixtures/lookup_expand_chain.ra:1`.]
 
@@ -452,9 +452,9 @@ Structures may change layout but cannot enumerate a deferred child early.
 produce/check ordinary RA association; a **Physical-owner** branch adds the
 reference-capable execution grammar. Separate **Structures-owner** and, only if
 needed, **IX-owner** branches add their facts. RA/VO gain no grammar. Direct join
-decomposition removes Lookup & Expand semijoin+rejoin, absorption repair, `retain_lookups`
-discovery and Smallest-chain reconstruction from this path; genuine reducers
-and unrelated Smallest/retention optimizations remain. [`ir-redesign.md:49-61`; §3.2.]
+decomposition removes Lookup & Expand semijoin+rejoin, absorption repair, `carry_lookup_cursors`
+discovery and MinDriven-chain reconstruction from this path; genuine reducers
+and unrelated MinDriven/retention optimizations remain. [`ir-redesign.md:49-61`; §3.2.]
 
 **Limit:** fixing one RA tree before lowering is not §4's full constructive search
 over minimized Lookup & Expand states. Physical can search motions/decompositions of supplied
@@ -481,7 +481,7 @@ Flattening means the selected output, not forced enumeration before projection. 
 direct Physical lowering, plus shape 1's realization changes. **LookupExpand-owner** adds
 only LookupExpand grammar; Physical/Structures require separate owner branches; RA stays
 unchanged. This path deletes Plan-LookupExpand's flat pairing and bypasses RA semijoin+rejoin,
-absorption repair, `retain_lookups` inference and Smallest reconstruction.
+absorption repair, `carry_lookup_cursors` inference and MinDriven reconstruction.
 The ordinary RA path remains for non-Lookup & Expand plans. [`ir-redesign.md:49-61,79-99`; §3.2.]
 
 ## 5. Recommendation and risk [PROPOSAL]

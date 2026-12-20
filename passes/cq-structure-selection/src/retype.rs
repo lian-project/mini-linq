@@ -177,7 +177,7 @@ pub fn retype(
                         entry.structure,
                         Structure::Read { .. }
                             | Structure::Repr { .. }
-                            | Structure::Stage { .. }
+                            | Structure::Vectorize { .. }
                             | Structure::Share { .. }
                             | Structure::Dedup { .. }
                             | Structure::HeadDedup { .. }
@@ -199,7 +199,7 @@ pub fn retype(
                 Structure::KeySet { .. } => matches!(kind, Kind::KeySet | Kind::Membership),
                 Structure::Read { .. }
                 | Structure::Repr { .. }
-                | Structure::Stage { .. }
+                | Structure::Vectorize { .. }
                 | Structure::Share { .. }
                 | Structure::Native { .. } => false,
                 Structure::JoinFilter { .. } => matches!(kind, Kind::JoinFilter),
@@ -261,7 +261,7 @@ pub fn retype(
                 Structure::JoinFilter { filter, .. } => filter.provider = request.provider.clone(),
                 Structure::Read { .. }
                 | Structure::Repr { .. }
-                | Structure::Stage { .. }
+                | Structure::Vectorize { .. }
                 | Structure::Dedup { .. }
                 | Structure::HeadDedup { .. }
                 | Structure::Share { .. }

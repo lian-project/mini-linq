@@ -11,7 +11,7 @@
     | [PUnit], [PRename]               | [Unit], [Rename] (shared [cq_syntax::algebra])    |
     | [PSelect Scan/Point/Range]       | [Select], [Point] ([point select]), [Range] ([range select]) |
     | [PGuard], [PBind], [PProject]    | [Guard], [Bind], [Project] (shared)               |
-    | [PProbe c K l r]                 | [Probe] [probe [first/smallest] [K] l, r]        |
+    | [PProbe c K l r]                 | [Probe] [probe [first/min_driven] [K] l, r]        |
     | [PMerge c K l r]                 | [Merge] [merge [K] l, r]                          |
     | [PSemi c K l r]                  | [Semi] [semi [eager/lazy] [K] l, r]               |
     | [PAnti c F l r]                  | [Anti] [anti [eager/lazy] [F] l, r]               |
@@ -47,7 +47,7 @@ From MiniLinq Require RA.
 Inductive mode : Type := Pipe | Let | Exists.
 
 (** Per-operator execution choice ([Choice], lib.rs:356-365). *)
-Inductive choice : Type := First | Smallest | Eager | Lazy.
+Inductive choice : Type := First | MinDriven | Eager | Lazy.
 
 (** How a selection reads its input: a scan, a point read (IX [const]
     supply) or a range read (IX [range] supply). *)

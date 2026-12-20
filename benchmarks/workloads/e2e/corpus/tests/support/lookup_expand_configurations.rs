@@ -39,7 +39,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand];
         merge: [];
         canon: [];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take] slice [];
         payload: [];
         membership: [];
@@ -50,7 +50,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand];
         merge: [];
         canon: [cq_rewrites::eager_distinct,];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take] slice [positional];
         payload: [cq_workload_passes::sorted_payload,];
         membership: [cq_rewrites::lazy_semijoins,];
@@ -62,7 +62,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand];
         merge: [];
         canon: [cq_rewrites::eager_distinct,];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
         membership: [];
@@ -96,7 +96,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand];
         merge: [cq_rewrites::merge_joins,];
         canon: [cq_rewrites::eager_distinct,];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
         membership: [cq_rewrites::lazy_semijoins,];
@@ -141,7 +141,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand_runs];
         merge: [];
         canon: [];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take] slice [];
         payload: [];
         membership: [];
@@ -152,7 +152,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand_runs];
         merge: [];
         canon: [cq_rewrites::eager_distinct,];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take] slice [positional];
         payload: [cq_workload_passes::sorted_payload,];
         membership: [cq_rewrites::lazy_semijoins,];
@@ -164,7 +164,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand_runs];
         merge: [];
         canon: [cq_rewrites::eager_distinct,];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
         membership: [];
@@ -198,7 +198,7 @@ macro_rules! lookup_expand_configuration {
         pipeline_configuration! { $case, golden_scenarios; planner: [lookup_expand_runs];
         merge: [cq_rewrites::merge_joins,];
         canon: [cq_rewrites::eager_distinct,];
-        intersection: [cq_rewrites::smallest_intersections,];
+        intersection: [cq_rewrites::min_driven_intersections,];
         host: [take_btree] map [];
         payload: [cq_workload_passes::sorted_payload,];
         membership: [cq_rewrites::lazy_semijoins,];

@@ -49,7 +49,7 @@
 //! Unsupported written shapes are checked explicitly by compile-fail tests:
 //!
 //! - `merge`: ordered push co-iteration is not implemented.
-//! - `probe smallest`: adjacent candidate-intersection traversal is not implemented.
+//! - `probe min_driven`: adjacent candidate-intersection traversal is not implemented.
 //!
 //! The compile-fail tests check valid source contracts and compile each shape
 //! successfully with the pull printer before requiring the push refusal.
@@ -72,7 +72,7 @@
 //! select the first nonempty arm. Two nonempty branches are required; nesting
 //! handles mixed operators. Common interface names escape; other binders stay
 //! local. Join distributes over union, and fallback is `B1 union (B2 anti_F B1)`.
-//! The complete IR records hoisting or per-row fusion, canon/witness decisions,
+//! The complete IR records decorrelation or per-row fusion, canon/witness decisions,
 //! negative references and Rust source paths with inherited Before facts.
 //!
 pub use own_push::push;

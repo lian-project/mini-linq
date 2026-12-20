@@ -1,7 +1,7 @@
 # Mac implementation: provider, maintained runs, then backend
 
 Status: this tree has MCCL/MLX shared-source construction, immutable CPU reads,
-and online flat/binary-carry snapshots for its existing packed u32/u32 provider.
+and online single-run/logarithmic snapshots for its existing packed u32/u32 provider.
 It also has an explicitly selected **GPU-built grouped RadixSplineRun**, including
 parallel spline construction, stable grouped merge, and an opt-in compiled H09
 binding using the native CPU reader. See
@@ -21,8 +21,8 @@ They are not measurements of the current direct-call compiler cutover.
 
 Start with GPU-built, CPU-readable immutable indexes and an explicitly
 host-owned append-only maintained-run provider. Preserve ordinary CQ and the
-existing Datalog round semantics. Keep both **flat compaction** and **LSM-like
-binary-carry runs** as selectable maintenance policies over the same run format.
+existing Datalog round semantics. Keep both **single-run compaction** and **LSM-like
+logarithmic runs** as selectable maintenance policies over the same run format.
 Do not make a new logical join algorithm or a GPU-resident fixpoint scheduler a
 prerequisite for those providers.
 
@@ -50,7 +50,7 @@ provider-contract refactor replaces the earlier RadixSplineRun name-specific che
 
 | Layer | Existing change |
 |---|---|
-| `languages/cq-lang-structures/src/{lib,share,stage,join_filter,repr}.rs` | Check declared `supports [retain, expand, keys]` on the selected layout, with no provider-name admission or blacklist. |
+| `languages/cq-lang-structures/src/{lib,share,vectorize,join_filter,repr}.rs` | Check declared `supports [retain, expand, keys]` on the selected layout, with no provider-name admission or blacklist. |
 | `backends/cpu/cq-sequence-pull/src/lib.rs` and Sequence catalogs | Target-owned registrations name implementations and their read/support contracts; selection and replay preserve live obligations. |
 | `extensions/rewrites/passes/src/structures.rs` and lookup advice | Provider selection records support; generic retention/expansion/filter advice consumes it. Bare retyping clears stale promises; explicit retyping can replace them. |
 | `runtime/cq-storage/src/{radix_spline_run,radix_spline,sorted_run,sequence}.rs` | Native provider, grouping, membership cache and range adapter. This is runtime work. |
@@ -107,8 +107,8 @@ use the provider's Rust bounds rather than an AdaptiveKeySet name exception.
 Selection/retyping and replay carry support with the provider. An unused default
 host fallback does not impose Hash or other read bounds on a valid native host
 path; actual dispatch proves the traits of the chosen handle. Unsupported
-target shapes fail explicitly, including retained/expanded Smallest on native
-realization and Structures staging/witness/filter decisions on the CUDA
+target shapes fail explicitly, including retained/expanded MinDriven on native
+realization and Structures vectorization/witness/filter decisions on the CUDA
 Sequence target. This is not a new GPU or LSM implementation. The approved
 provider-contract refactor and the subsequent GPU runtime are consolidated here.
 
@@ -200,10 +200,10 @@ interval. Reclamation is part of the implementation cost and acceptance gate.
 
 ### Maintenance policies
 
-1. **Flat:** stable sort of the accepted delta, merge with the existing run,
+1. **Single-run:** stable sort of the accepted delta, merge with the existing run,
    rebuild the directory, publish one run. It minimizes read amplification but
    rewrites the accumulated base on each publication.
-2. **Binary carries / LSM-like:** publish immutable sorted batches; when a level
+2. **Logarithmic method / LSM-like:** publish immutable sorted batches; when a level
    is occupied, merge chronologically adjacent older/newer runs into the next
    level. Keep at most one run per level. Initially levels represent batch-count
    rank, not an asserted row count: variable-sized batches do not have equal
@@ -267,7 +267,7 @@ batch finalization without a publication realization change.
    complete GPU work before returning. Check exact outputs against native hash
    and RadixSplineRun. Measure allocation, encoding, synchronization, payload gather,
    build, membership and expansion separately, then end-to-end.
-2. **Online flat and binary-carry owner.** Query every intermediate manifest,
+2. **Online single-run and logarithmic owner.** Query every intermediate manifest,
    especially 3/5/6/7 batches, empty/unequal batches and cross-run duplicate keys.
    Hold partially consumed cursors across append/compaction and writer disposal;
    the old snapshot must remain exact while the new one sees appended rows.
@@ -279,7 +279,7 @@ batch finalization without a publication realization change.
    delta replacement and frozen lower-stratum negation against the existing
    evaluator. Ensure each full/delta layout is maintained once per publication,
    with no hidden per-hole full rebuild.
-4. **Read-policy and cost selection.** Compare flat versus binary carries using
+4. **Read-policy and cost selection.** Compare single-run versus logarithmic maintenance using
    build-plus-probe workloads and memory high-water marks. Include all-level
    probe cost, compaction amplification, pending/retained generations, batching
    latency and CPU/GPU shared-memory contention. Do not import M5 coefficients
@@ -372,7 +372,7 @@ compiler pass, provider name exception, Datalog emission change or implicit
   implement `IndexRead`; both owned types implement `ExactMembership`. Borrowed
   cursors are Copy, exact-size and fused; probes allocate no heap storage and
   do not increment reference counts. Snapshots do not claim contiguous Range.
-- `MaintainedIndex::{new, append, snapshot}` supports `Flat` and `BinaryCarry`;
+- `MaintainedIndex::{new, append, snapshot}` supports `SingleRun` and `Logarithmic`;
   append takes an already-ingested relation and an `IndexSpec`.
   Every nonempty append advances one epoch; an empty append is a no-op.
   Binary levels count batches, not rows, and reads visit every run in source
@@ -594,7 +594,7 @@ does not eliminate that completion boundary.
 
 `supports [retain, expand, keys]` remains a read-law declaration. It must not
 acquire a hidden meaning of “GPU-buildable.” Retyping chooses a representation;
-`build_host_reads` changes retention/materialization and is not build-placement
+`materialize_base_relations` changes retention/materialization and is not build-placement
 advice. In particular it is not a lazy-preserving substitute for H09's fallback.
 The manual H09 creates residual lazy HashIndex handles after the first green
 Part; their source traversal/bucket construction still waits for first lookup.
@@ -1433,7 +1433,7 @@ in shared storage. That mask is query input—not packed index keys or payloads.
 GPU compaction retains original Orders positions, and selected invalid keys
 are rejected by GPU validation. The original CPU join-filter operator remains.
 
-Maintained appends now receive ingested relation handles. Flat/binary-carry
+Maintained appends now receive ingested relation handles. Single-run/logarithmic
 chronology, failure-atomic publication, context checks and pinned readers remain.
 Source ingestion and GPU build are separately timed in the executable example.
 

@@ -34,8 +34,8 @@ struct Checker<'a> {
     nodes: Vec<Node<'a>>,
     collectives: Vec<(String, Monoid, Vec<String>)>,
     stores: &'a BTreeMap<String, Len>,
-    /// BE-WitnessCut: device-sized parent cuts read only by their witness.
-    witness_cuts: &'a BTreeMap<String, crate::WitnessCutCapacity>,
+    /// BE-ExistsMaterializeParent: device-sized parent cuts read only by their witness.
+    exists_parent_materializations: &'a BTreeMap<String, crate::ExistsMaterializeParentCapacity>,
     partial_groups: &'a BTreeMap<String, Vec<bool>>,
     group_cursors: Vec<usize>,
     results: &'a BTreeMap<String, String>,
@@ -199,7 +199,7 @@ pub(crate) fn check_grading_in<R>(
         nodes: Vec::new(),
         collectives: Vec::new(),
         stores: &analysis.stores,
-        witness_cuts: &analysis.witness_cut_publications,
+        exists_parent_materializations: &analysis.exists_materialize_parent_publications,
         partial_groups: &analysis.partial_groups,
         group_cursors: vec![0; program.sequence.definitions.len()],
         results: &analysis.results,
@@ -560,7 +560,9 @@ impl<'a> Checker<'a> {
         if separated_store
             && transfer_producer != Some(0)
             && matches!(self.stores.get(&self.name(owner)), Some(Len::Unknown(None)))
-            && !self.witness_cuts.contains_key(&self.name(owner))
+            && !self
+                .exists_parent_materializations
+                .contains_key(&self.name(owner))
         {
             return Err(self.error(
                 owner,

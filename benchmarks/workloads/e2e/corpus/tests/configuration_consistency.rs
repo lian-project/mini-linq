@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 // Numeric order is the nine-axis contract in matrix.rs, not macro-arm order.
 const AXES: [&[&str]; 9] = [
     &[
-        "written_atom_at_a_time",
-        "written_variable_at_a_time",
+        "source_order_atom_at_a_time",
+        "source_order_variable_at_a_time",
         "hypergraph",
         "prefix_connected_atom_at_a_time",
         "prefix_connected_variable_at_a_time",
@@ -30,8 +30,8 @@ const AXES: [&[&str]; 9] = [
 ];
 
 const PLANNERS: [&str; 11] = [
-    "written, atom_at_a_time",
-    "written, variable_at_a_time",
+    "source_order, atom_at_a_time",
+    "source_order, variable_at_a_time",
     "hypergraph",
     "prefix connected, atom_at_a_time",
     "prefix connected, variable_at_a_time",
@@ -99,7 +99,7 @@ fn expected_expansion(row: [usize; 9]) -> String {
     let planner = PLANNERS[row[0]];
     let merge = ["", "cq_rewrites::merge_joins,"][row[1]];
     let canon = ["", "cq_rewrites::eager_distinct,"][row[2]];
-    let intersection = ["", "cq_rewrites::smallest_intersections,"][row[3]];
+    let intersection = ["", "cq_rewrites::min_driven_intersections,"][row[3]];
     let host = ["[take] slice", "[take_hash] map", "[take_btree] map"][row[4]];
     let payload = ["", "cq_workload_passes::sorted_payload,"][row[5]];
     let membership = ["", "cq_rewrites::lazy_semijoins,"][row[6]];

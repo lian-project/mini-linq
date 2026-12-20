@@ -968,7 +968,7 @@ impl CountedStore {
     pub fn new(meta: Buffer<u32>, capacity: usize, providers: Vec<PublishedRange>) -> Self {
         Self { meta: Some(meta), rows: None, capacity, providers }
     }
-    /// A single-reader witness cut owns the flat bag, not a sorted provider.
+    /// A single-reader witness parent materialization owns the flat bag, not a sorted provider.
     pub fn witness(meta: Buffer<u32>, rows: Buffer<i64>, capacity: usize) -> Self {
         Self { meta: Some(meta), rows: Some(rows), capacity, providers: Vec::new() }
     }
@@ -989,7 +989,7 @@ impl CountedStore {
 
 /// Device state of a parked hole that a replay at its epoch cut resumes from
 /// instead of re-running the hole: the counted stores and the final
-/// dispatch's root selection. Inputs are the same snapshots (the cut validates
+/// dispatch's compacted roots. Inputs are the same snapshots (the cut validates
 /// before any publication), so retained state is still exact.
 pub struct Resume {
     pub stores: Vec<Option<CountedStore>>,

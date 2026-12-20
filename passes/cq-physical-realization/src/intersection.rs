@@ -60,7 +60,7 @@ impl Printer<'_> {
         }) {
             return error(
                 &first.name,
-                "native smallest candidate selection does not support retained or segmented candidate cursors",
+                "native min-driven candidate selection does not support retained or segmented candidate cursors",
             );
         }
         for definition in definitions {

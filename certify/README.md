@@ -30,7 +30,7 @@ The scripts call `opam exec --switch=mini-linq`.
 | `theories/Certify.v` | the instances `cq_answers` and `ra_answers` and their soundness theorems |
 | `theories/NF.v` | normal forms: unions of conjunctive views with opaque Rust and negation; join/semijoin lemmas |
 | `theories/Symbolic.v` | `sym_plan`: RA′ to normal form, `sym_plan_sound` |
-| `theories/Written.v` | W = `written`: CQ_NF to written-order RA′, `written_sound` |
+| `theories/SourceOrder.v` | W = `source_order`: CQ_NF to written-order RA′, `source_order_sound` |
 | `theories/Validate.v` | `validate` / `validate_reason` (normalisation, checked homomorphisms, mutual containment), `validate_sound` |
 | `theories/Concrete.v` | payload equality and `ra_validate` for the concrete host, `ra_validate_sound` |
 | `theories/Domain.v` | code domains: the codec and its trusted laws (as premises), the A-Domain pass `adom` on CQ_NF, `adom_sound` (section "Strings and code domains") |
@@ -171,8 +171,8 @@ the reason on stderr) or 2 (usage or malformed input). It runs the extracted
 
 ### Theorems (all closed; `check.sh`: `33 of 33 results closed`)
 
-* `Written.written_sound`: for every host satisfying free-variable
-  preservation (`FreeVariablePreservation H`), if `written p = Some w`, then
+* `SourceOrder.source_order_sound`: for every host satisfying free-variable
+  preservation (`FreeVariablePreservation H`), if `source_order p = Some w`, then
   for every database with `db_wf (CQ.decls p) db = true`, every `params` and
   `t`: `RA.answers_den H db w params t <-> CQ.answers_den H db p params t`.
   W is the written-order translation: unit, then per item a rename plus
@@ -185,7 +185,7 @@ the reason on stderr) or 2 (usage or malformed input). It runs the extracted
   a literal (`select #k = lit`), a closed operand
   (`select #k == closed`) or a repeated variable (`select #k = x`). The
   plan is `anti[keys] P, select (rename R m) eqs cs`.
-  `Written.neg_rows` proves that this select's rows agree with ρ on the keys
+  `SourceOrder.neg_rows` proves that this select's rows agree with ρ on the keys
   exactly when a tuple matches the negated atom.
 * `Symbolic.sym_plan_sound`: if `sym_plan p = Some N`, the RA′ output
   relation and `nf_den N` contain the same rows up to `req` (same `lookup`),
@@ -200,8 +200,8 @@ the reason on stderr) or 2 (usage or malformed input). It runs the extracted
 
 Supporting results: `NF.join_disj_sound/complete`,
 `NF.semi_disj_sound/complete`, `Symbolic.sym_op_sound`,
-`Written.item_den_req` (CQ meaning respects `req`), `Written.item_ok_all`,
-`Written.neg_rows`, `Validate.check_hom_sound`,
+`SourceOrder.item_den_req` (CQ meaning respects `req`), `SourceOrder.item_ok_all`,
+`SourceOrder.neg_rows`, `Validate.check_hom_sound`,
 `Validate.core_from_sound` / `Validate.prep_sound` (folding preserves the
 meaning of a disjunct), `Validate.nf_equiv_sound`.
 
@@ -277,7 +277,7 @@ The recorded findings 1–4 below are kept as they are:
 **Leave the trusted base** for every accepted plan:
 * the planners (Plan-Prefix and the 11 `cq_planners` variants);
 * cq-order, cq-reduce, cq-relational-lowering and the cq-ra-rewrites output
-  (hypergraph, transfer, lookup_expand);
+  (hypergraph, predicate_transfer, lookup_expand);
 * VO;
 * the Rust `ra::check_rewrite` / `cq_planners::check`, which remain a
   diagnostic.
@@ -297,19 +297,19 @@ count as incomplete, never as an accept.
 
 | Export | Plans | Accepted | Rejected | Timeout | Out of fragment |
 |---|---|---|---|---|---|
-| corpus + cases + 200 seeds | 3660 | 3660 (100%) | 0 | 0 | 19 sources (aggregation); 20 planner refusals (VO-Order I3: 5 each for written_atom_at_a_time, written_variable_at_a_time, hypergraph, lookup_expand) |
+| corpus + cases + 200 seeds | 3660 | 3660 (100%) | 0 | 0 | 19 sources (aggregation); 20 planner refusals (VO-Order I3: 5 each for source_order_atom_at_a_time, source_order_variable_at_a_time, hypergraph, lookup_expand) |
 
 Per planner, 200 seeds (no rejections, timeouts or malformed inputs):
 
 | Planner | Accepted | Out of fragment |
 |---|---|---|
 | prefix | 246 | 19 |
-| written_atom_at_a_time | 241 | 24 |
-| written_variable_at_a_time | 241 | 24 |
+| source_order_atom_at_a_time | 241 | 24 |
+| source_order_variable_at_a_time | 241 | 24 |
 | hypergraph | 241 | 24 |
 | hypergraph.lowered | 241 | 19 |
-| transfer | 246 | 19 |
-| transfer.lowered | 246 | 19 |
+| predicate_transfer | 246 | 19 |
+| predicate_transfer.lowered | 246 | 19 |
 | lookup_expand | 241 | 24 |
 | lookup_expand.lowered | 241 | 19 |
 | prefix_connected_atom_at_a_time | 246 | 19 |
@@ -333,7 +333,7 @@ Earlier versions, fixed:
     on them and projects.
   * The normal forms differed by a read versus an unread column. Without the
     declared arity they could not be identified.
-  * W now emits the lowering's encoding; see `written_sound` above.
+  * W now emits the lowering's encoding; see `source_order_sound` above.
 * **Self-join products under the full reducer (fuzz-37, 47, 49, 141, 155;
   hypergraph and hypergraph.lowered).**
   * The semijoin cascade copied up to 5 product occurrences of one relation
@@ -452,10 +452,10 @@ them). A warm run takes 2–10 s per pipeline.
 | Pipeline | Accept | Reject | Out of fragment | Observation failure | Timeout | Malformed |
 |---|---|---|---|---|---|---|
 | default | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(written, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(written, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(source_order, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(source_order, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(hypergraph)` | 56 | 0 | 2 | 0 | 0 | 0 |
-| `order(transfer)` | 56 | 0 | 2 | 0 | 0 | 0 |
+| `order(predicate_transfer)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(lookup_expand)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(prefix connected, atom_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
 | `order(prefix connected, variable_at_a_time)` | 56 | 0 | 2 | 0 | 0 | 0 |
@@ -1174,7 +1174,7 @@ grammar is still LR(1) with no conflicts, and MenhirLib checks it as before.
 
 Lexer additions:
 * The Physical/IX keywords `physical indexes stream pipe canon exists probe
-  merge semi point range first smallest eager lazy any all fused consumer
+  merge semi point range first min_driven eager lazy any all fused consumer
   canonical dedup` have their own tokens and are still names everywhere.
   The exception is where syn peeks the keyword before an identifier: the
   first definition cannot be named `consumer`, the returned result cannot be
@@ -1222,19 +1222,19 @@ does not emit:
 
 | `pipeline { .. }` | accept (exact / normal forms) | reject | out of fragment | observation failure |
 |---|---|---|---|---|
-| `plan = order(written, variable_at_a_time); physical = [eager_distinct, smallest_intersections]` | 59 (51 / 8) | 0 | 2 | 0 |
+| `plan = order(source_order, variable_at_a_time); physical = [eager_distinct, min_driven_intersections]` | 59 (51 / 8) | 0 | 2 | 0 |
 | `physical = [eager_distinct, lazy_semijoins, merge_joins]` | 59 (59 / 0) | 0 | 2 | 0 |
-| `physical = [build_host_reads]` | 59 (59 / 0) | 0 | 2 | 0 |
+| `physical = [materialize_base_relations]` | 59 (59 / 0) | 0 | 2 | 0 |
 
-* `smallest_intersections` moves independent definitions ahead of a
-  smallest chain (ir_physical.tex:265; `check_rewrite` lets definitions
+* `min_driven_intersections` moves independent definitions ahead of a
+  min-driven chain (ir_physical.tex:265; `check_rewrite` lets definitions
   commute in dependency order, lib.rs:1573). The erasure is then not
   syntactically IX's RA′ program. The eight such queues (`barbell`, `cycle-4`,
   `loomis-whitney-4`, `retail_d72_inner`, `retail_h05`, `retail_h09`, `spade`,
   `triangle`) are accepted by normal forms.
-* `retain_streams` and `hoist` need explicit result names and fail to compile
+* `materialize_streams` and `hoist` need explicit result names and fail to compile
   without them, so they are not covered.
-* Operators covered by these runs: `probe first|smallest`, `merge`,
+* Operators covered by these runs: `probe first|min_driven`, `merge`,
   `anti eager|lazy`, `range select`, `union [fused]`, `let canon`,
   `let rename`.
 
@@ -1272,7 +1272,7 @@ changed from `pipe` to `let canon`. Neither changes the meaning.
 
 **Still not certified:** what the erasure drops: modes, `canon`/`dedup`
 placement, `any`/`all` witnesses, `fused` prefixes, `lazy`/`eager` and
-`first`/`smallest` choices. These are execution obligations that Structures,
+`first`/`min_driven` choices. These are execution obligations that Structures,
 Sequence and the printer realise; they are not certified.
 
 ### Findings
@@ -1290,7 +1290,7 @@ Sequence and the printer realise; they are not certified.
    host-once captures between the declarations and the facts (lib.rs:85-86,
    125). The reader follows syn.
 3. **Choices are not tied to operators in syn.** The tex grammar writes
-   `probe [first|smallest]`, `merge [K]` and `semi [eager|lazy]`.
+   `probe [first|min_driven]`, `merge [K]` and `semi [eager|lazy]`.
    `Keyed::parse` (lib.rs:342-377) accepts any of the four choices on any
    keyed operator, anti included. The crate doc grammar (lib.rs:9-18) still
    lists `Mode ::= "pipe" | "let"`, without `exists`, and omits `anti`,
@@ -1305,7 +1305,7 @@ Sequence and the printer realise; they are not certified.
    pipeline lists therefore share and delete each other's sources. One run
    here got 600+ observation failures this way. It also got one mixed queue:
    `surface_self_join`'s `relational_plan` came from the default pipeline
-   and its IX from `order(written, atom_at_a_time)`. That queue was still accepted,
+   and its IX from `order(source_order, atom_at_a_time)`. That queue was still accepted,
    correctly, by normal forms, since both plans are valid for the CQ. A
    mixed pair can never be accepted wrongly, but the reported verdicts are
    then not about one compile. Do not run two catalog certifications at once.
@@ -1540,7 +1540,7 @@ A failure to observe `grade` affects only the sequence column.
   `base_check_sound`: the two programs have the same answers and the same
   `consumer canonical`. Only one part of Structures is read, the canonical
   references `r canon = rows | host | [K]` that BE-CanonUnique needs. Provider
-  declarations, reads, `stage` and `output_consumer` carry no meaning here.
+  declarations, reads, `vectorize` and `output_consumer` carry no meaning here.
 * **Sequence** (`Sequence.v`). A term denotes the streams a realization may
   produce: lists of rows, as the relation `run t l`. Its support is the
   front-end set, and its multiplicity is what duplicate-freeness (D1) is
@@ -1827,10 +1827,10 @@ before dead columns, with the same payloads.
 | `--all`, each of the 12 planner variants | 56 / 0 / 2 | 56 / 0 / 2 | 56 / 0 / 2 | 0 |
 | `--tpch`, authored pipeline, all kernel configurations (320) | 191 / 0 / 129 | 166 / 25 / 129 | 191 / 0 / 129 | 0 |
 | `--tpch`, module `default` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `--tpch` (module `default`), `order(written, atom_at_a_time)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `order(written, variable_at_a_time)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
+| `--tpch` (module `default`), `order(source_order, atom_at_a_time)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
+| `order(source_order, variable_at_a_time)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |
 | `order(hypergraph)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
-| `order(transfer)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
+| `order(predicate_transfer)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
 | `order(lookup_expand)` | 16 / 0 / 13 | 16 / 0 / 13 | 16 / 0 / 13 | 0 |
 | `order(prefix connected, atom_at_a_time)` | 16 / 0 / 13 | 14 / 2 / 13 | 16 / 0 / 13 | 0 |
 | `order(prefix connected, variable_at_a_time)` | 16 / 0 / 13 | 15 / 1 / 13 | 16 / 0 / 13 | 0 |

@@ -18,8 +18,8 @@ fn every_planner_runs_through_the_named_facade() {
             assert_eq!(answer, expected);
         }};
     }
-    verify!(written, atom_at_a_time);
-    verify!(written, variable_at_a_time);
+    verify!(source_order, atom_at_a_time);
+    verify!(source_order, variable_at_a_time);
     verify!(hypergraph);
     verify!(lookup_expand);
     verify!(prefix connected, atom_at_a_time);

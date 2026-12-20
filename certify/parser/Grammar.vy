@@ -37,7 +37,7 @@ From MiniLinqParser Require Import Raw.
 %token SELECT GUARD BIND SCOPE UNION BLOCK FREE INTERFACE FALLBACK OVER DOMAIN ANTI OUTPUT
 %token BETWEEN AND OR
 %token PHYSICAL INDEXES RETURN CONST STREAM PIPE_KW CANON EXISTS PROBE MERGE SEMI_KW POINT RANGE
-%token FIRST SMALLEST EAGER LAZY ANY ALL FUSED CONSUMER CANONICAL DEDUP DECLARED_EVIDENCE GROUP BY
+%token FIRST MIN_DRIVEN EAGER LAZY ANY ALL FUSED CONSUMER CANONICAL DEDUP DECLARED_EVIDENCE GROUP BY
 
 %start<rplan> ra_text
 %start<rquery> cq_text
@@ -291,7 +291,7 @@ keyed:
 choice:
 |          { None }
 | FIRST    { Some Physical.First }
-| SMALLEST { Some Physical.Smallest }
+| MIN_DRIVEN { Some Physical.MinDriven }
 | EAGER    { Some Physical.Eager }
 | LAZY     { Some Physical.Lazy }
 
@@ -599,7 +599,7 @@ ty_tok:
 | DOMAIN { tt } | ANTI { tt } | OUTPUT { tt } | BETWEEN { tt } | AND { tt } | OR { tt }
 | PHYSICAL { tt } | INDEXES { tt } | RETURN { tt } | CONST { tt } | STREAM { tt }
 | PIPE_KW { tt } | CANON { tt } | EXISTS { tt } | PROBE { tt } | MERGE { tt } | SEMI_KW { tt }
-| POINT { tt } | RANGE { tt } | FIRST { tt } | SMALLEST { tt } | EAGER { tt } | LAZY { tt }
+| POINT { tt } | RANGE { tt } | FIRST { tt } | MIN_DRIVEN { tt } | EAGER { tt } | LAZY { tt }
 | ANY { tt } | ALL { tt } | FUSED { tt } | CONSUMER { tt } | CANONICAL { tt } | DEDUP { tt }
 | DECLARED_EVIDENCE { tt } | GROUP { tt } | BY { tt }
 
@@ -622,7 +622,7 @@ name_base:
 | PHYSICAL { "physical"%string } | INDEXES { "indexes"%string } | STREAM { "stream"%string }
 | PIPE_KW { "pipe"%string } | EXISTS { "exists"%string } | PROBE { "probe"%string }
 | MERGE { "merge"%string } | SEMI_KW { "semi"%string } | POINT { "point"%string }
-| RANGE { "range"%string } | FIRST { "first"%string } | SMALLEST { "smallest"%string }
+| RANGE { "range"%string } | FIRST { "first"%string } | MIN_DRIVEN { "min_driven"%string }
 | EAGER { "eager"%string } | LAZY { "lazy"%string } | CANONICAL { "canonical"%string }
 | GROUP { "group"%string } | BY { "by"%string }
 

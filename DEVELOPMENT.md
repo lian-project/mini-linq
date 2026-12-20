@@ -170,7 +170,7 @@ CPU-exclusive confirmation after taking the GPU lock.
 
 Heavy external builds disable incremental compilation. Workloads use visible typed cases and
 pairwise pipeline coverage per classic/retail family, plus a joining triangle
-kernel's full 2,400 supported configurations. Push excludes merge/smallest;
+kernel's full 2,400 supported configurations. Push excludes merge/min-driven;
 native leading merge reads require ordered hosts. Named kernel targets split
 compilation by planner; their profiles omit debug data. UI fixtures cover
 unsupported choices and malformed retained layouts. Workload oracle commands

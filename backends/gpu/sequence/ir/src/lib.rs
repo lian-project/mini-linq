@@ -12,7 +12,7 @@
 //! initial capacity hint (zero on first use), never a bound; full counter and
 //! BE-Abort checks and overflow replay precede publication. It is
 //! arena-terminal only. `roots spread` records the root partition policy of
-//! every fold-free dispatch (GPU-RootSpread): root tiles are sized at launch
+//! every fold-free dispatch (GPU-DynamicRootTiles): root tiles are sized at launch
 //! to fill the machine's resident blocks, never larger than the declared tile.
 //!
 //! [`refine`] derives the launch, binding, publication and realization
@@ -52,15 +52,15 @@ mod kw {
     syn::custom_keyword!(spread);
 }
 
-/// Root partition policy of the program's dispatches (GPU-RootSpread).
+/// Root partition policy of the program's dispatches (GPU-DynamicRootTiles).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Roots {
     /// The declared distributed tile, or one part covering the source.
     #[default]
-    Declared,
+    DeclaredPartition,
     /// Root tiles sized at launch from the resident block count, at most the
     /// declared tile (one block of rows when undeclared). Fold-free dispatches only.
-    Spread,
+    DynamicTiles,
 }
 
 /// Authored GPU refinement advice. Neither statement changes the answer.
@@ -85,7 +85,7 @@ impl Program {
             input.parse::<kw::roots>()?;
             input.parse::<kw::spread>()?;
             input.parse::<Token![;]>()?;
-            program.roots = Roots::Spread;
+            program.roots = Roots::DynamicTiles;
         }
         if !input.is_empty() {
             return Err(input.error("expected `output reserve_previous;` then `roots spread;`"));
@@ -121,7 +121,7 @@ impl syn::parse::Parse for Program {
 impl ToTokens for Program {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let output = self.previous.then(|| quote!(output reserve_previous;));
-        let roots = (self.roots == Roots::Spread).then(|| quote!(roots spread;));
+        let roots = (self.roots == Roots::DynamicTiles).then(|| quote!(roots spread;));
         tokens.extend(quote!(gpu { #output #roots }));
     }
 }

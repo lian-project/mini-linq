@@ -25,7 +25,7 @@ fn candidates(steps: &[Step]) -> bool {
     })
 }
 /// A resolved, authored schedule may still violate binding dependencies;
-/// like drainage, selection is defined only on established binding facts.
+/// like eager predicate placement, selection is defined only on established binding facts.
 /// The VO checker independently rejects that unchanged invalid schedule.
 pub(super) fn finish(cq: &cq::Program, plan: &mut vo::Program) {
     if candidates(&plan.valuation.steps) {

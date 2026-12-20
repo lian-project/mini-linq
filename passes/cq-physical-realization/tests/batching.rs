@@ -32,7 +32,7 @@ fn only_atom_at_a_time_total_scans_use_lookahead() {
         ))
         .unwrap();
         let structures = cq_structure_selection::compile(&physical).unwrap();
-        let structures = cq_staging::compile(&physical, &structures).unwrap();
+        let structures = cq_vectorize::compile(&physical, &structures).unwrap();
         let expression = source_tokens(&physical, &structures).unwrap();
         let printed = expression.to_token_stream().to_string();
         assert!(printed.contains("IndexRead :: probe"));
@@ -59,8 +59,9 @@ fn recorded_scan_selections_use_chunk_masks_before_rust() {
         .to_token_stream()
         .to_string();
     assert!(!scalar.contains("for_chunks"));
-    let staged = cq_staging::compile_with(&physical, &selected, quote::quote!(batch(64))).unwrap();
-    let printed = source_tokens(&physical, &staged)
+    let vectorized =
+        cq_vectorize::compile_with(&physical, &selected, quote::quote!(batch(64))).unwrap();
+    let printed = source_tokens(&physical, &vectorized)
         .unwrap()
         .to_token_stream()
         .to_string();

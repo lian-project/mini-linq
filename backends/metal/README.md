@@ -407,7 +407,7 @@ Select it through the existing checked Structures advice mechanism:
 pipeline {
     structures = [
         cq_rewrites::radix_spline_runs,
-        cq_rewrites::retain_lookups,
+        cq_rewrites::carry_lookup_cursors,
     ];
 }
 ```
@@ -415,7 +415,7 @@ pipeline {
 [`radix_spline_runs`](../../extensions/rewrites/passes/src/structures.rs) selects eligible
 explicit one-level `hash_index` payload builds with one stored key column;
 Rust checks the selected provider's `OrderKey` requirements. Host fallbacks,
-membership-only providers, multi-level tries and smallest-intersection candidates
+membership-only providers, multi-level tries and min-driven intersection candidates
 remain unchanged. The advice records row/column payload layout explicitly.
 Default hash selection is unchanged. `sorted_runs` still selects the distinct
 binary/rank provider; it is not an alias for RadixSplineRun.
@@ -423,9 +423,9 @@ binary/rank provider; it is not an alias for RadixSplineRun.
 Processing is a separate checked decision:
 
 - `radix_spline_runs` alone uses immediate exact lookup/expansion.
-- Add `retain_lookups` to carry an exact range from an eligible eager semijoin
+- Add `carry_lookup_cursors` to carry an exact range from an eligible eager semijoin
   to its later matching probe without repeating the directory search.
-- Optionally add `expand_lookups(32)` for segmented traversal of length-known
+- Optionally add `vectorize_expansions(32)` for segmented traversal of length-known
   ranges. Compatibility is established, **not a universal speedup**.
 - The [base provider catalog](../../languages/cq-lang-structures/src/provider/base.rs)
   declares exact/range/membership reads and retain/expand/keys support for
@@ -563,7 +563,7 @@ retain the evidence.
 Why the extra pair is necessary: ordinary H09 Structures have zero Built entries,
 five keyed HashIndex host reads, and no retained witnesses. Ordinary radix advice
 does not rewrite host fallbacks, so its H09 timing is a control, not a RadixSplineRun
-measurement. Both `built_*` variants first apply `build_host_reads`; their Physical
+measurement. Both `built_*` variants first apply `materialize_base_relations`; their Physical
 IR is equal, and a regression test requires an actual RadixSplineRun in `built_radix`.
 Composite keys remain hashed in both.
 
@@ -720,7 +720,7 @@ and [diagnosis/provenance](index-bench/results/predicate-transfer-m3max-2026-10-
 cover 50 configurations checked exactly at SF0.1 and SF1. The following CPU
 times are SF1 medians of five plain executions, with construction included:
 
-| Predicate-form kernel | Default (ms) | CQ Transfer (ms) | Transfer + checked absorption, diagnostic only (ms) |
+| Predicate-form kernel | Default (ms) | CQ PredicateTransfer (ms) | PredicateTransfer + checked absorption, diagnostic only (ms) |
 |---|---:|---:|---:|
 | H05 | 27.926 | 35.001 | 27.408 |
 | H07-block | 26.565 | 45.071 | 25.408 |
@@ -728,12 +728,12 @@ times are SF1 medians of five plain executions, with construction included:
 | H08 | 22.271 | 27.446 | 22.270 |
 
 The historical temporary absorption configuration applied the then-existing
-checked `simplify_reductions` (then in `cq_elaborate`, now
-`cq_ra_rewrites::simplify_reductions`) after Transfer and verified CQ
-correspondence. Production Transfer did not take that path in the measured
+checked `eliminate_redundant_semijoins` (then in `cq_elaborate`, now
+`cq_ra_rewrites::eliminate_redundant_semijoins`) after PredicateTransfer and verified CQ
+correspondence. Production PredicateTransfer did not take that path in the measured
 snapshot. The ablation removed backward support versions, restored useful scan
 filters, and avoided retaining their fact intermediates. No compiler fix was
-applied in that investigation; this is not a statement about current Transfer.
+applied in that investigation; this is not a statement about current PredicateTransfer.
 Some absorbed plans still construct the same scan/build/key filter twice for
 different covering operators; those costs remain visible.
 
@@ -748,7 +748,7 @@ bitmap-word row enumeration; both preserved occurrence counts and ID checksums.
 That comparison excludes output-mask construction and is not a shipped speedup.
 
 These results diagnose this implementation, not unavoidable YA/PT overhead.
-The measured CQ Transfer is distinct from the paper's vectorized Bloom pipeline
+The measured CQ PredicateTransfer is distinct from the paper's vectorized Bloom pipeline
 and from this repository's Sequence lookup-first family. The
 [RPT implementation](https://arxiv.org/html/2502.15181v1#S4.SS3) explicitly prunes
 unnecessary transfer work; [RPT+](https://people.iiis.tsinghua.edu.cn/~huanchen/publications/rpt+-vldb26.pdf)

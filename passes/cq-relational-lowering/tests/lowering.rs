@@ -71,11 +71,11 @@ fn atom_at_a_time(source: &cq::Program) -> valuation::Program {
             _ => unreachable!("normal form"),
         });
     let mut program = vo(source, quote!(#(#steps)*));
-    cq_order::drain_ready_checks(source, &mut program).unwrap();
+    cq_order::place_predicates_eagerly(source, &mut program).unwrap();
     valuation::contract::check(source, &program).unwrap();
     program
 }
-/// The Written/AtomAtATime order with its recorded O-Restrict restrictions.
+/// The SourceOrder/AtomAtATime order with its recorded O-Restrict restrictions.
 fn restricted(source: &cq::Program) -> valuation::Program {
     cq_order::compile(source, &cq_order::Options::default()).unwrap()
 }
@@ -620,7 +620,7 @@ fn shared_scenarios_and_mutated_output_correspondence() {
 }
 
 #[test]
-fn written_reference_filters_literal_columns_before_dependent_expressions() {
+fn source_order_reference_filters_literal_columns_before_dependent_expressions() {
     // The literal belongs to the occurrence: a mismatching row never reaches
     // the dependent binding, in either the written or optimized plan.
     let surface = cq(quote! {
@@ -1212,13 +1212,13 @@ fn raw_negation_names_match_reference_semantics() {
                 let written = cq_order::compile(
                     &normal,
                     &cq_order::Options {
-                        heuristic: cq_order::Heuristic::Written,
+                        heuristic: cq_order::Heuristic::SourceOrder,
                         split: cq_order::Split::AtomAtATime,
                     },
                 )
                 .unwrap();
                 let target = compile(&normal, &written).unwrap();
-                let reference_vo = cq_order::compile_written(&normal).unwrap();
+                let reference_vo = cq_order::compile_source_order(&normal).unwrap();
                 let reference = lowered(&normal, &reference_vo).unwrap();
                 check(&normal, &reference_vo, &reference).unwrap();
                 for seed in 0..32 {

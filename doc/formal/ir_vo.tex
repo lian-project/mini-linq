@@ -18,7 +18,7 @@ Step ::= R@path(x, _, ...) [Access]; | !R(Arg, ...); | x = y; | where Constraint
        | restrict R@path [ordered Field] where Constraint;
        | block @path(columns) Placement { Step* } (| { Step* })+;
        | block @path(columns) Placement { Step* } (else { Step* })+;
-Placement ::= hoisted | correlated
+Placement ::= decorrelated | correlated
 Access ::= access [KeyIndices] Field [summary Field] [ResidualSources]
            (membership | payload) [new_recursive_layout_without_evidence]
 Field ::= ColumnIndex identity [Bound, ...]
@@ -40,13 +40,13 @@ Delta and permutation use original Datalog body identities, not positions
 renumbered by CQ normalization. Shared demand is checked input only in step 1,
 not a ranking or index-reuse claim. The executable VO contract independently
 checks I1--I3 (VO-Order, Section~\ref{sec:planning-order}) in every scope;
-Written and authored schedules are not exempt. CQ occurrence-coverage proof
+SourceOrder and authored schedules are not exempt. CQ occurrence-coverage proof
 references used by correspondence checks are not executable VOs.
 A read at position $k$ is membership-only exactly when
 $\mathsf{intro}(k)=\emptyset$, where $\mathsf{intro}(k)$ is the set of
 retained variables not supplied before that step. Membership is a property of
 the recorded columns and prefix, not a suffix or a history of motion.
-Drainage neither annotates moved reads nor reclassifies a following stationary
+Eager predicate placement neither annotates moved reads nor reclassifies a following stationary
 read. An empty projected read before a later introduction of the same
 occurrence is redundant and forbidden.
 
@@ -129,7 +129,7 @@ lexically free value names, and $\mathsf{opaque}(c)$ is its lexical opacity flag
 For a block $c$, $\mathsf{needsDomain}(c)$ holds when some arm fails to
 generate a free column from its atoms or has a negation using a free column.
 $D_c$ is $F_c\setminus P_0$ for a Rust-free, domain-taking block with a
-hoisted read, and is empty otherwise; it is empty for positive atoms too.
+decorrelated read, and is empty otherwise; it is empty for positive atoms too.
 The function $\mathsf{arm}(t,i,j)$ pairs source arm $j$ of block $c_i$
 with scheduled arm $j$ of $s_i$, using context $F_{c_i}$, the indicated seed,
 and parent path $(\pi(c_i),j)$.
@@ -138,7 +138,7 @@ and the reduction graph need not be acyclic.
 Restrictions filter their occurrence's own relation:
 $\sigma_P(R)\bowtie p=\sigma_P(R\bowtie p)$ when $\vars(P)\subseteq\vars(R)$.
 Let $B$ be the visible bindings and $P\subseteq B$ the columns provided by
-the scope's finite seed or preceding steps. A hoisted arm without a finite
+the scope's finite seed or preceding steps. A decorrelated arm without a finite
 domain starts with $P=\emptyset$, even when its free columns are visible in $B$.
 Every step extends $P$ by its provided columns.
 \[
@@ -195,7 +195,7 @@ Every step extends $P$ by its provided columns.
  D_c\subseteq P_i\land
  (c\in C_b\Rightarrow
    \neg\mathsf{Rust}(c)\land
-   \forall j\in I_b.\ c_j=c\Rightarrow s_j.placement=\mathsf{hoisted})\\
+   \forall j\in I_b.\ c_j=c\Rightarrow s_j.placement=\mathsf{decorrelated})\\
  \forall i\in I_d.\
  s_i.target.relation=\mathsf{relation}(s_i.target.clause)\land
  s_i.support.relation=\mathsf{relation}(s_i.support.clause)\land
@@ -219,8 +219,8 @@ Every step extends $P$ by its provided columns.
  s_i.kind=t.cq.body_{c_i}.kind\land
  |s_i.arms|=|t.cq.body_{c_i}.arms|\\
  \forall i\in I_b.\
- s_i.placement\in\{\mathsf{hoisted},\mathsf{correlated}\}\land
- (s_i.placement=\mathsf{hoisted}\Rightarrow\neg\mathsf{Rust}(c_i))
+ s_i.placement\in\{\mathsf{decorrelated},\mathsf{correlated}\}\land
+ (s_i.placement=\mathsf{decorrelated}\Rightarrow\neg\mathsf{Rust}(c_i))
  \land D_{c_i}\subseteq P_i\\
  \forall i\in I_b.\
  (s_i.placement=\mathsf{correlated}\Rightarrow F_{c_i}\subseteq B_i)
@@ -237,7 +237,7 @@ Every step extends $P$ by its provided columns.
  \mathsf{arm}(t,i,j).P_0=
  \begin{cases}
  F_{c_i}&s_i.placement=\mathsf{correlated}\lor\mathsf{needsDomain}(c_i)\\
- \emptyset&s_i.placement=\mathsf{hoisted}\land\neg\mathsf{needsDomain}(c_i)
+ \emptyset&s_i.placement=\mathsf{decorrelated}\land\neg\mathsf{needsDomain}(c_i)
  \end{cases}}
  {\mathsf{VOBlocks}(t,A)}
 
@@ -260,9 +260,9 @@ Every step extends $P$ by its provided columns.
 \Rule{WF-VO-Rust}{\mathsf{VORustSteps}(t,A)}
  {\mathsf{RustSchedule}(t)\Downarrow\ok}
 
-\Rule{WF-BlockPlacement}{b.placement\in\{\mathsf{hoisted},\mathsf{correlated}\}\\
- b.placement=\mathsf{hoisted}\Longrightarrow\neg\mathsf{Rust}(b)\\
- b.placement=\mathsf{hoisted}\land\mathsf{needsDomain}(b)\Longrightarrow F_b\subseteq P
+\Rule{WF-BlockPlacement}{b.placement\in\{\mathsf{decorrelated},\mathsf{correlated}\}\\
+ b.placement=\mathsf{decorrelated}\Longrightarrow\neg\mathsf{Rust}(b)\\
+ b.placement=\mathsf{decorrelated}\land\mathsf{needsDomain}(b)\Longrightarrow F_b\subseteq P
   \text{ at }b\text{ and at every reduction naming }b\\
  b.placement=\mathsf{correlated}\Longrightarrow F_b\subseteq B\\
  \forall i,j\in I_b.\ c_i=c_j\Rightarrow s_i.placement=s_j.placement\\
@@ -334,7 +334,7 @@ checked. Motion does not depend on Rust syntax or host type classification.
 \paragraph{Recorded decisions.} Clause order, split granularity (AtomAtATime: one full
 subatom per atom; VariableAtATime: at most one new variable per subatom), semijoin
 reductions, occurrence restrictions (where each relational predicate runs),
-and block placement (hoisted
+and block placement (decorrelated
 derived relation or per-row arms).
 The externally supplied CQ input's checked \code{declared_evidence} document
 and explicit relation/column correspondence are the sole row-count/key input

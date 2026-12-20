@@ -940,9 +940,9 @@ cq_lang_vo::Column::Variable	{"variant":{"discriminant":null,"kind":{"tuple":["c
 cq_lang_vo::Column::Variable::0	{"struct_field":{"resolved_path":{"args":null,"id":"proc_macro2::Ident","path":"syn::Ident"}}}
 cq_lang_vo::CommaList	{"use":{"id":"cq_syntax::CommaList","is_glob":false,"name":"CommaList","source":"cq_syntax::CommaList"}}
 cq_lang_vo::Occurrence	{"use":{"id":"cq_syntax::occurrence::Occurrence","is_glob":false,"name":"Occurrence","source":"cq_syntax::Occurrence"}}
-cq_lang_vo::Placement	{"enum":{"generics":{"params":[],"where_predicates":[]},"has_stripped_variants":false,"variants":["cq_lang_vo::Placement::Hoisted","cq_lang_vo::Placement::Correlated"]}}
+cq_lang_vo::Placement	{"enum":{"generics":{"params":[],"where_predicates":[]},"has_stripped_variants":false,"variants":["cq_lang_vo::Placement::Decorrelated","cq_lang_vo::Placement::Correlated"]}}
 cq_lang_vo::Placement::Correlated	{"variant":{"discriminant":null,"kind":"plain"}}
-cq_lang_vo::Placement::Hoisted	{"variant":{"discriminant":null,"kind":"plain"}}
+cq_lang_vo::Placement::Decorrelated	{"variant":{"discriminant":null,"kind":"plain"}}
 cq_lang_vo::Program	{"struct":{"generics":{"params":[],"where_predicates":[]},"kind":{"plain":{"fields":["cq_lang_vo::Program::valuation"],"has_stripped_fields":false}}}}
 cq_lang_vo::Program::valuation	{"struct_field":{"resolved_path":{"args":null,"id":"cq_lang_vo::Valuation","path":"Valuation"}}}
 cq_lang_vo::Reduce	{"struct":{"generics":{"params":[],"where_predicates":[]},"kind":{"plain":{"fields":["cq_lang_vo::Reduce::reduce_token","cq_lang_vo::Reduce::relation","cq_lang_vo::Reduce::at","cq_lang_vo::Reduce::clause","cq_lang_vo::Reduce::reduction"],"has_stripped_fields":false}}}}

@@ -10,7 +10,7 @@
 //! byte comparisons and seeded abstract fuzz queries.
 //!
 //! Corpus tests compose named public pipelines: all eleven planner choices,
-//! Physical merge/canonical-prefix/smallest/lazy rewrites, recorded Structures
+//! Physical merge/canonical-prefix/min-driven/lazy rewrites, recorded Structures
 //! types, supported pull/push printers, and slice/HashMap/BTreeMap hosts.
 //! One joining triangle kernel uses all 1,424 supported configurations; every
 //! catalog case also runs visible pairwise rows. Positional advice is slice-only.

@@ -153,7 +153,7 @@ fn consumer_observes_recorded_whole_stream_canon_barriers() {
 
 #[test]
 #[allow(non_snake_case)]
-fn staged_selection_chain_pushes_only_survivors_into_partial_suffix() {
+fn vectorized_selection_chain_pushes_only_survivors_into_partial_suffix() {
     let R = [(0, 9, 90), (1, 7, 70), (2, 8, 80), (3, 7, 70), (4, 9, 90)];
     let answers: BTreeSet<_> = own_push::push! {
         pipeline {};
@@ -169,7 +169,7 @@ fn staged_selection_chain_pushes_only_survivors_into_partial_suffix() {
         }
         structures { providers { host_scan = ::core::iter::Map<_, _> { reads [], build typed }; sort = ::cq_storage::dedup::Sort { reads [distinct], build inferred, shared }; }
             r host scan = @host_scan as ::core::iter::Map<_,_> [];
-            p stage = batch 2;
+            p vectorize = batch 2;
             out rows = @sort as ::cq_storage::dedup::Sort; out canon = rows;
         }
     }
@@ -694,7 +694,7 @@ fn unit_has_one_empty_answer() {
 /// not a plain selection spine, so push realizes it at the scalar bound.
 #[test]
 #[allow(non_snake_case)]
-fn nested_stage_boundaries_run_within_their_bound() {
+fn nested_vectorization_boundaries_run_within_their_bound() {
     let R = [(-1, 1), (0, 2), (3, 3), (5, 4)];
     let answers: BTreeSet<_> = own_push::push! {
         pipeline {};
@@ -708,8 +708,8 @@ fn nested_stage_boundaries_run_within_their_bound() {
         structures { providers { host_scan = ::core::iter::Map<_, _> { reads [], build typed }; sort = ::cq_storage::dedup::Sort { reads [distinct], build inferred, shared }; }
             r host scan = @host_scan as ::core::iter::Map<_,_> [];
             out rows = @sort as ::cq_storage::dedup::Sort; out canon = rows;
-            r stage = batch 2;
-            s stage = batch 4;
+            r vectorize = batch 2;
+            s vectorize = batch 4;
         }
     }
     .map(|(x, y)| (*x, *y))

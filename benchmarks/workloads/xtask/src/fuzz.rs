@@ -53,7 +53,7 @@ struct Config {
 }
 
 impl Config {
-    fn written_reference() -> Self {
+    fn source_order_reference() -> Self {
         Self {
             reference: true,
             ..Default::default()
@@ -140,23 +140,28 @@ fn route_configuration(route: &str) -> String {
         "radix_retained" => (
             "",
             "",
-            "::cq_rewrites::radix_spline_runs, ::cq_rewrites::retain_lookups,",
+            "::cq_rewrites::radix_spline_runs, ::cq_rewrites::carry_lookup_cursors,",
             "",
         ),
-        "built_hash" => ("", "::cq_rewrites::build_host_reads", "", ""),
+        "built_hash" => ("", "::cq_rewrites::materialize_base_relations", "", ""),
         "built_radix" => (
             "",
-            "::cq_rewrites::build_host_reads",
+            "::cq_rewrites::materialize_base_relations",
             "::cq_rewrites::radix_spline_runs,",
             "",
         ),
         "no-reduce" | "advised" => ("plan = ::mini_linq::passes::plan(no_reduce);", "", "", ""),
-        "transfer" => ("plan = ::cq_planners::order(transfer);", "", "", ""),
+        "transfer" => (
+            "plan = ::cq_planners::order(predicate_transfer);",
+            "",
+            "",
+            "",
+        ),
         "le" => ("plan = ::cq_planners::order(lookup_expand);", "", "", ""),
         "le_runs" => (
             "plan = ::cq_planners::order(lookup_expand);",
             "",
-            "::cq_rewrites::sorted_runs, ::cq_rewrites::retain_lookups,",
+            "::cq_rewrites::sorted_runs, ::cq_rewrites::carry_lookup_cursors,",
             "",
         ),
         "push" => (
@@ -809,7 +814,7 @@ impl Runner {
                 source.push_str(&consumer_case(
                     id + REFERENCE_OFFSET,
                     case,
-                    Config::written_reference(),
+                    Config::source_order_reference(),
                 ));
             }
         }
@@ -979,7 +984,7 @@ fn counter_{name}() {{
 fn consumer_case(id: usize, case: &Case, c: Config) -> String {
     let mut code = format!("\nmod case_{id} {{\n");
     let (cq, slots) = if c.reference {
-        (case.written_cq(), 0)
+        (case.source_order_cq(), 0)
     } else {
         captures::instrument(&case.cq())
     };
@@ -1041,7 +1046,7 @@ fn consumer_case(id: usize, case: &Case, c: Config) -> String {
         .collect::<String>();
     let invocation = if c.reference {
         format!(
-            "::mini_linq::compile! {{ pipeline {{ plan = cq_fuzz_planner::written_reference; }} {} }}",
+            "::mini_linq::compile! {{ pipeline {{ plan = cq_fuzz_planner::source_order_reference; }} {} }}",
             cq
         )
     } else {
@@ -1068,10 +1073,10 @@ fn consumer_case(id: usize, case: &Case, c: Config) -> String {
 const PLANNER: &str = r#"
 mod compiler;
 #[proc_macro]
-pub fn written_reference(tokens: proc_macro::TokenStream) -> proc_macro::TokenStream {
+pub fn source_order_reference(tokens: proc_macro::TokenStream) -> proc_macro::TokenStream {
     cq_stage::pass::<cq_lang_cq::Program, cq_lang_ra::Program>(tokens.into(), |source, arguments| {
-        if !arguments.is_empty() { return Err(syn::Error::new_spanned(arguments, "written_reference takes no arguments")); }
-        compiler::written(source)
+        if !arguments.is_empty() { return Err(syn::Error::new_spanned(arguments, "source_order_reference takes no arguments")); }
+        compiler::source_order(source)
     }).into()
 }
 "#;
@@ -1096,8 +1101,8 @@ mod tests {
     }
 
     #[test]
-    fn rust_reference_uses_written_order_and_disables_every_reordering_option() {
-        let config = Config::written_reference();
+    fn rust_reference_uses_source_order_and_disables_every_reordering_option() {
+        let config = Config::source_order_reference();
         assert_eq!(config.planner, 0);
         assert!(config.reference);
         let pipeline = config.pipeline();
@@ -1127,8 +1132,8 @@ mod tests {
         case.query.bindings[0].expression = model::Expr::Constant(2);
         assert!(case.requires_rust_oracle());
         assert!(reference(&case, false).is_ok());
-        let query = syn::parse_str(&case.written_cq()).unwrap();
-        let reference = compiler::written(&query).unwrap();
+        let query = syn::parse_str(&case.source_order_cq()).unwrap();
+        let reference = compiler::source_order(&query).unwrap();
         assert!(reference.plan.definitions.iter().any(|definition| {
             matches!(&definition.operator, cq_lang_ra::Operator::Bind(binding)
                 if binding.for_token.is_some())
@@ -1136,7 +1141,7 @@ mod tests {
     }
 
     #[test]
-    fn written_reference_preserves_scalar_and_nested_generator_markers() {
+    fn source_order_reference_preserves_scalar_and_nested_generator_markers() {
         let source = syn::parse_quote! {
             struct Fuzz;
             relation R(x: i32);
@@ -1146,7 +1151,7 @@ mod tests {
                 for y in 0i32..end.to_owned(), S(y),
                 for z in vec![y.to_owned(), y.to_owned()];
         };
-        let reference = compiler::written(&source).unwrap();
+        let reference = compiler::source_order(&source).unwrap();
         let markers = reference
             .plan
             .definitions

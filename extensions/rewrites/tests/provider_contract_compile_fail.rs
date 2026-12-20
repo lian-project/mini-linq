@@ -227,7 +227,7 @@ fn declared_support_is_checked_even_without_an_optimization_consumer() {
         &query(
             "@custom as Alias<_,_>",
             "supports [expand, keys]",
-            "cq_rewrites::retain_lookups, cq_rewrites::expand_lookups(2),",
+            "cq_rewrites::carry_lookup_cursors, cq_rewrites::vectorize_expansions(2),",
             false,
         ),
     ));
@@ -414,7 +414,7 @@ fn candidate_directory_requires_candidates_not_just_matching_level_syntax() {
                 l = pipe rename L {{a -> a,b -> b}};
                 r = let rename R {{b -> b,c -> c}};
                 s = let rename S {{a -> a,c -> c}};
-                candidate = pipe probe smallest [b] l,r;
+                candidate = pipe probe min_driven [b] l,r;
                 checked = let canon semi eager [a,c] candidate,s;
                 return checked as answer(a,b,c);
             }}

@@ -552,8 +552,8 @@ enum Operation {
         membership: bool,
         negated: bool,
         witness: Option<String>,
-        /// The PH-Smallest probe this range read realizes (GPU-Smallest).
-        smallest: Option<String>,
+        /// The PH-MinDriven probe this range read realizes (GPU-MinDriven).
+        min_driven: Option<String>,
     },
     Flatten,
     Tile,
@@ -790,7 +790,7 @@ impl<'a> Compiler<'a> {
                         membership: !cooperative,
                         negated,
                         witness: self.structure_analysis.bounded_witnesses.contains_key(&result).then(|| result.clone()),
-                        smallest: None,
+                        min_driven: None,
                     });
                     if cooperative { chain.operations.push(Operation::Flatten); }
                     chain.result = result.clone();
@@ -820,7 +820,7 @@ impl<'a> Compiler<'a> {
                                 membership: true,
                                 negated,
                                 witness: None,
-                                smallest: None,
+                                min_driven: None,
                             },
                         });
                     }
@@ -874,12 +874,12 @@ impl<'a> Compiler<'a> {
                             })?;
                         chain.result = result;
                     }
-                    let smallest = (!membership
+                    let min_driven = (!membership
                         && self
                             .analysis
                             .gpu_bindings
                             .realization
-                            .smallest
+                            .min_driven
                             .contains_key(&chain.result))
                     .then(|| chain.result.clone());
                     chain.operations.push(Operation::Lookup {
@@ -888,7 +888,7 @@ impl<'a> Compiler<'a> {
                         membership,
                         negated: false,
                         witness: None,
-                        smallest,
+                        min_driven,
                     });
                 }
                 Ok(chains)
@@ -1046,11 +1046,11 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// GPU-Smallest selection: per bound row, the exact distinct candidate
+    /// GPU-MinDriven selection: per bound row, the exact distinct candidate
     /// count of every recorded side (`__counts`) and the first minimum side
     /// (`__choice`). Each side's encoded prefix interval is `__low_j/__high_j`.
-    fn smallest_choice(&self, probe: &str) -> syn::Result<TokenStream> {
-        let record = &self.analysis.gpu_bindings.realization.smallest[probe];
+    fn min_driven_choice(&self, probe: &str) -> syn::Result<TokenStream> {
+        let record = &self.analysis.gpu_bindings.realization.min_driven[probe];
         let mut sides = TokenStream::new();
         for (index, side) in record.sides.iter().enumerate() {
             let provider = self.rows.provider_name(&side.provider, &{
@@ -1084,18 +1084,18 @@ impl<'a> Compiler<'a> {
         Ok(sides)
     }
 
-    /// The recorded position-tag layout of a smallest probe: `(low bits,
+    /// The recorded position-tag layout of a min-driven probe: `(low bits,
     /// choice mask)` (ChoiceCarrier::PositionTag).
-    fn smallest_tag(&self, probe: &str) -> (u32, u32) {
-        let record = &self.analysis.gpu_bindings.realization.smallest[probe];
+    fn min_driven_tag(&self, probe: &str) -> (u32, u32) {
+        let record = &self.analysis.gpu_bindings.realization.min_driven[probe];
         let cq_lang_gpu::realization::ChoiceCarrier::PositionTag { choice_bits } =
             record.carrier;
         (31 - choice_bits, (1u32 << choice_bits) - 1)
     }
 
     /// The radix provider name and full key of every recorded side.
-    fn smallest_sides(&self, probe: &str) -> syn::Result<Vec<(String, Vec<String>)>> {
-        let record = &self.analysis.gpu_bindings.realization.smallest[probe];
+    fn min_driven_sides(&self, probe: &str) -> syn::Result<Vec<(String, Vec<String>)>> {
+        let record = &self.analysis.gpu_bindings.realization.min_driven[probe];
         record
             .sides
             .iter()
@@ -1107,15 +1107,15 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
-    /// The smallest probe's parent read: counts and the choice once per row;
+    /// The min-driven probe's parent read: counts and the choice once per row;
     /// the child range carries the choice in its position tag
     /// (ChoiceCarrier::PositionTag). A one-run chosen side starts at its
     /// prefix interval's first key slot (direct), otherwise at ordinal 0.
-    fn smallest_lookup(&self, probe: &str) -> syn::Result<TokenStream> {
-        let choice = self.smallest_choice(probe)?;
-        let (low_bits, _) = self.smallest_tag(probe);
+    fn min_driven_lookup(&self, probe: &str) -> syn::Result<TokenStream> {
+        let choice = self.min_driven_choice(probe)?;
+        let (low_bits, _) = self.min_driven_tag(probe);
         let mut direct = TokenStream::new();
-        for (index, (provider, _)) in self.smallest_sides(probe)?.iter().enumerate() {
+        for (index, (provider, _)) in self.min_driven_sides(probe)?.iter().enumerate() {
             let view = self.rows.provider(provider)?.0;
             let low = format_ident!("__low_{index}");
             let high = format_ident!("__high_{index}");
@@ -1140,25 +1140,25 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// The smallest probe's child load at tagged position `position`: the
+    /// The min-driven probe's child load at tagged position `position`: the
     /// chosen side's candidate key slot (direct, or the tagged ordinal's
     /// distinct key), kept iff every other side holds `(prefix, candidate)`.
-    fn smallest_payload(&self, probe: &str, position: TokenStream) -> syn::Result<TokenStream> {
-        let record = &self.analysis.gpu_bindings.realization.smallest[probe];
+    fn min_driven_payload(&self, probe: &str, position: TokenStream) -> syn::Result<TokenStream> {
+        let record = &self.analysis.gpu_bindings.realization.min_driven[probe];
         let column = self.slot(&record.column)?;
-        let (low_bits, choice_mask) = self.smallest_tag(probe);
+        let (low_bits, choice_mask) = self.min_driven_tag(probe);
         let mut arms = TokenStream::new();
-        let providers = self.smallest_sides(probe)?;
+        let providers = self.min_driven_sides(probe)?;
         for (index, (provider, _)) in providers.iter().enumerate() {
             let (view, payload, _) = self.rows.provider(provider)?;
             let radix = self
                 .rows
                 .radix_provider(provider)
-                .ok_or_else(|| error("GPU-Smallest: side is not a recorded radix provider"))?;
+                .ok_or_else(|| error("GPU-MinDriven: side is not a recorded radix provider"))?;
             let lane_index = payload
                 .iter()
                 .position(|column| *column == record.column)
-                .ok_or_else(|| error("GPU-Smallest: candidate column is not an item lane"))?;
+                .ok_or_else(|| error("GPU-MinDriven: candidate column is not an item lane"))?;
             let lane = &radix.lanes[lane_index];
             let items = &radix.items;
             let lane_index = lane_index as u32;
@@ -1210,8 +1210,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Every side's bound prefix slot: each candidate's tests re-read them.
-    fn smallest_carried(&self, probe: &str) -> syn::Result<BTreeSet<usize>> {
-        self.analysis.gpu_bindings.realization.smallest[probe]
+    fn min_driven_carried(&self, probe: &str) -> syn::Result<BTreeSet<usize>> {
+        self.analysis.gpu_bindings.realization.min_driven[probe]
             .sides
             .iter()
             .flat_map(|side| &side.prefix)
@@ -2122,7 +2122,7 @@ impl Kernel<'_, '_> {
                     provider,
                     keys,
                     membership,
-                    smallest,
+                    min_driven,
                     witness,
                     ..
                 } => {
@@ -2135,8 +2135,8 @@ impl Kernel<'_, '_> {
                     for column in keys {
                         live.insert(self.compiler.slot(column)?);
                     }
-                    if let Some(probe) = smallest {
-                        live.extend(self.compiler.smallest_carried(probe)?);
+                    if let Some(probe) = min_driven {
+                        live.extend(self.compiler.min_driven_carried(probe)?);
                     }
                 }
                 Operation::Fold(monoid) => {
@@ -2428,23 +2428,23 @@ impl Kernel<'_, '_> {
         })
     }
 
-    /// Formal rule GPU-RootSelect: the select kernel's per-row test, `__member_found`
+    /// Formal rule GPU-CompactRoots: the compaction kernel's per-row test, `__member_found`
     /// for the chain's first lookup, a range expansion of a radix or run
     /// provider keyed by root columns. Only the key columns are decoded from
     /// `source`. The launch record selects it; a chain that does not start
     /// that way contradicts its record.
     /// The row planner records the test's parameter uses (the caller scopes them).
-    fn root_select(&mut self, operations: &[Operation], source: &str) -> syn::Result<TokenStream> {
+    fn compact_roots(&mut self, operations: &[Operation], source: &str) -> syn::Result<TokenStream> {
         // The root strip's own tile and flatten come first.
-        let Some(Operation::Lookup { provider, keys, membership: false, negated: false, smallest: None, witness: None }) =
+        let Some(Operation::Lookup { provider, keys, membership: false, negated: false, min_driven: None, witness: None }) =
             operations.iter().find(|operation| !matches!(operation, Operation::Tile | Operation::Flatten))
         else {
-            return Err(error("GPU-RootSelect: the recorded select's chain does not start with a range expansion"));
+            return Err(error("GPU-CompactRoots: the recorded compaction's chain does not start with a range expansion"));
         };
         if self.virtual_range.as_deref() == Some(provider.as_str())
             || (self.compiler.rows.radix_provider(provider).is_none() && !self.compiler.rows.run_provider(provider))
         {
-            return Err(error("GPU-RootSelect: the recorded select's expansion is not a radix or run provider"));
+            return Err(error("GPU-CompactRoots: the recorded compaction's expansion is not a radix or run provider"));
         }
         let mut row = DeviceRow::default();
         let mut declarations = TokenStream::new();
@@ -2871,7 +2871,7 @@ impl Kernel<'_, '_> {
                 keys,
                 membership,
                 negated,
-                smallest,
+                min_driven,
                 witness,
             } => {
                 if let Some(w) = witness && *membership {
@@ -2881,7 +2881,7 @@ impl Kernel<'_, '_> {
                 }
                 let cursor = witness.as_ref().map(|w|
                     self.compiler.witness_cursor(w, provider, keys, row)).transpose()?;
-                let range = if cursor.is_none() && keys.is_empty() && !membership && smallest.is_none() {
+                let range = if cursor.is_none() && keys.is_empty() && !membership && min_driven.is_none() {
                     match self.compiler.stab_probe(provider, rest, row, false)? {
                         some @ Some(_) => some,
                         None => self.compiler.range_probe(provider, rest, row, false)?,
@@ -2890,8 +2890,8 @@ impl Kernel<'_, '_> {
                 let lookup = if let Some(cursor) = &cursor {
                     cursor.bounds.clone()
                 } else {
-                    row.rewrite(match (smallest, &range) {
-                        (Some(probe), _) => self.compiler.smallest_lookup(probe)?,
+                    row.rewrite(match (min_driven, &range) {
+                        (Some(probe), _) => self.compiler.min_driven_lookup(probe)?,
                         (_, Some(range)) => range.bounds.clone(),
                         (_, None) if !keys.is_empty() && !membership => {
                             let lookup = self.compiler.lookup(provider, keys, false)?;
@@ -2909,7 +2909,7 @@ impl Kernel<'_, '_> {
                         quote!(#lookup __live = __live && (__member_found != #negated); #rest),
                     );
                 }
-                if cursor.is_none() && smallest.is_none()
+                if cursor.is_none() && min_driven.is_none()
                     && self.virtual_range.as_deref() == Some(provider)
                     && rest
                         .iter()
@@ -2950,7 +2950,7 @@ impl Kernel<'_, '_> {
                 let owner = format_ident!("__owner_{begin_offset}");
                 let mut child = DeviceRow::default();
                 // BE-Resource: the recorded payload parents (later uses, live
-                // keys and smallest prefixes, without provider payload).
+                // keys and min-driven prefixes, without provider payload).
                 let (columns, carry_ordinal) = self
                     .parents
                     .pop_front()
@@ -3032,7 +3032,7 @@ impl Kernel<'_, '_> {
                 let tile = strip
                     .rows
                     .ok_or_else(|| error("GPU-Launch: expansion strip lacks its batch rows"))?;
-                let payload = match (&cursor, smallest, &range) {
+                let payload = match (&cursor, min_driven, &range) {
                     (Some(cursor), _, _) => {
                         let candidate = self.compiler.witness_candidate(cursor, &child)?;
                         let ordinal = ordinal.expect("cooperative ordinal");
@@ -3066,7 +3066,7 @@ impl Kernel<'_, '_> {
                         }
                     }
                     (_, _, Some(range)) => range.payload.clone(),
-                    (_, Some(probe), _) => self.compiler.smallest_payload(probe, quote!(__child_position))?,
+                    (_, Some(probe), _) => self.compiler.min_driven_payload(probe, quote!(__child_position))?,
                     _ => self.compiler.payload(provider, keys, quote!(__child_position))?,
                 };
                 // GPU-BalanceLevels: the level kernel runs this level's rest of
@@ -3130,7 +3130,7 @@ impl Kernel<'_, '_> {
                 // The run a run provider's expansion reads is part of its state.
                 let run = if let Some(cursor) = &cursor { cursor.runs.as_ref().map(|(id, _)| id.clone()) }
                 else if range.is_some() { Some(format_ident!("__range_run")) } else {
-                    (smallest.is_none() && (self.compiler.rows.run_provider(provider)
+                    (min_driven.is_none() && (self.compiler.rows.run_provider(provider)
                         || self.compiler.rows.radix_provider(provider).is_some()))
                         .then(|| format_ident!("__cq_run_{provider}"))
                 };
@@ -3786,7 +3786,7 @@ fn refined_stack(
         let window = proc_macro2::Literal::u128_unsuffixed(statement.window);
         quote!(witness #name serial window #window;)
     });
-    let roots = (refinement.roots == cq_lang_gpu::Roots::Spread).then(|| quote!(roots spread;));
+    let roots = (refinement.roots == cq_lang_gpu::Roots::DynamicTiles).then(|| quote!(roots spread;));
     let output = if refinement.previous {
         Some(quote!(output reserve_previous;))
     } else {
@@ -4668,7 +4668,7 @@ pub(crate) fn translate_tokens(
                 "GPU dispatch publication must be an explicit outer store",
             ));
         };
-        let cut = analysis.witness_cut_publications.get(&publication);
+        let cut = analysis.exists_materialize_parent_publications.get(&publication);
         if !analysis.levels.contains_key(&publication)
             || !analysis.shapes.contains_key(&publication)
             || !analysis.lengths.contains_key(&publication)
@@ -4815,7 +4815,7 @@ pub(crate) fn translate_tokens(
                     PublicationStorage::FlatRows(layout) => Some(layout),
                     PublicationStorage::PackedKeys(_) => None,
                 },
-                witness_cut: analysis.witness_schedules.values().any(|schedule|
+                exists_materialize_parent: analysis.witness_schedules.values().any(|schedule|
                     matches!(schedule, cq_lang_sequence::WitnessSchedule::Cooperative {
                         parents: Some(cq_lang_sequence::WitnessParents::Stored(parents)) } if parents == &publication)),
                 counters: expansion_counters,
@@ -4862,7 +4862,7 @@ pub(crate) fn translate_tokens(
             let meta = format_ident!("__cq_store_meta_{prior}");
             let length = format_ident!("__cq_store_length_{prior}");
             parameters.push(abi_parameter(length.clone(), syn::parse_quote!(usize)));
-            let cut_owner = analysis.witness_cut_publications.contains_key(&compiler.stored[prior].name)
+            let cut_owner = analysis.exists_materialize_parent_publications.contains_key(&compiler.stored[prior].name)
                 .then(|| format_ident!("__cq_witness_cut_{prior}"));
             let (host_length, host_rows, host_meta) = if let Some(owner) = &cut_owner {
                 (quote!(#owner.capacity()), quote!(#owner.cut_rows()), quote!(#owner.cut_meta()))
@@ -4976,10 +4976,10 @@ pub(crate) fn translate_tokens(
         let mut ticket_slot = None;
         let mut combine_bodies = Vec::new();
         let mut dispatch_share: Option<ShareSites> = None;
-        // GPU-RootSelect: the select kernel's per-row test, its chain domain,
+        // GPU-CompactRoots: the compaction kernel's per-row test, its chain domain,
         // and the row planner's parameter uses for that test.
-        let mut root_select: Option<(TokenStream, syn::Ident, syn::Ident, Option<syn::Ident>, Option<TokenStream>)> = None;
-        let mut select_uses = BTreeSet::new();
+        let mut compact_roots: Option<(TokenStream, syn::Ident, syn::Ident, Option<syn::Ident>, Option<TokenStream>)> = None;
+        let mut compaction_uses = BTreeSet::new();
         let mut device_cut_extent = None;
         for (chain_index, chain) in chains.iter().enumerate() {
             let domain = format_ident!("__cq_domain_{chain_index}");
@@ -5028,7 +5028,7 @@ pub(crate) fn translate_tokens(
                 .enumerate()
                 .find(|(_, store)| store.name == dispatch.outer_store)
             {
-                if analysis.witness_cut_publications.contains_key(&store.name) {
+                if analysis.exists_materialize_parent_publications.contains_key(&store.name) {
                     let owner = format_ident!("__cq_witness_cut_{prior}");
                     let meta = format_ident!("__cq_store_meta_{prior}");
                     compiler.rows.use_parameter(&meta);
@@ -5136,7 +5136,7 @@ pub(crate) fn translate_tokens(
                 }
             } else {
                 // GPU-KeyFactorization: the recorded root, resolved before the
-                // select test, which then keeps only each group's first row.
+                // compaction test, which then keeps only each group's first row.
                 generator.factor = execution.chains[chain_index].roots.factor.as_ref()
                     .map(|factor| generator.factor_slots(factor, &chain.source))
                     .transpose()?;
@@ -5165,16 +5165,16 @@ pub(crate) fn translate_tokens(
             // Capture the absolute source position *after* selected-root and
             // chunk remapping. A compact never merges equal-valued root rows.
             let source = if cooperative { quote! { __cq_root_ordinal = __position; #source } } else { source };
-            // GPU-RootSelect, as recorded: a select kernel first keeps the
+            // GPU-CompactRoots, as recorded: a compaction kernel first keeps the
             // root positions with at least one match in the chain's first
             // lookup; the dispatch's root reads those positions only.
-            let select_test = if execution.chains[chain_index].roots.select {
-                // The select kernel's uses are the row planner's facts for its
+            let compaction_test = if execution.chains[chain_index].roots.select {
+                // The compaction kernel's uses are the row planner's facts for its
                 // own test; the dispatch keeps its own (and also reads them).
                 let dispatch_uses = compiler.rows.abi_uses();
                 compiler.rows.begin_abi_uses();
-                let test = generator.root_select(&chain.operations, &chain.source)?;
-                select_uses = compiler.rows.abi_uses();
+                let test = generator.compact_roots(&chain.operations, &chain.source)?;
+                compaction_uses = compiler.rows.abi_uses();
                 for name in &dispatch_uses {
                     compiler.rows.use_parameter(&format_ident!("{name}"));
                 }
@@ -5182,13 +5182,13 @@ pub(crate) fn translate_tokens(
             } else {
                 None
             };
-            let source = if let Some(test) = select_test {
+            let source = if let Some(test) = compaction_test {
                 for name in ["__cq_select", "__cq_select_count"] {
                     let id = format_ident!("{name}");
                     parameters.push(abi_parameter(id.clone(), syn::parse_quote!(*const u32)));
                     arguments.push(abi_argument(id.clone(), quote!(#id.ptr() as *const u32)));
                 }
-                root_select = Some((test, domain.clone(), enabled.clone(), count.clone(), fixed_shadow.clone()));
+                compact_roots = Some((test, domain.clone(), enabled.clone(), count.clone(), fixed_shadow.clone()));
                 // Under resume passes, pass 0 stripes selected slots over its root
                 // tiles in warp-sized chunks when it can. When striped
                 // (bit 31 of the block's `__tile_slot`, set at the root loop),
@@ -5253,8 +5253,8 @@ pub(crate) fn translate_tokens(
                 cq_lang_gpu::Partition::Tiles { rows }
                 | cq_lang_gpu::Partition::Fanout { rows } => quote!(#rows),
                 cq_lang_gpu::Partition::One { .. } => quote!((#domain as u64).max(1)),
-                // GPU-RootSpread: the launch passes the tile sized from occupancy.
-                cq_lang_gpu::Partition::Spread { .. } => {
+                // GPU-DynamicRootTiles: the launch passes the tile sized from occupancy.
+                cq_lang_gpu::Partition::DynamicTiles { .. } => {
                     let tile = format_ident!("__cq_tile_{chain_index}");
                     parameters.push(abi_parameter(tile.clone(), syn::parse_quote!(u32)));
                     arguments.push(abi_argument(tile.clone(), quote!(#tile)));
@@ -5342,7 +5342,7 @@ pub(crate) fn translate_tokens(
                 // selected-root resume-pass dispatch always stripes when it can: it moves
                 // the heaviest launch's busiest SM (Scala #126 R186 pass 0
                 // 1,595 -> 1,163 us) and leaves module totals within 0.4 ms.
-                let striped = if root_select.is_some() {
+                let striped = if compact_roots.is_some() {
                     quote!(#tile >= 32 && (#tile as u64) * (__blocks as u64) >= #domain as u64)
                 } else {
                     quote!(false)
@@ -5529,17 +5529,17 @@ pub(crate) fn translate_tokens(
                     }
                 }
             };
-            // GPU-RootSelect / GPU-SelectedCount: the root domain is a device
-            // count, so the spread tile is resized from it (GPU-RootSpread's formula).
-            let select_shadow = match (&root_select, &execution.partition) {
-                (Some(_), cq_lang_gpu::Partition::Spread { max_rows }) => {
+            // GPU-CompactRoots / GPU-SelectedCount: the root domain is a device
+            // count, so the dynamic root tile is resized from it (GPU-DynamicRootTiles's formula).
+            let compaction_shadow = match (&compact_roots, &execution.partition) {
+                (Some(_), cq_lang_gpu::Partition::DynamicTiles { max_rows }) => {
                     let max_rows = *max_rows as u64;
                     quote! {
                         let #domain: u32 = *__cq_select_count;
                         let #tile: u32 = ((#domain as u64).div_ceil((__blocks as u64).max(1)).clamp(1, #max_rows)) as u32;
                     }
                 }
-                (None, cq_lang_gpu::Partition::Spread { max_rows }) if count.is_some() || fixed_shadow.is_some() => {
+                (None, cq_lang_gpu::Partition::DynamicTiles { max_rows }) if count.is_some() || fixed_shadow.is_some() => {
                     let max_rows = *max_rows as u64;
                     quote! {
                         let #tile: u32 = ((#domain as u64).div_ceil((__blocks as u64).max(1)).clamp(1, #max_rows)) as u32;
@@ -5560,7 +5560,7 @@ pub(crate) fn translate_tokens(
                     #fixed_shadow
                     #factor_rows
                     #count_shadow
-                    #select_shadow
+                    #compaction_shadow
                     #chunk_domain
                     let __partial_base = #chain_index * __blocks as usize;
                     #outside_declare
@@ -5791,7 +5791,7 @@ pub(crate) fn translate_tokens(
         // immutable for this launch, so all blocks agree on the finish count.
         // Whole reductions still need every block's partial.
         let share_cohort = (dispatch_share.is_some() && !whole_reduction).then(|| {
-            let roots = if root_select.is_some() {
+            let roots = if compact_roots.is_some() {
                 quote!(*__cq_select_count)
             } else if let Some(extent) = &device_cut_extent {
                 quote!(if __cq_enabled_0 { #extent } else { 0 })
@@ -6075,9 +6075,9 @@ pub(crate) fn translate_tokens(
         let dispatch_abi = CheckedKernel::lower(&kernel_name, attributes, dispatch_parameters, uses,
             quote!({ #whole_domain #dispatch_body }), &compiler.rows, launch, shared_u32)?;
         kernels.push(dispatch_abi.definition());
-        // GPU-RootSelect: the select kernel (one warp-aggregated append per
+        // GPU-CompactRoots: the compaction kernel (one warp-aggregated append per
         // warp of kept root positions) and its launch before the dispatch.
-        let select_launch = if let Some((test, domain, enabled, count, fixed_shadow)) = &root_select {
+        let compaction_launch = if let Some((test, domain, enabled, count, fixed_shadow)) = &compact_roots {
             let name = format_ident!("__cq_sequence_select_{index}_{module_name}");
             let count_shadow = count.as_ref().map(|count| quote!(let #domain: u32 = *#count;));
             let mut declarations = parameters.clone();
@@ -6120,8 +6120,8 @@ pub(crate) fn translate_tokens(
                     }
                 }
             };
-            // The row planner's uses for the test, plus the select scalars.
-            let mut kernel_uses = select_uses.clone();
+            // The row planner's uses for the test, plus the compaction scalars.
+            let mut kernel_uses = compaction_uses.clone();
             kernel_uses.extend([domain.to_string(), "__cq_select".to_owned(), "__cq_select_count".to_owned()]);
             kernel_uses.extend(count.iter().map(ToString::to_string));
             let abi = CheckedKernel::lower(&name, quote! {
@@ -6160,7 +6160,7 @@ pub(crate) fn translate_tokens(
                 }
             };
             if final_output {
-                // A replay of the final dispatch keeps its root selection
+                // A replay of the final dispatch keeps its compacted roots
                 // (the replay frame substitutes the retained pair, if any).
                 quote! {
                     let (__cq_select, __cq_select_count) = match __cq_frame_select {
@@ -6176,7 +6176,7 @@ pub(crate) fn translate_tokens(
         };
         // Keep positions through every retry, but not through subsequent
         // dispatches. Buffer destruction is ordered after use on the pool stream.
-        let release_select = root_select.as_ref().map(|_| quote!(drop((__cq_select, __cq_select_count));));
+        let release_compacted_roots = compact_roots.as_ref().map(|_| quote!(drop((__cq_select, __cq_select_count));));
         let combine_kernel = format_ident!("__cq_sequence_combine_{index}_{module_name}");
         let combine_abi = if whole_reduction {
             let mut combine_uses = output_uses;
@@ -6242,16 +6242,16 @@ pub(crate) fn translate_tokens(
                 quote!(0usize #(.max(#domains))*)
             }
             // Ask the occupancy query for the full resident capacity first.
-            cq_lang_gpu::Partition::Spread { .. } => quote!(usize::MAX),
+            cq_lang_gpu::Partition::DynamicTiles { .. } => quote!(usize::MAX),
         };
-        // GPU-RootSpread: size each chain's root tile from the resident block
+        // GPU-DynamicRootTiles: size each chain's root tile from the resident block
         // count, then launch one block per tile up to that capacity.
-        let spread = match execution.partition {
-            cq_lang_gpu::Partition::Spread { max_rows } => {
+        let tile_roots_dynamically = match execution.partition {
+            cq_lang_gpu::Partition::DynamicTiles { max_rows } => {
                 let tiles = (0..chains.len()).map(|i| {
                     let domain = format_ident!("__cq_domain_{i}");
                     let tile = format_ident!("__cq_tile_{i}");
-                    quote!(let #tile=::cq_gpu_runtime::spread_tile(#domain,__cq_grid,#max_rows);)
+                    quote!(let #tile=::cq_gpu_runtime::dynamic_root_tile(#domain,__cq_grid,#max_rows);)
                 });
                 let counts = (0..chains.len()).map(|i| {
                     let domain = format_ident!("__cq_domain_{i}");
@@ -6429,7 +6429,7 @@ pub(crate) fn translate_tokens(
                     let __cq_grid=::cq_gpu_runtime::launch_grid_for_kernel(
                         __cq_probe.function(), #parts, 256, #shared_u32)?;
                     #invocation_cap
-                    #spread
+                    #tile_roots_dynamically
                     let __cq_prepared = #prepare?;
                 }
             },
@@ -6442,7 +6442,7 @@ pub(crate) fn translate_tokens(
                     let __cq_prepared = #cached?;
                     let __cq_grid=(#parts).max(1).min(__cq_prepared.resident_blocks() as usize) as u32;
                     #program_cap
-                    #spread
+                    #tile_roots_dynamically
                 }
             }
         };
@@ -6808,12 +6808,12 @@ pub(crate) fn translate_tokens(
             #(#host_domains)*
             #ticket_setup
             #head_target
-            #select_launch
+            #compaction_launch
             #launch_setup
             #partials_setup
             #meta_setup
             #publication_launch
-            #release_select
+            #release_compacted_roots
         });
         // GPU-CountedStore (R11Counted §3): a resident arena terminal reports
         // its hole's poison word, so the hole may publish counted stores.
@@ -6821,7 +6821,7 @@ pub(crate) fn translate_tokens(
             frame_final = Some(FrameFinal {
                 launch: launch_index,
                 words: quote!(#RESIDENT_HEADER + #meta_words #share_words),
-                select: root_select.is_some(),
+                select: compact_roots.is_some(),
                 private: defer_private,
                 arena_replay: resident && arena.is_some(),
             });
@@ -6838,7 +6838,7 @@ pub(crate) fn translate_tokens(
             .map(|slot| (slot, quote! {
                 #packing_setup
                 #(#host_domains)*
-                #select_launch
+                #compaction_launch
                 #launch_setup
                 #partials_setup
                 #meta_setup
@@ -6848,7 +6848,7 @@ pub(crate) fn translate_tokens(
                 #key_allocation
                 #meta_allocation
                 #attempt
-                #release_select
+                #release_compacted_roots
                 #record_flat
                 drop((#store_begin, #store_offsets, #output_keys));
             }));
@@ -6899,15 +6899,15 @@ pub(crate) fn translate_tokens(
                 dispatch_provider.as_ref(),
             )?;
             if let Some(sizing) = cut {
-                let slot = reservation_slot.ok_or_else(|| error("GPU witness cut needs a replayable reservation"))?;
+                let slot = reservation_slot.ok_or_else(|| error("GPU witness parent materialization needs a replayable reservation"))?;
                 if virtual_range.is_some() || packed_columns.is_some() || !published.owners.is_empty() {
-                    return Err(error("GPU witness cut must publish only immutable flat parent rows"));
+                    return Err(error("GPU witness parent materialization must publish only immutable flat parent rows"));
                 }
                 let extent = match sizing {
-                    cq_lang_sequence::WitnessCutCapacity::RootBound { root } =>
+                    cq_lang_sequence::ExistsMaterializeParentCapacity::RootBound { root } =>
                         compiler.rows.source_domain(root)?.0,
-                    cq_lang_sequence::WitnessCutCapacity::Capacity(hint) => quote!(__cq_reservations[#slot].max(#hint)),
-                    cq_lang_sequence::WitnessCutCapacity::Device => quote!(__cq_reservations[#slot].max(1)),
+                    cq_lang_sequence::ExistsMaterializeParentCapacity::Capacity(hint) => quote!(__cq_reservations[#slot].max(#hint)),
+                    cq_lang_sequence::ExistsMaterializeParentCapacity::Device => quote!(__cq_reservations[#slot].max(1)),
                 };
                 let roots = (0..chains.len()).map(|i| {
                     let domain = format_ident!("__cq_domain_{i}");
@@ -6922,7 +6922,7 @@ pub(crate) fn translate_tokens(
                         let __cq_capacity: usize = #extent;
                         if __cq_capacity > u32::MAX as usize { return Err("Sequence cut capacity exceeds u32 positions".into()); }
                         #packing_setup
-                        #select_launch
+                        #compaction_launch
                         #launch_setup
                         #partials_setup
                         #meta_setup
@@ -6930,7 +6930,7 @@ pub(crate) fn translate_tokens(
                         #key_allocation
                         #meta_allocation
                         #attempt
-                        #release_select
+                        #release_compacted_roots
                         ::cq_gpu_sequence_runtime::CountedStore::witness(#store_meta, #store_rows, __cq_capacity)
                     }
                 };
@@ -7273,8 +7273,8 @@ struct CountedCandidate {
     witness: bool,
 }
 
-/// The resident arena terminal of a hole: its launch, resident words, root
-/// selection and whether it parks at the epoch cut.
+/// The resident arena terminal of a hole: its launch, resident words, compacted
+/// roots and whether it parks at the epoch cut.
 struct FrameFinal {
     launch: usize,
     words: TokenStream,
@@ -7308,7 +7308,7 @@ fn substitute(tokens: TokenStream, name: &str, with: &proc_macro2::Group) -> Tok
 /// replay frame. A poisoned terminal reads the counted stores' metadata (only
 /// then), grows the first short store's reservation to its exact demand plus
 /// slack, and replays from that store with the earlier stores retained. A
-/// parked terminal hands its counted stores and root selection to the cut,
+/// parked terminal hands its counted stores and compacted roots to the cut,
 /// whose replay resumes at the terminal (a shortfall) or at the first short
 /// store (poison) instead of re-running the hole.
 #[allow(clippy::too_many_arguments)]
@@ -7473,7 +7473,7 @@ fn replay_frame(
     };
     if stores == 0 {
         // A parked terminal without counted stores: a cut replay resumes at
-        // the terminal with its root selection.
+        // the terminal with its compacted roots.
         let select = terminal.select.then(|| quote! {
             let mut __cq_select_retained: #select_type = __cq_resumed.and_then(|(resume, _)| resume.select);
         });
@@ -8600,14 +8600,14 @@ mod tests {
     }
 
     #[test]
-    fn structures_staging_cannot_be_silently_dropped_by_target_switch() {
+    fn structures_vectorization_cannot_be_silently_dropped_by_target_switch() {
         let Stack { physical, mut structures, program } = uploaded_host_program(false);
         let analysis = crate::check_grading(&physical, &structures, &program, &Default::default()).unwrap();
         assert!(translate(&physical, &structures, &program, &analysis).is_ok());
         structures
             .structures
             .entries
-            .push(syn::parse_quote!(host_input stage = batch 2;));
+            .push(syn::parse_quote!(host_input vectorize = batch 2;));
         let analysis = crate::check_grading(&physical, &structures, &program, &Default::default()).unwrap();
         assert!(translate(&physical, &structures, &program, &analysis).is_err());
     }

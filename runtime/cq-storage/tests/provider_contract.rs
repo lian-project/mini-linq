@@ -70,13 +70,17 @@ where
         .iter()
         .flat_map(|&(key, cursor)| cursor.map(move |value| (key, value)))
         .collect();
-    let staged: Vec<_> =
-        cq_storage::stage::segmented::<2, _, _, _>(outer.into_iter(), |key| provider.lookup(key))
-            .collect();
+    let vectorized: Vec<_> =
+        cq_storage::vectorize::segmented::<2, _, _, _>(outer.into_iter(), |key| {
+            provider.lookup(key)
+        })
+        .collect();
     let combined: Vec<_> =
-        cq_storage::stage::segmented::<2, _, _, _>(witnesses.into_iter(), |&(_, cursor)| cursor)
-            .map(|((key, _), value)| (key, value))
-            .collect();
+        cq_storage::vectorize::segmented::<2, _, _, _>(witnesses.into_iter(), |&(_, cursor)| {
+            cursor
+        })
+        .map(|((key, _), value)| (key, value))
+        .collect();
     let expected = vec![
         (2, 'b'),
         (2, 'b'),
@@ -88,7 +92,7 @@ where
     ];
     assert_eq!(ordinary, expected);
     assert_eq!(retained, expected);
-    assert_eq!(staged, expected);
+    assert_eq!(vectorized, expected);
     assert_eq!(combined, expected);
 }
 

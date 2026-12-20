@@ -130,11 +130,11 @@ impl ProgramLaunchCache {
     }
 }
 
-/// GPU-RootSpread realization: the root tile of a recorded `Spread` partition,
+/// GPU-DynamicRootTiles realization: the root tile of a recorded `DynamicTiles` partition,
 /// `clamp(ceil(domain / resident), 1, max_rows)` rows, so a small driver fills
 /// the `resident` blocks returned by [`launch_grid_for_kernel`] instead of one
 /// block per declared tile. A large driver keeps the declared tile.
-pub fn spread_tile(domain: u32, resident: u32, max_rows: usize) -> u32 {
+pub fn dynamic_root_tile(domain: u32, resident: u32, max_rows: usize) -> u32 {
     let rows = (domain as usize).div_ceil(resident.max(1) as usize);
     rows.clamp(1, max_rows.clamp(1, u32::MAX as usize)) as u32
 }

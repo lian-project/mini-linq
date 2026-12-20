@@ -65,11 +65,11 @@ fn main() {
         .unwrap();
 
         // Opaque blocks retain the original short-circuit Rust guards. Exact
-        // written elaboration disables alias solving and relational hoisting.
-        let source: cq::Program = syn::parse_str(&case.written_cq()).unwrap();
+        // written elaboration disables alias solving and block decorrelation.
+        let source: cq::Program = syn::parse_str(&case.source_order_cq()).unwrap();
         let normal = cq::normal::normalize(&source).unwrap();
-        let written = cq_order::compile_written(&normal).unwrap();
-        let (reference, _) = cq_relational_lowering::compile(&normal, &written).unwrap();
+        let source_order = cq_order::compile_source_order(&normal).unwrap();
+        let (reference, _) = cq_relational_lowering::compile(&normal, &source_order).unwrap();
         let invocation = format!(
             "mini_linq::passes::index_demands! {{ pipeline {{ mini_linq::passes::lower, mini_linq::passes::select, mini_linq::passes::sequence, mini_linq::passes::sequential, mini_linq::passes::translate_pull }}; {} }}",
             reference.to_token_stream()

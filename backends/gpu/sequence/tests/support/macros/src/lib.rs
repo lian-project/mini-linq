@@ -37,7 +37,7 @@ fn authored(input: TokenStream, resume_passes: bool) -> TokenStream {
             let mut refinement = cq_lang_gpu::Program::default();
             if resume_passes {
                 program.sequence.output = Some(cq_lang_sequence::OutputProtocol::Reserve);
-                refinement = cq_lang_gpu::Program { previous: true, roots: cq_lang_gpu::Roots::Spread };
+                refinement = cq_lang_gpu::Program { previous: true, roots: cq_lang_gpu::Roots::DynamicTiles };
             }
             let mut analysis = cq_gpu_sequence::check_grading(&physical, &structures, &program, &refinement)?;
             if let Some(arena) = arena {
@@ -247,9 +247,9 @@ fn arena_hole(
     planned.program.sequence.output = Some(output);
     let mut refinement = cq_lang_gpu::Program { previous, ..Default::default() };
     if matches!(request, Terminal::Head { .. }) {
-        // Exercise the head request with the same root selection and shared
-        // expansion that a spread arena dispatch uses without the request.
-        refinement.roots = cq_lang_gpu::Roots::Spread;
+        // Exercise the head request with the same compacted roots and shared
+        // expansion that a dynamically tiledarena dispatch uses without the request.
+        refinement.roots = cq_lang_gpu::Roots::DynamicTiles;
     }
     let mut analysis = cq_gpu_sequence::check_grading(&planned.physical, &planned.structures, &planned.program, &refinement)?;
     if let Terminal::Head { resume_passes } = request {

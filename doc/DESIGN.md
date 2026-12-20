@@ -24,7 +24,7 @@ equalities; atom literals remain occurrence restrictions. Rust trait bounds
 enforce operations, not representation laws. Types belong to rustc; sizes and
 encodings come from recorded provider and codec facts.
 
-The written reference and planned query return the same set under these
+The source-order reference and planned query return the same set under these
 premises. CQ → VO owns placement and join decisions; downstream passes refine
 representations without moving predicates or changing joins. Device Rust is
 emitted verbatim for cuda-oxide only when its read columns have identity device
@@ -41,7 +41,7 @@ Multiple rules for one head are a union with that head's variables as interface.
 
 The laws are `ctx ⋈ (B1 ∪ B2) = (ctx ⋈ B1) ∪ (ctx ⋈ B2)` and
 `B1 else B2 = B1 ∪ (B2 ▷_F B1)`, where F is the block's free heading. Blocks
-hoist to a derived relation over F ∪ I when no branch contains Rust; a finite
+are decorrelated into a derived relation over F ∪ I when no branch contains Rust; a finite
 prefix domain supplies free columns without branch generators. If those columns
 come from prefix lets, reductions wait for that context and filter its retained
 prefix; the positions are recorded in VO. Other blocks use
@@ -63,7 +63,7 @@ tree semijoins; elaboration writes RA′. IX adds exact demand descriptors witho
 changing RA′. Physical records operators, modes, intersection choices, semijoin
 eagerness, and canonical boundaries. Structures adds concrete build, host
 fallback, retained-row, and dedup types. Later passes consume those decisions.
-The written reference is `cq_order::compile_written`, followed by
+The source-order reference is `cq_order::compile_source_order`, followed by
 `cq_relational_lowering::compile`; relational lowering does not own reference scheduling.
 Host builds print direct `Build::build` calls. Neither a `build!` dispatch macro
 nor `AutoDense` capability selection remains. Closed capture values are owned
@@ -119,7 +119,7 @@ The back end separates representation **R**, evaluation unit **E**, and control
 positions with owned computed columns; its contract checks lineage coverage,
 while storage laws require every operation to commute with its bag abstraction.
 E records scalar or batched demand on representable, indexable pipe segments.
-Absent R/E entries mean tuples/scalar; the default staging pass records the
+Absent R/E entries mean tuples/scalar; the default vectorization pass records the
 former fixed 128-row probe lookahead. Unsupported batch representations may
 end a stage without making Rust partial.
 C is the emitter's pull/unfold or push/fold realization of one stream algebra:

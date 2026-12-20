@@ -76,7 +76,7 @@ fn reduction_absorption_restores_native_inputs_and_removes_dead_support() {
         output r4 as answer(k,v);
     }};
     check(&query, &reduced, &source).unwrap();
-    let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     let expected: ra::Program = syn::parse_quote! { relational {
         relation l(k:i32); relation r(k:i32,v:i32);
         r0 = rename r {k -> k,v -> v};
@@ -93,7 +93,7 @@ fn reduction_absorption_restores_native_inputs_and_removes_dead_support() {
     ra::check_rewrite(&reference, &target).unwrap();
     // Absorption is an RA rewrite, not permission to omit a named VO reduction.
     assert!(check(&query, &reduced, &target).is_err());
-    let repeated = cq_ra_rewrites::simplify_reductions(&target).unwrap();
+    let repeated = cq_ra_rewrites::eliminate_redundant_semijoins(&target).unwrap();
     ra::check_rewrite(&target, &repeated).unwrap();
     for seed in 0..64 {
         let database = databases::binary_database(&query, seed);
@@ -123,7 +123,7 @@ fn bounded_join_absorbs_a_redundant_rhs_reduction_without_losing_its_window() {
             ];
         output answer_rows as answer(k,hi,x);
     }};
-    let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     let ra::Operator::Bounded(read) = &target.plan.definitions.last().unwrap().operator else {
         panic!("lost bounded access")
     };
@@ -160,7 +160,7 @@ fn ternary_guard_absorption_preserves_the_shared_restricted_witness() {
         },
     );
     let source = compile(&query, &reduced).unwrap();
-    let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     // This is the final external-planner contract, not just the local
     // source-to-target absorption certificate.
     let analysis = valuation::contract::check(&query, &written).unwrap();
@@ -266,7 +266,7 @@ fn reduction_absorption_certificate_rejects_changed_support_predicates() {
         r4 = natural_join r3 with r2;
         output r4 as answer(k,v);
     }};
-    let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     let mut changed = target;
     changed.plan.definitions[2].operator = syn::parse_quote!(select r1 if (k >= 0));
@@ -289,7 +289,7 @@ fn reduction_absorption_retains_support_for_an_uncontained_consumer() {
         result = natural_join u with reduced;
         output result as answer(x,y);
     }};
-    let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     assert_eq!(target, source);
     let (reference, _) = cq_relational_lowering::compile(&query, &atom_at_a_time(&query)).unwrap();
     ra::check_rewrite(&reference, &target).unwrap();
@@ -340,7 +340,7 @@ fn reduction_absorption_does_not_confuse_projected_aliases_with_full_key_support
             result = #consumer;
             output result as #head;
         }};
-        let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+        let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
         assert_eq!(target, source);
         ra::check_rewrite(&source, &target).unwrap();
         let mut bypassed = source.clone();
@@ -367,7 +367,7 @@ fn two_sided_absorption_keeps_the_restriction_justifying_the_other_operand() {
         result = natural_join left with right;
         output result as answer(x);
     }};
-    let target = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     let invalid: ra::Program = syn::parse_quote! { relational {
         relation R(x:i32); relation S(x:i32); relation T(x:i32);
@@ -417,7 +417,7 @@ fn absorption_checker_accepts_linear_pipes_but_policy_requires_a_direct_consumer
         result = natural_join checked with l;
         output result as answer(k,v,w);
     }};
-    let actual = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let actual = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     assert_eq!(
         actual.to_token_stream().to_string(),
         source.to_token_stream().to_string()
@@ -427,7 +427,7 @@ fn absorption_checker_accepts_linear_pipes_but_policy_requires_a_direct_consumer
     reordered.plan.definitions.swap(0, 2);
     ra::check_rewrite(&source, &reordered).unwrap();
     assert_eq!(
-        cq_ra_rewrites::simplify_reductions(&actual).unwrap(),
+        cq_ra_rewrites::eliminate_redundant_semijoins(&actual).unwrap(),
         actual
     );
 }
@@ -467,7 +467,7 @@ fn direct_absorption_policy_does_not_cross_even_nonmultiplying_operators() {
             output result as answer(k,v);
         }})
         .unwrap();
-        let actual = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+        let actual = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
         assert_eq!(
             actual.to_token_stream().to_string(),
             source.to_token_stream().to_string()
@@ -497,7 +497,7 @@ fn direct_absorption_bypasses_all_shared_consumers_together() {
         result = natural_join a with b;
         output result as answer(k,v);
     }};
-    let actual = cq_ra_rewrites::simplify_reductions(&source).unwrap();
+    let actual = cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap();
     assert_eq!(
         actual.to_token_stream().to_string(),
         expected.to_token_stream().to_string()
@@ -515,7 +515,7 @@ fn direct_absorption_bypasses_all_shared_consumers_together() {
         output result as answer(k,v);
     }};
     assert_eq!(
-        cq_ra_rewrites::simplify_reductions(&blocked).unwrap(),
+        cq_ra_rewrites::eliminate_redundant_semijoins(&blocked).unwrap(),
         blocked
     );
 }
@@ -537,7 +537,7 @@ fn absorption_stops_at_canonicalization_and_shared_pipes() {
         }})
         .unwrap();
         assert_eq!(
-            cq_ra_rewrites::simplify_reductions(&source)
+            cq_ra_rewrites::eliminate_redundant_semijoins(&source)
                 .unwrap()
                 .to_token_stream()
                 .to_string(),
@@ -558,7 +558,7 @@ fn absorption_requires_every_constrained_column_at_the_later_witness() {
         output result as answer(k,v);
     }};
     assert_eq!(
-        cq_ra_rewrites::simplify_reductions(&source).unwrap(),
+        cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap(),
         source
     );
     let invalid: ra::Program = syn::parse_quote! { relational {
@@ -589,7 +589,7 @@ fn absorption_does_not_cross_opaque_or_negative_consumers() {
         }})
         .unwrap();
         assert_eq!(
-            cq_ra_rewrites::simplify_reductions(&source).unwrap(),
+            cq_ra_rewrites::eliminate_redundant_semijoins(&source).unwrap(),
             source
         );
     }
@@ -624,7 +624,7 @@ fn dead_expansion_eliminates_the_canonical_nation_region_chain() {
                 output result as answer(nation_key);
             },
         );
-        let target = cq_ra_rewrites::simplify_expansions(&source).unwrap();
+        let target = cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&source).unwrap();
         ra::contract::check(&target).unwrap();
         ra::check_rewrite(&source, &target).unwrap();
         assert!(
@@ -647,7 +647,7 @@ fn dead_expansion_eliminates_the_canonical_nation_region_chain() {
             "only Nation's Region restriction and Left's Nation witness are needed"
         );
         assert_eq!(
-            cq_ra_rewrites::simplify_expansions(&target).unwrap(),
+            cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&target).unwrap(),
             target
         );
         let query = cq(quote! {
@@ -675,7 +675,7 @@ fn dead_expansion_retains_observable_region_columns() {
             output result as answer(nation_key,region_key);
         },
     );
-    let target = cq_ra_rewrites::simplify_expansions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&source).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     assert!(
         target
@@ -706,7 +706,7 @@ fn dead_expansion_does_not_erase_an_opaque_region_observation() {
             output result as answer(nation_key);
         },
     );
-    let target = cq_ra_rewrites::simplify_expansions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&source).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     assert!(
         target
@@ -740,7 +740,7 @@ fn dead_expansion_does_not_confuse_distinct_named_region_support() {
         result = project supported keep {nation_key};
         output result as answer(nation_key);
     }};
-    let target = cq_ra_rewrites::simplify_expansions(&source).unwrap();
+    let target = cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&source).unwrap();
     ra::check_rewrite(&source, &target).unwrap();
     let database: oracle::Database = [
         ("Left".into(), [vec![0]].into()),
@@ -875,7 +875,7 @@ fn dead_expansion_duplicate_rich_bags_agree_only_after_canon() {
                 output result as answer(nation_key);
             },
         );
-        let target = cq_ra_rewrites::simplify_expansions(&source).unwrap();
+        let target = cq_ra_rewrites::eliminate_implied_joins_and_semijoins(&source).unwrap();
         ra::check_rewrite(&source, &target).unwrap();
         let before = bag(&source, &database);
         let after = bag(&target, &database);

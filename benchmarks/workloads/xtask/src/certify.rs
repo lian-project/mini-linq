@@ -1050,16 +1050,18 @@ mod tests {
         let query = query(&path).unwrap();
         fs::remove_dir_all(&directory).unwrap();
         assert_eq!(query.pipeline.len(), 2);
-        let planner =
-            Pipeline::parse(Some("::cq_planners::order(written, variable_at_a_time)")).unwrap();
+        let planner = Pipeline::parse(Some(
+            "::cq_planners::order(source_order, variable_at_a_time)",
+        ))
+        .unwrap();
         assert_eq!(
             planner.directory,
-            "cq_planners-order-written-variable_at_a_time"
+            "cq_planners-order-source_order-variable_at_a_time"
         );
         let block = planner.block(&query).to_string().replace(' ', "");
         assert_eq!(
             block,
-            "pipeline{surface=[cq_ext_x::x];plan=::cq_planners::order(written,variable_at_a_time);}"
+            "pipeline{surface=[cq_ext_x::x];plan=::cq_planners::order(source_order,variable_at_a_time);}"
         );
         let mut roots = BTreeSet::new();
         crate_roots(planner.block(&query), &mut roots);

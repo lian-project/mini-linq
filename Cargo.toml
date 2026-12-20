@@ -28,7 +28,7 @@ members = [
     "passes/cq-sequence-lowering",
     "passes/cq-sequence-plan",
     "passes/cq-represent",
-    "passes/cq-staging",
+    "passes/cq-vectorize",
     "passes/cq-print",
     "passes/cq-physical-realization",
     "backends/cpu/cq-sequence-pull",
@@ -109,7 +109,7 @@ default-members = [
     "passes/cq-sequence-lowering",
     "passes/cq-sequence-plan",
     "passes/cq-represent",
-    "passes/cq-staging",
+    "passes/cq-vectorize",
     "passes/cq-print",
     "passes/cq-physical-realization",
     "backends/cpu/cq-sequence-pull",
@@ -200,7 +200,7 @@ cq-structure-selection = { path = "passes/cq-structure-selection", version = "0.
 cq-sequence-lowering = { path = "passes/cq-sequence-lowering", version = "0.1.0", default-features = false }
 cq-sequence-plan = { path = "passes/cq-sequence-plan", version = "0.1.0" }
 cq-represent = { path = "passes/cq-represent", version = "0.1.0", default-features = false }
-cq-staging = { path = "passes/cq-staging", version = "0.1.0", default-features = false }
+cq-vectorize = { path = "passes/cq-vectorize", version = "0.1.0", default-features = false }
 cq-physical-lowering = { path = "passes/cq-physical-lowering", version = "0.1.0", default-features = false }
 cq-physical-realization = { path = "passes/cq-physical-realization", version = "0.1.0", default-features = false }
 cq-sequence-pull = { path = "backends/cpu/cq-sequence-pull", version = "0.1.0", default-features = false }

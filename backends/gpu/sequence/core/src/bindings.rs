@@ -88,15 +88,15 @@ fn check_fixed_prefix(
 }
 
 /// Whether the Sequence lookup `(name, keys)` is the bound-prefix read of a
-/// PH-Smallest probe, which its recorded Candidates read realizes instead.
-fn smallest_reader(physical: &cq_lang_structures::physical::Program, name: &str, keys: &[String]) -> bool {
+/// PH-MinDriven probe, which its recorded Candidates read realizes instead.
+fn min_driven_reader(physical: &cq_lang_structures::physical::Program, name: &str, keys: &[String]) -> bool {
     use cq_lang_structures::physical::{Choice, Operator};
     physical
         .program
         .definitions
         .iter()
         .any(|definition| match &definition.operator {
-            Operator::Probe(_, keyed) if matches!(keyed.choice, Some(Choice::Smallest(_))) => {
+            Operator::Probe(_, keyed) if matches!(keyed.choice, Some(Choice::MinDriven(_))) => {
                 let mut columns: Vec<_> = keyed.columns.iter().map(symbol_name).collect();
                 columns.sort();
                 symbol_name(&keyed.right) == name && columns == keys
@@ -107,7 +107,7 @@ fn smallest_reader(physical: &cq_lang_structures::physical::Program, name: &str,
 
 /// Every read one radix layout of `name` (key order `keys`) serves: the
 /// Sequence lookups whose keys are a leading prefix of its keys, and the
-/// PH-Smallest sides `[prefix][column]` it supplies.
+/// PH-MinDriven sides `[prefix][column]` it supplies.
 fn radix_reads(
     physical: &cq_lang_structures::physical::Program,
     structure_analysis: &cq_lang_structures::Analysis,
@@ -121,7 +121,7 @@ fn radix_reads(
         if provider != name
             || lookup.len() > keys.len()
             || lookup.iter().collect::<BTreeSet<_>>() != leading
-            || smallest_reader(physical, name, lookup)
+            || min_driven_reader(physical, name, lookup)
         {
             continue;
         }
@@ -194,9 +194,9 @@ fn radix_realization(
 /// GPU-RadixProvider checker, independent of the read selection: carriers
 /// are the recorded column carriers, `W`/`O`/params the instance's advice
 /// at the collective block width. Every recorded read is legal: a Group or
-/// Prefix read is a recorded capability lookup (not a PH-Smallest bound-prefix
+/// Prefix read is a recorded capability lookup (not a PH-MinDriven bound-prefix
 /// read) whose sorted keys are the layout's leading keys, Group exactly when
-/// all of them; a Candidates read is a PH-Smallest side of this provider whose
+/// all of them; a Candidates read is a PH-MinDriven side of this provider whose
 /// prefix is every key but the last, which is the candidate column. Every
 /// such lookup and side of the layout is read exactly once.
 fn check_radix(
@@ -245,7 +245,7 @@ fn check_radix(
                         && analysis
                             .capabilities
                             .contains_key(&(name.to_owned(), lookup.clone()))
-                        && !smallest_reader(physical, name, lookup)
+                        && !min_driven_reader(physical, name, lookup)
                 }
                 RadixRead::Candidates { column } => {
                     keys.last() == Some(column)
@@ -268,7 +268,7 @@ fn check_radix(
         })
     };
     let lookups_covered = analysis.capabilities.keys().all(|(owner, lookup)| {
-        owner != name || !leading(lookup) || smallest_reader(physical, name, lookup) || read(lookup)
+        owner != name || !leading(lookup) || min_driven_reader(physical, name, lookup) || read(lookup)
     });
     let sides_covered = candidates.iter().all(|candidate| {
         candidate.sides.iter().all(|(side, side_prefix)| {

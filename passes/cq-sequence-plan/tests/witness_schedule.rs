@@ -146,7 +146,7 @@ fn planner_records_serial_only_under_evidence_within_one_warp() {
     assert!(planned.program.sequence.witnesses.is_empty());
     assert!(!planned.trace.iter().any(|advice| matches!(
         advice,
-        Advice::WitnessSerial { .. } | Advice::WitnessCut { .. }
+        Advice::ExistsEarlyExit { .. } | Advice::ExistsMaterializeParent { .. }
     )));
 }
 
@@ -177,9 +177,9 @@ fn forged_serial_schedules_are_rejected() {
 }
 
 #[test]
-fn witness_cut_stores_the_bag_parent_stream_without_canonicalizing() {
+fn exists_materialize_parent_stores_the_bag_parent_stream_without_canonicalizing() {
     let (physical, structures, source) = stack(quote!());
-    let advice: Advice = syn::parse_quote!(witness_cut(w, parents));
+    let advice: Advice = syn::parse_quote!(exists_materialize_parent(w, parents));
     let (_, _, cut) = advice.apply(&physical, &structures, &source).unwrap();
     let parents = cut
         .sequence
@@ -198,13 +198,13 @@ fn witness_cut_stores_the_bag_parent_stream_without_canonicalizing() {
     );
     // The cut needs one compact of a PH-Witness and a fresh producer.
     assert!(
-        syn::parse2::<Advice>(quote!(witness_cut(lx, other)))
+        syn::parse2::<Advice>(quote!(exists_materialize_parent(lx, other)))
             .unwrap()
             .apply(&physical, &structures, &source)
             .is_err()
     );
     assert!(
-        syn::parse2::<Advice>(quote!(witness_cut(w, l)))
+        syn::parse2::<Advice>(quote!(exists_materialize_parent(w, l)))
             .unwrap()
             .apply(&physical, &structures, &source)
             .is_err()
@@ -246,13 +246,13 @@ fn expanded() -> (Physical, Structures, Program) {
     .unwrap()
 }
 
-/// BE-WitnessCut: a dedicated cut of an expansion is planned at its
+/// BE-ExistsMaterializeParent: a dedicated cut of an expansion is planned at its
 /// producer's separated level with only a device count; the same store with
 /// a second reader is an ordinary publication with no cut entry.
 #[test]
 fn a_dedicated_cut_stays_below_host_without_a_count_readback() {
     let (physical, structures, source) = expanded();
-    let (_, _, cut) = syn::parse2::<Advice>(quote!(witness_cut(w, parents)))
+    let (_, _, cut) = syn::parse2::<Advice>(quote!(exists_materialize_parent(w, parents)))
         .unwrap()
         .apply(&physical, &structures, &source)
         .unwrap();
@@ -275,7 +275,7 @@ fn a_dedicated_cut_stays_below_host_without_a_count_readback() {
             .level
             .len();
         (
-            analysis.witness_cut_publications,
+            analysis.exists_materialize_parent_publications,
             level,
             planned.program.to_token_stream().to_string(),
         )
@@ -285,7 +285,7 @@ fn a_dedicated_cut_stays_below_host_without_a_count_readback() {
         cuts,
         [(
             "parents".to_owned(),
-            cq_lang_sequence::WitnessCutCapacity::Device
+            cq_lang_sequence::ExistsMaterializeParentCapacity::Device
         )]
         .into()
     );

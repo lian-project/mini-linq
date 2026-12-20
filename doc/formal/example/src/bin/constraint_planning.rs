@@ -82,7 +82,7 @@ fn main() {
             U(p,q,w), where x > 0, if permitted(k,*z), V(w);
     };
     let directory = directory("logical-constraint-planning");
-    let checked = boundaries(&directory, "written", &source, false);
+    let checked = boundaries(&directory, "source_order", &source, false);
     let analysis = cq_lang_vo::contract::check(&checked.normal, &checked.valuation).unwrap();
     cq_relational_lowering::check_reference(
         &checked.normal,

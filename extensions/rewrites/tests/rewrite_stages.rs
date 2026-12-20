@@ -42,7 +42,7 @@ fn rewrites(
     let steps: [(&str, Rewrite); 4] = [
         ("physical:merge_joins", rw::merge_joins),
         ("physical:eager_distinct", rw::eager_distinct),
-        ("physical:smallest", rw::smallest_intersections),
+        ("physical:min_driven", rw::min_driven_intersections),
         ("physical:lazy_semijoins", rw::lazy_semijoins),
     ];
     for (name, rewrite) in steps {
@@ -56,17 +56,17 @@ fn rewrites(
         .filter(|d| matches!(d.mode, Mode::Pipe(_)) && !matches!(d.operator, Operator::Rename(_)))
         .map(|d| d.name.clone())
         .collect();
-    // Retaining a stream can make a recorded `smallest` inadmissible; such a
+    // Retaining a stream can make a recorded `min_driven` inadmissible; such a
     // rewrite is rejected by its own check, so retain each admissible stream.
     let mut retained = false;
     for name in pipes {
-        if let Ok(next) = rw::retain_streams(&current, quote::quote!(#name)) {
+        if let Ok(next) = rw::materialize_streams(&current, quote::quote!(#name)) {
             current = next;
             retained = true;
         }
     }
     if retained {
-        out.push(("physical:retain_streams".into(), current.clone()));
+        out.push(("physical:materialize_streams".into(), current.clone()));
     }
     Ok(out)
 }

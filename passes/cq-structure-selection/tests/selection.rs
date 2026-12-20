@@ -799,13 +799,13 @@ fn compatible_membership_chains_use_recorded_trie_levels() {
 }
 
 #[test]
-fn smallest_shared_full_key_adapters_retain_one_seek_representation() {
+fn min_driven_shared_full_key_adapters_retain_one_seek_representation() {
     let source: physical::Program = syn::parse_quote! { physical {
         relation L(a:i64,b:i64); relation R(b:i64,c:i64); relation S(a:i64,c:i64);
         l = pipe rename L {a -> a,b -> b};
         r = pipe rename R {b -> b,c -> c};
         s = pipe rename S {a -> a,c -> c};
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         result = let canon probe first [a,c] candidate,s;
         return result as answer(a,b,c);
     }};
@@ -831,7 +831,7 @@ fn smallest_shared_full_key_adapters_retain_one_seek_representation() {
 }
 
 #[test]
-fn smallest_candidate_let_levels_keep_independent_mutation_checks() {
+fn min_driven_candidate_let_levels_keep_independent_mutation_checks() {
     // Author the physical premise directly: adjacent reads introduce then
     // test one column. The variable-at-a-time-split source planner may choose other steps.
     let source: physical::Program = syn::parse_quote! { physical {
@@ -840,7 +840,7 @@ fn smallest_candidate_let_levels_keep_independent_mutation_checks() {
         l = pipe rename L { a -> a, b -> b };
         a = let rename A { a -> a, c -> c };
         b = let rename B { b -> b, c -> c };
-        p = pipe probe smallest [a] l,a;
+        p = pipe probe min_driven [a] l,a;
         result = let canon semi eager [b,c] p,b;
         return result as answer(a,b,c);
     }};
@@ -884,7 +884,7 @@ fn smallest_candidate_let_levels_keep_independent_mutation_checks() {
 }
 
 #[test]
-fn mixed_smallest_selects_each_retained_projection_and_checks_mutations() {
+fn mixed_min_driven_selects_each_retained_projection_and_checks_mutations() {
     for (retained, host, prefix) in [("r", "s", "b"), ("s", "r", "a")] {
         let r = if retained == "r" {
             "r0 = pipe rename R {b -> b,c -> c}; r = let project r0 keep {b,c};"
@@ -900,7 +900,7 @@ fn mixed_smallest_selects_each_retained_projection_and_checks_mutations() {
             "physical {{
                 relation L(a:i32,b:i32); relation R(b:i32,c:i32); relation S(a:i32,c:i32);
                 l = pipe rename L {{a -> a,b -> b}}; {r} {s}
-                candidate = pipe probe smallest [b] l,r;
+                candidate = pipe probe min_driven [b] l,r;
                 checked = let canon semi eager [a,c] candidate,s;
                 return checked as answer(a,b,c);
             }}"
@@ -980,7 +980,7 @@ fn candidate_levels_coexist_with_payload_membership_and_ordered_reads() {
         l2 = pipe semi eager [a] l1,members;
         ordered = let merge[b,c] r,r;
         l = pipe semi eager [b] l2,ordered;
-        candidate = pipe probe smallest [b] l,r;
+        candidate = pipe probe min_driven [b] l,r;
         checked = let canon semi eager [a,c] candidate,s;
         return checked as answer(a,b,c);
     });

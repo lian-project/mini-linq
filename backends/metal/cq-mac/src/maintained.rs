@@ -15,9 +15,9 @@ const MAX_RUNS: usize = MAX_ROWS.ilog2() as usize + 1;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MaintenancePolicy {
     /// Merge every accepted batch into one complete run.
-    Flat,
+    SingleRun,
     /// Carry equal batch-count ranks, retaining at most one run per level.
-    BinaryCarry,
+    Logarithmic,
 }
 
 #[derive(Clone)]
@@ -25,7 +25,7 @@ struct RankedRun {
     run: MacRun,
     first_batch: u64,
     last_batch: u64,
-    // Binary-carry rank counts batches, not rows. Unused by flat compaction.
+    // Binary-carry rank counts batches, not rows. Unused by single-run compaction.
     level: u32,
 }
 
@@ -248,14 +248,14 @@ impl MaintainedIndex {
         };
         let mut retained = current.runs.len();
         match self.policy {
-            MaintenancePolicy::Flat => {
+            MaintenancePolicy::SingleRun => {
                 if let Some(older) = current.runs.first() {
                     pending.run = merge(&older.run, &pending.run)?;
                     pending.first_batch = older.first_batch;
                     retained = 0;
                 }
             }
-            MaintenancePolicy::BinaryCarry => {
+            MaintenancePolicy::Logarithmic => {
                 while retained != 0 {
                     let older = &current.runs[retained - 1];
                     if older.level != pending.level {
@@ -291,7 +291,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     fn failed_second_carry_preserves_publication_and_retry_order() {
         let context = MacContext::new().expect("a Metal device is required");
-        let mut index = MaintainedIndex::new(MaintenancePolicy::BinaryCarry);
+        let mut index = MaintainedIndex::new(MaintenancePolicy::Logarithmic);
         let spec = IndexSpec {
             key_column: 0,
             payload: crate::Payload::Column(1),
@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn empty_append_is_identical_even_at_capacity() {
-        let mut index = MaintainedIndex::new(MaintenancePolicy::BinaryCarry);
+        let mut index = MaintainedIndex::new(MaintenancePolicy::Logarithmic);
         index.current.manifest = Rc::new(Manifest {
             epoch: u64::MAX,
             len: usize::MAX,
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn capacity_checks_precede_gpu_work_and_publication() {
-        for policy in [MaintenancePolicy::Flat, MaintenancePolicy::BinaryCarry] {
+        for policy in [MaintenancePolicy::SingleRun, MaintenancePolicy::Logarithmic] {
             for (epoch, len) in [(u64::MAX, 0), (0, usize::MAX), (0, MAX_ROWS)] {
                 let mut index = MaintainedIndex::new(policy);
                 index.current.manifest = Rc::new(Manifest {

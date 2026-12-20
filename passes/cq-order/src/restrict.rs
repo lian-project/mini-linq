@@ -69,7 +69,7 @@ fn scope(
                 let prefix = cq::blocks::bound_before(body, clause, context);
                 let facts = written.analyze(&prefix);
                 let arm_context: BTreeSet<String> =
-                    if block.placement == valuation::Placement::Hoisted {
+                    if block.placement == valuation::Placement::Decorrelated {
                         facts.free.keys().cloned().collect()
                     } else {
                         prefix

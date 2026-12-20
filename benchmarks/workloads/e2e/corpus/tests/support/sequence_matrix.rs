@@ -69,14 +69,14 @@ macro_rules! sequence_matrix {
             sequence_hosts!(all; $plan, [], []);
         }
         mod probe_smallest {
-            sequence_hosts!(all; $plan, [], [cq_rewrites::smallest_intersections,]);
+            sequence_hosts!(all; $plan, [], [cq_rewrites::min_driven_intersections,]);
         }
         mod merge_first {
             sequence_hosts!($merge_hosts; $plan, [cq_rewrites::merge_joins,], []);
         }
         mod merge_smallest {
             sequence_hosts!($merge_hosts; $plan, [cq_rewrites::merge_joins,],
-                [cq_rewrites::smallest_intersections,]);
+                [cq_rewrites::min_driven_intersections,]);
         }
     };
 }

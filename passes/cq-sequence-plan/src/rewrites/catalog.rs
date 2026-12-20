@@ -119,7 +119,10 @@ fn required_support(
         };
         let mut keys: Vec<_> = read.columns.iter().map(symbol_name).collect();
         keys.sort();
-        let needed = if matches!(read.choice, Some(structures::physical::Choice::Smallest(_))) {
+        let needed = if matches!(
+            read.choice,
+            Some(structures::physical::Choice::MinDriven(_))
+        ) {
             candidates
                 .iter()
                 .filter(|candidate| candidate.reader == &definition.name)
@@ -165,7 +168,7 @@ fn required_support(
 /// Catalog levels constrain reads, not construction. Structures has no machine
 /// grading; Sequence planning checks each selected token at its actual read levels.
 /// Host scan adapters are preserved. Unsupported keyed host reads are retained
-/// through `build_host_reads`; built indexes preserve their membership certificates.
+/// through `materialize_base_relations`; built indexes preserve their membership certificates.
 /// Unlike `plan`, this operation explicitly replaces recorded providers.
 /// The explicit Physical base drives read obligations; the returned pair includes
 /// any Physical retention rewrite together with its selected Structures layer.
@@ -334,7 +337,7 @@ fn select(
             | Structure::Group { .. }
             | Structure::Read { .. }
             | Structure::Repr { .. }
-            | Structure::Stage { .. }
+            | Structure::Vectorize { .. }
             | Structure::Share { .. } => continue,
         };
         if kind == "canon"
@@ -598,11 +601,11 @@ fn retain_host_index(
         ))?;
         let build = &entry.name;
         if retained.insert(name.clone()) {
-            target_physical =
-                cq_structure_selection::build_host_reads(&target_physical, quote!(#build))
-                    .map_err(|error| {
-                        syn::Error::new(error.span(), format!("PL-Select: {error}"))
-                    })?;
+            target_physical = cq_structure_selection::materialize_base_relations(
+                &target_physical,
+                quote!(#build),
+            )
+            .map_err(|error| syn::Error::new(error.span(), format!("PL-Select: {error}")))?;
         }
         if indexes.insert((name.clone(), keys.clone())) {
             // A retained native representation keeps its original row ABI.

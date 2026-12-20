@@ -1,4 +1,4 @@
-//! W31B word codec: 64-bit Datalog words (`i64`/`u64`, Souffle's `number`,
+//! PatchedWindow32 word codec: 64-bit Datalog words (`i64`/`u64`, Souffle's `number`,
 //! `unsigned` and `address`) as `u32` codes with an exception dictionary.
 //!
 //! **Code function.** Let `s` be the signed view of word `w`.
