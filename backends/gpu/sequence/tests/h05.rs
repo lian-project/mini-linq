@@ -417,7 +417,8 @@ fn expansion_uses_live_code_columns_and_one_reservation_per_item_batch() {
             let condition = loop_.cond.to_token_stream().to_string();
             let mut nested = NestedItems::default();
             nested.visit_block(&loop_.body);
-            if condition == "__item < 4usize" && !nested.0 {
+            // The gather loop also stops at the first item past the tile's rows.
+            if condition.starts_with("__item < 4usize") && !nested.0 {
                 self.0 += 1;
                 let body = loop_.body.to_token_stream().to_string();
                 assert!(!body.contains("checked_scan"), "scan inside per-item loop");
