@@ -2208,6 +2208,75 @@ fn grouped_fold_requires_complete_globally_distinct_valuations() {
     assert_eq!(facts.shapes["groups"].len(), 1);
 }
 
+/// `count()` over no keys of `r`, or of its non-injective projection.
+fn counted_program(projected: bool, body: proc_macro2::TokenStream) -> Program {
+    let (definition, input, entries) = if projected {
+        (
+            quote!(projected = let canon project r keep {k};),
+            quote!(projected),
+            quote!(projected rows = @sort as ::cq_storage::dedup::Sort; projected canon = rows;),
+        )
+    } else {
+        (quote!(), quote!(r), quote!())
+    };
+    syn::parse2(quote! {
+        physical {
+            relation R(k:i32, witness:i32);
+            r = let canon rename R {k -> k, witness -> witness};
+            #definition
+            total = pipe group #input by [] { n: usize = count(); };
+            return total as answer(n);
+        }
+        structures { providers { reader = Reader { reads [exact, range, membership], build inferred }; sort = ::cq_storage::dedup::Sort { reads [distinct, comparator_rows], build inferred, shared }; }
+            r host scan = @reader as Reader [];
+            r rows = @sort as ::cq_storage::dedup::Sort; r canon = rows;
+            #entries
+        }
+        sequence { #body }
+    })
+    .unwrap()
+}
+
+#[test]
+fn global_count_folds_the_unique_valuation_stream_of_the_returned_group() {
+    let counted = counted_program(false, quote!(out = store fold count canon rows r;));
+    let analysis = common::check_grading(&counted, &sequential()).unwrap();
+    assert_eq!(analysis.results["out"], "total");
+    assert_eq!(analysis.lengths["out"], Len::Lit(1));
+    assert_eq!(analysis.shapes["out"], vec![Len::Lit(1)]);
+    assert!(!analysis.partial_groups.contains_key("out"));
+    let grouped = counted_program(false, quote!(out = store group total canon rows r;));
+    assert_eq!(common::check(&grouped).unwrap().results["out"], "total");
+
+    // Each complete valuation of the group's input must be counted once.
+    for body in [
+        quote!(out = store fold count map projected rows r;),
+        quote!(out = store fold count tile 2 canon map projected rows r;),
+        quote!(input = store canon map projected rows r; out = store fold count partition_k[k](4) input;),
+    ] {
+        reject(&counted_program(true, body), "BE-Group");
+    }
+    // A count of any other stream is an ordinary fold, not the returned group.
+    reject(
+        &counted_program(true, quote!(out = store fold count canon rows r;)),
+        "BE-Output",
+    );
+    for keys in [quote!(k), quote!()] {
+        reject(
+            &grouped_program(keys, quote!(out = store fold count canon rows r;)),
+            "BE-Output",
+        );
+    }
+    // Only the final definition publishes the group.
+    let earlier = counted_program(
+        false,
+        quote!(c = store fold count canon rows r; out = store group total canon rows r;),
+    );
+    let analysis = common::check(&earlier).unwrap();
+    assert_ne!(analysis.results.get("c").map(String::as_str), Some("total"));
+    assert_eq!(analysis.results["out"], "total");
+}
+
 #[test]
 fn grouped_fold_cannot_move_into_a_separated_or_leaf_execution_level() {
     for level in [

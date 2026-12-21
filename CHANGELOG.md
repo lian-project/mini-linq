@@ -12,6 +12,10 @@ current contracts use the living design docs, and for the latest recorded
 measurements use [planning progress](doc/PLANNING-REDESIGN.md#progress).
 
 ## Unreleased
+- Sequence: when Physical returns `count()` over no keys, the final definition
+  may be `fold count` of a flat stream that enumerates each complete valuation
+  of the group's input once (BE-Group). The count is then the returned group,
+  so the valuations need not be stored before they are counted.
 
 - Optimization names that collided with database terms now use the
   literature term; [TERMINOLOGY.md](doc/formal/TERMINOLOGY.md#optimization-names-and-literature-terms)

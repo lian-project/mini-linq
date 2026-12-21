@@ -642,6 +642,28 @@ impl Checked<'_> {
         Ok(())
     }
 
+    /// The returned Physical group and its input when `owner` is the final
+    /// definition and that group is exactly `count()` over no keys.
+    fn returned_count(&self, owner: &str) -> Option<(String, String)> {
+        let last = self.program.sequence.definitions.last()?;
+        if symbol_name(&last.name) != owner {
+            return None;
+        }
+        let returned = &self.prefix.execution().program.returned;
+        let Operator::Group(group) = &self.physical(returned).ok()?.operator else {
+            return None;
+        };
+        let counts = group.aggregates.len() == 1
+            && group.aggregates.iter().all(|aggregate| {
+                matches!(
+                    aggregate.kind,
+                    cq_lang_structures::syntax::algebra::AggregateKind::Count
+                )
+            });
+        (group.keys.is_empty() && counts)
+            .then(|| (symbol_name(returned), symbol_name(&group.input)))
+    }
+
     fn physical(&self, name: &Ident) -> syn::Result<&physical::Definition> {
         self.prefix
             .physical
@@ -1469,6 +1491,38 @@ impl Checked<'_> {
             }
             Term::Fold(monoid, inner) => {
                 let mut fact = self.term(inner, owner)?;
+                // BE-Group, keyless count instance: the returned group `count()` over
+                // no keys is the cardinality of its input's valuation set, so the
+                // final definition may count a flat stream that enumerates each
+                // complete valuation once instead of storing the set and grouping it.
+                if matches!(monoid, Monoid::Count)
+                    && let Some((result, input)) = self.returned_count(owner)
+                    && fact.meaning == Meaning::Result(input)
+                {
+                    if fact.unique.is_none() {
+                        return fail(
+                            term,
+                            "BE-Group",
+                            "a global count must enumerate each complete valuation once",
+                        );
+                    }
+                    if fact.partitioned
+                        || fact.partition.is_some()
+                        || fact.depth != 0
+                        || fact.max_depth != 0
+                    {
+                        return fail(
+                            term,
+                            "BE-Group",
+                            "a global count requires a flat valuation stream; flatten partitions first",
+                        );
+                    }
+                    fact.meaning = Meaning::Result(result);
+                    fact.len = Len::Lit(1);
+                    fact.shape = vec![Len::Lit(1)];
+                    fact.unique = Some(Vec::new());
+                    return Ok(fact);
+                }
                 if let Monoid::Sum(column) = monoid {
                     if !self.heading(&fact.meaning).contains(&symbol_name(column)) {
                         return fail(

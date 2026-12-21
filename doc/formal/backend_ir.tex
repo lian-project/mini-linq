@@ -1677,6 +1677,13 @@ $o_k,o_{k+1}$ be the owner offsets of key $k$ in the grouped store.
   =[(k,(\mathsf{fold}_{M_i}(\mathsf{map}_{e_i}
        S[o_k:o_{k+1}]))_i)\mid k\in G]}
 \end{mathpar}
+For $K=\emptyset$ and the single aggregate $\mathsf{count}$ the equation reads
+$\mathsf{segfold}(S)=[(\mathsf{fold}_{+}(\mathsf{map}_{1}S))]$ with
+$\mathsf{fold}_{+}(\mathsf{map}_{1}S)=|D|$, which holds for every sequence
+$S$ that enumerates $D$ exactly once, stored or not. The final definition may
+therefore be the whole-sequence count of a flat stream with a proved key and
+the group's input as meaning; it then denotes the returned group. No other
+aggregate, key set or definition has this reading.
 Existing whole-sequence fold cannot introduce a data-dependent partition.
 A segmented-fold term therefore records the keyed store and its per-owner
 fold; its input canonicalization is over $V$, never over aggregate values.
